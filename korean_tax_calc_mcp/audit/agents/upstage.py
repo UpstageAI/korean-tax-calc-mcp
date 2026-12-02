@@ -3,7 +3,7 @@
 패키지(korean-tax-audit-mcp)에서는 .env 자동 읽기를 하지 않는다 — 환경변수(UPSTAGE_API_KEY)만 읽는다.
 """
 import json, os, ssl, time, uuid, urllib.request
-from pathlib import Path
+from ...security import bounded_read
 
 CTX = ssl.create_default_context()  # 기본 TLS 검증 유지
 BASE = "https://api.upstage.ai"
@@ -21,7 +21,7 @@ def _req(method, url, body=None, headers=None, timeout=120, raw=None):
     h.update(headers or {})
     r = urllib.request.Request(url, method=method, headers=h, data=raw)
     with urllib.request.urlopen(r, context=CTX, timeout=timeout) as res:
-        return json.loads(res.read())
+        return json.loads(bounded_read(res))
 
 
 def chat(prompt, system=None, max_tokens=2000, model="solar-pro4", json_mode=False):
@@ -64,13 +64,36 @@ def chat_json(prompt, system=None, max_tokens=2000):
     except Exception: return repair_json(t)
 
 
+def _pdf_data(path):
+    from ...security import bounded_read, input_file, MAX_FILE_BYTES
+
+    path = input_file(path, {".pdf"})
+    with path.open("rb") as stream:
+        data = bounded_read(stream, MAX_FILE_BYTES)
+    if not data.startswith(b"%PDF-"):
+        raise ValueError("PDF 헤더가 올바르지 않습니다")
+    return data
+
+
+def _pdf_reader(data):
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    reader = PdfReader(BytesIO(data))
+    if len(reader.pages) > 500:
+        raise ValueError("PDF 페이지 수 상한을 초과했습니다")
+    return reader
+
+
 def _multipart(fields, files):
     b = uuid.uuid4().hex; out = b""
     for k, v in fields.items():
         out += f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
     for k, p in files.items():
-        p = Path(p)
-        out += f'--{b}\r\nContent-Disposition: form-data; name="{k}"; filename="{p.name}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + p.read_bytes() + b"\r\n"
+        data = _pdf_data(p)
+        _pdf_reader(data)
+        filename = "document.pdf"
+        out += f'--{b}\r\nContent-Disposition: form-data; name="{k}"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + data + b"\r\n"
     return out + f"--{b}--\r\n".encode(), f"multipart/form-data; boundary={b}"
 
 
@@ -91,14 +114,16 @@ def extract_text_local(path, max_chars=20000):
     거의 없는 경우 빈 문자열 또는 극소량만 반환한다 — 이 경우 호출 측에서 스캔 PDF
     안내를 내보낸다.
     """
-    from pypdf import PdfReader
-    raw_chars = []
-    try:
-        reader = PdfReader(path)
-        for page in reader.pages:
-            t = page.extract_text()
-            if t: raw_chars.append(t)
-    except Exception:
-        return ""
-    joined = "\n".join(raw_chars)
-    return joined if len(joined) <= max_chars else joined[:max_chars]
+    data = _pdf_data(path)
+    reader = _pdf_reader(data)
+    pieces = []
+    remaining = max_chars
+    for page in reader.pages:
+        if remaining <= 0:
+            break
+        text = page.extract_text()
+        if text:
+            piece = text[:remaining]
+            pieces.append(piece)
+            remaining -= len(piece) + 1
+    return "\n".join(pieces)

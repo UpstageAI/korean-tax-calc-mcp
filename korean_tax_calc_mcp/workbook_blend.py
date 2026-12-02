@@ -711,7 +711,9 @@ def make_resolver(calls: list, results: list[dict], spec_of, cell_of: dict | Non
 def as_text(cell):
     """글을 적은 칸이 수식으로 저장되지 않게 한다 — openpyxl은 '='로 시작하는 문자열을 수식으로 저장하므로 문자열 칸(앞 따옴표)으로 바꾼다.
     호출자가 준 글(제목·회사·머리글·메모·출처·쟁점)과 도구가 돌려준 글을 적을 때 쓴다. 칸을 그대로 돌려준다."""
-    if cell.data_type == "f":
+    value = cell.value
+    if isinstance(value, str) and (value.lstrip().startswith(("=", "+", "-", "@"))
+                                   or value.startswith(("\t", "\r", "\n"))):
         cell.data_type, cell.quotePrefix = "s", True
     return cell
 

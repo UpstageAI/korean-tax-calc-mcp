@@ -317,50 +317,26 @@ def fill_text(t: str | None, *, res: dict | None, meta: dict[str, Any]) -> str:
             return str(v)
         return str(v) if v is not None else ""
 
-    out = t
+    def replace(match):
+        key = match.group("key")
+        if match.group("sep") is not None:
+            if not meta.get("기간_시작") and not meta.get("기간_끝"):
+                if match.group("year"):
+                    year = meta.get("귀속연도")
+                    return f"{year}년 귀속" if year else "귀속연도 미입력"
+                return str(meta.get("과세기간") or "사업연도 미입력")
+            return (str(meta.get("기간_시작", "")) + match.group("sep")
+                    + str(meta.get("기간_끝", "")) + (match.group("year") or ""))
+        path = match.group("path")
+        if key == "입력" and path:
+            return _fmt_input_val(input_map.get(path))
+        if key in ("결과", "계산") and path:
+            value = tool_value(res, f"{key}.{path}")
+            return "" if isinstance(value, (dict, list)) else _fmt_input_val(value)
+        return str(meta.get(key, "기업업무추진비" if key == "계정과목" else ""))
 
-    # 기간(period)을 받지 못하면 '{{기간_시작}} ~ {{기간_끝}}'을 빈 물결로 두지 않는다:
-    # 귀속 표기는 call의 연도(귀속연도)로 'YYYY년 귀속', 부가 과세기간은 call의 과세기간, 그 밖은 '사업연도 미입력'
-    if not meta.get("기간_시작") and not meta.get("기간_끝"):
-        def _no_period(m: _re.Match) -> str:
-            if m.group(1):
-                y = meta.get("귀속연도")
-                return f"{y}년 귀속" if y else "귀속연도 미입력"
-            return str(meta.get("과세기간") or "사업연도 미입력")
-        out = _re.sub(r"\{\{기간_시작\}\}\s*~\s*\{\{기간_끝\}\}( 귀속)?", _no_period, out)
-
-    # {{법인명}}·{{사업자등록번호}}·{{기간_시작}}·{{기간_끝}}·{{과세기간}}·{{label}} → meta 값
-    for key in ("법인명", "사업자등록번호", "기간_시작", "기간_끝", "과세기간", "label"):
-        out = out.replace(f"{{{{{key}}}}}", str(meta.get(key, "")))
-
-    # {{계정과목}} → meta 또는 기본 '기업업무추진비'
-    out = out.replace("{{계정과목}}", str(meta.get("계정과목", "기업업무추진비")))
-
-    # {{입력.이름}} → 계산식_입력 값
-    def _replace_input_text(m: _re.Match) -> str:
-        name = m.group(1)
-        val = input_map.get(name)
-        if val is None:
-            return ""
-        return _fmt_input_val(val)
-
-    out = _re.sub(r"\{\{입력\.([^}]+)\}\}", _replace_input_text, out)
-
-    # {{결과.경로}}·{{계산.경로}} → 도구 결과 값(정수면 정수, 없으면 빈 문자열)
-    def _replace_tool_text(m: _re.Match) -> str:
-        val = tool_value(res, f"{m.group(1)}.{m.group(2)}")
-        if val is None or isinstance(val, (dict, list)):
-            return ""
-        return _fmt_input_val(val)
-
-    out = _re.sub(r"\{\{(결과|계산)\.([^}]+)\}\}", _replace_tool_text, out)
-
-    # 그 외 {{키}} → meta[키] (빈 문자열)
-    def _replace_meta(m: _re.Match) -> str:
-        key = m.group(1)
-        return str(meta.get(key, ""))
-
-    out = _re.sub(r"\{\{(\w+)\}\}", _replace_meta, out)
+    pattern = r"\{\{기간_시작\}\}(?P<sep>\s*~\s*)\{\{기간_끝\}\}(?P<year> 귀속)?|\{\{(?P<key>\w+)(?:\.(?P<path>[^}]+))?\}\}"
+    out = _re.sub(pattern, replace, t)
 
     # 법인명 등이 비어 끝에 남은 구분점(' · ') 제거
     out = _re.sub(r"\s*·\s*$", "", out)
@@ -476,6 +452,8 @@ def render_form_sheet(ws, tpl: dict, res: dict | None, input_map: dict[str, Any]
         ws.row_dimensions[int(row_s)].height = h
 
     # ── 셀 채우기 (문구) — fill_text 사용, 셀 단위 fill 적용 ──
+    from .workbook_blend import as_text
+
     for mc in tpl.get("cells", []):
         rng_s = mc["r"]
         txt = fill_text(mc.get("t"), res=res, meta=meta)
@@ -493,6 +471,7 @@ def render_form_sheet(ws, tpl: dict, res: dict | None, input_map: dict[str, Any]
             c1, c2 = rng_s.split(":")
             ws.merge_cells(rng_s)
             ws[c1].value = txt
+            as_text(ws[c1])
             ws[c1].alignment = Alignment(horizontal=al, vertical="center", wrap_text=True)
             ws[c1].font = font
             if cell_fill is not None:
@@ -502,6 +481,7 @@ def render_form_sheet(ws, tpl: dict, res: dict | None, input_map: dict[str, Any]
                         ws.cell(ri, ci).fill = fill
         else:
             ws[rng_s].value = txt
+            as_text(ws[rng_s])
             ws[rng_s].alignment = Alignment(horizontal=al, vertical="center", wrap_text=True)
             ws[rng_s].font = font
             if cell_fill is not None:

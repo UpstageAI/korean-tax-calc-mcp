@@ -68,7 +68,9 @@ def _ssl_ctx():
 
 def urllib_transport(url, timeout=60):
     with urllib.request.urlopen(url, timeout=timeout, context=_ssl_ctx()) as r:
-        return r.read()
+        from ...security import bounded_read
+
+        return bounded_read(r, 50 * 1024 * 1024)
 
 
 class DartClient:
@@ -121,7 +123,9 @@ class DartClient:
         if os.path.exists(path):
             self.cache_hits += 1
             with open(path, "rb") as f:
-                raw = f.read()
+                from ...security import bounded_read
+
+                raw = bounded_read(f)
             return raw if binary else json.loads(raw.decode("utf-8"))
         if not self.key:
             raise DartStop(KEY_GUIDE)

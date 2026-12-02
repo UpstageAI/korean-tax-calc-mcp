@@ -15,29 +15,22 @@ Fetcher = Callable[[str, dict], dict]   # (path, params) -> json
 
 
 def _key() -> str | None:
-    k = os.environ.get("VWORLD_KEY")
-    if k:
-        return k
-    for p in (os.path.join(os.getcwd(), ".env"), os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".env")):
-        try:
-            for ln in open(p, encoding="utf-8"):
-                if ln.startswith("VWORLD_KEY="):
-                    v = ln.split("=", 1)[1].strip()
-                    if v:
-                        return v
-        except OSError:
-            pass
-    return None
+    return os.environ.get("VWORLD_KEY")
 
 
 def vworld_fetch(path: str, params: dict) -> dict:
     key = _key()
     if not key:
-        raise RuntimeError("VWORLD_KEY가 없음 — vworld.kr 회원가입 → 오픈API → 인증키 발급(활용 API에 '국가중점API' 포함) 뒤 .env에 VWORLD_KEY= 로 넣으세요. 키 없이 쓰려면 공시가격을 직접 넣으세요(unlisted_stock_valuation의 assets 기준시가)")
+        raise RuntimeError("VWORLD_KEY가 없음 — vworld.kr 회원가입 → 오픈API → 인증키 발급(활용 API에 '국가중점API' 포함) 뒤 환경변수 VWORLD_KEY로 설정하세요. 키 없이 쓰려면 공시가격을 직접 넣으세요(unlisted_stock_valuation의 assets 기준시가)")
     q = {**params, "key": key}
     url = f"{VWORLD}{path}?" + urllib.parse.urlencode(q, safe=":,")
-    with urllib.request.urlopen(url, timeout=20) as r:
-        return json.loads(r.read().decode("utf-8"))
+    from ..security import bounded_read, mask_secrets
+
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return json.loads(bounded_read(r).decode("utf-8"))
+    except (OSError, ValueError) as e:
+        raise RuntimeError(mask_secrets(str(e))) from None
 
 
 def _walk(o, pred):

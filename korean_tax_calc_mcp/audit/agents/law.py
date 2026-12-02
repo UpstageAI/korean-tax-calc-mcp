@@ -63,7 +63,9 @@ def _get(path, query):
     try:
         with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "korean-tax-audit-mcp"}),
                                     context=CTX, timeout=20) as r:
-            raw = r.read()
+            from ...security import bounded_read
+
+            raw = bounded_read(r)
     except Exception as e:
         raise RuntimeError(_mask_oc(str(e))) from None      # 원래 예외(주소를 든 HTTPError 등)를 이어 붙이지 않는다
     if isinstance(raw, (bytes, bytearray)):

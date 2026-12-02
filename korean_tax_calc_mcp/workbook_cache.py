@@ -84,6 +84,8 @@ class _Ref:
     __slots__ = ("ws", "r1", "c1", "r2", "c2")
 
     def __init__(self, ws, r1, c1, r2, c2):
+        if (r2 - r1 + 1) * (c2 - c1 + 1) > 20_000:
+            raise _Unsupported("범위가 너무 큼")
         self.ws, self.r1, self.c1, self.r2, self.c2 = ws, r1, c1, r2, c2
 
     @property
