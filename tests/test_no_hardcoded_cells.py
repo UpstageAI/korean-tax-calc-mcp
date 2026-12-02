@@ -10,7 +10,7 @@
 - '계산값 숫자': 수식이 아닌 숫자로 들어간 계산 칸 — 별지26(을) 경과일수, 별지26(갑) ⑪ 적수·⑬, 별지50(을) ③감소·④증가,
   별지34 부도어음 비망가액 나눔(㉛·㉜). 원장 금액·지분율·기초잔액 같은 입력 사실 숫자는 대상 아님.
 """
-import json, pathlib, re, shutil
+import json, pathlib, re
 import openpyxl, pytest
 from openpyxl.utils import range_boundaries
 from test_form_templates import build, recalc
@@ -62,7 +62,7 @@ def test_target_cells_are_formulas(books):
     assert not bad, bad[:20]
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_target_values_unchanged(books, tmp_path):
     by_set = {}
     for g in GOLD:
@@ -77,7 +77,7 @@ def test_target_values_unchanged(books, tmp_path):
     assert not bad, bad[:20]
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_check_cells_still_match(books, tmp_path):
     bad = []
     for i, p in books.items():

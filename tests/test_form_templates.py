@@ -1,14 +1,14 @@
 """엑셀 법정서식 그대로(서식 틀 + 값 채우기) 1단계 정답 테스트. 작성 Claude 2026-10-25 (docs/SPEC_form_templates.md).
 값은 가상 사례(가람정밀, 2025) 손 검산."""
-import json, pathlib, re, shutil, subprocess
+import json, pathlib, re
 import openpyxl
 import pytest
 from test_gold_gaps5 import ENT as MARKET_LEDGER, REV as MARKET_REV, VOUCHER
 from tests._helpers import call as c
+from tests._recalc import recalc as recalculate_file, recalc_available
 
 CALLS = json.loads((pathlib.Path(__file__).parent / "data" / "workbook_forms_calls.json").read_text(encoding="utf-8"))
 GAP, EUL = "별지23(갑) 기업업무추진비", "별지23(을) 기업업무추진비"
-soffice = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 
 
 def build(d, calls, **kw):
@@ -20,15 +20,14 @@ def build(d, calls, **kw):
 
 def recalc(path, d):
     out = pathlib.Path(d) / "re"
-    subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), path], check=True, capture_output=True, timeout=180)
-    return openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    return openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
 
 
 @pytest.fixture(scope="module")
 def demo(tmp_path_factory):
     d = tmp_path_factory.mktemp("tpl")
     path = build(d, CALLS)
-    return openpyxl.load_workbook(path), (recalc(path, d) if shutil.which("soffice") else None)
+    return openpyxl.load_workbook(path), (recalc(path, d) if recalc_available() else None)
 
 
 def test_sheet_order(demo):
@@ -54,7 +53,7 @@ def test_template_layout(demo):
     assert ws["D6"].border.left.style == "thin" and ws["A6"].border.left.style == "medium"
 
 
-@soffice
+@pytest.mark.recalc
 def test_values_after_recalc(demo):
     _, calc = demo
     ws = calc[GAP]
@@ -68,7 +67,7 @@ def test_values_after_recalc(demo):
     assert len(checks) >= 6 and set(checks) == {"일치"}
 
 
-@soffice
+@pytest.mark.recalc
 @pytest.mark.parametrize("year, ledger, want", [
     (2025, MARKET_LEDGER, {22: 9000000, 23: 0, 24: 0, 25: 9000000, 27: 16600000}),
     (2024, MARKET_LEDGER, {22: 9000000, 25: 7840000, 27: 17760000}),

@@ -6,6 +6,7 @@
 """
 import ast
 import os
+import sys
 
 PKG = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "korean_tax_calc_mcp"))
 FILES = ["engine/calc_tp_screen.py"] + [os.path.join("engine/kr_comparables", f) for f in os.listdir(os.path.join(PKG, "engine", "kr_comparables")) if f.endswith(".py")]
@@ -46,6 +47,6 @@ def test_no_practice_threshold_constants():
 def test_check_catches_a_planted_constant(tmp_path, monkeypatch):
     p = tmp_path / "x.py"
     p.write_text('DEFAULT_RULES = {"mix_max_diff": 0.2, "independence_legal_pct": 50}\n', encoding="utf-8")
-    monkeypatch.setattr(__import__(__name__), "PKG", str(tmp_path))
-    monkeypatch.setattr(__import__(__name__), "FILES", ["x.py"])
+    monkeypatch.setattr(sys.modules[__name__], "PKG", str(tmp_path))
+    monkeypatch.setattr(sys.modules[__name__], "FILES", ["x.py"])
     assert _violations() == ["x.py:1 DEFAULT_RULES['mix_max_diff']"]

@@ -10,7 +10,7 @@
   ⑩ 120,000,000, ⑪ 0, ⑫ 120,000,000(손금산입). ⑲ 450,000,000, ⑳ 20,000,000, ㉑ = 500,000,000 − 450,000,000 + 20,000,000 = 70,000,000.
 DC 전환자 설정 전 충당금(⑤): ⑨ = ④ − ⑤ − ⑥ − ⑦ − ⑧이므로 그 몫은 다른 직원 퇴직금 지급과 한도 계산에 쓰지 않는다(서식 작성방법 2~4).
 """
-import openpyxl, pytest, shutil
+import openpyxl, pytest
 from test_form_templates import build, c, recalc
 
 S32, S33 = "별지32 퇴직급여충당금", "별지33 퇴직연금부담금"
@@ -85,7 +85,7 @@ def test_dc_transferred_kept_apart_from_payment_and_limit():
     assert k["추계액기준_연금한도"] == 300_000_000              # 300,000,000 − (20,000,000 − 20,000,000) − 0
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_form_sheet_values_and_checks(tmp_path):
     path = build(tmp_path, [{"tool": "retirement_allowance_adjustment", "args": ARGS}])
     wb = recalc(path, tmp_path)

@@ -1,9 +1,10 @@
 """0.44.0 원천징수이행상황신고서 집계 도구와 서식 틀(2026-11-13, Claude).
 원문: 소득세법 시행규칙 별지 제21호서식 <개정 2025. 3. 21.> 제1쪽·작성방법(제2쪽·제3쪽), 소득세법 제128조, 시행령 제185조(2025.12.31. 기준).
 손계산: 작성방법 3.나(환급할 세액은 총합계에 넣지 않고 ⑮일반환급), 3.다(근로소득 세액 가감계 = A01+A02+A03+A06), 3.라3)(조정대상 환급세액을 코드 순서대로 충당)."""
-import pathlib, shutil, subprocess
+import pathlib
 import openpyxl, pytest
 from korean_tax_calc_mcp import server as S
+from tests._recalc import recalc as recalculate_file
 
 SHEET = "원천 별지21 이행상황신고서"
 MAY = dict(year=2025, month=5, lines=[
@@ -60,7 +61,7 @@ def test_rejections():
     assert "error" in f(**{**FEB, "prior_refund_claimed": 300_000})
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="수식 재계산에 LibreOffice 필요")
+@pytest.mark.recalc
 def test_form_sheet_recalculated(tmp_path):
     r = _fn(S.export_workbook)(title="w", calls=[{"label": "이행상황신고서", "tool": "withholding_return", "args": FEB}], output_dir=str(tmp_path))
     assert r["결과"]["오류_call"] == [] and SHEET in r["결과"]["시트"]
@@ -68,8 +69,7 @@ def test_form_sheet_recalculated(tmp_path):
     assert "별지 제21호서식" in raw["A1"].value and raw["D9"].value == "A01" and raw["D39"].value == "A99" and raw["D15"].value == "A10"
     assert raw["F9"].value == "=호출1_A01_총지급액" and raw["G15"].value == "=G9+G10+G11+G14"      # A10 세액 = A01+A02+A03+A06
     out = pathlib.Path(tmp_path) / "re"
-    subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), r["결과"]["파일"]], check=True, capture_output=True, timeout=180)
-    ws = openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)[SHEET]
+    ws = openpyxl.load_workbook(recalculate_file(r["결과"]["파일"], out), data_only=True)[SHEET]
     assert (ws["E39"].value, ws["F39"].value, ws["G39"].value, ws["H39"].value) == (23, 444_000_000, 1_410_000, 20_000)
     assert (ws["J39"].value, ws["K39"].value, ws["L39"].value) == (700_000, 710_000, 20_000)
     assert ws["I43"].value == 700_000 and ws["K43"].value == 0                      # ⑱, ⑳

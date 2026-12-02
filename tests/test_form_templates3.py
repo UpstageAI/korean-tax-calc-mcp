@@ -1,19 +1,19 @@
 """법정서식 3단계(부가·종소) 정답 테스트. 작성 Claude 2026-10-25 (docs/SPEC_form_templates3.md). 값은 가상 사례 손 검산."""
-import copy, re, shutil
+import copy, re
 import openpyxl
 import pytest
 from test_form_templates import CALLS, build, recalc, c
+from tests._recalc import recalc_available
 
 V22, V63, V64, IDIV, IWAGE = ("부가 별지22 공제받지못할매입세액", "부가 계산근거 공통사용재화", "부가 계산근거 일괄양도",
                               "종소 배당·이자소득명세서", "종소 근로소득명세서")
-soffice = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 
 
 @pytest.fixture(scope="module")
 def demo(tmp_path_factory):
     d = tmp_path_factory.mktemp("tpl3")
     path = build(d, CALLS)
-    return openpyxl.load_workbook(path), (recalc(path, d) if shutil.which("soffice") else None)
+    return openpyxl.load_workbook(path), (recalc(path, d) if recalc_available() else None)
 
 
 def test_all_demo_calls_have_forms(demo):
@@ -25,7 +25,7 @@ def test_all_demo_calls_have_forms(demo):
     assert "2025년 제1기" in raw[V22]["A3"].value and "대표 갑 금융소득" in raw[IDIV]["A3"].value
 
 
-@soffice
+@pytest.mark.recalc
 def test_vat_values(demo):
     _, calc = demo
     w = calc[V63]
@@ -34,7 +34,7 @@ def test_vat_values(demo):
     assert [calc[V64].cell(r, 3).value for r in (10, 12, 13, 14)] == [400000000, 300000000, 30000000, 200000000]
 
 
-@soffice
+@pytest.mark.recalc
 def test_income_values(demo):
     raw, calc = demo
     w = calc[IDIV]

@@ -1,8 +1,9 @@
 """0.43.0 부가가치세 신고서 본표(별지 제21호서식 제1쪽 ① 신고내용) 서식 틀(2026-11-13, Claude).
 원문: 부가가치세법 시행규칙 별지 제21호서식 <개정 2025. 7. 4.>(2026.1.2. 시행본 PDF 제1쪽)·<개정 2026. 3. 20.> 제1쪽 — (1)~(30) 칸 배치 같음."""
-import pathlib, shutil, subprocess
+import pathlib
 import openpyxl, pytest
 from korean_tax_calc_mcp import server as S
+from tests._recalc import recalc as recalculate_file, recalc_available
 
 M = 1_000_000
 SHEET = "부가 별지21 신고서"
@@ -22,10 +23,9 @@ def book(tmp_path_factory):
     assert r["결과"]["오류_call"] == [] and SHEET in r["결과"]["시트"], r
     path = r["결과"]["파일"]
     re = None
-    if shutil.which("soffice"):
+    if recalc_available():
         out = pathlib.Path(d) / "re"
-        subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), path], check=True, capture_output=True, timeout=180)
-        re = openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+        re = openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
     return openpyxl.load_workbook(path), re, _fn(S.vat_return_general)(**ARGS)
 
 
@@ -51,7 +51,7 @@ def test_inputs_named(book):
     assert names["가산세액_계"] == 120_000 and names["과세연도"] == 2025
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="수식 재계산에 LibreOffice 필요")
+@pytest.mark.recalc
 def test_recalculated_values_match_tool(book):
     _, re, r = book
     ws, f = re[SHEET], r["서식"]
