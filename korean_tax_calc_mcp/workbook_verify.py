@@ -393,13 +393,13 @@ def verify_workbook_impl(path: str, checks=None, annotate: bool = True, output_d
     if not path or not str(path).lower().endswith((".xlsx", ".xlsm")):
         return err(f"path가 xlsx 파일이 아님 — '{path}'")
     try:
-        path = spreadsheet_file(path, {".xlsx", ".xlsm"})
+        path = spreadsheet_file(path, {".xlsx", ".xlsm"}, allow_local_absolute=True)
     except (TypeError, ValueError, OSError) as e:
         return err(f"path가 xlsx 파일이 아님 또는 접근이 거부됨: {e}")
     except Exception as e:
         return err(f"통합 문서를 열지 못함({type(e).__name__})")
     try:
-        out_dir = workspace_path(output_dir or path.parent) if annotate else path.parent
+        out_dir = workspace_path(output_dir, allow_local_absolute=True) if annotate and output_dir else path.parent
     except (ValueError, OSError) as e:
         return err(f"output_dir: {e}")
     if annotate and not os.path.isdir(out_dir):

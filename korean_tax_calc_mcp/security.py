@@ -9,21 +9,24 @@ MAX_FILE_BYTES = 32 * 1024 * 1024
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
 
-def workspace_path(path):
+def workspace_path(path, *, allow_local_absolute=False):
     if HTTP_MODE.get():
         raise ValueError("HTTP 모드에서는 서버 파일 경로를 사용할 수 없습니다")
     configured = os.environ.get("KTCM_WORK_DIR")
+    requested = Path(path)
+    if allow_local_absolute and not configured and requested.is_absolute():
+        return requested.resolve()
     root = Path(configured or ".").expanduser().resolve()
     if not configured and root.parent == root:
         root = (Path.home() / "korean-tax-calc-mcp").resolve()
-    resolved = (root / Path(path).expanduser()).resolve()
+    resolved = (root / requested.expanduser()).resolve()
     if not resolved.is_relative_to(root):
         raise ValueError("허용 작업 폴더 밖의 경로입니다")
     return resolved
 
 
-def input_file(path, extensions):
-    p = workspace_path(path)
+def input_file(path, extensions, *, allow_local_absolute=False):
+    p = workspace_path(path, allow_local_absolute=allow_local_absolute)
     if p.suffix.lower() not in extensions or not p.is_file():
         raise ValueError("지원하는 형식의 일반 파일이 필요합니다")
     if p.stat().st_size > MAX_FILE_BYTES:
@@ -89,10 +92,10 @@ def mask_secrets(message):
     return re.sub(r"([?&](?:key|oc)=)[^&\s]+", r"\1***", message, flags=re.IGNORECASE)
 
 
-def spreadsheet_file(path, extensions):
+def spreadsheet_file(path, extensions, *, allow_local_absolute=False):
     from zipfile import ZipFile
 
-    file = input_file(path, extensions)
+    file = input_file(path, extensions, allow_local_absolute=allow_local_absolute)
     if file.suffix.lower() != ".csv":
         with ZipFile(file) as archive:
             members = archive.infolist()

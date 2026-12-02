@@ -652,7 +652,7 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
     from .security import workspace_path
 
     try:
-        output_dir = workspace_path(output_dir)
+        output_dir = workspace_path(output_dir, allow_local_absolute=True)
     except (ValueError, OSError) as e:
         return {"error": "입력 확인 필요 — output_dir이 허용되지 않음", "안내": str(e)}
     if not os.path.isdir(output_dir):
