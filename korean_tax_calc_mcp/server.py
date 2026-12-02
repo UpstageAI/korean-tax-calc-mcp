@@ -809,24 +809,50 @@ def _guard(fn):
     return w
 
 
+class AccountingCorrection(BaseModel):
+    overpaid_tax: Annotated[int, Field(ge=0, description="제58조의3 대상 과다납부세액 원금(원)")]
+    available_tax: Annotated[list[WON], Field(min_length=1, description="경정 사업연도부터 연속된 공제 가능 법인세액(원). 선순위 공제·감면 적용 후 법인세액, 여력이 없으면 0")]
+    prior_amended_tax: Annotated[int, Field(ge=0, description="같은 회계처리 관련 경정 사업연도 전 수정신고 납부세액 합계(원)")] = 0
+
+
 @mcp.tool(annotations=CALC)
 @_guard
-def corporate_tax(base: WON, year: YEAR,
+def corporate_tax(base: Annotated[int | None, Field(ge=0, description="과세표준(원). 경정 공제만 계산하면 null")], year: YEAR,
                   months: Annotated[int, Field(description="사업연도 월수(1년 미만이면 1~11)")] = 12,
-                  small_rental_corp: Annotated[bool, Field(description="법인세법 제60조의2제1항제1호 법인(부동산임대업이 주된 사업인 소규모 법인 등 성실신고확인대상)이면 true — 2025 사업연도부터 200억 이하 구간 세율이 19%(2026년 20%)")] = False) -> dict:
+                  small_rental_corp: Annotated[bool, Field(description="법인세법 제60조의2제1항제1호 법인(부동산임대업이 주된 사업인 소규모 법인 등 성실신고확인대상)이면 true — 2025 사업연도부터 200억 이하 구간 세율이 19%(2026년 20%)")] = False,
+                  accounting_correction: Annotated[AccountingCorrection | None, Field(description="사실과 다른 회계처리 경정 공제(선택): overpaid_tax, available_tax, prior_amended_tax(선택). year는 경정일이 속하는 사업연도")] = None) -> dict:
     """Corporate tax calculated tax amount (corporate income tax) from tax base and rate table, prorated for short years (법인세 산출세액).
     법인세 산출세액(사업연도 과세표준 × 세율표, 1년 미만 사업연도 월할 환산). 언제: 법인세 신고·세무조정에서 과세표준이 정해졌을 때 산출세액을 구한다.
 입력: 과세표준(과세표준, 원) → base, 사업연도(2016~2026) → year, 월수(1~12) → months, 성실신고확인대상 소규모 법인(제60조의2제1항제1호) 여부 → small_rental_corp.
 결과: 산출세액·과세표준·사업연도·월수와 근거(법인세법 제55조제1항·제2항). 세율표는 사업연도별(2016~2017, 2018~2022, 2023~2025, 2026)로 다르고,
-  소규모 법인 세율(제55조제1항제2호)은 2025.1.1. 이후 개시 사업연도부터 적용. Corporate income tax on a tax base for a fiscal year (rate table, prorated for short fiscal years)."""
+  소규모 법인 세율(제55조제1항제2호)은 2025.1.1. 이후 개시 사업연도부터 적용.
+  사실과 다른 회계처리 경정 공제만 계산하려면 base=null, year=경정일이 속한 사업연도,
+  accounting_correction={overpaid_tax, available_tax, prior_amended_tax?}를 입력한다. 법인세법 제58조의3 요건을 충족한 원금 한 건에 대해
+  수정신고 우선공제와 연도별 공제액·이월잔액을 계산한다. 산출세액과 함께 보려면 base에 과세표준을 넣는다."""
+    credit = None
+    credit_basis = ""
+    if accounting_correction is not None:
+        correction = AccountingCorrection.model_validate(accounting_correction)
+        credit = C.accounting_correction_credit(year, **correction.model_dump())
+        credit_basis = f"법인세법 제58조의3①·②, 제59조①4호 ({year}년 경정 사업연도)"
+    if base is None:
+        if credit is None:
+            raise ValueError("과세표준 또는 사실과 다른 회계처리 경정 공제 입력 필요")
+        return _ok(credit, credit_basis)
+
     _chk.int_range("months", months, 1, 12, "사업연도 월수 ")
     결과 = {"산출세액": C.corp_tax(base, year, months, small_rental=small_rental_corp), "과세표준": base, "사업연도": year, "월수": months}
+    citation = ("법인세법 제55조①2호(성실신고확인대상 소규모 법인 세율)·제55조②(1년 미만)·제60조의2①1호"
+                if small_rental_corp and year >= 2025 else "법인세법 제55조(세율)·제55조②(1년 미만)")
+    if credit is not None:
+        결과["사실과다른회계처리_경정공제"] = credit
+        citation += f" / {credit_basis}"
     if not small_rental_corp:
-        return _ok(결과, "법인세법 제55조(세율)·제55조②(1년 미만)")
+        return _ok(결과, citation)
     결과["소규모법인_세율"] = year >= 2025
     주의 = (["법인세법 제55조①2호 세율(200억원 이하 19%, 2026년부터 20%) 적용 — 제60조의2①1호 요건(부동산임대업 주된 사업 등, 시행령 제97조의4②)은 호출자 판정"] if year >= 2025
             else ["성실신고확인대상 소규모 법인의 별도 세율(제55조①2호)은 2025.1.1. 이후 개시 사업연도부터 — 이 사업연도는 일반 세율로 계산"])
-    return _ok(결과, "법인세법 제55조①2호(성실신고확인대상 소규모 법인 세율)·제55조②(1년 미만)·제60조의2①1호" if year >= 2025 else "법인세법 제55조(세율)·제55조②(1년 미만)", 주의=주의)
+    return _ok(결과, citation, 주의=주의)
 
 
 @mcp.tool(annotations=CALC)
@@ -4463,7 +4489,7 @@ def vat_supply_timing(
         "거래 목록 [{이름?, 종류, 인도일?(재화 인도·이용가능일, 용역은 완료일), 대가?: [{약정일, 금액, 구분?('계약금'|'중도금'|'잔금')}], "
         "공급가액?(대가 목록이 없을 때), 선적일?(수출), 확정일?(조건부·기한부 판매, 위탁판매수출은 공급가액 확정일), 인도일?(외국인도수출·위탁가공무역·원료반출은 외국에서 인도되는 날), 국고_선금급?(bool), "
         "세금계산서?: [{발급일, 금액?, 수령일?(대가 받은 날), 청구지급시기_별도기재?(bool), 지급시기?(계약서상 지급일), 공급받는자_조기환급?(bool)}]}]. "
-        "종류: 수출(직수출, 선적일)·중계무역·보세구역반출(선적일)·위탁판매수출(확정일)·외국인도수출·위탁가공무역·원료반출(인도일)·일반판매·할부·장기할부·중간지급조건부·완성도기준지급·계속적공급(전력 등)·조건부판매·수출, 용역·용역_장기할부·용역_중간지급조건부·용역_완성도기준지급·용역_계속적공급"))],
+        "종류: 직매장반출(반출일)·사업상증여(증여일)·수출(직수출, 선적일)·중계무역·보세구역반출(선적일)·위탁판매수출(확정일)·외국인도수출·위탁가공무역·원료반출(인도일)·일반판매·할부·장기할부·중간지급조건부·완성도기준지급·계속적공급(전력 등)·조건부판매·수출, 용역·용역_장기할부·용역_중간지급조건부·용역_완성도기준지급·용역_계속적공급"))],
     business: Annotated[Literal["일반", "간이"], Field(description="사업자 구분 — '일반'(과세기간 1·2기, 예정신고기간 1.1~3.31·7.1~9.30) 또는 '간이'(과세기간 1년, 예정부과기간 1.1~6.30)")] = "일반",
     period: Annotated[str | None, Field(description="조회 기간(선택). 일반: 'YYYY-1기 예정'·'YYYY-1기 확정'(4.1~6.30)·'YYYY-2기'(과세기간 전체). 간이: 'YYYY' 또는 'YYYY 예정부과'")] = None,
 ) -> dict:
@@ -4477,7 +4503,10 @@ def vat_supply_timing(
       선발급 특례(법 제17조) 공급분 연도별 — 2017까지 제1항은 '동시에' 발급, 제3항은 청구·지급시기 별도기재+30일 모두 / 2018 제3항 별도기재+(30일 또는 과세기간 내 지급 확인) /
       2019~2021 제3항 30일 약정 또는 과세기간 내 공급시기 도래+지급 확인 / 2022~ 지급 확인 요건 삭제(부칙 제6조). 장기할부·계속적 공급은 제4항(영 제30조) 발급일.
       세금계산서 짝짓기(발급일 순): 공급시기 당일 발급분, 수령일이 있으면 이미 지난 공급시기분(지연발급)을 먼저 채우고 공급시기는 그대로 — 남는 금액만 뒤 공급시기의 선발급 특례로 판정. 대가 한 부분은 세금계산서 한 번만 짝지음.
-    미지원(입력 확인 필요): 상품권·가공·무인판매기·보세구역·위탁판매·간주공급, 선적일 외 수출(중계무역·외국인도 등), 부동산 임대·선불 연회비(영 제29조제2항), 외국항행용역, 폐업일 의제, 공급시기 후 발급 가산세.
+    국내 판매 목적 직매장반출(타사업장반출): 반출일, 반출가액(또는 취득가액과 가산액), 주사업장_총괄납부·사업자단위과세·세금계산서_발급및신고(선택 bool).
+    국내 사업상증여: 증여일, 매입세액공제(bool), 시가 또는 감가상각(구분·취득가액·취득일), 취득구분(선택: 자기매입|사업양수|수출영세율).
+      주된거래_대가포함 또는 시행령20조_제외(견본품 등)인 경우 true로 입력하면 합계에서 제외. 감가상각 간주시가는 일반과세 기준.
+    미지원(입력 확인 필요): 상품권·가공·무인판매기·보세구역·위탁판매·그 밖의 간주공급, 선적일 외 수출(중계무역·외국인도 등), 부동산 임대·선불 연회비(영 제29조제2항), 외국항행용역, 폐업일 의제, 공급시기 후 발급 가산세.
     결과: 기간별_과세표준·조회기간_과세표준, 거래별 공급시기·금액·신고기간·사유·근거, 판단(요건 경계 계산)."""
     from .engine import calc_vat_timing as VT
     try:
@@ -4513,7 +4542,10 @@ def vat_supply_timing(
             계산식.append({"이름": "조회기간_과세표준", "식": "+".join(조회행), "값": r["조회기간_과세표준"], "설명": f"조회기간 {r['조회기간']} 귀속 합계"})
         else:
             계산식_입력.append({"이름": "조회기간_과세표준", "값": 0, "설명": f"조회기간 {r['조회기간']} 귀속 공급 없음"})
-    return _ok(r, "부가가치세법 제15조·제16조·제17조, 시행령 제28조·제29조·제30조, 시행규칙 제17조~제20조, 제5조①·제48조①·제66조①",
+    basis = "부가가치세법 제15조·제16조·제17조, 시행령 제28조·제29조·제30조, 시행규칙 제17조~제20조, 제5조①·제48조①·제66조①"
+    if any(str(tx.get("종류", "")).replace(" ", "") in VT.DEEMED_KINDS for tx in transactions):
+        basis += " / 간주공급: 부가가치세법 제10조③·⑤·제29조③4·5호, 시행령 제20조·제28조④·제60조①·제66조"
+    return _ok(r, basis,
                거래별=rows, 판단=판단, 계산식_입력=계산식_입력, 계산식=계산식)
 
 
@@ -8403,6 +8435,7 @@ def depreciation_adjustment(
     fy_start: Annotated[str | None, Field(description="사업연도 개시일(YYYY-MM-DD), 생략하면 year-01-01")] = None,
     fy_end: Annotated[str | None, Field(description="사업연도 종료일(YYYY-MM-DD), 생략하면 year-12-31")] = None,
     tax_exempt: Annotated[bool, Field(description="당기 법인세를 면제·감면받았는지(영 제30조 감가상각의제)")] = False,
+    observed_disallowed: Annotated[int | None, Field(ge=0, description="역산할 때만 입력: 관측한 당기 상각부인액(원). prior_book_value 필수. expensed_capex·repair_total은 생략")] = None,
 ) -> dict:
     """Corporate tax depreciation adjustment: depreciation limit vs book depreciation per asset (감가상각 시부인).
     법인세 감가상각 시부인 — 개별 자산별 상각범위액과 회사계상액 비교(법인세법 제23조, 시행령 제26조·제28조·제30조·제31조·제32조).
@@ -8418,10 +8451,28 @@ def depreciation_adjustment(
   in_service_date — 기중 취득·사용개시일(월할, 1개월 미만은 1개월).
   fy_start·fy_end — 사업연도(12개월만 지원).
   tax_exempt — 법인세 면제·감면 여부.
+  observed_disallowed — 수선비 역산. 한 자산의 당기 수선비 전액을 손비로 계상하고 예외 적용 전 자본적 성격인 경우,
+    순방향 시부인과 일치하는 수선비의 원 단위 범위를 반환한다. prior_book_value 필수, expensed_capex·repair_total 생략.
+    유일한 금액 또는 가능한 범위(주기적 수선으로 상한이 없으면 가능_최대=null)를 반환하며, 일치하는 금액이 없으면 해 없음을 표시한다.
 기타 무형자산(영 제24조제1항제2호차목, 대통령령 제35350호 부칙 제6조: 2025.2.28.이 속하는 사업연도에 감가상각하는 경우부터): asset_class='기타무형자산'.
   신고(method='정액법', useful_life=기업회계기준 내용연수 n년) → 취득가액 × 경과월수 ÷ (n×12). 무신고 → 취득가액 ÷ 5(5년 균등).
   그 전 사업연도, 무신고분의 사업연도 중 사용개시(월할 방법 미확정)는 범위 밖으로 돌려줌.
 결과: 세무조정(상각부인액 유보, 추인·감가상각의제 △유보)·상각범위액·회사계상액·기말 상각부인누계액·세무상 미상각잔액·판단·근거. 사실이 빠지거나 맞지 않으면 error와 필요 입력을 돌려주고 계산하지 않음."""
+    if observed_disallowed is not None:
+        if prior_book_value is None or expensed_capex != 0 or repair_total is not None:
+            raise ValueError("수선비 역산에는 prior_book_value 필요, expensed_capex·repair_total 생략")
+        if asset_class in ("무형자산", "기타무형자산"):
+            raise ValueError("수선비 역산은 유형자산 지원")
+        if in_service_date and not (fy_start or f"{year}-01-01") <= in_service_date <= (fy_end or f"{year}-12-31"):
+            raise ValueError("사용 개시일은 해당 사업연도 중 날짜")
+        return C.reverse_deemed_repair(
+            year, method, acquisition_cost, booked_depreciation, observed_disallowed,
+            prior_book_value, periodic_repair, useful_life=useful_life, rate=rate,
+            asset_class=asset_class, accumulated_dep_begin=accumulated_dep_begin,
+            accumulated_dep_end=accumulated_dep_end, prior_deemed_capex=prior_deemed_capex,
+            prior_disallowed=prior_disallowed, in_service_date=in_service_date, fy_start=fy_start,
+            fy_end=fy_end, tax_exempt=tax_exempt,
+        )
     r = C.depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
                                    useful_life, rate, asset_class,
                                    accumulated_dep_begin, accumulated_dep_end,
@@ -12296,10 +12347,10 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "결손금": ["income_loss_offset", "loss_carryforward_limit"], "이월결손금": ["loss_carryforward_limit", "income_loss_offset"],
     "연금저축": ["pension_account_withdrawal", "pension_income"], "연금수령한도": ["pension_account_withdrawal"], "IRP": ["pension_account_withdrawal"],
     "퇴직금": ["retirement_income_tax", "retirement_allowance_adjustment"], "퇴직소득": ["retirement_income_tax"],
-    "감가상각": ["depreciation_adjustment"], "대손": ["bad_debt_adjustment", "bad_debt_allowance", "vat_bad_debt_credit"],
+    "감가상각": ["depreciation_adjustment"], "수선비 역산": ["depreciation_adjustment"], "즉시상각의제": ["depreciation_adjustment"], "대손": ["bad_debt_adjustment", "bad_debt_allowance", "vat_bad_debt_credit"],
     "재고자산": ["inventory_valuation_adjustment"], "업무용승용차": ["business_car_expense"], "법인차": ["business_car_expense"],
     "기부금": ["donation_limit"], "최저한세": ["minimum_tax", "minimum_tax_adjustment"], "외국납부세액": ["foreign_tax_credit"],
-    "재해손실": ["disaster_loss_credit"], "부당행위": ["unfair_transaction", "deemed_interest"], "특수관계": ["related_judge", "kinship_check"],
+    "사실과 다른 회계처리": ["corporate_tax"], "재해손실": ["disaster_loss_credit"], "부당행위": ["unfair_transaction", "deemed_interest"], "특수관계": ["related_judge", "kinship_check"],
     "친족": ["kinship_check"], "일감몰아주기": ["tunnelling_gift_nts", "tunnelling_gift", "dominant_shareholder"],
     "가산세": ["underreporting_penalty", "late_payment_penalty", "invoice_penalty"], "납부지연": ["late_payment_penalty"],
     "원천징수 납부지연": ["withholding_late_payment_penalty"], "원천징수 납부지연가산세": ["withholding_late_payment_penalty"],
@@ -12327,7 +12378,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "매출에누리": ["vat_tax_base_adjustments"], "판매장려금": ["vat_tax_base_adjustments"], "매출할인": ["vat_tax_base_adjustments"],
     "의제매입": ["vat_deemed_input_credit"], "농산물": ["vat_deemed_input_credit"], "간이과세": ["simplified_vat_return", "vat_simplified_taxpayer"],
     "신용카드매출": ["vat_card_sales_credit"], "일괄공급": ["bundled_supply_split"], "토지 건물 안분": ["bundled_supply_split"],
-    "공급시기": ["vat_supply_timing"], "장기할부": ["vat_supply_timing"], "중간지급조건부": ["vat_supply_timing"],
+    "공급시기": ["vat_supply_timing"], "직매장반출": ["vat_supply_timing"], "사업상증여": ["vat_supply_timing", "vat_deemed_supply_items"], "장기할부": ["vat_supply_timing"], "중간지급조건부": ["vat_supply_timing"],
     "완성도기준": ["vat_supply_timing"], "선발급": ["vat_supply_timing"], "세금계산서 먼저": ["vat_supply_timing"],
     "예정신고 귀속": ["vat_supply_timing"], "과세기간 귀속": ["vat_supply_timing"],
     "비거주자": ["nonresident_withholding"], "원천징수": ["withholding_tax", "nonresident_withholding", "daily_worker_withholding"],

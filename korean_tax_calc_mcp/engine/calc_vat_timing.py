@@ -27,7 +27,7 @@
   관하여는 제17조제3항제2호의 개정규정에도 불구하고 종전의 규정에 따른다').
 - ④(영 제30조 1~3호): 공급시기 전 발급하면 발급한 때 — 2016~2026 같음.
 
-지원하지 않는 것(입력 확인 필요로 멈춤): 상품권·가공·무인판매기·보세구역·임치물·위탁판매·간주공급(법 제10조), 부동산 임대(간주임대료)·선불 연회비 등 영 제29조②, 외국항행용역(영 제30조4호), 폐업일 의제(영 제28조⑨·제29조③),
+지원하지 않는 것(입력 확인 필요로 멈춤): 상품권·가공·무인판매기·보세구역·임치물·위탁판매·그 밖의 간주공급(법 제10조), 부동산 임대(간주임대료)·선불 연회비 등 영 제29조②, 외국항행용역(영 제30조4호), 폐업일 의제(영 제28조⑨·제29조③),
 시설물·권리 사용 용역(법 제16조①2호), 2016년 이전·2026년 이후 공급분.
 """
 
@@ -52,6 +52,7 @@ _KIND = {
     "용역_완성도기준지급": ("용역", "완성도"), "용역_완성도기준": ("용역", "완성도"),
     "용역_계속적공급": ("용역", "계속"), "용역_계속공급": ("용역", "계속"),
 }
+DEEMED_KINDS = {"직매장반출", "타사업장반출", "사업상증여"}
 KINDS = sorted(_KIND)
 
 # 수출 형태별 공급시기 — 부가가치세법 시행령 제28조제6항·제31조제1항. 선적일 외 수출 유형.
@@ -431,6 +432,83 @@ def _apply_invoices(tx, i, parts, 영30, 간이, 판단):
     return out + [{k: v for k, v in p.items() if k != "미발급"} for p in pool if p["금액"] > 0]
 
 
+def _deemed_parts(tx, i, kind, 간이):
+    from .calc_vat import vat_deemed_supply_items
+
+    transfer = kind != "사업상증여"
+    event = "반출일" if transfer else "증여일"
+    day = _d(tx.get(event), f"거래{i} {event}")
+    if day is None:
+        raise InputError(f"거래{i}: {event} 필요")
+    if not FIRST <= day <= LAST:
+        raise InputError(f"거래{i}: 간주공급은 2016~2026년 거래 지원")
+    if tx.get("반출", "국내") != "국내":
+        raise InputError(f"거래{i}: 국내 간주공급만 지원")
+    if tx.get("대가") or tx.get("세금계산서") or tx.get("세금계산서_발급일"):
+        raise InputError(f"거래{i}: 간주공급의 대가·세금계산서 발급일 입력은 지원하지 않음")
+
+    def amount(value, key):
+        if type(value) is not int or value < 0:
+            raise InputError(f"거래{i}: {key}는 0 이상의 정수(원)로 입력")
+        return value
+
+    def flag(key, default=False):
+        value = tx.get(key, default)
+        if not isinstance(value, bool):
+            raise InputError(f"거래{i}: {key}에 true 또는 false 필요")
+        return value
+
+    excluded = None
+    item = dict(tx, 항목=tx.get("이름") or f"거래{i}")
+    if transfer:
+        basis = "부가가치세법 제10조③·제15조①·제29조③5호, 시행령 제28조④ 표 2·제60조①"
+        total_payment = flag("주사업장_총괄납부")
+        invoiced = flag("세금계산서_발급및신고")
+        if flag("사업자단위과세") or (total_payment and not invoiced):
+            excluded = "사업자단위과세 또는 발급·신고 요건을 충족하지 않은 주사업장 총괄납부"
+        item["거래"] = "타사업장반출"
+        if excluded is None:
+            if tx.get("가산액") is not None and tx.get("취득가액") is None:
+                raise InputError(f"거래{i}: 가산액과 함께 취득가액 필요")
+            value = tx.get("반출가액", tx.get("공급가액"))
+            if value is None and tx.get("취득가액") is not None:
+                value = amount(tx["취득가액"], "취득가액") + amount(tx.get("가산액", 0), "가산액")
+            item["금액"] = amount(value, "반출가액 또는 취득가액")
+    else:
+        basis = "부가가치세법 제10조①·⑤·제15조①·제29조③4호·⑪, 시행령 제20조·제28조④ 표 3·제66조"
+        item.update(거래=kind)
+        exempt_gift = flag("견본_광고선전물") or flag("시행령20조_제외")
+        if flag("주된거래_대가포함") or exempt_gift:
+            excluded = "주된 거래의 대가에 포함되거나 시행령 제20조의 제외 대상"
+        elif not flag("매입세액공제", None) and tx.get("취득구분", "자기매입") == "자기매입":
+            excluded = "매입세액 공제받지 않은 자기매입 재화"
+        if excluded is None and item.get("감가상각") is not None:
+            if 간이:
+                raise InputError(f"거래{i}: 감가상각자산 간주시가는 일반과세자의 경과 과세기간 기준만 지원")
+            asset = item["감가상각"]
+            if not isinstance(asset, dict):
+                raise InputError(f"거래{i}: 감가상각은 객체로 입력")
+            if asset.get("구분") not in ("건물", "구축물", "기타"):
+                raise InputError(f"거래{i}: 감가상각 구분은 건물·구축물·기타 중 하나")
+            amount(asset.get("취득가액"), "감가상각 취득가액")
+            acquired = _d(asset.get("취득일"), f"거래{i} 감가상각 취득일")
+            if acquired is None or acquired > day:
+                raise InputError(f"거래{i}: 감가상각 취득일은 증여일 이하여야 함")
+            if asset.get("공급일") and _d(asset["공급일"], f"거래{i} 감가상각 공급일") != day:
+                raise InputError(f"거래{i}: 감가상각 공급일과 증여일이 다름")
+            item["감가상각"] = dict(asset, 취득일=acquired.isoformat(), 공급일=day.isoformat())
+
+    basis += f" ({day.isoformat()} 거래 기준)"
+    if excluded is not None:
+        return f"{kind} (공급 제외)", [], [{"항목": kind, "결론": excluded, "근거": basis}]
+    if not transfer and item.get("시가") is not None:
+        amount(item["시가"], "시가")
+    result = vat_deemed_supply_items(f"{day.year}-{1 if day.month <= 6 else 2}", [item])
+    if "error" in result:
+        raise InputError(" / ".join(result.get("문제", [result["error"]])))
+    return kind, [{"공급시기": day, "금액": result["과세표준"], "사유": f"재화의 {event}", "근거": basis}], []
+
+
 def judge(transactions, 사업자="일반", period=None):
     if 사업자 not in ("일반", "간이", "일반과세자", "간이과세자"):
         raise InputError("사업자 — '일반' 또는 '간이'")
@@ -469,8 +547,11 @@ def judge(transactions, 사업자="일반", period=None):
         if not isinstance(tx, dict):
             raise InputError(f"거래{n}: 거래 한 건을 {{키: 값}} 꼴의 객체로 넣으세요(도구 설명의 transactions 항목 키)")
         name = tx.get("이름") or f"거래{n}"
-        형태, parts, 판단, 영30 = _base_parts(tx, n)
-        parts = _apply_invoices(tx, n, parts, 영30, 간이, 판단)
+        if kind in DEEMED_KINDS:
+            형태, parts, 판단 = _deemed_parts(tx, n, kind, 간이)
+        else:
+            형태, parts, 판단, 영30 = _base_parts(tx, n)
+            parts = _apply_invoices(tx, n, parts, 영30, 간이, 판단)
         merged = {}
         for p in parts:
             if p["공급시기"] < FIRST:

@@ -1989,6 +1989,84 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
     return {"결과": 결과, "계산": 계산, "판단": 판단_목록, "산식": 계산_근거}
 
 
+def reverse_deemed_repair(year, method, acquisition_cost, booked_depreciation,
+                          observed_disallowed, prior_book_value, periodic_repair=False, **options):
+    """비용 처리한 자본적 성격의 수선비 전액이 해당 자산의 당기 수선비 총액인 경우."""
+    from bisect import bisect_left, bisect_right
+
+    if min(acquisition_cost, booked_depreciation, observed_disallowed, prior_book_value) < 0:
+        raise ValueError("금액은 0원 이상")
+
+    def forward(repair):
+        return depreciation_adjustment(
+            year, method, acquisition_cost, booked_depreciation,
+            expensed_capex=repair, prior_book_value=prior_book_value,
+            periodic_repair=periodic_repair, **options,
+        )
+
+    baseline = forward(0)
+    if "error" in baseline:
+        return baseline
+    if not 0 < baseline["계산"]["상각률"] < 1:
+        raise ValueError("수선비 역산에는 0 초과 1 미만 상각률 필요")
+
+    def disallowed(repair):
+        return forward(repair)["결과"]["상각부인액"]
+
+    if baseline["결과"]["상각부인액"] > observed_disallowed:
+        lowest = highest = None
+    elif periodic_repair:
+        lowest, highest = (0, None) if baseline["결과"]["상각부인액"] == observed_disallowed else (None, None)
+    else:
+        # 두 상각방법 모두 상각범위액의 증가폭은 수선비 증가폭 이하이다.
+        # 정률법 잔존가액 가산이 끝나는 경계에서는 상각부인액이 위로 뛸 수 있다.
+        upper = max(1, observed_disallowed)
+        while disallowed(upper) <= observed_disallowed:
+            upper *= 2
+        candidates = range(upper + 1)
+        lowest = bisect_left(candidates, observed_disallowed, key=disallowed)
+        highest = bisect_right(candidates, observed_disallowed, key=disallowed) - 1
+        if highest < lowest:
+            lowest = highest = None
+
+    status = "해 없음" if lowest is None else "금액 확정" if lowest == highest else "복수 가능"
+    result = {"판정": status, "수선비": lowest if status == "금액 확정" else None,
+              "가능_최소": lowest, "가능_최대": highest}
+    if status == "금액 확정":
+        check = forward(lowest)
+        result.update(즉시상각의제액=check["계산"]["즉시상각의제액"],
+                      상각범위액=check["결과"]["상각범위액"],
+                      상각부인액=check["결과"]["상각부인액"])
+    citation = ("법인세법 제23조①, 시행령 제26조②·⑥·⑦·⑨·제31조①~③" if year < 2019
+                else "법인세법 제23조①·④2호, 시행령 제26조②·⑥·⑦·⑨·제31조②·③")
+    return {"결과": result, "근거": f"{citation} ({year}년 사업연도)"}
+
+
+def accounting_correction_credit(correction_year, overpaid_tax, available_tax,
+                                prior_amended_tax=0):
+    """제58조의3 대상 과납액 한 건의 수정신고 우선공제와 사업연도별 이월."""
+    if not 2021 <= correction_year <= 2026:
+        raise ValueError("경정 사업연도는 2021~2026년 지원")
+    if not available_tax:
+        raise ValueError("경정 사업연도부터 연속된 공제 전 법인세액을 입력")
+    if any(type(amount) is not int or amount < 0
+           for amount in (overpaid_tax, prior_amended_tax, *available_tax)):
+        raise ValueError("세액은 0 이상의 정수(원)로 입력")
+    limit = overpaid_tax // 5
+    initial_credit = min(limit, prior_amended_tax)
+    balance = overpaid_tax - initial_credit
+    rows = []
+    for year, tax in enumerate(available_tax, correction_year):
+        credit = min(tax, limit, balance)
+        rows.append({"사업연도": year, "기초잔액": balance, "공제전_법인세액": tax,
+                     "공제액": credit, "공제후_법인세액": tax - credit,
+                     "이월잔액": balance - credit})
+        balance -= credit
+    return {"사업연도별_한도": limit, "수정신고_우선공제": initial_credit,
+            "수정신고_공제후세액": prior_amended_tax - initial_credit,
+            "사업연도별": rows, "이월잔액": balance}
+
+
 def foreign_tax_credit(year, base, base_includes_grossup, method, countries, months=12):
     """법인세 외국납부세액공제(직접·간주·간접, 국가별 한도, 한도초과 이월).
 
