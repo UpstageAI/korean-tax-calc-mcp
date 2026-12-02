@@ -88,6 +88,8 @@ class _Book:
         import openpyxl
         from .workbook_cache import XlError, evaluate_workbook
         self.wb = openpyxl.load_workbook(path)
+        if any(ws.max_row > 50_000 or ws.max_column > 1024 for ws in self.wb.worksheets):
+            raise ValueError("통합 문서 행 또는 열 수 상한을 초과했습니다")
         cached = openpyxl.load_workbook(path, data_only=True)
         calc, skipped = evaluate_workbook(self.wb)
         self.skipped = {(s, c): why for s, c, why in skipped}
@@ -386,9 +388,20 @@ def verify_workbook_impl(path: str, checks=None, annotate: bool = True, output_d
         return err("checks가 비어 있음 — 대조할 칸을 하나 이상(또는 auto=true)")
     if len(checks) > MAX_CHECKS:
         return err(f"checks가 {MAX_CHECKS}개를 넘음")
-    if not path or not os.path.isfile(path) or not str(path).lower().endswith((".xlsx", ".xlsm")):
+    from .security import spreadsheet_file, workspace_path
+
+    if not path or not str(path).lower().endswith((".xlsx", ".xlsm")):
         return err(f"path가 xlsx 파일이 아님 — '{path}'")
-    out_dir = output_dir or os.path.dirname(os.path.abspath(path))
+    try:
+        path = spreadsheet_file(path, {".xlsx", ".xlsm"}, allow_local_absolute=True)
+    except (TypeError, ValueError, OSError) as e:
+        return err(f"path가 xlsx 파일이 아님 또는 접근이 거부됨: {e}")
+    except Exception as e:
+        return err(f"통합 문서를 열지 못함({type(e).__name__})")
+    try:
+        out_dir = workspace_path(output_dir, allow_local_absolute=True) if annotate and output_dir else path.parent
+    except (ValueError, OSError) as e:
+        return err(f"output_dir: {e}")
     if annotate and not os.path.isdir(out_dir):
         return err(f"output_dir이 폴더가 아님 — '{out_dir}'")
     try:
@@ -782,7 +795,8 @@ def _annotate(book: _Book, rows, unchecked, summary, extra, out_dir, base, en, s
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     fpath = unique_path(out_dir, sanitize(base))
-    wb.save(fpath)
+    with open(fpath, "xb") as stream:
+        wb.save(stream)
     # 원본에 저장돼 있던 값은 그대로 되써 넣고(다른 프로그램이 계산한 값 보존), 값이 없던 수식 칸은 다시 계산한 값으로 채운다
     prefer: dict[str, dict[str, Any]] = {}
     for (sheet, coord), v in book.cached.items():

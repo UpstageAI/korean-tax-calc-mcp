@@ -21,15 +21,12 @@ def _sanitize_name(s: str) -> str:
 def _unique_path(dir_path: str, base_name: str, ext: str = ".xlsx") -> str:
     """이미 있으면 (2), (3)… 접미사를 붙여 새 경로 반환."""
     safe = _sanitize_name(base_name)
-    candidate = os.path.join(dir_path, safe + ext)
-    if not os.path.exists(candidate):
-        return candidate
-    n = 2
-    while True:
-        candidate = os.path.join(dir_path, f"{safe} ({n}){ext}")
-        if not os.path.exists(candidate):
+    for n in range(1, 1001):
+        suffix = "" if n == 1 else f" ({n})"
+        candidate = os.path.join(dir_path, safe + suffix + ext)
+        if not os.path.lexists(candidate):
             return candidate
-        n += 1
+    raise ValueError("사용할 수 있는 출력 파일명이 없습니다")
 
 
 def _flatten_args(args, prefix: str = "") -> list[tuple[str, Any]]:
@@ -426,7 +423,7 @@ def _유보_기초(last_call, calls: list, 결과들: list) -> dict[str, int]:
 def _eq_strings(obj, out: set) -> set:
     """중첩 dict·list에서 '='로 시작하는 문자열을 모은다."""
     if isinstance(obj, str):
-        if obj.startswith("="):
+        if obj.lstrip().startswith(("=", "+", "-", "@")) or obj.startswith(("\t", "\r", "\n")):
             out.add(obj)
     elif isinstance(obj, dict):
         for k, v in obj.items():
@@ -442,6 +439,8 @@ def _labels_as_text(wb, sources) -> int:
     """openpyxl은 '='로 시작하는 문자열을 수식으로 저장한다. 도구 결과·입력에서 온 문구('= 순손익액' 같은 산출 과정 라벨)는
     수식이 아니므로 문자열 칸(앞 따옴표 표시)으로 바꾼다. 서버가 만든 수식은 '=' 뒤에 공백을 두지 않으므로 '= '로 시작하는 칸도 문구로 본다.
     바꾼 칸 수를 돌려준다."""
+    from .workbook_blend import as_text
+
     texts = _eq_strings(sources, set())
     n = 0
     for ws in wb.worksheets:
@@ -449,10 +448,10 @@ def _labels_as_text(wb, sources) -> int:
             for c in row:
                 v = c.value
                 # quotePrefix가 켜진 칸은 앞서 글로 적은 칸 — 값을 다시 적으며(영문 표기 등) 수식으로 바뀌었으면 글로 되돌린다
-                if c.data_type == "f" and isinstance(v, str) and (v in texts or v.startswith("= ") or c.quotePrefix):
-                    c.data_type = "s"
-                    c.quotePrefix = True
-                    n += 1
+                if isinstance(v, str) and (v in texts or v.startswith("= ") or c.quotePrefix):
+                    was_quoted = c.quotePrefix and c.data_type == "s"
+                    as_text(c)
+                    n += int(c.quotePrefix and not was_quoted)
     return n
 
 
@@ -650,6 +649,12 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
         return {"error": "입력 확인 필요 — calls가 30개 초과", "안내": "최대 30개까지"}
     if output_dir is None or output_dir == "":
         return {"error": "입력 확인 필요 — output_dir 없음", "안내": "output_dir을 지정하세요"}
+    from .security import workspace_path
+
+    try:
+        output_dir = workspace_path(output_dir, allow_local_absolute=True)
+    except (ValueError, OSError) as e:
+        return {"error": "입력 확인 필요 — output_dir이 허용되지 않음", "안내": str(e)}
     if not os.path.isdir(output_dir):
         return {"error": "입력 확인 필요 — output_dir이 폴더가 아님", "안내": f"'{output_dir}'은(는) 폴더가 아님"}
 
@@ -2404,7 +2409,8 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
     # ── 저장 ──
     base = filename if filename else title
     fpath = _unique_path(output_dir, base)
-    wb.save(fpath)
+    with open(fpath, "xb") as stream:
+        wb.save(stream)
     # ── 수식 칸에 계산 값(캐시 값)을 써 넣음 — 휴대폰 뷰어·미리보기는 수식을 다시 계산하지 않아 값이 없으면 0·빈칸으로 보임 ──
     from .workbook_cache import fill_cached_values, uncached_warning
     try:

@@ -74,16 +74,19 @@ def _upstage_key():
     import os
     return os.environ.get("UPSTAGE_API_KEY")
 
+from .security import HTTP_MODE, mask_secrets
+
+
 def _pdf_guard(fn):
     """PDF 도구용 가드: 키 없으면 mode=host_ai로 로컬 추출, 있으면 solar_cloud."""
     @functools.wraps(fn)
     def w(*a, **k):
-        if not _upstage_key():
-            return _host_ai_response(k.get("pdf_path", ""), fn.__name__)
         try:
+            if not _upstage_key():
+                return _host_ai_response(a[0] if a else k.get("pdf_path", ""), fn.__name__)
             return fn(*a, **k)
         except Exception as e:
-            return {"error": str(e), "안내": "PDF 처리 중 오류 — 문서 형식·내용을 확인하세요"}
+            return {"error": mask_secrets(str(e)), "안내": "PDF 처리 중 오류 — 문서 형식·내용을 확인하세요"}
     return w
 
 
@@ -585,56 +588,93 @@ from .result_en import english_result as _english_result
 _re_iso = re.compile(r"\d{4}-\d{2}-\d{2}")
 _NO_TIDY = frozenset({"export_workbook", "verify_workbook", "find_tool"})   # 파일·검색 결과 — 금액 표기 정리 대상 아님
 
-_CALL_MEMO: dict[str, int] = {}   # key → 호출 횟수 (최근 500개만 보관, 초과 시 오래된 것부터 삭제)
+from collections import OrderedDict
+from contextvars import ContextVar
+from threading import Lock
+
+CALL_LOG_MAX = 300
+
+
+class _CallHistory:
+    def __init__(self):
+        self.memo = OrderedDict()
+        self.log = OrderedDict()
+        self.keys = {}
+        self.sequence = 0
+        self.lock = Lock()
+
+    def repeat_count(self, key):
+        with self.lock:
+            count = self.memo.get(key, 0) + 1
+            self.memo[key] = count
+            while len(self.memo) > 500:
+                self.memo.popitem(last=False)
+            return count
+
+
+_LOCAL_HISTORY = _CallHistory()
+_CALL_HISTORY = ContextVar("call_history", default=_LOCAL_HISTORY)
+_call_tool_original = mcp.call_tool
+
+
+async def _call_tool_with_history(name, arguments, context=None):
+    is_http = HTTP_MODE.get() or (context is not None and context.request_context.request is not None)
+    if not is_http:
+        return await _call_tool_original(name, arguments, context)
+    # Store history on the SDK session so session expiry releases it.
+    if context is None:
+        history = _CALL_HISTORY.get()
+        if history is _LOCAL_HISTORY:
+            history = _CallHistory()
+    else:
+        # MCP 2.3 constructs a fresh ServerSession proxy for each request.
+        connection = context.session._connection
+        history = getattr(connection, "_ktcm_call_history", None)
+        if history is None:
+            history = connection._ktcm_call_history = _CallHistory()
+    reset = _CALL_HISTORY.set(history)
+    transport = HTTP_MODE.set(True)
+    try:
+        return await _call_tool_original(name, arguments, context)
+    finally:
+        HTTP_MODE.reset(transport)
+        _CALL_HISTORY.reset(reset)
+
+
+mcp.call_tool = _call_tool_with_history
 
 
 def _reset_call_memo() -> None:
-    """테스트용: 호출 메모 초기화(모듈 수준, 도구 아님)."""
-    _CALL_MEMO.clear()
-
-
-def _call_key(fn_name: str, args: tuple, kwargs: dict) -> str:
-    """프로세스 안에서 같은 호출을 식별하기 위한 정규화 키."""
-    return _json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True, ensure_ascii=False, default=str)
-
-
-# ── 호출 기록(호출_id): 계산 도구 결과마다 짧은 번호를 붙이고 그 호출의 도구·입력·결과를 프로세스 메모리에 보관 ──
-# verify_workbook이 {cell, call: "c7"}만으로 대조하게 하는 장치. 같은 도구 + 같은 입력은 같은 번호. 상한을 넘으면 오래된 것부터 버림.
-# 기록은 프로세스 공용(세션별로 나누지 않음) — 통합 문서 도구가 서버의 파일 경로를 읽는 것과 같이, 한 사람이 자기 컴퓨터에서 쓰는 구성을 전제로 한다.
-import threading as _threading
-from collections import OrderedDict as _OrderedDict
-
-CALL_LOG_MAX = 300
-_CALL_LOG: "_OrderedDict[str, dict]" = _OrderedDict()   # 호출_id → {tool, args, data}
-_CALL_LOG_KEYS: dict[tuple, str] = {}                    # (도구, 정규화한 입력) → 호출_id
-_CALL_LOG_LOCK = _threading.Lock()
-_CALL_SEQ = 0
+    with _LOCAL_HISTORY.lock:
+        _LOCAL_HISTORY.memo.clear()
 
 
 def _reset_call_log() -> None:
-    """테스트용: 호출 기록 초기화(모듈 수준, 도구 아님)."""
-    global _CALL_SEQ
-    with _CALL_LOG_LOCK:
-        _CALL_LOG.clear()
-        _CALL_LOG_KEYS.clear()
-        _CALL_SEQ = 0
+    with _LOCAL_HISTORY.lock:
+        _LOCAL_HISTORY.log.clear()
+        _LOCAL_HISTORY.keys.clear()
+        _LOCAL_HISTORY.sequence = 0
+
+
+def _call_key(fn_name: str, args: tuple, kwargs: dict) -> str:
+    return _json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True, ensure_ascii=False, default=str)
 
 
 def _record_call(tool: str, key: tuple, args: dict, data: dict) -> str:
-    global _CALL_SEQ
-    with _CALL_LOG_LOCK:
-        cid = _CALL_LOG_KEYS.get(key)
-        if cid in _CALL_LOG:
-            _CALL_LOG.move_to_end(cid)
-            _CALL_LOG[cid]["data"] = data
+    history = _CALL_HISTORY.get()
+    with history.lock:
+        cid = history.keys.get(key)
+        if cid in history.log:
+            history.log.move_to_end(cid)
+            history.log[cid]["data"] = data
             return cid
-        _CALL_SEQ += 1
-        cid = f"c{_CALL_SEQ}"
-        _CALL_LOG[cid] = {"tool": tool, "args": args, "data": data, "_key": key}
-        _CALL_LOG_KEYS[key] = cid
-        while len(_CALL_LOG) > CALL_LOG_MAX:
-            _, old = _CALL_LOG.popitem(last=False)
-            _CALL_LOG_KEYS.pop(old["_key"], None)
+        history.sequence += 1
+        cid = f"c{history.sequence}"
+        history.log[cid] = {"tool": tool, "args": args, "data": data, "_key": key}
+        history.keys[key] = cid
+        while len(history.log) > CALL_LOG_MAX:
+            _, old = history.log.popitem(last=False)
+            history.keys.pop(old["_key"], None)
         return cid
 
 
@@ -643,14 +683,16 @@ def call_record(call_id) -> dict | None:
     text = str(call_id).strip().lower()
     if text.isdigit():
         text = "c" + text
-    with _CALL_LOG_LOCK:
-        return _CALL_LOG.get(text)
+    history = _CALL_HISTORY.get()
+    with history.lock:
+        return history.log.get(text)
 
 
 def call_records() -> list[tuple[str, dict]]:
     """보관된 호출 기록 전체(오래된 것부터)."""
-    with _CALL_LOG_LOCK:
-        return list(_CALL_LOG.items())
+    history = _CALL_HISTORY.get()
+    with history.lock:
+        return list(history.log.items())
 
 
 # 계산 도구 결과의 공통 꼬리 — 계산 근거·보고용 Excel은 직접 짜고, 금액 칸은 verify_workbook으로 대조(법정서식만 export_workbook)
@@ -687,7 +729,7 @@ def _arg_path(a: tuple, k: dict, value: str) -> str:
 
 def _friendly_error(e: Exception, a: tuple, k: dict) -> str:
     """파이썬 원문 오류(날짜·숫자 변환)를 무엇이 틀렸고 무엇을 넣으면 되는지로 바꾼다. 해당 없으면 원래 문구."""
-    msg = str(e)
+    msg = mask_secrets(str(e))
     m = _PY_DATE_ERR.search(msg)
     if m:
         v = m.group(1) if m.group(1) is not None else m.group(2)
@@ -737,12 +779,7 @@ def _guard(fn):
         except ValueError as e:
             return {"error": f"입력 오류: {e}"}
         key = (fn.__name__, _call_key(fn.__name__, a, k))
-        count = _CALL_MEMO.get(key, 0) + 1
-        _CALL_MEMO[key] = count
-        # 최근 500개 초과분 정리(가장 오래된 키부터 제거)
-        if len(_CALL_MEMO) > 500:
-            for _ in range(len(_CALL_MEMO) - 500):
-                _CALL_MEMO.pop(next(iter(_CALL_MEMO)))
+        count = _CALL_HISTORY.get().repeat_count(key)
         repeat = count >= 2
         try:
             inner = _attach_pay_amount(fn.__name__, fn(*a, **k))
@@ -752,10 +789,10 @@ def _guard(fn):
         except _NoYearTable as e:
             r = {"error": str(e), "주의": "연도표 없는 해는 추정 계산하지 않음"}
         except (ValueError, KeyError, TypeError) as e:
-            r = {"error": f"입력 오류: {_friendly_error(e, a, k)}"}
+            r = {"error": f"입력 오류: {mask_secrets(_friendly_error(e, a, k))}"}
         except Exception as e:
             # Pydantic ValidationError 등 프레임워크 검증 오류 — 문제 필드명을 결과에 포함
-            msg = str(e)
+            msg = mask_secrets(str(e))
             r = {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [msg]}
         if isinstance(r, dict) and "결과" in r and "error" not in r and fn.__name__ not in _NO_EXCEL_TAIL:
             args = dict(k)
@@ -7836,7 +7873,7 @@ def vat_foreign_currency_base(context: Annotated[str, Field(description="맥락:
     try:
         r = _fn(context, items)
     except ValueError as e:
-        msg = str(e)
+        msg = mask_secrets(str(e))
         if "지급방식" in msg:
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [msg],
@@ -7872,7 +7909,7 @@ def vat_reverse_charge(year: Annotated[int, Field(description="귀속연도(2016
     try:
         r = V.vat_reverse_charge(year, items, taxable_supply=taxable_supply, exempt_supply=exempt_supply)
     except ValueError as e:
-        msg = str(e)
+        msg = mask_secrets(str(e))
         if "용도" in msg or "공급자" in msg:
             # 허용값 추출
             import re
@@ -8511,7 +8548,12 @@ def main():
     a = p.parse_args()
     if a.http:
         import uvicorn
-        uvicorn.run(mcp.streamable_http_app(streamable_http_path="/mcp", host=a.host), host=a.host, port=a.port)
+        from .security import http_app
+        try:
+            app = http_app(mcp, a.host)
+        except ValueError as e:
+            p.error(str(e))
+        uvicorn.run(app, host=a.host, port=a.port)
     else:
         mcp.run("stdio")
 

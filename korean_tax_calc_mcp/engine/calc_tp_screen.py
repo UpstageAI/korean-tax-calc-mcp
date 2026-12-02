@@ -13,7 +13,6 @@
   값·출처는 조문 MCP transfer_pricing_guide. screens가 없으면 법정 기준(S1a 50%, 둘 이상)만.
 """
 import csv
-import os
 from fractions import Fraction
 
 from .calc_tp import _quantile, quartile_sensitivity, QM_ALL, norm_qm, median_of, method_info
@@ -77,19 +76,35 @@ def _pct(x, d=3):
 
 def load_rows(file_path=None, rows=None, column_map=None):
     """CSV/XLSX(첫 시트, 첫 행 머리글) 또는 행 목록. column_map으로 DB 열 이름을 표준 열에 연결."""
+    from itertools import islice
+    from ..security import spreadsheet_file
+
+    max_rows = 50_000
     if rows is None:
         if not file_path:
             raise ValueError("file_path 또는 rows 중 하나 필요")
-        p = os.path.expanduser(file_path)
-        if p.lower().endswith((".xlsx", ".xlsm")):
+        p = spreadsheet_file(file_path, {".xlsx", ".xlsm", ".csv"})
+        if p.suffix.lower() in {".xlsx", ".xlsm"}:
             from openpyxl import load_workbook
-            ws = load_workbook(p, read_only=True, data_only=True).worksheets[0]
-            it = ws.iter_rows(values_only=True)
-            head = [str(h).strip() if h is not None else "" for h in next(it)]
-            rows = [dict(zip(head, r)) for r in it if any(v is not None for v in r)]
+
+            book = load_workbook(p, read_only=True, data_only=True, keep_links=False)
+            try:
+                ws = book.worksheets[0]
+                if (ws.max_column or 0) > 256 or (ws.max_row or 0) > max_rows + 1:
+                    raise ValueError("통합 문서 행 또는 열 수 상한을 초과했습니다")
+                it = ws.iter_rows(values_only=True, max_col=ws.max_column or 256)
+                head = [str(h).strip() if h is not None else "" for h in next(it, ())]
+                records = list(islice(it, max_rows + 1))
+                if len(records) > max_rows:
+                    raise ValueError("입력 행 수 상한을 초과했습니다")
+                rows = [dict(zip(head, r)) for r in records if any(v is not None for v in r)]
+            finally:
+                book.close()
         else:
-            with open(p, encoding="utf-8-sig", newline="") as f:
-                rows = list(csv.DictReader(f))
+            with p.open(encoding="utf-8-sig", newline="") as f:
+                rows = list(islice(csv.DictReader(f), max_rows + 1))
+    if len(rows) > max_rows:
+        raise ValueError("입력 행 수 상한을 초과했습니다")
     cmap = column_map or {}
     return [{cmap.get(k, k): v for k, v in r.items()} for r in rows]
 
