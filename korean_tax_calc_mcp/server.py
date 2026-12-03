@@ -3374,6 +3374,59 @@ def vat_deemed_rent(deposit: WON, days: Annotated[int, Field(description="과세
 
 @mcp.tool(annotations=CALC)
 @_guard
+def vat_housing_land_rent_split(
+    period: Annotated[str, Field(description="공급분 과세기간(YYYY-1·YYYY-2) 또는 그 기간의 공급일(YYYY-MM-DD)")],
+    housing_area: Annotated[float, Field(description="상시주거용 주택 연면적(㎡, 지하층·지상층 주차용·주민공동시설 제외)")],
+    footprint_area: Annotated[float, Field(description="전체 건물 정착면적(㎡)")],
+    total_land_area: Annotated[float, Field(description="전체 임대 토지 면적(㎡)")],
+    land_value: Annotated[int, Field(description="토지 안분 가액(원, 신고기간 종료일 현재 기준시가)")],
+    building_value: Annotated[int, Field(description="건물 안분 가액(원, 신고기간 종료일 현재 기준시가)")],
+    days: Annotated[int, Field(description="신고기간 중 임대 일수(1~184일, 해당 과세기간 일수 이내)")],
+    urban_area: Annotated[bool, Field(description="도시지역이면 true(5배), 도시지역 밖이면 false(10배)")] = True,
+    commercial_area: Annotated[float, Field(description="함께 설치된 과세 사업용 건물 면적(㎡)")] = 0.0,
+    housing_footprint_area: Annotated[float | None, Field(description="주택 정착면적(㎡). 겸용주택 구분 과세 시 생략하면 연면적 비율로 안분")] = None,
+    value_basis: Annotated[Literal["감정평가가액", "기준시가", "장부가액", "취득가액"], Field(description="입력한 가액의 기준명")] = "기준시가",
+    mode: Annotated[Literal["일괄임대", "분리임대"], Field(description="임대료·보증금이 통합 약정인지 계약별 별도 약정인지")] = "일괄임대",
+    rent: Annotated[int, Field(description="일괄임대의 해당 신고기간 임대료 합계(부가세 제외 원)")] = 0,
+    deposit: Annotated[int, Field(description="일괄임대 보증금(원)")] = 0,
+    housing_rent: Annotated[int, Field(description="분리임대의 주택 임대료(부가세 제외 원)")] = 0,
+    housing_deposit: Annotated[int, Field(description="분리임대의 주택 보증금(원)")] = 0,
+    commercial_rent: Annotated[int, Field(description="분리임대의 상가 임대료(부가세 제외 원)")] = 0,
+    commercial_deposit: Annotated[int, Field(description="분리임대의 상가 보증금(원)")] = 0,
+    commercial_direct_fee: Annotated[int, Field(description="상가 전용 청소비·관리비 등 전액 과세 요금(부가세 제외 원)")] = 0,
+    rate: Annotated[float | str | None, Field(description="정기예금이자율(예: 0.015). 생략 시 연도표")] = None,
+) -> dict:
+    """VAT apportionment for residential and commercial rent and lease deposits (주택 부수토지 임대료 안분).
+    언제: 주택 부수토지가 면세 면적을 넘거나 주택과 상가가 섞인 겸용주택의 임대료·보증금을 과세와 면세로 안분할 때 사용한다.
+    입력: 과세기간 또는 공급일, 건물·토지 면적, 안분 가액, 기간 임대 일수, 약정별 임대료·보증금.
+    결과: 과세표준, 건물·토지별 과세공급가액, 상가 계약 전액과세 공급가액, 면세공급가액, 부가가치세.
+    범위: 2016~2026년 상시주거용 주택, 일정 면적·보증금. 토지임대부 분양주택 특례는 별도 검토.
+    """
+    negative = _neg_err(*(
+        (name, value, "임대 금액") for name, value in (
+            ("rent", rent), ("deposit", deposit), ("housing_rent", housing_rent),
+            ("housing_deposit", housing_deposit), ("commercial_rent", commercial_rent),
+            ("commercial_deposit", commercial_deposit), ("commercial_direct_fee", commercial_direct_fee),
+        )
+    ))
+    if negative:
+        return {**negative, "필요 입력": [problem.split("=", 1)[0] for problem in negative["문제"]]}
+    result = V.housing_land_rent_split(
+        period=period, housing_area=housing_area, footprint_area=footprint_area, total_land_area=total_land_area,
+        land_value=land_value, building_value=building_value, days=days, urban_area=urban_area,
+        commercial_area=commercial_area, housing_footprint_area=housing_footprint_area, value_basis=value_basis,
+        mode=mode, rent=rent, deposit=deposit, housing_rent=housing_rent, housing_deposit=housing_deposit,
+        commercial_rent=commercial_rent, commercial_deposit=commercial_deposit,
+        commercial_direct_fee=commercial_direct_fee, rate=rate,
+    )
+    if "error" in result:
+        return result
+    return _ok(result["결과"], result["근거"], 계산=result["계산"], 판단=result["판단"],
+               산식=result["산식"], 주의=result["주의"], 한계=result["한계"])
+
+
+@mcp.tool(annotations=CALC)
+@_guard
 def vat_input_tax_deduction(period: Annotated[str, Field(description="과세기간('YYYY-1' 또는 'YYYY-2')")],
                             filing: Annotated[Literal["예정", "확정"], Field(description="예정신고 또는 확정신고")],
                             items: Annotated[list, Field(description="[{항목, 증빙, 공급가액?|공급대가?, 성격, 공급자?, 공급시기?, 발급일?, 실제공급가액?}]")]) -> dict:
@@ -12846,6 +12899,10 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "건설자금이자": ["nonbusiness_interest_disallowance"], "가수금": ["nonbusiness_interest_disallowance"], "급료 가불": ["nonbusiness_interest_disallowance"],
     "기업구매자금": ["nonbusiness_interest_disallowance"], "미지급소득 대납": ["nonbusiness_interest_disallowance"],
     "인정이자": ["deemed_interest"], "간주임대료": ["housing_deemed_rent_income", "vat_deemed_rent", "corporate_deemed_rent_income"],
+    "주택 부수토지": ["vat_housing_land_rent_split"], "겸용주택 임대": ["vat_housing_land_rent_split"],
+    "부수토지 면세 초과": ["vat_housing_land_rent_split"], "주택 임대 부가세": ["vat_housing_land_rent_split"],
+    "상가주택 월세 안분": ["vat_housing_land_rent_split"], "mixed-use rental vat": ["vat_housing_land_rent_split"],
+    "excess appurtenant land": ["vat_housing_land_rent_split"],
     "주택 임대 보증금": ["housing_deemed_rent_income"], "전세 보증금 소득세": ["housing_deemed_rent_income"], "주택임대": ["housing_rental_income", "housing_deemed_rent_income"],
     "월세": ["rent_tax_credit"], "월세 세액공제": ["rent_tax_credit"], "월세액": ["rent_tax_credit"], "rent tax credit": ["rent_tax_credit"],
     "주택임대소득": ["housing_rental_income"], "월세 소득세": ["housing_rental_income"], "분리과세 주택임대": ["housing_rental_income"],

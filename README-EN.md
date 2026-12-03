@@ -10,7 +10,7 @@
 
 **Korean tax calculations for AI agents — code, not guesses.**
 
-AI models often get tax arithmetic wrong. This server computes Korean corporate, income, VAT, withholding, international, inheritance and gift tax — and the tax adjustments behind them — in code, and attaches the statutory basis to every result. Rate and limit tables for 2016–2026; for a year without a table it stops instead of guessing. It covers foreign companies, expats and Korean subsidiaries (foreign worker flat tax, non-resident withholding, branch profits tax, exit tax and more). Ask in English: every tool description starts with an English line, and `find_tool` takes English queries. Results can be exported to a review workbook laid out as the statutory forms.
+AI models often get tax arithmetic wrong. This server computes Korean corporate, income, VAT, withholding, international, inheritance and gift tax — and the tax adjustments behind them — in code, and attaches the statutory basis to every result. It uses rate and limit tables for 2016–2026 and stops if no table is available for the requested year. It covers foreign companies, expats and Korean subsidiaries (foreign worker flat tax, non-resident withholding, branch profits tax, exit tax and more). Ask in English: every tool description starts with an English line, and `find_tool` takes English queries. Results can be exported to a review workbook laid out as the statutory forms.
 
 > Not tax advice. Results show sources and computations for review; confirm filings and appeals with a tax professional. Only the 3 PDF tools and the optional revenue-row classification in the Korean comparable candidates tool use generative AI, and their results say so — [full notices](#disclaimer)
 
@@ -243,7 +243,7 @@ Form templates were built by checking cell layout against the official form PDFs
 Click a group to expand its tools.
 
 <details>
-<summary><b>Corporate tax</b> (21)</summary>
+<summary><b>Corporate tax</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -271,7 +271,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>International tax and cross-border</b> (21)</summary>
+<summary><b>International tax and cross-border</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -299,7 +299,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax crimes and nominee property</b> (2)</summary>
+<summary><b>Tax crimes and nominee property</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -308,7 +308,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax incentives (credits, reductions) and minimum tax</b> (11)</summary>
+<summary><b>Tax incentives (credits, reductions) and minimum tax</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -326,7 +326,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Income, withholding, transfer, inheritance</b> (34)</summary>
+<summary><b>Income, withholding, transfer, inheritance</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -367,11 +367,12 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and interest</b> (20)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and refund interest</b></summary>
 
 | Tool | What it does |
 |---|---|
 | `vat_deemed_rent` | deemed rent |
+| `vat_housing_land_rent_split` | VAT apportionment of rent and deposits for housing, appurtenant land and mixed-use buildings |
 | `vat_deemed_input_credit` | deemed input credit |
 | `vat_common_input_allocation` | common input allocation |
 | `vat_simplified_taxpayer` | simplified taxpayer with optional e-filing and e-invoice issuance tax credits |
@@ -394,7 +395,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Facts and ledgers → tax adjustments</b> (18)</summary>
+<summary><b>Facts and ledgers → tax adjustments</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -437,7 +438,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax audit checks</b> (8)</summary>
+<summary><b>Tax audit checks</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -452,7 +453,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>PDF table extraction</b> (3)</summary>
+<summary><b>PDF table extraction</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -462,7 +463,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax collection</b> (1)</summary>
+<summary><b>Tax collection</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -470,7 +471,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Excel export and checking</b> (2)</summary>
+<summary><b>Excel export and checking</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -479,7 +480,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tool finder</b> (1)</summary>
+<summary><b>Tool finder</b></summary>
 
 | Tool | What it does |
 |---|---|

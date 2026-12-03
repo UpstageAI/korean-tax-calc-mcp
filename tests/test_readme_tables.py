@@ -9,7 +9,11 @@ from korean_tax_calc_mcp import server as S
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAMES = {t.name for t in asyncio.run(S.mcp.list_tools())}
-GROUP = re.compile(r"<summary><b>([^<]*?)</b>(?: \((\d+)\))?</summary>\n\n(\| (?:도구|Tool) \|.*?)</details>", re.S)
+GROUP = re.compile(
+    r"<summary><b>([^<]*?)</b>(?: \((\d+)\))?</summary>\n\n"
+    r"\| (?:도구 \| 하는 일|Tool \| What it does) \|\n(.*?)</details>",
+    re.S,
+)
 ROW = re.compile(r"^\| `([a-z_0-9]+)` \|", re.M)
 
 

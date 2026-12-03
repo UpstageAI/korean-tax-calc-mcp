@@ -18,6 +18,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Withholding tax on interest, dividends, royalties, services paid to a non-resident or foreign corporation (with treaty rate) | `nonresident_withholding` (get the treaty cap from korean-tax-mcp `treaty_withholding_rates`) |
 | Domestic withholding; monthly withholding return | `withholding_tax`, `daily_worker_withholding`, `withholding_return` |
 | VAT reverse charge on services bought from a foreign supplier without a Korean place of business | `vat_reverse_charge`; foreign-currency amounts: `vat_foreign_currency_base` |
+| Apportion VAT on rent and lease deposits for housing, appurtenant land and mixed-use buildings | `vat_housing_land_rent_split` |
 | Charging the cost of employees seconded to an overseas subsidiary | `expat_cost_recharge` |
 | Dividends from a foreign subsidiary: 95% exclusion, 100% for 2026 receipts (Restriction of Special Taxation Act Art. 23-2), or foreign tax credit | `foreign_subsidiary_dividend` |
 | Foreign tax credit — corporation / individual | `foreign_tax_credit`, `individual_foreign_tax_credit` |
@@ -55,7 +56,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Check sheet or statutory-form workbook in English for foreign readers (labels as "English (Korean)", statutory basis as English citations such as "Corporate Tax Act (법인세법) Art. 98(1)6") | `verify_workbook` with `lang="en"` for a workbook you built yourself; `export_workbook` with `lang="en"` |
 | Give English (or other wording) to labels left in Korean — re-saving the file drops the stored values (phones show 0); if it was re-saved, `verify_workbook` fills them back in | `export_workbook` with `labels={"원래 라벨": "text"}` |
 
-The table lists the main tools; `find_tool` searches the full catalog.
+The table lists the main tools; `find_tool` searches the full tool catalog.
 
 Example (invented figures) — a dividend reported at 15% where 20% applies. Call the calculator once per scenario, write the workbook yourself, then check it by call id.
 
