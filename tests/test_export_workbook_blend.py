@@ -372,6 +372,8 @@ def test_description_first_sentence_says_statutory_forms_and_where():
     assert "national_tax_refund_interest" in registered_names
     assert "registration_license_tax" in registered_names
     assert "vehicle_ownership_tax" in registered_names
+    assert {"residential_property_tax", "credit_card_deduction"} <= registered_names
+    assert "calc_acquisition_house" in registered_names
 
 
 def test_instructions_tell_to_build_then_verify_for_workings():

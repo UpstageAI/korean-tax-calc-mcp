@@ -40,11 +40,13 @@ from .engine import calc_stock_price as SP
 from .engine import calc_stock_val as SV
 from .engine import calc_official_price as OP
 from .engine import calc_building as BL
+from .engine import calc_property_tax as PT
 from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
 from .engine import calc_local_withholding_penalty as LWP
 from .engine import calc_registration_license as RL
 from .engine import calc_vehicle_tax as VT
+from .engine import calc_acquisition_house as AH
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won, exact as _exact
 from .engine import inputs as _chk
 from .engine import calc_batch0300 as B
@@ -11968,6 +11970,32 @@ def official_property_price(address: Annotated[str, Field(description="지번 �
 
 @mcp.tool(annotations=CALC)
 @_guard
+def residential_property_tax(
+    year: Annotated[int, Field(description="재산세 과세연도(6월 1일 기준, 지원 2024~2029년)")],
+    official_price: Annotated[int, Field(description="해당 주택 전체 공시가격(원), official_property_price로 조회 가능", gt=0)],
+    one_household_one_home: Annotated[bool, Field(description="과세기준일 현재 시행령 제110조의2에 따른 1세대 1주택 여부(9억원 초과도 포함)")],
+    taxed_before_2024: Annotated[bool, Field(description="이 주택에 2024년 1월 1일 전에 주택 재산세가 과세된 적이 있는지")],
+    prior_official_price: Annotated[int | None, Field(description="직전 연도 공시가격(원). 직전 연도 공시가격이 없는 주택은 null", gt=0)],
+    urban_area: Annotated[bool, Field(description="조례상 재산세 도시지역분 적용 대상이면 true(표준 0.14%)")] = False,
+    prior_tax_equivalent: Annotated[int | None, Field(description="경과조치 대상의 직전 연도 본세 상당액(원, 시행령 제118조)", ge=0)] = None,
+    prior_urban_tax_equivalent: Annotated[int | None, Field(description="경과조치 대상의 직전 연도 도시지역분 상당액(원, 시행령 제118조)", ge=0)] = None,
+    july_lump_sum: Annotated[bool, Field(description="조례에 따라 20만원 이하 재산세를 7월에 한꺼번에 부과하면 true")] = False,
+) -> dict:
+    """Residential property tax for one ordinary home (주택 재산세).
+    언제: 공시가격으로 주택 재산세 본세, 도시지역분과 지방교육세를 계산할 때.
+    입력: year, official_price, one_household_one_home, taxed_before_2024, prior_official_price.
+    부가 입력: urban_area, 경과조치 대상의 prior_tax_equivalent·prior_urban_tax_equivalent, 조례상 july_lump_sum.
+    결과: 공정시장가액비율, 과세표준상한, 특례세율, 종전 세부담상한, 연간 세액과 7·9월 안분·분할납부, 근거 조문.
+    2027~2029년은 법령 확인 기준일까지 공포된 규정 기준입니다."""
+    return PT.residential_property_tax(
+        year, official_price, one_household_one_home, taxed_before_2024, prior_official_price,
+        urban_area=urban_area, prior_tax_equivalent=prior_tax_equivalent,
+        prior_urban_tax_equivalent=prior_urban_tax_equivalent, july_lump_sum=july_lump_sum,
+    )
+
+
+@mcp.tool(annotations=CALC)
+@_guard
 def building_standard_price(year: Annotated[int, Field(description="적용연도(양도·상속·증여일이 속한 해, 2007~2026). 새 고시 전이면 직전 연도", ge=2007, le=2026)],
                             area_m2: Annotated[float, Field(description="평가대상 건물 연면적(㎡, 집합건물은 전용+공용)", gt=0)],
                             structure: Annotated[str, Field(description="구조 — 철근콘크리트·철골·경량철골·연와(벽돌)·블록·목조·조립식패널·컨테이너 등 평소 말(건축물대장 표기)")],
@@ -12837,6 +12865,8 @@ def capital_gains_unfair_transaction(
     return _ok(r["결과"], r["근거"], 판단=r.get("판단", []), 주의=r.get("주의", []))
 
 _TOOL_ALIASES: dict[str, list[str]] = {
+    "재산세": ["residential_property_tax"], "주택 재산세": ["residential_property_tax"],
+    "세부담상한": ["residential_property_tax"], "과세표준상한": ["residential_property_tax"],
     "신용카드 소득공제": ["credit_card_deduction"],
     "신용카드 등 사용금액 소득공제": ["credit_card_deduction"],
     "신용카드 공제": ["credit_card_deduction"],
@@ -13031,6 +13061,33 @@ _TOOL_ALIASES: dict[str, list[str]] = {
 }
 
 
+@mcp.tool(annotations=CALC)
+def calc_acquisition_house(
+    acquisition_date: Annotated[date | None, Field(description="법정 취득일 YYYY-MM-DD")] = None,
+    acquisition_price: Annotated[int | None, Field(gt=0, description="주택 전체 매매의 지방세법상 취득 당시 가액 겸 과세표준(원)")] = None,
+    adjusted_area: Annotated[bool | None, Field(description="해당 취득의 중과에 적용되는 조정대상지역 여부")] = None,
+    house_count: Annotated[int | None, Field(ge=1, description="지방세법 제13조의3 및 시행령 제28조의4에 따라 산정한 취득 주택 포함 세대 주택 수")] = None,
+    over_85sqm: Annotated[bool | None, Field(description="주거전용면적 85㎡ 초과 여부")] = None,
+    first_home_eligible: Annotated[bool, Field(description="취득일 적용본의 지방세특례제한법 제36조의3 생애최초 감면 요건을 확인해 충족하면 true")] = False,
+    childbirth_eligible: Annotated[bool, Field(description="취득일 적용본의 지방세특례제한법 제36조의5 출산일·취득시기·거주·1가구 1주택 등 감면 요건을 확인해 충족하면 true")] = False,
+    acquisition_type: Annotated[Literal["개인 주택 매매", "법인", "상속", "증여", "원시취득", "기타"], Field(description="취득 유형. 부담부증여는 증여로 입력")] = "개인 주택 매매",
+    surcharge_exception: Annotated[bool | None, Field(description="일시적 2주택 또는 중과 제외 주택 해당 여부를 확인했으면 입력. 생략하고 중과 가능성이 있으면 조건별 계산을 반환")] = None,
+    first_home_special: Annotated[bool | None, Field(description="취득일 적용본의 제36조의3제1항제1호 우대 주택 해당 여부. 인구감소지역 등 법정 요건을 확인해 입력")] = None,
+    rural_exempt: Annotated[bool | None, Field(description="농어촌특별세법 시행령 제4조제5항 서민주택 해당 여부. 생략하면 85㎡ 기준으로 계산")] = None,
+    registration_date: Annotated[date | None, Field(description="등기 신청서 접수일 YYYY-MM-DD. 신고·납부기한 전에 등기하는 경우 입력")] = None,
+    filing_start_date: Annotated[date | None, Field(description="취득일과 다른 법정 신고기한 기산일 YYYY-MM-DD. 지방세법 제20조제1항상 토지거래허가 전 대금 완납 시 허가일 등을 입력")] = None,
+) -> dict:
+    """Calculate Korean housing acquisition tax on an individual home purchase (주택 매매 취득세).
+    개인 주택 매매의 취득세·지방교육세·농어촌특별세·감면·신고기한을 계산합니다.
+    언제: 2025~2028년 개인의 주택 유상취득. 세율·감면은 취득일 기준, 지방교육세는 표준세율 기준입니다.
+    입력: 취득일, 취득 당시 가액, 조정대상지역 여부, 취득 후 세대 주택 수, 전용면적 85㎡ 초과 여부.
+    결과: 중과 예외 등 추가 확인이 필요하면 조건별 세액을 반환합니다. 법인·상속·증여·원시취득은 지원하지 않습니다.
+    """
+    return AH.calculate(acquisition_type, acquisition_date, acquisition_price, adjusted_area, house_count,
+                        over_85sqm, first_home_eligible, childbirth_eligible, surcharge_exception,
+                        first_home_special, rural_exempt, registration_date, filing_start_date)
+
+
 # 계산 도구가 없는 흔한 질문 — 있는 척 엉뚱한 도구를 고르지 않도록 먼저 걸러 근거 조문만 안내(처음 쓰는 사람 점검 2026-10-30)
 _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
     (("연금", "세액공제"), "연금계좌 세액공제(소득세법 제59조의3) — 연금저축·IRP 납입액 공제", [("소득세법", "제59조의3")]),
@@ -13039,7 +13096,8 @@ _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
     (("근로장려금",), "근로장려금(조세특례제한법 제100조의2~)", [("조세특례제한법", "제100조의2"), ("조세특례제한법", "제100조의5")]),
     (("자녀장려금",), "자녀장려금(조세특례제한법 제100조의27~)", [("조세특례제한법", "제100조의27"), ("조세특례제한법", "제100조의29")]),
     (("취득세",), "취득세(지방세법 — 국세 아님)", [("지방세법", "제10조"), ("지방세법", "제11조")]),
-    (("재산세",), "재산세(지방세법 — 국세 아님)", [("지방세법", "제110조"), ("지방세법", "제111조")]),
+    (("토지 재산세",), "토지 재산세", [("지방세법", "제110조"), ("지방세법", "제111조")]),
+    (("건축물 재산세",), "건축물 재산세", [("지방세법", "제110조"), ("지방세법", "제111조")]),
     # 거주자 판정은 계산이 아니라 사실관계 판정 — korean-tax-mcp residency_check로 보낸다(영어 질의 'tax residency')
     (("residency",), "거주자·비거주자 판정(tax residency)",
      [("소득세법", "제1조의2"), ("소득세법 시행령", "제2조"), ("소득세법 시행령", "제3조")]),
@@ -13052,6 +13110,11 @@ _LAW_MCP_HINT = {
     "설치": "uvx korean-tax-mcp — Claude Desktop이면 mcpServers에 {\"korean-tax\": {\"command\": \"uvx\", \"args\": [\"korean-tax-mcp\"]}} 추가(조문 조회는 무료 법제처 키 LAW_OC)",
     "안내": "이 서버가 연결돼 있지 않으면 사용자에게 위 설치를 권하고, 조문 원문 없이 답할 때는 그 사실을 밝히세요",
 }
+
+_HOUSE_PURCHASE_EXCLUSIONS = (
+    "법인", "상속", "증여", "무상", "원시취득", "신축", "토지취득세", "오피스텔", "상가", "농지", "고급주택", "별장",
+)
+
 
 _NOT_SUPPORTED_EXEMPT = ("양도", "필요경비", "취득가액", "보유세")  # 양도 계산 질문에 섞인 '취득세·재산세'는 걸러내지 않음
 
@@ -13120,8 +13183,12 @@ _MEMO_HINT = ("세무 메모·의견서(Word .docx)는 이 서버가 만들지 �
 def _find_tool(q: str, n: int) -> dict:
     tools = _tool_catalog()
     qn = q.replace(" ", "").lower()
+    house_purchase = ("취득세" in qn and ("주택" in qn or "아파트" in qn)
+                      and not any(word in qn for word in _HOUSE_PURCHASE_EXCLUSIONS + ("양도", "필요경비", "보유세")))
     for words, what, arts in _NOT_SUPPORTED:
-        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "재산세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
+        if words == ("취득세",) and house_purchase:
+            continue
+        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "토지 재산세", "건축물 재산세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
             res = {"후보": [], "없는 계산": what,
                    "근거 조회": [{"도구": "law_article", "law_name": ln, "article": ar} for ln, ar in arts],
                    "근거 서버": _LAW_MCP_HINT,
@@ -13135,6 +13202,9 @@ def _find_tool(q: str, n: int) -> dict:
     qb = _bigrams(q)
     scores: dict[str, float] = {}
     why: dict[str, list[str]] = {}
+    if house_purchase:
+        scores["calc_acquisition_house"] = 10.0
+        why["calc_acquisition_house"] = ["주택 취득세"]
     matched = [alias for alias in _TOOL_ALIASES if alias.replace(" ", "").lower() in qn]
     # 긴 별칭이 맞으면 그 안에 든 짧은 별칭은 세지 않음('수입배당금'이 맞으면 '배당'은 무시)
     matched = [a for a in matched if not any(a != b and a.replace(" ", "").lower() in b.replace(" ", "").lower() for b in matched)]
@@ -13145,6 +13215,10 @@ def _find_tool(q: str, n: int) -> dict:
     ql = q.lower()
     words = {_en_stem(w) for w in re.findall(r"[a-z]+", ql) if len(w) > 2 and w not in _EN_STOP}
     for name, desc in tools.items():
+        if name == "calc_acquisition_house" and not house_purchase and any(
+            word in qn for word in _HOUSE_PURCHASE_EXCLUSIONS + _NOT_SUPPORTED_EXEMPT
+        ):
+            continue
         if name.lower() in ql or name.replace("_", " ") in ql:
             scores[name] = scores.get(name, 0) + 5.0
             why.setdefault(name, []).append("도구 이름")

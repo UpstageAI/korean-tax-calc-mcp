@@ -1,4 +1,4 @@
-"""README·README-EN 도구 표와 등록 목록을 대조하고, 묶음에 개수 표기가 있으면 행 수를 확인한다."""
+"""README·README-EN 도구 표가 등록 도구와 맞는지 — 묶음 제목에 숫자가 있으면 행 수와 일치, 행 합 = 등록 도구 수, 빠진 도구·없는 도구 0."""
 import asyncio
 import pathlib
 import re

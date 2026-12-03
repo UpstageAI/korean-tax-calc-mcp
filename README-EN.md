@@ -105,7 +105,7 @@ Optional keys: `LAW_OC` (law.go.kr lookups in two audit tools), `UPSTAGE_API_KEY
 
 Requirements and year-specific judgments (credit eligibility, arm's-length methods, permanent establishment) belong to the companion server [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp). This server computes from amounts that meet the requirements and points to the statute check in its output.
 
-The tools other than the 3 PDF tools and the Korean comparable candidates tool run in code without generative AI; two of them (price lookups) only fetch public data from KRX and VWORLD. The 3 PDF tools and the candidates tool use Upstage only when `UPSTAGE_API_KEY` is set (the candidates tool fetches OpenDART filings and, without the key, classifies revenue rows by name rules).
+Tools other than the 3 PDF tools and the Korean comparable candidates tool run in code without generative AI; two of them (price lookups) only fetch public data from KRX and VWORLD. The 3 PDF tools and the candidates tool use Upstage only when `UPSTAGE_API_KEY` is set (the candidates tool fetches OpenDART filings and, without the key, classifies revenue rows by name rules).
 
 </details>
 
@@ -429,10 +429,12 @@ Click a group to expand its tools.
 | `unlisted_stock_valuation` | unlisted share valuation for inheritance/gift (earnings/net-asset weighting, premium) |
 | `stock_basis_income_tax` | unlisted share standard price under the Income Tax Act |
 | `registration_license_tax` | registration license tax and local education tax for real estate and corporate registrations |
+| `calc_acquisition_house` | Acquisition tax, local education tax, special rural tax, relief and filing deadline for individual home purchases |
 | `vehicle_ownership_tax` | Non-commercial passenger vehicle ownership tax (2026), including age relief, electric cars, local education tax and prepayment discounts |
 | `building_standard_price` | building standard price (NTS formula) |
 | `stock_price_lookup` | listed share price lookup (KRX) |
 | `official_property_price` | official land/housing price lookup (VWORLD, VWORLD_KEY) |
+| `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
 
 </details>
 <details>
