@@ -326,7 +326,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Income, withholding, transfer, inheritance</b> (32)</summary>
+<summary><b>Income, withholding, transfer, inheritance</b> (33)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -358,6 +358,7 @@ Click a group to expand its tools.
 | `excess_withdrawal_interest` | sole proprietor: non-deductible interest on liabilities exceeding business assets, highest interest rate first (ITA Enforcement Decree Arts. 61(1)2 and 78-2; Enforcement Rule Art. 27) |
 | `housing_rental_income` | housing rental income |
 | `child_tax_credit` | child tax credit |
+| `rent_tax_credit` | employee monthly rent tax credit (tax years 2024–2026, STTCL Art. 95-2) |
 | `dividend_tax_credit` | dividend tax credit |
 | `religious_income` | religious income |
 | `individual_donation_expense` | donation expense limit for sole proprietors |

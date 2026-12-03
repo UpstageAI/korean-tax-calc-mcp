@@ -330,7 +330,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>소득세·원천·양도·상속증여</b> (32)</summary>
+<summary><b>소득세·원천·양도·상속증여</b> (33)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -362,6 +362,7 @@ flowchart LR
 | `excess_withdrawal_interest` | 초과인출금 지급이자 필요경비불산입 — 개인사업자의 부채가 사업용 자산을 넘는 금액에 상당하는 지급이자, 높은 이자율 차입금부터(소득세법 시행령 제61조①2호·제78조의2, 시행규칙 제27조) |
 | `housing_rental_income` | 주택임대소득(비과세·분리과세) |
 | `child_tax_credit` | 자녀세액공제 |
+| `rent_tax_credit` | 근로자 월세액 세액공제(2024~2026 귀속, 조세특례제한법 제95조의2) |
 | `dividend_tax_credit` | 배당세액공제(비교산출세액) |
 | `religious_income` | 종교인소득 |
 | `individual_donation_expense` | 개인사업자 기부금 필요경비 한도 |
