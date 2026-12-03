@@ -19,6 +19,7 @@
  "corporate_deemed_rent_income": {"year": 2024, "rentals": [{"구분": "비주택", "보증금": 50000000, "건설비": 100000000, "임대면적비율": 0.2}, {"구분": "주택", "보증금": 200000000, "건설비": 300000000, "임대면적비율": 0.5}], "financial_income": 100000, "rate": 0.05},
  "corporate_filing_obligations": {"year": 2024, "corp_type": "주식회사", "revenue": 12000000000, "revenue_prev": 4000000000, "assets": 6000000000, "liabilities": 3000000000, "employees": 35, "established_on": "2021-03-01", "foreign_subsidiary": true, "foreign_direct_investment": true, "related_goods": 1200000000, "party_max_goods": 1200000000},
  "corporate_tax": {"base": 860000000, "year": 2025},
+ "credit_card_deduction": {"year": 2025, "gross_pay": 50000000, "summary": {"신용카드": 15000000, "전통시장": 2000000}},
  "daily_worker_withholding": {"daily_wage": 200000, "year": 2019, "work_date": "2018-12-28"},
  "deemed_bonus_resettlement": {"gross_pay": 2900000, "tax_base": 40000000, "bonus": 10000000, "year": 2025},
  "deemed_dividend_bonus_shares": {"year": 2024, "shareholder_type": "법인", "source": "주식발행초과금", "capitalized_amount": 200000000, "par_value": 500, "shareholders": [{"name": "A(자기주식)", "shares": 20000, "self_stock": true}, {"name": "B", "shares": 30000}, {"name": "C", "shares": 40000}, {"name": "D", "shares": 10000}], "self_stock_allotment": "다른주주에게교부"},
