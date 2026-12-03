@@ -6,7 +6,7 @@
 - 가지급금 등 적수 490,000,000 + 184,000,000 + 244,000,000 + 505,500,000 = 1,423,500,000 (을 ⑧ 계 = 갑 ④).
 - ⑧ = 3,250,000 × min(1,423,500,000, 23,725,000,000) ÷ 23,725,000,000 = 195,000. 합계 1,500,000 + 195,000 = 1,695,000.
 """
-import re, shutil
+import re
 import openpyxl
 import pytest
 from test_form_templates import build, c, recalc
@@ -178,7 +178,7 @@ def test_tool_ledger_matches_person_jeoksu():
     assert k["불분명이자_합계"] == 1_500_000 and k["가수금_상계초과적수"] == 0 and k["업무무관자산적수"] == 0
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_recalc_libreoffice(hand):
     path, _, d = hand
     calc = recalc(path, d)

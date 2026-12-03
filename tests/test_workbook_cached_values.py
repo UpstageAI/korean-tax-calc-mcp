@@ -10,8 +10,6 @@
 import datetime
 import pathlib
 import re
-import shutil
-import subprocess
 import zipfile
 from xml.etree import ElementTree as ET
 
@@ -23,6 +21,7 @@ from openpyxl.workbook.defined_name import DefinedName
 from korean_tax_calc_mcp import workbook_cache as wc
 from tests._helpers import call as c
 from tests.test_export_workbook_blend import CALLS, ISSUES, SCENARIOS, SOURCES
+from tests._recalc import recalc as recalculate_file
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 BLEND = {"scenarios": SCENARIOS, "sources": SOURCES, "issues": ISSUES}
@@ -100,7 +99,7 @@ def _same(cached, cell):
     return (a or "") == (b or "")
 
 
-def compare_with_libreoffice(path, workdir):
+def compare_with_recalculated(path, workdir):
     """(수식 칸 수, 불일치 목록) — 캐시 값 지운 사본을 LibreOffice로 다시 계산해 캐시 값과 칸 단위로 비교."""
     workdir = pathlib.Path(workdir)
     src = workdir / "src"
@@ -109,11 +108,9 @@ def compare_with_libreoffice(path, workdir):
         d.mkdir(parents=True, exist_ok=True)
     bare = src / "bare.xlsx"
     _strip_cached(path, bare)
-    subprocess.run(["soffice", f"-env:UserInstallation=file://{workdir / 'lo_profile'}", "--headless", "--calc", "--convert-to", "xlsx",
-                    "--outdir", str(out), str(bare)], check=True, capture_output=True, timeout=300)
     formulas = openpyxl.load_workbook(path)
     cached = openpyxl.load_workbook(path, data_only=True)
-    recalculated = openpyxl.load_workbook(out / "bare.xlsx", data_only=True)
+    recalculated = openpyxl.load_workbook(recalculate_file(bare, out), data_only=True)
     n, bad = 0, []
     for ws in formulas.worksheets:
         for row in ws.iter_rows():
@@ -281,15 +278,15 @@ def test_functions_cover_everything_the_exporter_writes(books):
 
 
 # ── LibreOffice로 전수 비교 ───────────────────────────────────────────────────
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 @pytest.mark.parametrize("name", list(CASES))
 def test_cached_values_match_libreoffice_recalculation(books, name, tmp_path):
-    n, bad = compare_with_libreoffice(books[name]["결과"]["파일"], tmp_path)
+    n, bad = compare_with_recalculated(books[name]["결과"]["파일"], tmp_path)
     assert n > 20
     assert bad == []
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_evaluator_matches_libreoffice_on_rounding_and_text_cases(tmp_path):
     """끝수·날짜·조건 합계·글 함수의 경계 값 — 계산한 칸은 LibreOffice와 같고, 갈릴 수 있는 칸은 값을 쓰지 않는다."""
     import random
@@ -338,6 +335,6 @@ def test_evaluator_matches_libreoffice_on_rounding_and_text_cases(tmp_path):
     wb.save(path)
     info = wc.fill_cached_values(wb, str(path))
     assert info["값_쓴_칸"] > 0.9 * info["수식_칸"]
-    n, bad = compare_with_libreoffice(str(path), tmp_path / "lo")
+    n, bad = compare_with_recalculated(str(path), tmp_path / "lo")
     written = {ref for _, ref, t, v in _formula_cells(path) if v is not None and not (v == "" and t != "str")}
     assert [b for b in bad if b[1] in written] == []

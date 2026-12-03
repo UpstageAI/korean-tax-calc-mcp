@@ -8,8 +8,6 @@ import asyncio
 import copy
 import json
 import pathlib
-import shutil
-import subprocess
 
 import openpyxl
 import pytest
@@ -17,6 +15,7 @@ import pytest
 from korean_tax_calc_mcp import server as S
 from korean_tax_calc_mcp.engine import calc as engine_calc, exact
 from tests._helpers import call
+from tests._recalc import recalc as recalculate_file
 
 DATA = pathlib.Path(__file__).parent / "data"
 CORP = json.loads((DATA / "r3_corp_adjust_calls.json").read_text(encoding="utf-8"))
@@ -28,7 +27,6 @@ STOCK_GIFT = json.loads((DATA / "r3_stock_gift_calls.json").read_text(encoding="
 INCOME_VAT_RECOVERED = copy.deepcopy(INCOME_VAT)
 INCOME_VAT_RECOVERED[5]["args"]["recovered"] = True
 
-soffice = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 
 
 def build(d, calls, name):
@@ -39,9 +37,7 @@ def build(d, calls, name):
 
 def recalc(path, d):
     out = pathlib.Path(d) / "re"
-    subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), path],
-                   check=True, capture_output=True, timeout=240)
-    return openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    return openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
 
 
 SETS = {"corp": CORP, "income_vat": INCOME_VAT_RECOVERED, "vat_return": VAT_RETURN, "stock_gift": STOCK_GIFT}
@@ -59,8 +55,6 @@ def books(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def recalced(books):
-    if not shutil.which("soffice"):
-        pytest.skip("LibreOffice 없음")
     return {k: recalc(p, d) for k, (p, _, d, _) in books.items()}
 
 
@@ -116,7 +110,7 @@ def test_income_adjustment_donation_excess_outside_add_total(books):
     assert r is not None and ws.cell(r, 2).value != "가산"
 
 
-@soffice
+@pytest.mark.recalc
 def test_calc_sheet_checks_read_match_after_recalc(recalced):
     for k, wb in recalced.items():
         for ws in wb.worksheets:
@@ -161,7 +155,7 @@ def test_no_label_formula_in_stock_calc_sheet(books):
     assert len(texts) == 4 and all(c.data_type == "s" for c in texts)
 
 
-@soffice
+@pytest.mark.recalc
 def test_no_error_values_after_recalc(recalced):
     errs = ("#NAME?", "#N/A", "#VALUE!", "#REF!", "#DIV/0!")
     for k, wb in recalced.items():
@@ -201,7 +195,7 @@ def test_form50_missing_opening_left_blank_with_note(books):
     assert "기초" in str(ws.cell(r, 6).value or "")   # 비고에 안내
 
 
-@soffice
+@pytest.mark.recalc
 def test_form50_closing_balances_after_recalc(recalced):
     ws = recalced["corp"][S50]
     vals = {ws.cell(r, 1).value: ws.cell(r, 5).value for r in range(8, 28) if ws.cell(r, 1).value}
@@ -226,7 +220,7 @@ def test_vat_line4_includes_exempt_use(books):
     assert "호출4_" in f and "호출5_" in f, f
 
 
-@soffice
+@pytest.mark.recalc
 def test_vat_line4_total_after_recalc(recalced):
     ws = recalced["vat_return"][S4]
     assert ws["E10"].value == 4_980_000
@@ -253,7 +247,7 @@ def test_form19_has_only_deduction_and_line8_has_both(books):
     assert "호출5_" in f and "호출6_" in f, f
 
 
-@soffice
+@pytest.mark.recalc
 def test_line8_signed_total_after_recalc(recalced):
     ws = next(recalced["income_vat"][n] for n in recalced["income_vat"].sheetnames if "대손세액가감(8)" in n)
     assert ws["G7"].value == -2_000_000 + 500_000

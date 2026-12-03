@@ -7,9 +7,10 @@
   서식 개정규정은 시행 이후 신고하는 분부터(각 규칙 부칙 '서식에 관한 적용례').
   <개정 2025. 3. 21.>(제1116호) — 제1쪽은 <개정 2023. 3. 20.>과 같음((1)~(27)). (1)~(30) 칸은 <개정 2025. 7. 4.>(제1136호)부터이고
   그 부칙은 "이 규칙은 공포한 날부터 시행한다"뿐(서식 적용례 없음) → 2025년 제1기 예정신고(기한 4.25.)는 <개정 2025. 3. 21.> 판."""
-import pathlib, shutil, subprocess
+import pathlib
 import openpyxl, pytest
 from korean_tax_calc_mcp import server as S
+from tests._recalc import recalc as recalculate_file, recalc_available
 
 M = 1_000_000
 SHEET = "부가 별지21 신고서"
@@ -51,12 +52,9 @@ def books(tmp_path_factory):
         assert _sheet(y) in r["결과"]["시트"] and SHEET not in r["결과"]["시트"], (y, r["결과"]["시트"])
         path = r["결과"]["파일"]
         re = None
-        if shutil.which("soffice"):
+        if recalc_available():
             o = pathlib.Path(d) / "re"
-            # 다른 LibreOffice 실행과 프로필이 겹치지 않게 이 실행만의 프로필을 쓴다
-            subprocess.run(["soffice", f"-env:UserInstallation=file://{pathlib.Path(d) / 'lo_profile'}", "--headless", "--calc", "--convert-to", "xlsx",
-                            "--outdir", str(o), path], check=True, capture_output=True, timeout=180)
-            re = openpyxl.load_workbook(next(o.glob("*.xlsx")), data_only=True)
+            re = openpyxl.load_workbook(recalculate_file(path, o), data_only=True)
         out[y] = (openpyxl.load_workbook(path), re, _fn(S.vat_return_general)(**args))
     return out
 
@@ -93,7 +91,7 @@ def test_boundary_2020_2021_wording(books):
     assert books[2021][0][_sheet(2021)]["A32"].value == "사업양수자가 대리납부한 세액"
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="수식 재계산에 LibreOffice 필요")
+@pytest.mark.recalc
 @pytest.mark.parametrize("y", list(YEARS))
 def test_recalculated_values_match_tool(books, y):
     _, last, _, _, _ = YEARS[y]

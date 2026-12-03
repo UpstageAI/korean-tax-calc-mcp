@@ -4,13 +4,13 @@ calls는 실제 도구 호출 기록(tests/data/forms_vat_gift_wh_calls.json)을
 수식이고, 도구 값 대조 칸이 '일치'여야 한다(LibreOffice 재계산). 서식 라벨·번호는 국가법령정보센터 서식 PDF 원문:
 부가가치세법 시행규칙 별지 제15호(2025.7.4.)·제19호(1)(2022.3.18.)·제21호(2025.7.4.)·제25호(2021.10.28.)서식,
 상속세 및 증여세법 시행규칙 별지 제10호서식(2025.7.4.), 소득세법 시행규칙 별지 제23호서식(1)(2025.3.21.)·(5)(2024.12.31.)."""
-import copy, json, pathlib, shutil, subprocess
+import copy, json, pathlib
 import openpyxl
 import pytest
 from tests._helpers import call as c
+from tests._recalc import recalc as recalculate_file, recalc_available
 
 DATA = json.loads((pathlib.Path(__file__).parent / "data" / "forms_vat_gift_wh_calls.json").read_text(encoding="utf-8"))
-soffice = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 
 # 시트 이름
 S_SUPPLY, S_CARD, S_PEN = "부가 신고서 간주공급(4)", "부가 신고서 카드발행공제(20)", "부가 신고서 가산세액명세(29)"
@@ -45,9 +45,7 @@ def build(d, calls, name):
 
 def recalc(path, d):
     out = pathlib.Path(d) / "re"
-    subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), path],
-                   check=True, capture_output=True, timeout=180)
-    return openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    return openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
 
 
 SETS = {"vat_1": DATA["vat_1"], "vat_2": DATA["vat_2"], "gift_1": DATA["gift_1"], "gift_2": DATA["gift_2"],
@@ -60,7 +58,7 @@ def books(tmp_path_factory):
     for k, calls in SETS.items():
         d = tmp_path_factory.mktemp(k)
         p = build(d, calls, k)
-        out[k] = (openpyxl.load_workbook(p), recalc(p, d) if shutil.which("soffice") else None)
+        out[k] = (openpyxl.load_workbook(p), recalc(p, d) if recalc_available() else None)
     return out
 
 
@@ -146,7 +144,7 @@ def test_tool_values_in_check_cells(books, k, sheet, cells):
 
 
 # ── LibreOffice 재계산: 서식 칸 = 도구 값, 확인 칸 전부 '일치' ──
-@soffice
+@pytest.mark.recalc
 @pytest.mark.parametrize("k", ["vat_1", "vat_2"])
 def test_vat_forms_recalc_match_tool(books, k):
     _, wb = books[k]
@@ -170,7 +168,7 @@ def test_vat_forms_recalc_match_tool(books, k):
         assert got and set(got) == {"일치"}, (sh, got)
 
 
-@soffice
+@pytest.mark.recalc
 @pytest.mark.parametrize("k", ["gift_1", "gift_2", "extra"])
 def test_gift_form_recalc_match_tool(books, k):
     _, wb = books[k]
@@ -185,7 +183,7 @@ def test_gift_form_recalc_match_tool(books, k):
     assert len(got) >= 7 and set(got) == {"일치"}, got
 
 
-@soffice
+@pytest.mark.recalc
 def test_gift_same_donor_combined_values(books):
     """10년 내 같은 증여자 합산·인수채무·기납부세액: ㉒ 채무 3억, ㉓ 가산 1억, ㉖ 직계존속 5천만원, ㊷ 5백만원."""
     _, wb = books["extra"]
@@ -194,7 +192,7 @@ def test_gift_same_donor_combined_values(books):
     assert ws["D16"].value == ws["D18"].value == ws["D19"].value == 0
 
 
-@soffice
+@pytest.mark.recalc
 @pytest.mark.parametrize("k", ["wh_1", "wh_2"])
 def test_nonresident_forms_recalc_match_tool(books, k):
     raw, wb = books[k]
@@ -216,7 +214,7 @@ def test_nonresident_forms_recalc_match_tool(books, k):
         assert len(got) == 3 and set(got) == {"일치"}, (sh, got)
 
 
-@soffice
+@pytest.mark.recalc
 def test_withholding_late_penalty_calc_sheet_recalc(books):
     raw, wb = books["wh_late"]
     for i, call in enumerate(SETS["wh_late"], 1):
@@ -227,7 +225,7 @@ def test_withholding_late_penalty_calc_sheet_recalc(books):
         assert rows["가산세"] == want
 
 
-@soffice
+@pytest.mark.recalc
 def test_extra_forms_recalc(books):
     _, wb = books["extra"]
     assert wb["부가 별지19 대손세액공제신고서"]["E12"].value == 300_000

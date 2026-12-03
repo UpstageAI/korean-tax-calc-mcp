@@ -6,7 +6,6 @@
 - 사례 값은 모두 지어낸 값(특정 사례와 무관).
 """
 import json
-import shutil
 
 import openpyxl
 import pytest
@@ -231,10 +230,10 @@ def test_bad_key_figures_and_actions_name_what_is_available(tmp_path, kw, phrase
 
 
 # ── LibreOffice 재계산과 비교 ────────────────────────────────────────────────
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_cached_values_match_libreoffice(blend, tmp_path):
-    from tests.test_workbook_cached_values import compare_with_libreoffice
-    n, bad = compare_with_libreoffice(blend["결과"]["파일"], tmp_path)
+    from tests.test_workbook_cached_values import compare_with_recalculated
+    n, bad = compare_with_recalculated(blend["결과"]["파일"], tmp_path)
     assert n > 40 and bad == []
 
 

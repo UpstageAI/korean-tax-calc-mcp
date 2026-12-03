@@ -7,7 +7,7 @@
 - ③ = 1,300,001,000 × 1% = 13,000,010. ⑥ = 42,000,000. ⑦ = 28,999,990.
 - ⑬ = 30,000,000 − 0 − 5,000,000 − 8,000,000 − 22,000,000 = △5,000,000 = ⑮ (전기 한도초과 추인).
 """
-import openpyxl, pytest, shutil
+import openpyxl, pytest
 from test_form_templates import build, c, recalc
 
 SHEET = "별지34 대손충당금·대손금"
@@ -98,7 +98,7 @@ def test_every_row_adds_up_and_recognized_matches_tool():
     assert sum(x["상계_부인"] + x["손비_부인"] for x in rows) == r["결과"]["비망가액_합계"] + 2_000_000
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_form_sheet_values_and_checks(tmp_path):
     path = build(tmp_path, [{"tool": "bad_debt_adjustment", "args": ARGS}])
     ws = recalc(path, tmp_path)[SHEET]

@@ -6,7 +6,7 @@
 - 확정 면세면적 350/1,000 = 35% → ⑰ 21,000,000, ⑲ = 7,800,000(납부세액 가산).
 - 제82조 2호 식으로 같은 값: 60,000,000 × (1 − 35%) − 이미 공제한 46,800,000 = −7,800,000(추가 공제 없음, 가산).
 """
-import openpyxl, pytest, shutil
+import openpyxl, pytest
 from test_form_templates import build, c, recalc
 
 SHEET = "부가 별지22 공제받지못할매입세액"
@@ -98,7 +98,7 @@ def test_form_cells(tmp_path):
     assert ws["G36"].value == "=SUM(G34:G35)"
 
 
-@pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice 필요")
+@pytest.mark.recalc
 def test_form_recalculates_to_tool_values(tmp_path):
     other = {"항목": "구축물", "총공통매입세액": 10_000_000, "공급가액": {"과세": 2, "면세": 1}, "기불공제": 2_000_000}
     path, _ = _sheet(tmp_path, [BLDG, other])

@@ -7,7 +7,6 @@
 """
 import hashlib
 import json
-import shutil
 
 import openpyxl
 import pytest
@@ -250,8 +249,8 @@ def test_description_and_registration():
     assert "저장한 뒤 verify_workbook으로 금액 칸을 대조한다" in ins and "대조하지 않은 금액은 사용자에게 밝힌다" in ins
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_copy_values_match_libreoffice(made, tmp_path):
-    from tests.test_workbook_cached_values import compare_with_libreoffice
-    n, bad = compare_with_libreoffice(made[3]["결과"]["사본"], tmp_path)
+    from tests.test_workbook_cached_values import compare_with_recalculated
+    n, bad = compare_with_recalculated(made[3]["결과"]["사본"], tmp_path)
     assert n == 18 and bad == []

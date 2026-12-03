@@ -27,3 +27,6 @@ korean-tax-calc-mcp = "korean_tax_calc_mcp.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["korean_tax_calc_mcp"]
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
