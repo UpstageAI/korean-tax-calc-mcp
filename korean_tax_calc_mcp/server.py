@@ -39,6 +39,7 @@ from .engine import calc_stock_price as SP
 from .engine import calc_stock_val as SV
 from .engine import calc_official_price as OP
 from .engine import calc_building as BL
+from .engine import calc_property_tax as PT
 from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
 from .engine import calc_local_withholding_penalty as LWP
@@ -11493,6 +11494,32 @@ def official_property_price(address: Annotated[str, Field(description="지번 �
 
 @mcp.tool(annotations=CALC)
 @_guard
+def residential_property_tax(
+    year: Annotated[int, Field(description="재산세 과세연도(6월 1일 기준, 지원 2024~2029년)")],
+    official_price: Annotated[int, Field(description="해당 주택 전체 공시가격(원), official_property_price로 조회 가능", gt=0)],
+    one_household_one_home: Annotated[bool, Field(description="과세기준일 현재 시행령 제110조의2에 따른 1세대 1주택 여부(9억원 초과도 포함)")],
+    taxed_before_2024: Annotated[bool, Field(description="이 주택에 2024년 1월 1일 전에 주택 재산세가 과세된 적이 있는지")],
+    prior_official_price: Annotated[int | None, Field(description="직전 연도 공시가격(원). 직전 연도 공시가격이 없는 주택은 null", gt=0)],
+    urban_area: Annotated[bool, Field(description="조례상 재산세 도시지역분 적용 대상이면 true(표준 0.14%)")] = False,
+    prior_tax_equivalent: Annotated[int | None, Field(description="경과조치 대상의 직전 연도 본세 상당액(원, 시행령 제118조)", ge=0)] = None,
+    prior_urban_tax_equivalent: Annotated[int | None, Field(description="경과조치 대상의 직전 연도 도시지역분 상당액(원, 시행령 제118조)", ge=0)] = None,
+    july_lump_sum: Annotated[bool, Field(description="조례에 따라 20만원 이하 재산세를 7월에 한꺼번에 부과하면 true")] = False,
+) -> dict:
+    """Residential property tax for one ordinary home (주택 재산세).
+    언제: 공시가격으로 주택 재산세 본세, 도시지역분과 지방교육세를 계산할 때.
+    입력: year, official_price, one_household_one_home, taxed_before_2024, prior_official_price.
+    부가 입력: urban_area, 경과조치 대상의 prior_tax_equivalent·prior_urban_tax_equivalent, 조례상 july_lump_sum.
+    결과: 공정시장가액비율, 과세표준상한, 특례세율, 종전 세부담상한, 연간 세액과 7·9월 안분·분할납부, 근거 조문.
+    2027~2029년은 법령 확인 기준일까지 공포된 규정 기준입니다."""
+    return PT.residential_property_tax(
+        year, official_price, one_household_one_home, taxed_before_2024, prior_official_price,
+        urban_area=urban_area, prior_tax_equivalent=prior_tax_equivalent,
+        prior_urban_tax_equivalent=prior_urban_tax_equivalent, july_lump_sum=july_lump_sum,
+    )
+
+
+@mcp.tool(annotations=CALC)
+@_guard
 def building_standard_price(year: Annotated[int, Field(description="적용연도(양도·상속·증여일이 속한 해, 2007~2026). 새 고시 전이면 직전 연도", ge=2007, le=2026)],
                             area_m2: Annotated[float, Field(description="평가대상 건물 연면적(㎡, 집합건물은 전용+공용)", gt=0)],
                             structure: Annotated[str, Field(description="구조 — 철근콘크리트·철골·경량철골·연와(벽돌)·블록·목조·조립식패널·컨테이너 등 평소 말(건축물대장 표기)")],
@@ -12314,6 +12341,8 @@ def capital_gains_unfair_transaction(
     return _ok(r["결과"], r["근거"], 판단=r.get("판단", []), 주의=r.get("주의", []))
 
 _TOOL_ALIASES: dict[str, list[str]] = {
+    "재산세": ["residential_property_tax"], "주택 재산세": ["residential_property_tax"],
+    "세부담상한": ["residential_property_tax"], "과세표준상한": ["residential_property_tax"],
     "해외직접투자 신고": ["foreign_exchange_reporting"], "외국환 신고": ["foreign_exchange_reporting"], "해외직접투자": ["foreign_exchange_reporting"],
     "청산보고": ["foreign_exchange_reporting"], "외화증권취득보고": ["foreign_exchange_reporting"], "해외법인 청산": ["foreign_exchange_reporting"],
     "외국환거래": ["foreign_exchange_reporting"], "해외법인 신고": ["foreign_exchange_reporting"], "외국환은행 신고": ["foreign_exchange_reporting"],
@@ -12492,7 +12521,8 @@ _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
     (("근로장려금",), "근로장려금(조세특례제한법 제100조의2~)", [("조세특례제한법", "제100조의2"), ("조세특례제한법", "제100조의5")]),
     (("자녀장려금",), "자녀장려금(조세특례제한법 제100조의27~)", [("조세특례제한법", "제100조의27"), ("조세특례제한법", "제100조의29")]),
     (("취득세",), "취득세(지방세법 — 국세 아님)", [("지방세법", "제10조"), ("지방세법", "제11조")]),
-    (("재산세",), "재산세(지방세법 — 국세 아님)", [("지방세법", "제110조"), ("지방세법", "제111조")]),
+    (("토지 재산세",), "토지 재산세", [("지방세법", "제110조"), ("지방세법", "제111조")]),
+    (("건축물 재산세",), "건축물 재산세", [("지방세법", "제110조"), ("지방세법", "제111조")]),
     (("자동차세",), "자동차세(지방세법 — 국세 아님)", [("지방세법", "제127조")]),
     # 거주자 판정은 계산이 아니라 사실관계 판정 — korean-tax-mcp residency_check로 보낸다(영어 질의 'tax residency')
     (("residency",), "거주자·비거주자 판정(tax residency)",
@@ -12575,7 +12605,7 @@ def _find_tool(q: str, n: int) -> dict:
     tools = _tool_catalog()
     qn = q.replace(" ", "").lower()
     for words, what, arts in _NOT_SUPPORTED:
-        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "재산세", "자동차세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
+        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "토지 재산세", "건축물 재산세", "자동차세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
             res = {"후보": [], "없는 계산": what,
                    "근거 조회": [{"도구": "law_article", "law_name": ln, "article": ar} for ln, ar in arts],
                    "근거 서버": _LAW_MCP_HINT,
