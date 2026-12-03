@@ -45,6 +45,7 @@ from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
 from .engine import calc_local_withholding_penalty as LWP
 from .engine import calc_registration_license as RL
+from .engine import calc_vehicle_acquisition as VA
 from .engine import calc_vehicle_tax as VT
 from .engine import calc_acquisition_house as AH
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won, exact as _exact
@@ -12053,6 +12054,31 @@ def registration_license_tax(
 
 @mcp.tool(annotations=CALC)
 @_guard
+def vehicle_acquisition_tax(
+        acquired_on: Annotated[str, Field(description="법정 취득일(YYYY-MM-DD, 2026년 지원). 지방세법 시행령 제20조 기준")],
+        cause: Annotated[str, Field(description="취득 원인. 표준 계산 지원 값은 '매매'")],
+        vehicle_type: Annotated[str, Field(description="자동차관리법에 따라 등록하는 차량의 종류. '승용', '경형 승용', '기타 자동차', '경형 기타 자동차'. 기타 자동차에서 이륜·건설기계는 제외")],
+        use: Annotated[str, Field(description="지방세법 시행령 제23조에 따라 확인한 '비영업용' 또는 '영업용'. 영업용은 운수사업 면허·등록을 받아 일반 수요에 제공하는 용도")],
+        acquisition_price: Annotated[int | None, Field(description="신고할 사실상취득가격(원). 취득 전 직접비용과 해당 간접비용을 포함하고 부가가치세 등 제외 비용은 뺀 금액", ge=0, strict=True)] = None,
+        standard_value: Annotated[int | None, Field(description="취득 당시 해당 차량의 시가표준액(원)", ge=0, strict=True)] = None,
+        price_basis: Annotated[str | None, Field(description="사실상취득가격 확인 근거. 예를 들어 매매계약서 및 취득비용 명세")] = None,
+        standard_value_basis: Annotated[str | None, Field(description="시가표준액의 확인 근거. 예를 들어 관할 지자체의 해당 연도 차량 시가표준액 조회")] = None,
+        price_reported: Annotated[bool | None, Field(description="신고할 사실상취득가격을 주면 생략 가능. 신고 또는 신고가액 표시가 실제로 없으면 false")] = None,
+        standard_case: Annotated[bool | None, Field(description="국내 일반 매매이고 연부, 취득가격 특례, 특수관계 거래, 임시운행허가, 시설대여·명의 특례, 비과세·감면, 중과 또는 조례 가감이 없음을 확인하면 true. 해당하면 false")] = None,
+) -> dict:
+    """Vehicle acquisition tax for a standard sale (2026년 차량·자동차 취득세).
+    언제: 자동차 매매로 취득할 때 사실상취득가격과 시가표준액을 비교해 과세표준과 표준세율을 적용한다.
+    입력: 취득일, 취득 원인, 차종, 용도, 신고가액·시가표준액과 확인 근거, 일반 매매 요건 확인.
+    결과: 채택한 가액과 근거, 취득세, 지방교육세·농어촌특별세 적용 여부, 끝수 처리 후 납부 합계, 적용 시행구간.
+    일반 매매 요건과 시가표준액을 확인하고, 신고가액이 있으면 그 금액과 근거도 입력한다. 다자녀 등 감면은 범위 밖이다."""
+    return VA.calculate(
+        _chk.to_date("acquired_on", acquired_on), cause, vehicle_type, use, acquisition_price,
+        standard_value, price_basis, standard_value_basis, price_reported, standard_case,
+    )
+
+
+@mcp.tool(annotations=CALC)
+@_guard
 def vehicle_ownership_tax(
         year: Annotated[int, Field(description="과세연도(2026년 지원)")],
         displacement_cc: Annotated[int | None, Field(description="배기량(cc). 전기 승용차는 생략 또는 0", ge=0)] = None,
@@ -12865,7 +12891,14 @@ def capital_gains_unfair_transaction(
         return r
     return _ok(r["결과"], r["근거"], 판단=r.get("판단", []), 주의=r.get("주의", []))
 
+_VEHICLE_ACQUISITION_ALIASES = (
+    "차량 취득세", "자동차 취득세", "중고차 취득세", "신차 취득세", "승용차 취득세", "경차 취득세",
+    "차량 이전등록 취득세", "자동차 이전등록 취득세", "차량 매매 취득세", "자동차 매매 취득세", "중고차 매매 취득세",
+)
+
+
 _TOOL_ALIASES: dict[str, list[str]] = {
+    **dict.fromkeys(_VEHICLE_ACQUISITION_ALIASES, ["vehicle_acquisition_tax"]),
     "재산세": ["residential_property_tax"], "주택 재산세": ["residential_property_tax"],
     "세부담상한": ["residential_property_tax"], "과세표준상한": ["residential_property_tax"],
     "신용카드 소득공제": ["credit_card_deduction"],
@@ -13184,10 +13217,11 @@ _MEMO_HINT = ("세무 메모·의견서(Word .docx)는 이 서버가 만들지 �
 def _find_tool(q: str, n: int) -> dict:
     tools = _tool_catalog()
     qn = q.replace(" ", "").lower()
+    vehicle_acquisition = any(alias.replace(" ", "") in qn for alias in _VEHICLE_ACQUISITION_ALIASES)
     house_purchase = ("취득세" in qn and ("주택" in qn or "아파트" in qn)
                       and not any(word in qn for word in _HOUSE_PURCHASE_EXCLUSIONS + ("양도", "필요경비", "보유세")))
     for words, what, arts in _NOT_SUPPORTED:
-        if words == ("취득세",) and house_purchase:
+        if words == ("취득세",) and (house_purchase or vehicle_acquisition):
             continue
         if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "토지 재산세", "건축물 재산세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
             res = {"후보": [], "없는 계산": what,
