@@ -20,6 +20,7 @@ from tests._helpers import call as c
 
 from korean_tax_calc_mcp.engine import calc_intl_statement as I
 from korean_tax_calc_mcp.forms_workbook import load_templates
+from tests._recalc import recalc as recalculate_file
 
 T, OST = "international_transaction_statement", "overseas_subsidiary_statement"
 EX = [{"amount": 100, "days": 60}, {"amount": 200, "days": 180}]          # 서식 예시: 적수 42,000, 평균 115(365일)
@@ -218,18 +219,15 @@ def test_overseas_individual_old_rule_has_no_sheet(tmp_path):
     assert os_sheets(wb) == [] and "별지 제93호" in listed(wb)["구 소득세법 시행규칙 별지 제93호·제94호서식"]
 
 
-@pytest.mark.skipif(not __import__("shutil").which("soffice"), reason="수식 재계산에 LibreOffice 필요")
+@pytest.mark.recalc
 def test_recalculated_sheets_match_tool(tmp_path):
     """엑셀을 실제로 다시 계산해 평균(적수 ÷ 일수)·소계·합계가 도구 값과 같은지 — 구 서식 한 장과 현행 별지 제16호서식(갑)."""
     import pathlib
-    import subprocess
     loans = {"loans": [{"amount": 100, "days": 60}, {"amount": 200, "days": 180}], "interest": 7}
     path = build(tmp_path, [{"label": "구", "tool": T, "args": dict(year=2018, parties=[A, B])},
                             {"label": "현행", "tool": T, "args": dict(year=2025, parties=[{"name": "A", "sales": dict(loans, inventory=600_000_000)}])}])
     out = pathlib.Path(tmp_path) / "re"
-    subprocess.run(["soffice", f"-env:UserInstallation=file://{pathlib.Path(tmp_path) / 'lo_profile'}", "--headless", "--calc", "--convert-to", "xlsx",
-                    "--outdir", str(out), path], check=True, capture_output=True, timeout=180)
-    wb = openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    wb = openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
     old = wb["구국조 별지8갑 2018판 (1)"]
     assert old["F35"].value == 42_000 and old["F36"].value == 115 and old["F38"].value == A_LOAN and old["F17"].value == A_TOTAL
     assert [old[f"I{r}"].value for r in (17, 24, 31, 38, 41)] == ["일치"] * 5

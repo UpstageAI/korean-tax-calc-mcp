@@ -7,8 +7,6 @@
 ⑤ 납부지연가산세 until == due → 0, due가 토·일·공휴일이면 주의(국세기본법 제5조①)
 ⑥ vat_input_tax_deduction 영 제75조7호 — 수정신고·경정청구·결정·경정 조건 주의
 """
-import pathlib
-import shutil
 
 import pytest
 
@@ -121,7 +119,7 @@ def test_minimum_tax_truncates_won():
     assert C.min_tax(353_719_452, sme=False, year=2025) == 35_371_945
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_byeolji3_formula_rounddown_matches_tool(tmp_path):
     """별지3 115 산출세액 칸의 서식 수식이 ROUNDDOWN(…,0)으로 도구 값(원 미만 절사) 47,206,695와 같아야 한다 — LibreOffice 재계산."""
     import openpyxl

@@ -3,16 +3,15 @@
 값은 가상 사례 손 검산(소득세법 제95조·제103조·제104조·제55조①, 시행령 제160조①).
 """
 import copy
-import shutil
 
 import openpyxl
 import pytest
 
 from test_form_templates import build, recalc, c
+from tests._recalc import recalc_available
 
 S84, S84_2, S84T = "별지84 양도소득과세표준 신고", "별지84 양도소득과세표준 신고 (2)", "별지84 신고서(세율 적용)"
 B1, B1_2 = "별지84부표1 양도소득금액 계산명세서", "별지84부표1 양도소득금액 계산명세서 (2)"
-soffice = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 
 # 1세대1주택 고가주택: 2015.3.10. 취득 8억, 2025.6.20. 양도 20억, 양도비 2천만, 거주 10년
 #   양도차익 = 20억 − 8억 − 2천만 = 11.8억(제97조)
@@ -39,7 +38,7 @@ CALLS = [{"label": "고가주택 양도", "tool": "capital_gains_income", "args"
 def wb(tmp_path_factory):
     d = tmp_path_factory.mktemp("f84")
     path = build(d, CALLS, period="")
-    return openpyxl.load_workbook(path), (recalc(path, d) if shutil.which("soffice") else None)
+    return openpyxl.load_workbook(path), (recalc(path, d) if recalc_available() else None)
 
 
 def test_tool_form_values():
@@ -104,7 +103,7 @@ def test_list_omitted_parts(wb):
     assert txt.count("자료 없음") >= 5
 
 
-@soffice
+@pytest.mark.recalc
 def test_values_high_price_house(wb):
     _, calc = wb
     w, b = calc[S84], calc[B1]
@@ -115,7 +114,7 @@ def test_values_high_price_house(wb):
     assert w["E12"].value == pytest.approx(0.35)
 
 
-@soffice
+@pytest.mark.recalc
 def test_values_heavy(wb):
     _, calc = wb
     w, b = calc[S84_2], calc[B1_2]
@@ -125,7 +124,7 @@ def test_values_heavy(wb):
     assert calc[S84T]["E13"].value == 16_725_000
 
 
-@soffice
+@pytest.mark.recalc
 def test_all_checks_match(wb):
     _, calc = wb
     checks = [x.value for s in (S84, S84_2, S84T, B1, B1_2) for r in calc[s].iter_rows() for x in r

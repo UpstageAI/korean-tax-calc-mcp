@@ -10,14 +10,13 @@ import asyncio
 import json
 import pathlib
 import re
-import shutil
-import subprocess
 
 import openpyxl
 import pytest
 
 from korean_tax_calc_mcp import server as S
 from tests._helpers import call
+from tests._recalc import recalc as recalculate_file
 
 DATA = pathlib.Path(__file__).parent / "data"
 CORP = json.loads((DATA / "r5_corp_adjust_calls.json").read_text(encoding="utf-8"))
@@ -26,7 +25,6 @@ NONRESIDENT = json.loads((DATA / "r5_nonresident_calls.json").read_text(encoding
 INCOME_VAT = json.loads((DATA / "r5_income_vat_calls.json").read_text(encoding="utf-8"))
 CITE = json.loads((DATA / "related_cite_articles.json").read_text(encoding="utf-8"))
 
-soffice = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 
 
 def tool_def(name):
@@ -41,9 +39,7 @@ def build(d, calls, name):
 
 def recalc(path, d):
     out = pathlib.Path(d) / "re"
-    subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), path],
-                   check=True, capture_output=True, timeout=240)
-    return openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    return openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
 
 
 SETS = {"corp": CORP, "vat_return": VAT_RETURN, "nonresident": NONRESIDENT, "income_vat": INCOME_VAT}
@@ -61,8 +57,6 @@ def books(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def recalced(books):
-    if not shutil.which("soffice"):
-        pytest.skip("LibreOffice 없음")
     return {k: recalc(p, d) for k, (p, _, d, _) in books.items()}
 
 
@@ -131,7 +125,7 @@ def test_deemed_supply_line4_counts_same_asset_once(books):
     assert "호출 3" in text and "중복" in text, text
 
 
-@soffice
+@pytest.mark.recalc
 def test_deemed_supply_line4_value_after_recalc(recalced):
     ws = recalced["vat_return"]["부가 신고서 간주공급(4)"]
     r = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 4).value == "(4)")
@@ -163,7 +157,7 @@ def _rate_cells(wb):
     return out
 
 
-@soffice
+@pytest.mark.recalc
 def test_withholding_rate_cells_same_unit_percent(recalced):
     cells = _rate_cells(recalced["nonresident"])
     assert len(cells) == 5, cells
@@ -181,7 +175,7 @@ def test_withholding_23_5_rate_formula_is_percent(books):
 
 
 # ── 종합소득세 배당소득명세서: Gross-up 대상 행마다 ⑥대상금액·⑦가산액 ───────────────
-@soffice
+@pytest.mark.recalc
 def test_dividend_statement_rows_have_grossup(recalced):
     ws = recalced["income_vat"]["종소 배당·이자소득명세서"]
     rows = {ws.cell(r, 3).value: r for r in range(8, 18) if ws.cell(r, 3).value}

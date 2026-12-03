@@ -7,8 +7,6 @@
 """
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import openpyxl
@@ -17,6 +15,7 @@ import pytest
 from korean_tax_calc_mcp import workbook_i18n as i18n
 from tests._helpers import call as c
 from tests.test_export_workbook_c import ADJ, ENT
+from tests._recalc import recalc as recalculate_file
 
 ROOT = Path(__file__).resolve().parents[1]
 HANGUL = re.compile(r"[가-힣]")
@@ -249,7 +248,7 @@ def test_default_filename_is_the_same(tmp_path):
     assert Path(en["결과"]["파일"]).name == "corporate_tax_en.xlsx"         # 파일명 기본값은 제목 그대로
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_en_formulas_recalculate(tmp_path):
     calls = [{"label": "기업업무추진비", "tool": "entertainment_adjustment", "args": ENT},
              {"label": "차가감", "tool": "income_adjustment_total", "args": ADJ}]
@@ -259,9 +258,7 @@ def test_en_formulas_recalculate(tmp_path):
             r = c("export_workbook", {"layout": layout, "title": f"recalc_{layout}_{lang}", "calls": calls,
                                       "output_dir": str(tmp_path), "lang": lang})
             out = tmp_path / f"recalc_{layout}_{lang}"
-            subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), r["결과"]["파일"]],
-                           check=True, capture_output=True, timeout=180)
-            vals[(lang, layout)] = openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+            vals[(lang, layout)] = openpyxl.load_workbook(recalculate_file(r["결과"]["파일"], out), data_only=True)
     for layout in ("steps", "forms"):
         wb = vals[("en", layout)]
         checks = [cell.value for s in ("Calc 1 (계산 1)", "Calc 2 (계산 2)") for row in wb[s].iter_rows() for cell in row
