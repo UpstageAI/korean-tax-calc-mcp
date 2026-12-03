@@ -242,6 +242,7 @@ def test_description_and_registration():
     tools = {t.name: t for t in registered}
     assert "verify_workbook" in tools
     assert "national_tax_refund_interest" in tools
+    assert "registration_license_tax" in tools
     assert "vehicle_ownership_tax" in tools
     assert len(registered) == len(NAMES)
     assert len(registered) == len(tools)

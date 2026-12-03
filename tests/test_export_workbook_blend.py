@@ -370,6 +370,7 @@ def test_description_first_sentence_says_statutory_forms_and_where():
     registered_names = {t.name for t in registered}
     assert "export_workbook" in registered_names
     assert "national_tax_refund_interest" in registered_names
+    assert "registration_license_tax" in registered_names
     assert "vehicle_ownership_tax" in registered_names
     assert len(registered) == len(NAMES)
     assert len(registered) == len(registered_names)
