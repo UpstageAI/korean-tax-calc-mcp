@@ -43,6 +43,7 @@ from .engine import calc_building as BL
 from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
 from .engine import calc_local_withholding_penalty as LWP
+from .engine import calc_vehicle_tax as VT
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won, exact as _exact
 from .engine import inputs as _chk
 from .engine import calc_batch0300 as B
@@ -3535,7 +3536,7 @@ def nonprofit_reserve_limit(year: Annotated[int, Field(description="사업연도
                             other_income: Annotated[int, Field(description="그 밖의 수익사업 소득(원) — 결손이면 음수")]=0,
                             reserve_booked: Annotated[int, Field(description="계상액(원, ≥0)")] = 0,
                             entity: Annotated[str, Field(description="법인 종류: '일반'(기본, 50%) | '공익법인_장학'(80%) | '조특법74'(2028년까지 100%, 이후 50%) — 학교법인·사회복지법인·국립대병원·도서관·박물관 등")]="일반",
-                            interest_separate_tax: Annotated[bool, Field(description="제62조 분리과세 선택으로 이자소득을 한도에서 제외 여부(기본 False)")]=False) -> dict:
+                            interest_separate_tax: Annotated[bool, Field(description="제62조 분리과세 선택으로 이자소득을 한도에서 제외 여부(기본 False)")] = False) -> dict:
     """Nonprofit corporation reserve for proper purpose business deduction limit (고유목적사업준비금).
     비영리내국법인 고유목적사업준비금 손금산입 한도(법인세법 제29조제1항·제5항제4호·제7항, 조세특례제한법 제74조제1항).
     언제: 비영리내국법인이 고유목적사업준비금을 손금에 계상할 때 손금산입 한도와 한도초과액을 구한다.
@@ -11558,6 +11559,24 @@ def building_standard_price(year: Annotated[int, Field(description="적용연도
 
 
 
+@mcp.tool(annotations=CALC)
+@_guard
+def vehicle_ownership_tax(
+        year: Annotated[int, Field(description="과세연도(2026년 지원)")],
+        displacement_cc: Annotated[int | None, Field(description="배기량(cc). 전기 승용차는 생략 또는 0", ge=0)] = None,
+        electric: Annotated[bool, Field(description="전기 승용차 여부")] = False,
+        age_start_on: Annotated[str | None, Field(description="자동차관리법 시행령 제3조에 따른 차령기산일(YYYY-MM-DD). 배기량 기준 차량에 필수")] = None,
+        prepay_month: Annotated[Literal[1, 3, 6, 9] | None, Field(description="연납 신고납부월(1·3·6·9월). 생략하면 공제 전 세액 계산")] = None,
+) -> dict:
+    """Annual vehicle ownership tax for non-commercial passenger cars (비영업용 승용 자동차세).
+    언제: 배기량 기준 차량 또는 전기 승용차의 자동차세, 지방교육세, 연납 공제액을 계산할 때.
+    입력: 과세연도 → year, 배기량 → displacement_cc, 차령기산일 → age_start_on, 전기차 → electric, 연납월 → prepay_month.
+    결과: 기분별 경감률·세액, 지방교육세와 공제 전후 연간 합계, 계산식, 근거 조문.
+    연중 계속 소유 기준이며 신규·이전·말소 일할 부과·환급은 적용 범위 밖이다."""
+    age_start = _chk.to_date("age_start_on", age_start_on) if age_start_on is not None else None
+    return VT.vehicle_tax(year, electric, displacement_cc, age_start, prepay_month)
+
+
 # ── 세무조정 계산기 결과 → 비상장주식 평가 순손익액 입력 연결(영 제56조④) ────────────────────────
 _VAL_LINK = {   # 도구 → [(구분, 항목, 결과 키 또는 키 목록)]; 구분 '각사업연도소득'은 기준값
     "income_adjustment_total": [("각사업연도소득", "", "각사업연도소득금액")],
@@ -12472,6 +12491,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "지연수취": ["vat_input_tax_deduction", "invoice_penalty", "invoice_penalty_bundle"], "늦게 받은 세금계산서": ["vat_input_tax_deduction", "invoice_penalty"],
     "매입세액 공제": ["vat_input_tax_deduction", "common_input_tax"], "매입세액공제": ["vat_input_tax_deduction", "common_input_tax"],
     "주식 양도": ["stock_capital_gains_tax", "stock_major_shareholder"], "주식 양도세": ["stock_capital_gains_tax", "stock_major_shareholder"], "주식 팔": ["stock_capital_gains_tax", "stock_major_shareholder"],
+    "자동차세": ["vehicle_ownership_tax"], "전기차세": ["vehicle_ownership_tax"], "자동차세 연납": ["vehicle_ownership_tax"],
     "대주주": ["stock_major_shareholder", "stock_capital_gains_tax"], "종가": ["stock_price_lookup"], "공시지가": ["official_property_price"], "개인 기부금": ["individual_donation_expense"], "기부금 필요경비": ["individual_donation_expense"], "사업자 기부금 한도": ["individual_donation_expense"], "연금수령한도": ["pension_account_withdrawal"], "연금수령연차": ["pension_account_withdrawal"], "연금계좌 인출": ["pension_account_withdrawal"], "연금외수령": ["pension_account_withdrawal"], "건물 기준시가": ["building_standard_price"], "건물 평가": ["building_standard_price"], "상가 기준시가": ["building_standard_price"], "신축가격기준액": ["building_standard_price"], "공시가격": ["official_property_price"], "기준시가 조회": ["official_property_price"], "공동주택가격": ["official_property_price"], "개별주택가격": ["official_property_price"], "아파트 공시": ["official_property_price"], "비상장주식 평가": ["unlisted_stock_valuation", "stock_basis_income_tax"], "보충적 평가": ["unlisted_stock_valuation"], "순손익가치": ["unlisted_stock_valuation"], "순자산가치": ["unlisted_stock_valuation", "stock_basis_income_tax"], "최대주주 할증": ["unlisted_stock_valuation"], "기준시가 주식": ["stock_basis_income_tax"], "시세": ["stock_price_lookup"], "주가 조회": ["stock_price_lookup"], "시가총액": ["stock_price_lookup", "stock_major_shareholder"], "비상장주식": ["stock_capital_gains_tax", "stock_major_shareholder"], "장외 양도": ["stock_capital_gains_tax"], "소액주주": ["stock_major_shareholder", "stock_capital_gains_tax"],
     "양도": ["capital_gains_income", "capital_gains_tax"], "필요경비": ["capital_gains_income", "estimated_business_income", "other_income_aggregate"],
     # 0.27.0 — 외화 환산·대리납부·고유목적사업준비금
@@ -12533,7 +12553,6 @@ _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
     (("자녀장려금",), "자녀장려금(조세특례제한법 제100조의27~)", [("조세특례제한법", "제100조의27"), ("조세특례제한법", "제100조의29")]),
     (("취득세",), "취득세(지방세법 — 국세 아님)", [("지방세법", "제10조"), ("지방세법", "제11조")]),
     (("재산세",), "재산세(지방세법 — 국세 아님)", [("지방세법", "제110조"), ("지방세법", "제111조")]),
-    (("자동차세",), "자동차세(지방세법 — 국세 아님)", [("지방세법", "제127조")]),
     # 거주자 판정은 계산이 아니라 사실관계 판정 — korean-tax-mcp residency_check로 보낸다(영어 질의 'tax residency')
     (("residency",), "거주자·비거주자 판정(tax residency)",
      [("소득세법", "제1조의2"), ("소득세법 시행령", "제2조"), ("소득세법 시행령", "제3조")]),
@@ -12615,7 +12634,7 @@ def _find_tool(q: str, n: int) -> dict:
     tools = _tool_catalog()
     qn = q.replace(" ", "").lower()
     for words, what, arts in _NOT_SUPPORTED:
-        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "재산세", "자동차세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
+        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "재산세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
             res = {"후보": [], "없는 계산": what,
                    "근거 조회": [{"도구": "law_article", "law_name": ln, "article": ar} for ln, ar in arts],
                    "근거 서버": _LAW_MCP_HINT,
