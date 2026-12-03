@@ -86,7 +86,7 @@ def test_total_accepts_items_as_is():
     assert [a["소득처분"] for a in ok["결과"]["세무조정"]] == ["출자의 증가", "출자의 증가"]
 
 
-def test_form15_codes(tmp_path):
+def test_form15_codes(workbook_work_dir, tmp_path):
     items = _all_items() + [{"항목": "이전소득 배당 예", "조정": "익금산입", "금액": 1, "소득처분": "이전소득 배당"},
                             {"항목": "출자 증가 예", "조정": "익금산입", "금액": 2, "소득처분": "출자의 증가"}, {"항목": "출자 감소 예", "조정": "손금산입", "금액": 3, "소득처분": "출자의 증가"}]
     r = _fn(S.export_workbook)(title="t", calls=[{"label": "집계", "tool": "income_adjustment_total", "args": {"net_income": 850 * M, "items": items}}], output_dir=str(tmp_path))

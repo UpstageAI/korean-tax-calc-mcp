@@ -17,6 +17,9 @@ from korean_tax_calc_mcp.engine import calc as engine_calc, exact
 from tests._helpers import call
 from tests._recalc import recalc as recalculate_file
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 DATA = pathlib.Path(__file__).parent / "data"
 CORP = json.loads((DATA / "r3_corp_adjust_calls.json").read_text(encoding="utf-8"))
 INCOME_VAT = json.loads((DATA / "r3_income_vat_calls.json").read_text(encoding="utf-8"))

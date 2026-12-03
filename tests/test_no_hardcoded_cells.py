@@ -15,6 +15,9 @@ import openpyxl, pytest
 from openpyxl.utils import range_boundaries
 from test_form_templates import build, recalc
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 D = pathlib.Path(__file__).parent / "data"
 SETS = json.loads((D / "workbook_all_forms_calls.json").read_text("utf-8"))
 GOLD = json.loads((D / "hardcoded_cells_golden.json").read_text("utf-8"))

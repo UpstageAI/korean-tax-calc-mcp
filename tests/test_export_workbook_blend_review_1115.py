@@ -12,6 +12,8 @@
 import json
 import pathlib
 import re
+import shutil
+from copy import deepcopy
 
 import openpyxl
 import pytest
@@ -20,6 +22,9 @@ from openpyxl.formula import Tokenizer
 from korean_tax_calc_mcp.server import mcp
 from tests._helpers import call as c
 from tests._recalc import recalc as recalculate_file
+
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
 
 DIV = dict(income_kind="배당", recipient_type="법인", residence_country="미국", amount=85_000_000, treaty_rate=0.15)
 PEN = dict(unpaid_tax=1_110_000, due="2024-03-11", until="2024-05-20")
@@ -138,7 +143,7 @@ def test_notice_penalty_summary_equals_tool_after_recalc(tmp_path):
 # ── 2. 수식이 아닌 `계산식` 단계 ─────────────────────────────────────────────
 @pytest.mark.parametrize("tool", ["entertainment_limit", "donation_limit", "business_car_expense"])
 def test_non_formula_steps_are_copied_as_values(tmp_path, tool):
-    args = ENT if tool == "entertainment_limit" else _sample_args(tool)
+    args = ENT if tool == "entertainment_limit" else _sample_args(tool, tmp_path)
     data = c(tool, args)
     assert "결과" in data, data
     r = export(tmp_path, [{"label": "E", "tool": tool, "args": args}], issues=[{"issue": "x"}], detail="full")
@@ -171,8 +176,14 @@ NO_SAMPLE = {"dominant_shareholder", "export_workbook", "verify_workbook", "extr
              "ksic_lookup"}                # 분류 찾아보기(결과가 표 모양 아님)
 
 
-def _sample_args(tool):
-    return json.loads(json.dumps(SAMPLES[tool]).replace("{TESTS}", str(pathlib.Path(__file__).parent)))
+def _sample_args(tool, work_dir):
+    args = deepcopy(SAMPLES[tool])
+    if "file_path" in args:
+        source = pathlib.Path(args["file_path"].replace("{TESTS}", str(pathlib.Path(__file__).parent)))
+        target = work_dir / source.name
+        shutil.copyfile(source, target)
+        args["file_path"] = str(target)
+    return args
 
 
 def test_every_tool_has_a_sample_call():
@@ -186,7 +197,7 @@ def sweep(tmp_path_factory):
     tools, out = sorted(SAMPLES), []
     for k in range(0, len(tools), 25):
         d = tmp_path_factory.mktemp(f"sweep{k}")
-        calls = [{"label": f"t{k + i}", "tool": t, "args": _sample_args(t)} for i, t in enumerate(tools[k:k + 25])]
+        calls = [{"label": f"t{k + i}", "tool": t, "args": _sample_args(t, d)} for i, t in enumerate(tools[k:k + 25])]
         r = export(d, calls, f"전도구{k}", scenarios=[{"sheet": x["label"], "columns": [x["label"]]} for x in calls], detail="compact")
         assert "error" not in r and r["결과"]["오류_call"] == [], r
         out.append((d, calls, r))

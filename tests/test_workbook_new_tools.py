@@ -11,6 +11,9 @@ from test_export_workbook_c import c, evaluate
 from test_excel_defined_names import VALID, CELL_A1, CELL_R1C1, _names
 from tests._recalc import recalc as recalculate_file
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 # ── 사례(도구, args, {단계 이름: 손계산 값}) ─────────────────────────────────────
 
 # 소득세법 제56조·제62조(2024 귀속): 이자 1,000만 + 상장배당 4,000만 → Gross-up = MIN(4,000만, 5,000만 − 2,000만) × 10% = 300만.

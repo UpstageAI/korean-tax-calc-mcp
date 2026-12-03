@@ -12,6 +12,9 @@ import pytest
 from test_form_templates import build, c, recalc
 from test_new_l import ADV, LOANS, T
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 GAP, EUL = "별지26(갑) 업무무관 지급이자", "별지26(을) 업무무관 적수"
 
 
