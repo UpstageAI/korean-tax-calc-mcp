@@ -10,7 +10,7 @@
 
 **Korean tax calculations for AI agents — code, not guesses.**
 
-세금 계산은 AI가 자주 틀립니다. 이 서버는 법인세·소득세·부가가치세·원천세·국제조세·상속증여세 계산과 세무조정을 코드로 하고, 결과마다 근거 조문을 붙입니다. 도구 145개, 세율·한도 연도표 2016~2026, 연도표가 없는 해는 추정하지 않고 멈춥니다. 외국 기업·주재원·한국 자회사용 계산(외국인 근로자 단일세율, 비거주자 원천징수, 외국법인 지점세, 국외전출세 등)도 있고, 영어로 물어도 됩니다 — 도구 설명 첫 줄이 영어이고 `find_tool`은 영어 검색어도 받습니다. 결과는 법정서식 검토용 엑셀로 내보낼 수 있습니다.
+세금 계산은 AI가 자주 틀립니다. 이 서버는 법인세·소득세·부가가치세·원천세·국제조세·상속증여세 계산과 세무조정을 코드로 하고, 결과마다 근거 조문을 붙입니다. 도구 148개, 세율·한도 연도표 2016~2026, 연도표가 없는 해는 추정하지 않고 멈춥니다. 외국 기업·주재원·한국 자회사용 계산(외국인 근로자 단일세율, 비거주자 원천징수, 외국법인 지점세, 국외전출세 등)도 있고, 영어로 물어도 됩니다 — 도구 설명 첫 줄이 영어이고 `find_tool`은 영어 검색어도 받습니다. 결과는 법정서식 검토용 엑셀로 내보낼 수 있습니다.
 
 > 세무 자문이 아닙니다. 결과는 근거·계산 과정을 보여 주는 참고 자료이며, 신고·불복 판단은 세무 전문가와 확인하세요. 생성형 AI는 PDF 도구 3개와 국내 비교기업 후보 도구의 매출 행 분류(선택)에만 쓰며 결과에 표시합니다 — [면책·AI 고지 전문](#disclaimer)
 
@@ -104,7 +104,7 @@ flowchart LR
 
 요건과 과세연도별 판단(세액공제 대상 여부, 정상가격 산출방법, 국내사업장 판정 등)은 짝 서버 [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)가 맡습니다. 이 서버는 요건을 갖춘 금액을 받아 계산만 하고, 결과에서 조문 확인을 안내합니다.
 
-도구 145개 중 PDF 도구 3개와 국내 비교기업 후보 도구를 뺀 140개는 생성형 AI 없이 코드로 동작합니다. 그중 시세·공시가격 조회 2개는 KRX·브이월드 공개 데이터를 가져오기만 합니다. PDF 도구 3개와 국내 비교기업 후보 도구는 `UPSTAGE_API_KEY`가 있을 때만 Upstage를 씁니다(후보 도구는 OpenDART 공시를 가져오고, 키가 없으면 매출 행을 이름 규칙으로 분류).
+도구 148개 중 PDF 도구 3개와 국내 비교기업 후보 도구를 뺀 144개는 생성형 AI 없이 코드로 동작합니다. 그중 시세·공시가격 조회 2개는 KRX·브이월드 공개 데이터를 가져오기만 합니다. PDF 도구 3개와 국내 비교기업 후보 도구는 `UPSTAGE_API_KEY`가 있을 때만 Upstage를 씁니다(후보 도구는 OpenDART 공시를 가져오고, 키가 없으면 매출 행을 이름 규칙으로 분류).
 
 </details>
 
@@ -242,7 +242,7 @@ flowchart LR
 </details>
 
 <details>
-<summary><b>도구 전체 (145개)</b></summary>
+<summary><b>도구 전체 (148개)</b></summary>
 
 묶음 이름을 누르면 도구 목록이 펼쳐집니다.
 
@@ -330,7 +330,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>소득세·원천·양도·상속증여</b> (31)</summary>
+<summary><b>소득세·원천·양도·상속증여</b> (32)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -341,13 +341,14 @@ flowchart LR
 | `nonresident_inheritance_gift` | 비거주자 상속세(기초공제 2억원만, 신고기한 9개월)·비거주자 수증자 증여세(증여재산공제 없음, 연대납부) |
 | `withholding_return` | 원천징수이행상황신고서(별지 제21호서식 제1쪽) 집계 — 코드별 가감계·총합계·조정환급·납부세액(2016~2026년 귀속, 신고일에 시행 중인 서식) |
 | `retirement_income_tax` | 퇴직소득세 |
+| `executive_retirement_limit` | 임원 퇴직소득 한도·근로소득 전환액 |
 | `wage_income_tax` | 근로소득세 |
 | `foreign_worker_flat_tax` | 외국인근로자 단일세율(17%·19%) vs 누진세율 비교 — 적용기간·시작 기한·특수관계기업·사택 이익, 지방소득세 포함 (조특법 제18조의2) |
 | `foreign_expert_income_reduction` | 외국인기술자 소득세 감면 — 최초 근로일별 감면 구간과 감면세액 (조특법 제18조) |
 | `daily_worker_withholding` | 일용근로자 |
 | `deemed_bonus_resettlement` | 소득처분 상여 재정산 |
 | `special_tax_credit` | 특별세액공제 |
-| `capital_gains_income` | 양도소득 |
+| `capital_gains_income` | 양도소득 (주택 분양권 포함, 과세표준·산출세액은 `apply_basic_deduction=True`) |
 | `inheritance_tax` | 상속세 |
 | `gift_tax` | 증여세 |
 | `estimated_business_income` | 추계 사업소득 |
@@ -356,7 +357,7 @@ flowchart LR
 | `income_loss_offset` | 결손금 공제 |
 | `pension_account_withdrawal` | 연금계좌 인출 |
 | `inheritance_gift_valuation` | 상속·증여재산 평가 |
-| `capital_gains_tax` | 양도소득 산출세액 |
+| `capital_gains_tax` | 양도소득 산출세액 (주택 분양권은 `asset_type="분양권"`, 2018~2020년 양도는 `adjusted_area` 입력) |
 | `housing_deemed_rent_income` | 주택 간주임대료 |
 | `excess_withdrawal_interest` | 초과인출금 지급이자 필요경비불산입 — 개인사업자의 부채가 사업용 자산을 넘는 금액에 상당하는 지급이자, 높은 이자율 차입금부터(소득세법 시행령 제61조①2호·제78조의2, 시행규칙 제27조) |
 | `housing_rental_income` | 주택임대소득(비과세·분리과세) |
@@ -368,7 +369,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>부가세·가산세·제척기간·경정청구</b> (19)</summary>
+<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (20)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -376,7 +377,7 @@ flowchart LR
 | `vat_housing_land_rent_split` | 주택 부수토지와 겸용주택의 임대료·보증금 과세 안분 |
 | `vat_deemed_input_credit` | 의제매입세액 |
 | `vat_common_input_allocation` | 공통매입세액 안분 |
-| `vat_simplified_taxpayer` | 간이과세 납부세액 |
+| `vat_simplified_taxpayer` | 간이과세 납부세액 · 전자신고·전자세금계산서 발급세액공제 선택 적용 |
 | `vat_card_sales_credit` | 카드 발행세액공제 |
 | `vat_bad_debt_credit` | 대손세액공제(회수하면 매출세액 가산) |
 | `underreporting_penalty` | 과소신고가산세 |
@@ -386,6 +387,7 @@ flowchart LR
 | `invoice_penalty_bundle` | 세금계산서 가산세 묶음 — 한 거래에 가산세 사유가 여럿일 때 중복 배제(부가가치세법 제60조② 후문·⑨) 후 합계 |
 | `assessment_limitation` | 부과제척기간 |
 | `refund_claim_deadline` | 경정청구 기한(통상 5년·후발적 3개월·증액경정분 3개월, 토·일·공휴일 기한 특례 반영) |
+| `national_tax_refund_interest` | 국세환급가산금 — 납부 다음 날부터 이율별로 계산하고 분할납부는 최근 납부일부터 소급 |
 | `vat_exempt_use_deemed_supply` | 면세전용 간주공급 |
 | `vat_input_tax_deduction` | 매입세액 공제 판정 |
 | `vat_deemed_supply_items` | 간주공급 판정 |
@@ -404,7 +406,7 @@ flowchart LR
 | `financial_income_aggregate` | 금융소득 합산 |
 | `other_income_aggregate` | 기타소득 |
 | `earned_income_gross_pay` | 근로소득 총급여 |
-| `simplified_vat_return` | 간이과세 확정신고 |
+| `simplified_vat_return` | 간이과세 확정신고 · 전자신고·전자세금계산서 발급세액공제 선택 적용 |
 | `vat_return_general` | 일반과세자 부가가치세 신고서(별지 제21호서식) 집계 — 부품 도구 결과를 차가감 납부(환급)세액까지 합산 |
 | `vat_foreign_currency_base` | 외화 대가 부가가치세 과세표준 환산(시행령 제59조·제95조제3항) |
 | `vat_reverse_charge` | 국외사업자 용역등 대리납부(법 제52조) |
@@ -419,7 +421,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>주식·재산 평가</b> (7)</summary>
+<summary><b>주식·재산 평가·자동차세</b> (8)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -427,6 +429,7 @@ flowchart LR
 | `stock_capital_gains_tax` | 주식 양도소득세(과세 대상 여부·세율·예정신고기한) |
 | `unlisted_stock_valuation` | 비상장주식 상속·증여 평가(순손익·순자산 가중평균, 할증) |
 | `stock_basis_income_tax` | 비상장주식 소득세법 기준시가 |
+| `vehicle_ownership_tax` | 비영업용 승용 자동차세(2026년) — 배기량·차령 경감·전기차 정액·지방교육세·연납 공제 |
 | `building_standard_price` | 건물 기준시가(국세청 고시 산식) |
 | `stock_price_lookup` | 상장주식 시세 조회(KRX) |
 | `official_property_price` | 부동산 공시가격 조회(브이월드, VWORLD_KEY) |
@@ -508,7 +511,7 @@ flowchart LR
 | 도구 | 처리하지 않는 경우 |
 |---|---|
 | `retirement_allowance_adjustment` | 확정기여형 전환 전 근무분 퇴직급여충당금(시행규칙 제31조제2항)은 입력한 금액을 떼어 두는 것까지만 처리 — 금액 계산, 확정기여형만 있는 회사의 입력, 그 몫의 지급·이전, 관련 부인누계 구분은 하지 않음. 별지 제33호서식 ⑧이 음수일 때의 익금산입 |
-| `capital_gains_income`·`capital_gains_tax` | 분양권·조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산, 주택 수 계산, 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도 |
+| `capital_gains_income`·`capital_gains_tax` | 2018~2020년 및 2021.6.1.~2026.12.31. 범위 밖의 분양권 양도, 조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산, 주택 수 계산, 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도 |
 | `stock_capital_gains_tax` | 2019년 이전 국외주식, 파생상품, 양도차손 통산 |
 | `housing_rental_income` | 겸용주택 주택 부분 판정, 공동소유 주택의 주택 수 판정(주택 수를 직접 넣으면 계산) |
 | `dividend_tax_credit` | 종합소득공제가 금융소득 외 소득보다 큰 경우, 조세특례제한법 제104조의27 배당(2016–2018), 다른 세액공제·감면 |

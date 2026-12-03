@@ -990,6 +990,32 @@ def default_filed_on(year: int, period: str) -> str:
     return f"{year + 1}-01-25"
 
 
+# 부가가치세법 제63조제4항·제47조제1항, 시행령 제89조제2항.
+# 2023.7.1. 이후 공급분부터 적용(법률 제19194호 부칙 제3조).
+SIMPLIFIED_E_INVOICE_CREDIT = [(2023, 2027, 200, 1_000_000)]
+SIMPLIFIED_E_FILING_BASIS = "조세특례제한법 제104조의8제2항, 시행령 제104조의5제3항·제4항"
+SIMPLIFIED_E_INVOICE_BASIS = "부가가치세법 제63조제4항·제6항, 제47조제1항, 시행령 제89조제2항"
+
+
+def simplified_electronic_credits(year, remaining_tax, e_filing, filed_on, e_invoice_count, e_invoice_credit_used):
+    """제44호서식 순서대로 남은 본세에서 공제한다. 발급 건수는 공제 요건을 충족한 건만 받는다."""
+    from .inputs import to_date
+
+    if e_invoice_count < 0 or e_invoice_credit_used < 0:
+        raise ValueError("전자세금계산서 발급 건수와 기공제액은 0 이상이어야 합니다.")
+    filing_credit = 0
+    invoice_credit = 0
+    if e_filing:
+        filing_date = to_date("filed_on", filed_on or default_filed_on(year, "2"))
+        filing_credit = min(remaining_tax, e_filing_credit_amount(filing_date.isoformat(), "확정"))
+    for first, last, per_invoice, annual_cap in SIMPLIFIED_E_INVOICE_CREDIT:
+        if first <= year <= last:
+            invoice_credit = min(remaining_tax - filing_credit, e_invoice_count * per_invoice,
+                                 max(0, annual_cap - e_invoice_credit_used))
+            break
+    return filing_credit, invoice_credit
+
+
 # 원장형 입력 허용 항목 — 공급·매입·세액 각 항목명(명세 1-3 표, 가운뎃점 U+00B7)
 _LEDGER_SUPPLY = {  # 공급 항목 → 입력 키
     "세금계산서 발급분": "sales_invoice",

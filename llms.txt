@@ -1,6 +1,6 @@
 # korean-tax-calc-mcp
 
-> MCP server that computes Korean (South Korea) tax amounts with statutory citations: corporate and income tax, VAT, withholding (incl. payments to non-residents and foreign corporations), VAT reverse charge, expat cost recharges, dividends from foreign subsidiaries, foreign tax credits, CFC rules, transfer pricing ranges, penalties, deadlines, inheritance and gift tax, and tax-audit checks. 144 tools, tax years 2016–2026, deterministic code (no generative AI except 3 optional PDF tools and optional revenue-row classification in kr_comparable_candidates).
+> MCP server that computes Korean (South Korea) tax amounts with statutory citations: corporate and income tax, VAT, withholding (incl. payments to non-residents and foreign corporations), VAT reverse charge, expat cost recharges, dividends from foreign subsidiaries, foreign tax credits, CFC rules, transfer pricing ranges, penalties, deadlines, inheritance and gift tax, and tax-audit checks. 147 tools, tax years 2016–2026, deterministic code (no generative AI except 3 optional PDF tools and optional revenue-row classification in kr_comparable_candidates).
 
 Install: `uvx korean-tax-calc-mcp` (Claude Code: `claude mcp add korean-tax-calc -- uvx korean-tax-calc-mcp`). No key needed. Optional: `LAW_OC` (law.go.kr, two audit tools), `UPSTAGE_API_KEY` (PDF table extraction), `VWORLD_KEY` (official property price lookup).
 
@@ -42,7 +42,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | VAT return items and the general VAT return | `vat_input_tax_deduction`, `common_input_tax`, `vat_supply_timing`, `vat_return_general`, `simplified_vat_return` |
 | Capital gains on real estate and shares | `capital_gains_income`, `capital_gains_tax`, `stock_capital_gains_tax`, `stock_major_shareholder` |
 | Inheritance and gift tax, valuation | `inheritance_tax`, `gift_tax`, `inheritance_gift_valuation`, `unlisted_stock_valuation` |
-| Penalties, assessment period, refund claim deadline | `underreporting_penalty`, `late_payment_penalty`, `withholding_late_payment_penalty`, `invoice_penalty`, `assessment_limitation`, `refund_claim_deadline` |
+| Penalties, assessment period, refund claim deadline | `underreporting_penalty`, `late_payment_penalty`, `withholding_late_payment_penalty`, `invoice_penalty`, `assessment_limitation`, `refund_claim_deadline`, `national_tax_refund_interest` |
 | Tax-audit checks (return precheck, tunnelling gift) | `return_precheck`, `tunnelling_gift`, `tunnelling_gift_nts` |
 | Excel / xlsx / spreadsheet / workings or report (엑셀, 계산 근거): build the workbook yourself (layout, sheets and names are yours — only the lines the reader needs), take every amount from a calculation tool call, save it, then check the amount cells | `verify_workbook` with `path`, `checks=[{cell, call}]` — `call` is the `호출_id` (e.g. "c7") on each calculation result; `key` optional |
 | Check every amount cell of a saved workbook against the calls made so far (same-value matches are marked "auto" and counted separately) | `verify_workbook` with `path`, `auto=true` |
@@ -53,7 +53,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Check sheet or statutory-form workbook in English for foreign readers (labels as "English (Korean)", statutory basis as English citations such as "Corporate Tax Act (법인세법) Art. 98(1)6") | `verify_workbook` with `lang="en"` for a workbook you built yourself; `export_workbook` with `lang="en"` |
 | Give English (or other wording) to labels left in Korean — re-saving the file drops the stored values (phones show 0); if it was re-saved, `verify_workbook` fills them back in | `export_workbook` with `labels={"원래 라벨": "text"}` |
 
-The table lists the main tools; `find_tool` searches all 144.
+The table lists the main tools; `find_tool` searches all 147.
 
 Example (invented figures) — a dividend reported at 15% where 20% applies. Call the calculator once per scenario, write the workbook yourself, then check it by call id.
 
