@@ -247,7 +247,7 @@ flowchart LR
 묶음 이름을 누르면 도구 목록이 펼쳐집니다.
 
 <details>
-<summary><b>법인세</b> (21)</summary>
+<summary><b>법인세</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -275,7 +275,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>국제조세·해외 거래</b> (21)</summary>
+<summary><b>국제조세·해외 거래</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -303,7 +303,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>조세범·명의신탁</b> (2)</summary>
+<summary><b>조세범·명의신탁</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -312,7 +312,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>조세특례(세액공제·감면)·최저한세</b> (11)</summary>
+<summary><b>조세특례(세액공제·감면)·최저한세</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -330,7 +330,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>소득세·원천·양도·상속증여</b> (34)</summary>
+<summary><b>소득세·원천·양도·상속증여</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -392,13 +392,14 @@ flowchart LR
 | `national_tax_refund_interest` | 국세환급가산금 — 납부 다음 날부터 이율별로 계산하고 분할납부는 최근 납부일부터 소급 |
 | `vat_exempt_use_deemed_supply` | 면세전용 간주공급 |
 | `vat_input_tax_deduction` | 매입세액 공제 판정 |
+| `vat_inventory_input_credit` | 간이과세에서 일반과세로 전환할 때 재고매입세액 계산 |
 | `vat_deemed_supply_items` | 간주공급 판정 |
 | `vat_tax_base_adjustments` | 과세표준 조정 — 반품(환입)·에누리·할인·장려금·대손금, 마일리지·포인트 결제 거래의 공급가액(부가가치세법 제29조, 시행령 제61조) |
 | `vat_supply_timing` | 공급시기 판정(예정·확정 귀속) |
 
 </details>
 <details>
-<summary><b>사실관계·원장 → 세무조정</b> (18)</summary>
+<summary><b>사실관계·원장 → 세무조정</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -423,7 +424,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>주식·재산 평가·지방세</b> (9)</summary>
+<summary><b>주식·재산 평가·지방세</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -439,7 +440,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>세무조사 판정</b> (8)</summary>
+<summary><b>세무조사 판정</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -454,7 +455,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>PDF 표 추출</b> (3)</summary>
+<summary><b>PDF 표 추출</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -464,7 +465,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>국세징수</b> (1)</summary>
+<summary><b>국세징수</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -472,7 +473,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>엑셀 내보내기·검산</b> (2)</summary>
+<summary><b>엑셀 내보내기·검산</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -481,7 +482,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>도구 찾기</b> (1)</summary>
+<summary><b>도구 찾기</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
