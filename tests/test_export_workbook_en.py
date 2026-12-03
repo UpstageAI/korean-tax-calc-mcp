@@ -17,6 +17,9 @@ from tests._helpers import call as c
 from tests.test_export_workbook_c import ADJ, ENT
 from tests._recalc import recalc as recalculate_file
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 ROOT = Path(__file__).resolve().parents[1]
 HANGUL = re.compile(r"[가-힣]")
 CASES = {

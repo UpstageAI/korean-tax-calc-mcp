@@ -2,6 +2,10 @@
 import json, re
 import openpyxl
 from tests._helpers import call as c
+import pytest
+
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
 
 
 ENT = {"year": 2025, "sme": True, "ledger": [{"항목": "일반", "금액": 95000000, "증빙": "적격"}],

@@ -124,7 +124,7 @@ CIT = {"year": 2025, "period": "2기", "filing": "확정",
        "common_asset_sales": [{"sale_price": 300_000, "input_tax": 100_000}]}
 
 
-def test_common_input_tax_prior_missing_not_zero(tmp_path):
+def test_common_input_tax_prior_missing_not_zero(workbook_work_dir, tmp_path):
     r = c("common_input_tax", CIT)
     assert not any(x["이름"].startswith("직전") for x in r["계산식_입력"]), r["계산식_입력"]
     out = c("export_workbook", {"title": "w", "calls": [{"label": "공통매입", "tool": "common_input_tax", "args": CIT}],
