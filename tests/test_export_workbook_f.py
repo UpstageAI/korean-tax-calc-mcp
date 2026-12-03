@@ -1,8 +1,9 @@
 """나머지 6개 도구 살아 있는 수식 정답 테스트. 작성 Claude 2026-10-25 (docs/SPEC_export_workbook_f.md)."""
-import copy, shutil, subprocess
+import copy
 import openpyxl
 import pytest
 from test_export_workbook_c import c, evaluate, ENT, ADJ
+from tests._recalc import recalc as recalculate_file
 
 DEMO = {'depreciation_adjustment': {'year': 2025,
                              'method': '무신고',
@@ -102,14 +103,13 @@ def test_dividend_formula_per_investee():
     assert "차입금이자" in steps["차감액1"]["식"]
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_demo_workbook_all_checks_match(tmp_path):
     calls = [{"label": "기업업무추진비", "tool": "entertainment_adjustment", "args": ENT}] + [
         {"label": t, "tool": t, "args": a} for t, a in DEMO.items()] + [{"label": "차가감", "tool": "income_adjustment_total", "args": ADJ}]
     path = c("export_workbook", {"layout": "steps", "title": "수식 전체", "calls": calls, "output_dir": str(tmp_path)})["결과"]["파일"]
     out = tmp_path / "recalc"
-    subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), path], check=True, capture_output=True, timeout=180)
-    wb = openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    wb = openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
     for i in range(1, len(calls) + 1):
         checks = [x.value for row in wb[f"계산 {i}"].iter_rows() for x in row if x.value in ("일치", "확인 필요")]
         assert checks and set(checks) == {"일치"}, (i, calls[i - 1]["tool"], checks)

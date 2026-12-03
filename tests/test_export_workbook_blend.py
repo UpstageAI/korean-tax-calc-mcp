@@ -10,8 +10,6 @@
   종전 제2호(지정납부기한 후 일수분)와 부칙 제4조 — 숫자·근거는 도구(withholding_late_payment_penalty)가 쓰는 것 그대로이고 수식 재계산 값을 도구 결과와 대조.
 - 사례 값은 모두 지어낸 값(특정 사례와 무관).
 """
-import shutil
-import subprocess
 
 import openpyxl
 import pytest
@@ -19,6 +17,7 @@ import pytest
 from korean_tax_calc_mcp import server as S
 from tests._helpers import call as c
 from tests.test_export_workbook_c import ENT
+from tests._recalc import recalc as recalculate_file
 
 NAVY, BAND, BLUE, GREEN, YELLOW = "001F3864", "00D9E1F2", "000000FF", "00008000", "00FFFF00"
 
@@ -269,17 +268,14 @@ def test_json_string_inputs(tmp_path):
 
 # ── 수식 재계산 = 도구 결과(원 단위) ──────────────────────────────────────────
 def _recalc(path, out):
-    prof = out.parent / f"lo_{out.name}"          # 실행마다 빈 프로필 — 동시에 도는 LibreOffice와 부딪히지 않게
-    subprocess.run(["soffice", f"-env:UserInstallation=file://{prof}", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), str(path)],
-                   check=True, capture_output=True, timeout=180)
-    return openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    return openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
 
 
 def _col_values(ws, col):
     return {ws.cell(r, 1).value: ws.cell(r, col).value for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value}
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 @pytest.mark.parametrize("lang", ["ko", "en"])
 def test_scenario_formulas_recalculate_to_tool_values(tmp_path, lang):
     r = _export(tmp_path, name=f"recalc_{lang}", lang=lang, detail="full")
@@ -325,7 +321,7 @@ def test_scenario_formulas_recalculate_to_tool_values(tmp_path, lang):
     assert [cell.value for row in wb["기업업무추진비"].iter_rows() for cell in row if cell.value == res[9]["한도초과"]]
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_changing_an_input_cell_recalculates_like_the_tool(tmp_path):
     """입력·출처 칸의 값을 바꾸면 시나리오 시트·요약이 따라 바뀌고, 그 값은 바꾼 입력으로 도구를 다시 부른 결과와 같다."""
     r = _export(tmp_path, name="live")
@@ -491,7 +487,7 @@ def test_detail_only_applies_to_blend_and_is_checked(tmp_path):
     assert "detail" in export_workbook_impl("x", CALLS[:1], str(tmp_path), detail="tiny")["error"]
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 @pytest.mark.parametrize("detail,lang", [("compact", "ko"), ("compact", "en"), ("forms", "ko")])
 def test_compact_and_forms_recalculate_to_tool_values(tmp_path, detail, lang):
     r = _export(tmp_path, name=f"{detail}_{lang}", lang=lang, detail=detail)
@@ -557,7 +553,7 @@ def test_notice_penalty_layout_has_formulas_and_statutory_sources(tmp_path):
     assert ws.cell(months, 2).value.startswith("=MIN(60,DATEDIF(")
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_notice_penalty_formulas_recalculate_to_tool_values(tmp_path):
     calls = [{"label": lab, "tool": "withholding_late_payment_penalty", "args": a} for lab, a, _ in NOTICE]
     r = c("export_workbook", {"title": "고지 후 재계산", "calls": calls, "output_dir": str(tmp_path),

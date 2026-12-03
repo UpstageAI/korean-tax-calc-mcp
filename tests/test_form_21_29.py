@@ -28,7 +28,7 @@
 [기업업무추진비 한도] 2025, 중소, 수입금액 8,500,000,000, 지출 46,800,000 → 한도 61,500,000(3,600만 + 85억×0.3%), 초과 0.
   지출 80,000,000이면 한도초과 18,500,000.
 """
-import openpyxl, pytest, shutil
+import openpyxl, pytest
 from test_form_templates import build, c, recalc
 
 S21, S29 = "별지21 기부금조정명세서", "별지29 업무용승용차"
@@ -103,7 +103,7 @@ def _vals(tmp_path, calls, sheet):
 
 
 # ── 3. 서식 칸 값(LibreOffice 재계산)과 확인 칸 ──
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 @pytest.mark.parametrize("args,want", [
     (DON_A, {"C5": 347_200_000, "C6": 0, "C7": 0, "C8": 173_600_000, "F5": 0, "F6": 0, "F7": 0, "F8": 347_200_000,
              "C10": 0, "C11": 104_160_000, "F10": 0, "F11": 0, "C13": 10_000_000, "C14": 34_720_000, "C15": 0,
@@ -122,7 +122,7 @@ def test_form21_values(tmp_path, args, want):
     assert checks and set(checks) == {"일치"}
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_form21_social_enterprise_2026(tmp_path):
     ws, checks = _vals(tmp_path, [{"tool": "donation_limit", "args": {"year": 2026, "base_income": 100_000_000, "general": 50_000_000,
                                                                       "social_enterprise": True}}], S21)
@@ -130,7 +130,7 @@ def test_form21_social_enterprise_2026(tmp_path):
     assert checks and set(checks) == {"일치"}
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 @pytest.mark.parametrize("args,want", [
     (CAR_A, {"I7": 0.5, "M7": 90_000_000, "N7": 12, "O7": 18_000_000, "R7": 12_000_000, "W7": 30_000_000,
              "B12": 9_000_000, "D12": 6_000_000, "F12": 15_000_000, "H12": 9_000_000, "J12": 6_000_000, "L12": 15_000_000,
@@ -148,13 +148,13 @@ def test_form29_values(tmp_path, args, want):
     assert checks and set(checks) == {"일치"}
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_form29_rental_corp_mark(tmp_path):
     ws, _ = _vals(tmp_path, [{"tool": "business_car_expense", "args": CAR_C}], S29)
     assert "[√]해당" in ws["A4"].value
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 @pytest.mark.parametrize("expensed,over", [(46_800_000, 0), (80_000_000, 18_500_000)])
 def test_form23_from_entertainment_limit(tmp_path, expensed, over):
     path = build(tmp_path, [{"tool": "entertainment_limit", "args": dict(ENT, expensed=expensed)}])
