@@ -363,7 +363,7 @@ def test_description_first_sentence_says_statutory_forms_and_where():
     for name in ("scenarios", "sources", "issues", "extra_sheets", "actions", "key_figures"):
         assert name in tool.parameters["properties"] and f"{name}" in tool.description
     tools = {t.name for t in S.mcp._tool_manager.list_tools()}
-    assert len(tools) == 145 and "residential_property_tax" in tools
+    assert len(tools) == 146 and "residential_property_tax" in tools
 
 
 def test_instructions_tell_to_build_then_verify_for_workings():
