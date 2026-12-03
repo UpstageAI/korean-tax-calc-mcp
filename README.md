@@ -432,6 +432,7 @@ flowchart LR
 | `unlisted_stock_valuation` | 비상장주식 상속·증여 평가(순손익·순자산 가중평균, 할증) |
 | `stock_basis_income_tax` | 비상장주식 소득세법 기준시가 |
 | `registration_license_tax` | 부동산·법인 등기의 등록면허세(등록분)와 지방교육세 계산 |
+| `calc_acquisition_house` | 개인 주택 매매의 취득세·지방교육세·농어촌특별세, 감면액과 신고기한 계산 |
 | `vehicle_ownership_tax` | 비영업용 승용 자동차세(2026년) — 배기량·차령 경감·전기차 정액·지방교육세·연납 공제 |
 | `building_standard_price` | 건물 기준시가(국세청 고시 산식) |
 | `stock_price_lookup` | 상장주식 시세 조회(KRX) |

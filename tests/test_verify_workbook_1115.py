@@ -245,6 +245,7 @@ def test_description_and_registration():
     assert "registration_license_tax" in tools
     assert "vehicle_ownership_tax" in tools
     assert {"residential_property_tax", "credit_card_deduction"} <= tools.keys()
+    assert "calc_acquisition_house" in tools
     d = tools["verify_workbook"].description
     first = d.splitlines()[0]
     assert first.startswith("After saving an Excel workbook (.xlsx file or spreadsheet — workings or a report) you built yourself, call this tool (직접 만든 엑셀 검산)") and "언제:" in d and "입력:" in d
