@@ -10,7 +10,7 @@
 
 **Korean tax calculations for AI agents — code, not guesses.**
 
-AI models often get tax arithmetic wrong. This server computes Korean corporate, income, VAT, withholding, international, inheritance and gift tax — and the tax adjustments behind them — in code, and attaches the statutory basis to every result. 150 tools, rate and limit tables for 2016–2026; for a year without a table it stops instead of guessing. It covers foreign companies, expats and Korean subsidiaries (foreign worker flat tax, non-resident withholding, branch profits tax, exit tax and more). Ask in English: every tool description starts with an English line, and `find_tool` takes English queries. Results can be exported to a review workbook laid out as the statutory forms.
+AI models often get tax arithmetic wrong. This server computes Korean corporate, income, VAT, withholding, international, inheritance and gift tax — and the tax adjustments behind them — in code, and attaches the statutory basis to every result. It uses rate and limit tables for 2016–2026 and stops if no table is available for the requested year. It covers foreign companies, expats and Korean subsidiaries (foreign worker flat tax, non-resident withholding, branch profits tax, exit tax and more). Ask in English: every tool description starts with an English line, and `find_tool` takes English queries. Results can be exported to a review workbook laid out as the statutory forms.
 
 > Not tax advice. Results show sources and computations for review; confirm filings and appeals with a tax professional. Only the 3 PDF tools and the optional revenue-row classification in the Korean comparable candidates tool use generative AI, and their results say so — [full notices](#disclaimer)
 
@@ -105,7 +105,7 @@ Optional keys: `LAW_OC` (law.go.kr lookups in two audit tools), `UPSTAGE_API_KEY
 
 Requirements and year-specific judgments (credit eligibility, arm's-length methods, permanent establishment) belong to the companion server [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp). This server computes from amounts that meet the requirements and points to the statute check in its output.
 
-Of the 150 tools, the 146 other than the 3 PDF tools and the Korean comparable candidates tool run in code without generative AI; two of them (price lookups) only fetch public data from KRX and VWORLD. The 3 PDF tools and the candidates tool use Upstage only when `UPSTAGE_API_KEY` is set (the candidates tool fetches OpenDART filings and, without the key, classifies revenue rows by name rules).
+Tools other than the 3 PDF tools and the Korean comparable candidates tool run in code without generative AI; two of them (price lookups) only fetch public data from KRX and VWORLD. The 3 PDF tools and the candidates tool use Upstage only when `UPSTAGE_API_KEY` is set (the candidates tool fetches OpenDART filings and, without the key, classifies revenue rows by name rules).
 
 </details>
 
@@ -238,12 +238,12 @@ Form templates were built by checking cell layout against the official form PDFs
 </details>
 
 <details>
-<summary><b>All tools (150)</b></summary>
+<summary><b>All tools</b></summary>
 
 Click a group to expand its tools.
 
 <details>
-<summary><b>Corporate tax</b> (21)</summary>
+<summary><b>Corporate tax</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -271,7 +271,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>International tax and cross-border</b> (21)</summary>
+<summary><b>International tax and cross-border</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -299,7 +299,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax crimes and nominee property</b> (2)</summary>
+<summary><b>Tax crimes and nominee property</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -308,7 +308,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax incentives (credits, reductions) and minimum tax</b> (11)</summary>
+<summary><b>Tax incentives (credits, reductions) and minimum tax</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -326,7 +326,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Income, withholding, transfer, inheritance</b> (34)</summary>
+<summary><b>Income, withholding, transfer, inheritance</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -367,11 +367,12 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and interest</b> (20)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and refund interest</b></summary>
 
 | Tool | What it does |
 |---|---|
 | `vat_deemed_rent` | deemed rent |
+| `vat_housing_land_rent_split` | VAT apportionment of rent and deposits for housing, appurtenant land and mixed-use buildings |
 | `vat_deemed_input_credit` | deemed input credit |
 | `vat_common_input_allocation` | common input allocation |
 | `vat_simplified_taxpayer` | simplified taxpayer with optional e-filing and e-invoice issuance tax credits |
@@ -394,7 +395,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Facts and ledgers → tax adjustments</b> (18)</summary>
+<summary><b>Facts and ledgers → tax adjustments</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -419,7 +420,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Shares, property valuation and local taxes</b> (10)</summary>
+<summary><b>Shares, property valuation and local taxes</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -428,15 +429,17 @@ Click a group to expand its tools.
 | `unlisted_stock_valuation` | unlisted share valuation for inheritance/gift (earnings/net-asset weighting, premium) |
 | `stock_basis_income_tax` | unlisted share standard price under the Income Tax Act |
 | `registration_license_tax` | registration license tax and local education tax for real estate and corporate registrations |
+| `calc_acquisition_house` | Acquisition tax, local education tax, special rural tax, relief and filing deadline for individual home purchases |
 | `vehicle_ownership_tax` | Non-commercial passenger vehicle ownership tax (2026), including age relief, electric cars, local education tax and prepayment discounts |
 | `vehicle_acquisition_tax` | Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Relief such as the multiple-child tax reduction is outside scope. |
 | `building_standard_price` | building standard price (NTS formula) |
 | `stock_price_lookup` | listed share price lookup (KRX) |
 | `official_property_price` | official land/housing price lookup (VWORLD, VWORLD_KEY) |
+| `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
 
 </details>
 <details>
-<summary><b>Tax audit checks</b> (8)</summary>
+<summary><b>Tax audit checks</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -451,7 +454,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>PDF table extraction</b> (3)</summary>
+<summary><b>PDF table extraction</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -461,7 +464,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax collection</b> (1)</summary>
+<summary><b>Tax collection</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -469,7 +472,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Excel export and checking</b> (2)</summary>
+<summary><b>Excel export and checking</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -478,7 +481,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tool finder</b> (1)</summary>
+<summary><b>Tool finder</b></summary>
 
 | Tool | What it does |
 |---|---|

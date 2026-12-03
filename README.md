@@ -247,7 +247,7 @@ flowchart LR
 묶음 이름을 누르면 도구 목록이 펼쳐집니다.
 
 <details>
-<summary><b>법인세</b> (21)</summary>
+<summary><b>법인세</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -275,7 +275,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>국제조세·해외 거래</b> (21)</summary>
+<summary><b>국제조세·해외 거래</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -303,7 +303,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>조세범·명의신탁</b> (2)</summary>
+<summary><b>조세범·명의신탁</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -312,7 +312,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>조세특례(세액공제·감면)·최저한세</b> (11)</summary>
+<summary><b>조세특례(세액공제·감면)·최저한세</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -330,7 +330,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>소득세·원천·양도·상속증여</b> (34)</summary>
+<summary><b>소득세·원천·양도·상속증여</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -371,11 +371,12 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (20)</summary>
+<summary><b>부가세·가산세·제척기간·경정청구·환급</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
 | `vat_deemed_rent` | 간주임대료 |
+| `vat_housing_land_rent_split` | 주택 부수토지와 겸용주택의 임대료·보증금 과세 안분 |
 | `vat_deemed_input_credit` | 의제매입세액 |
 | `vat_common_input_allocation` | 공통매입세액 안분 |
 | `vat_simplified_taxpayer` | 간이과세 납부세액 · 전자신고·전자세금계산서 발급세액공제 선택 적용 |
@@ -398,7 +399,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>사실관계·원장 → 세무조정</b> (18)</summary>
+<summary><b>사실관계·원장 → 세무조정</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -423,7 +424,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>주식·재산 평가·지방세</b> (10)</summary>
+<summary><b>주식·재산 평가·지방세</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -432,15 +433,17 @@ flowchart LR
 | `unlisted_stock_valuation` | 비상장주식 상속·증여 평가(순손익·순자산 가중평균, 할증) |
 | `stock_basis_income_tax` | 비상장주식 소득세법 기준시가 |
 | `registration_license_tax` | 부동산·법인 등기의 등록면허세(등록분)와 지방교육세 계산 |
+| `calc_acquisition_house` | 개인 주택 매매의 취득세·지방교육세·농어촌특별세, 감면액과 신고기한 계산 |
 | `vehicle_ownership_tax` | 비영업용 승용 자동차세(2026년) — 배기량·차령 경감·전기차 정액·지방교육세·연납 공제 |
 | `vehicle_acquisition_tax` | 자동차 일반 매매 취득세(2026년) — 신고가액·시가표준액 비교, 표준세율·면세점, 지방교육세·농어촌특별세 판정. 다자녀 등 감면은 범위 밖 |
 | `building_standard_price` | 건물 기준시가(국세청 고시 산식) |
 | `stock_price_lookup` | 상장주식 시세 조회(KRX) |
 | `official_property_price` | 부동산 공시가격 조회(브이월드, VWORLD_KEY) |
+| `residential_property_tax` | 주택 재산세(과세표준·세부담 상한, 도시지역분, 지방교육세) |
 
 </details>
 <details>
-<summary><b>세무조사 판정</b> (8)</summary>
+<summary><b>세무조사 판정</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -455,7 +458,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>PDF 표 추출</b> (3)</summary>
+<summary><b>PDF 표 추출</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -465,7 +468,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>국세징수</b> (1)</summary>
+<summary><b>국세징수</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -473,7 +476,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>엑셀 내보내기·검산</b> (2)</summary>
+<summary><b>엑셀 내보내기·검산</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -482,7 +485,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>도구 찾기</b> (1)</summary>
+<summary><b>도구 찾기</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
