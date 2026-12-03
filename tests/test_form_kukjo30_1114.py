@@ -2,6 +2,10 @@
 import openpyxl
 from test_form_templates import build
 from test_form_26 import Evaluator
+import pytest
+
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
 
 SH = "국조 별지30갑 유보소득계산"
 BASE = dict(year=2025, pretax_incomes=[1_000_000_000], taxes_paid=[50_000_000], ownership_chains=[[0.6], [0.5, 0.4]], related_party=True,

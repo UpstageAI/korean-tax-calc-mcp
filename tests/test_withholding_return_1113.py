@@ -62,7 +62,7 @@ def test_rejections():
 
 
 @pytest.mark.recalc
-def test_form_sheet_recalculated(tmp_path):
+def test_form_sheet_recalculated(workbook_work_dir, tmp_path):
     r = _fn(S.export_workbook)(title="w", calls=[{"label": "이행상황신고서", "tool": "withholding_return", "args": FEB}], output_dir=str(tmp_path))
     assert r["결과"]["오류_call"] == [] and SHEET in r["결과"]["시트"]
     raw = openpyxl.load_workbook(r["결과"]["파일"])[SHEET]

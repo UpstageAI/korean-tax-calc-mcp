@@ -6,6 +6,10 @@
 import openpyxl
 from test_form_templates import build
 from test_form_26 import Evaluator
+import pytest
+
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
 
 S3 = "별지3 과세표준및세액조정계산서"
 ADJ = {"net_income": 300_000_000, "items": [{"항목": "법인세비용", "종류": "법인세비용", "금액": 20_000_000}]}

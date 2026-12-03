@@ -11,6 +11,10 @@ import openpyxl
 from test_form_templates import build
 from test_form_26 import Evaluator
 from tests._helpers import call as c
+import pytest
+
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
 
 T = "international_transaction_statement"
 SH16, SH20 = "국조 별지16갑 국제거래명세서", "국조 별지20 정상가격산출방법"

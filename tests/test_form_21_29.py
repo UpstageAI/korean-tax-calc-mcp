@@ -31,6 +31,9 @@
 import openpyxl, pytest
 from test_form_templates import build, c, recalc
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 S21, S29 = "별지21 기부금조정명세서", "별지29 업무용승용차"
 GAP, EUL = "별지23(갑) 기업업무추진비", "별지23(을) 기업업무추진비"
 DON_A = {"year": 2025, "base_income": 347_200_000, "general": 10_000_000}
