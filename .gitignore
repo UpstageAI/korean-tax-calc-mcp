@@ -4,5 +4,5 @@ __pycache__/
 dist/
 *.egg-info/
 build/
-.pytest-verification-output
+.pytest-*
 .env

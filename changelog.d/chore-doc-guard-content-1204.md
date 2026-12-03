@@ -1,0 +1,1 @@
+- Check public Markdown content while allowing guides to use any filename.
