@@ -88,6 +88,7 @@
  "qualified_merger_asset_adjustment": {"assets": [{"자산": "토지", "세무상장부가액": 120000000, "시가": 250000000, "계상액": 300000000}]},
  "reduction_income_segments": {"segments": [{"name": "온라인 직접 판매", "eligible": true, "revenue": 12000000000, "direct_expenses": 8000000000}, {"name": "도매", "eligible": false, "revenue": 18000000000, "direct_expenses": 16000000000}], "common_expenses": 3000000000},
  "refund_claim_deadline": {"kind": "통상", "tax": "법인세", "year": 2023},
+ "registration_license_tax": {"registration_type": "근저당권 설정", "as_of": "2026-12-03", "tax_base": 100000000},
  "national_tax_refund_interest": {"refund_amount": 3650000, "end_date": "2025-03-21", "payments": [{"paid_on": "2025-03-19", "amount": 3650000}]},
  "religious_income": {"year": 2023, "amount": 50000000, "scholarship": 2000000, "meal_allowance": 2400000, "meal_months": 12, "meal_provided": false, "vehicle_allowance": 3000000, "vehicle_months": 12, "vehicle": "본인소유", "childcare_allowance": 1800000, "childcare_months": 12, "childcare_children": 1},
  "rent_tax_credit": {"year": 2025, "gross_pay": 55000000, "comprehensive_income": 45000000, "annual_rent": 6000000, "homeless_household": true, "eligible_claimant": true, "eligible_dwelling_type": true, "exclusive_area": 85, "standard_value": 400000000, "address_matches": true, "eligible_contract_holder": true, "attached_land_within_limit": true},

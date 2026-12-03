@@ -423,7 +423,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>주식·재산 평가·자동차세</b> (8)</summary>
+<summary><b>주식·재산 평가·지방세</b> (9)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -431,6 +431,7 @@ flowchart LR
 | `stock_capital_gains_tax` | 주식 양도소득세(과세 대상 여부·세율·예정신고기한) |
 | `unlisted_stock_valuation` | 비상장주식 상속·증여 평가(순손익·순자산 가중평균, 할증) |
 | `stock_basis_income_tax` | 비상장주식 소득세법 기준시가 |
+| `registration_license_tax` | 부동산·법인 등기의 등록면허세(등록분)와 지방교육세 계산 |
 | `vehicle_ownership_tax` | 비영업용 승용 자동차세(2026년) — 배기량·차령 경감·전기차 정액·지방교육세·연납 공제 |
 | `building_standard_price` | 건물 기준시가(국세청 고시 산식) |
 | `stock_price_lookup` | 상장주식 시세 조회(KRX) |

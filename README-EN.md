@@ -419,7 +419,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Shares, property valuation and vehicle tax</b> (8)</summary>
+<summary><b>Shares, property valuation and local taxes</b> (9)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -427,6 +427,7 @@ Click a group to expand its tools.
 | `stock_capital_gains_tax` | capital gains tax on shares (taxability, rates, filing deadline) |
 | `unlisted_stock_valuation` | unlisted share valuation for inheritance/gift (earnings/net-asset weighting, premium) |
 | `stock_basis_income_tax` | unlisted share standard price under the Income Tax Act |
+| `registration_license_tax` | registration license tax and local education tax for real estate and corporate registrations |
 | `vehicle_ownership_tax` | Non-commercial passenger vehicle ownership tax (2026), including age relief, electric cars, local education tax and prepayment discounts |
 | `building_standard_price` | building standard price (NTS formula) |
 | `stock_price_lookup` | listed share price lookup (KRX) |

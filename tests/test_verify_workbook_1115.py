@@ -239,6 +239,7 @@ def test_dotted_key_and_same_call_runs_once(made, monkeypatch):
 def test_description_and_registration():
     tools = {t.name: t for t in S.mcp._tool_manager.list_tools()}
     assert "national_tax_refund_interest" in tools
+    assert "registration_license_tax" in tools
     assert "vehicle_ownership_tax" in tools
     assert len(tools) == 150
     d = tools["verify_workbook"].description

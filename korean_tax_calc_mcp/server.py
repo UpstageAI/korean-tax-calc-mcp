@@ -43,6 +43,7 @@ from .engine import calc_building as BL
 from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
 from .engine import calc_local_withholding_penalty as LWP
+from .engine import calc_registration_license as RL
 from .engine import calc_vehicle_tax as VT
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won, exact as _exact
 from .engine import inputs as _chk
@@ -11854,6 +11855,36 @@ def building_standard_price(year: Annotated[int, Field(description="적용연도
     return BL.building_standard_price(year, area_m2, structure, use, land_price_per_m2, built_year, purpose=purpose, floors=floors, total_area_m2=total_area_m2,
                                       roof=roof, floor_use=floor_use, safety_grade=safety_grade, remodel_count=remodel_count)
 
+
+
+@mcp.tool(annotations=CALC)
+@_guard
+def registration_license_tax(
+    registration_type: Annotated[str, Field(description="등기 종류. 지원 입력은 도구 설명 참조")],
+    as_of: Annotated[str, Field(description="등기 기준일 YYYY-MM-DD. 2026년 지원")],
+    tax_base: Annotated[int | None, Field(description="건당 과세표준(원). 채권금액, 전세금, 부동산 가액, 납입 자본금 또는 증자액", ge=0)] = None,
+    count: Annotated[int, Field(description="같은 종류와 과세표준을 가진 독립 과세 건수. 동일 채권의 공동담보 저당권은 제25조제1항제17호에 따라 한 건", ge=1)] = 1,
+    metro_area: Annotated[bool | None, Field(description="법인 등기 소재지가 법령상 대도시인지 확인한 값")] = None,
+    exempt_industry: Annotated[bool | None, Field(description="지방세법 시행령 제44조의 중과 제외 업종 여부를 확인한 값")] = None,
+    within_metro_five_years: Annotated[bool | None, Field(description="설립·휴면법인 인수·대도시 전입 후 5년 이내 증자 여부를 확인한 값")] = None,
+    taxable_ownership: Annotated[bool | None, Field(description="소유권 등기가 지방세법 제23조제1호의 등록면허세 과세대상인지 확인한 값")] = None,
+    housing_acquisition_rate_bps: Annotated[int | None, Field(description="유상 이전 시 제11조제1항제8호에 따른 확인된 주택 취득세율(1%는 100). 해당 없으면 0", ge=0, le=300)] = None,
+) -> dict:
+    """Registration license tax and local education tax for real estate and corporations (등록면허세 등록분·지방교육세).
+    언제: 근저당권 설정·말소, 부동산 등기, 법인 설립·증자의 건당 표준세액과 합계를 구할 때.
+    입력: registration_type은 소유권 보존, 소유권 이전(유상), 소유권 이전(무상), 소유권 이전(상속),
+    저당권 설정, 근저당권 설정, 전세권 설정, 가등기, 말소, 단순 변경, 권리금액 변경,
+    법인 설립, 법인 증자, 비영리법인 설립, 비영리법인 출자·재산 증가, 자산재평가적립금 증자, 면허분, 주민세.
+    말소·단순 변경은 부동산 등기이며, 권리금액 변경은 과세 구분 판정이 필요하다.
+    as_of는 등기일, tax_base는 건당 과세표준, count는 독립 과세 건수다. 근저당권은 등록되는 채권최고액을 입력한다.
+    법인 등기의 법정 요건은 metro_area, exempt_industry, within_metro_five_years에, 소유권 등기 요건은
+    taxable_ownership과 housing_acquisition_rate_bps에 확인된 값을 넣는다.
+    결과: 세목별 원 단위 세액 합계, 최저세액 적용 여부, 중과 배수와 근거 조문. 미확정 요건은 판정 필요.
+    표준세율 기준이며 별도 감면·시행령 제45조 특례·사후 추징·조례 가감 및 납부 단계 끝수는 적용 범위 밖이다."""
+    return RL.calculate(
+        registration_type, as_of, tax_base, count, metro_area, exempt_industry,
+        within_metro_five_years, taxable_ownership, housing_acquisition_rate_bps,
+    )
 
 
 @mcp.tool(annotations=CALC)
