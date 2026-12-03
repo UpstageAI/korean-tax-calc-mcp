@@ -2207,14 +2207,13 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
         if not isinstance(summary, dict):
             return _card_error("summary는 집계 객체여야 합니다", "summary")
         for key, value in summary.items():
-            if key not in rates and not (key == "문화체육" and year <= 2017):
+            if key not in rates:
                 return _card_error(f"{year}년 summary에서 사용할 수 없는 키입니다. {key}", ", ".join(rates))
             if type(value) is not int or value < 0:
                 return _card_error(f"summary의 {key} 금액은 0 이상의 정수여야 합니다", f"summary.{key}")
             if key.startswith("문화체육") and value and not culture_allowed:
                 return _card_error("문화체육 특례 미적용분은 결제수단별로 입력하세요", "신용카드 또는 직불현금 사용액")
-            if key in rates:
-                amounts[key] = value
+            amounts[key] = value
         if year == 2020 and not any(amounts[g + s] for g, s, *_ in periods):
             warnings.append("2020년 기본 키는 1~2월 및 8~12월분입니다. 3~7월분은 기간 키에 나누어 입력하세요.")
         if year == 2022 and amounts["대중교통"] and not amounts["대중교통_하반기"]:

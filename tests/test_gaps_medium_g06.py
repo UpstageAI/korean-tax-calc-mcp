@@ -163,10 +163,18 @@ def test_used_car_eligibility_and_salary_boundary():
 @pytest.mark.parametrize("year,gross,summary", [
     (2025, 70 * M, {"기타": M}), (2025, 70 * M, {"전통시장_4_12월": 0}),
     (2025, 70 * M, {"신용카드_3월": M}), (2025, 70 * M + 1, {"문화체육": M}),
-    (2017, 50 * M, {"문화체육": M}), (2025, 50 * M, {"신용카드": 1.5}),
+    (2025, 50 * M, {"신용카드": 1.5}),
 ])
 def test_invalid_summary(year, gross, summary):
     assert card(year, gross, summary=summary)["error"] == "입력 확인 필요 — 계산하지 않음"
+
+
+@pytest.mark.parametrize("year", [2016, 2017])
+@pytest.mark.parametrize("amount", [0, M])
+def test_summary_rejects_culture_key_before_2018(year, amount):
+    response = card(year, 50 * M, summary={"문화체육": amount})
+    assert response["error"] == "입력 확인 필요 — 계산하지 않음"
+    assert response["문제"] == [f"{year}년 summary에서 사용할 수 없는 키입니다. 문화체육"]
 
 
 @pytest.mark.parametrize("kwargs", [
