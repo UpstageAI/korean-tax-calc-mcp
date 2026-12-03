@@ -1,4 +1,4 @@
-"""README·README-EN 도구 표가 등록 도구와 맞는지 — 묶음 제목에 숫자가 있으면 행 수와 비교, 행 합 = 등록 도구 수, 빠진 도구·없는 도구 0."""
+"""README·README-EN 도구 표가 등록 도구와 맞는지 — 묶음 제목에 숫자가 있으면 행 수와 일치, 행 합 = 등록 도구 수, 빠진 도구·없는 도구 0."""
 import asyncio
 import pathlib
 import re
@@ -9,7 +9,7 @@ from korean_tax_calc_mcp import server as S
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAMES = {t.name for t in asyncio.run(S.mcp.list_tools())}
-GROUP = re.compile(r"<summary><b>([^<]*?)</b>(?: \((\d+)\))?</summary>\n\n(\|.*?)</details>", re.S)
+GROUP = re.compile(r"<summary><b>([^<]*?)</b>(?: \((\d+)\))?</summary>\n\n(\| (?:도구|Tool) \|.*?)</details>", re.S)
 ROW = re.compile(r"^\| `([a-z_0-9]+)` \|", re.M)
 
 

@@ -437,6 +437,7 @@ flowchart LR
 | `building_standard_price` | 건물 기준시가(국세청 고시 산식) |
 | `stock_price_lookup` | 상장주식 시세 조회(KRX) |
 | `official_property_price` | 부동산 공시가격 조회(브이월드, VWORLD_KEY) |
+| `residential_property_tax` | 주택 재산세(과세표준·세부담 상한, 도시지역분, 지방교육세) |
 
 </details>
 <details>
