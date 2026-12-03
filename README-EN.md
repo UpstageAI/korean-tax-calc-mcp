@@ -372,7 +372,7 @@ Click a group to expand its tools.
 | `vat_deemed_rent` | deemed rent |
 | `vat_deemed_input_credit` | deemed input credit |
 | `vat_common_input_allocation` | common input allocation |
-| `vat_simplified_taxpayer` | simplified taxpayer |
+| `vat_simplified_taxpayer` | simplified taxpayer with optional e-filing and e-invoice issuance tax credits |
 | `vat_card_sales_credit` | card sales credit |
 | `vat_bad_debt_credit` | bad debt credit (added back to output tax on recovery) |
 | `underreporting_penalty` | under-reporting penalty |
@@ -401,7 +401,7 @@ Click a group to expand its tools.
 | `financial_income_aggregate` | financial income |
 | `other_income_aggregate` | other income |
 | `earned_income_gross_pay` | employment gross pay |
-| `simplified_vat_return` | simplified VAT return |
+| `simplified_vat_return` | simplified VAT return with optional e-filing and e-invoice issuance tax credits |
 | `vat_return_general` | general-taxpayer VAT return (Form 21) aggregation — sums component-tool results down to net tax payable/refundable |
 | `vat_foreign_currency_base` | foreign-currency VAT base conversion (Enforcement Decree §59, §95③) |
 | `vat_reverse_charge` | reverse charge on services from foreign businesses (Article 52) |

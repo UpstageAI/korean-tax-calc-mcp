@@ -4251,7 +4251,11 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
                             food_lodging: Annotated[bool, Field(description="음식점업·숙박업 간이과세자 여부 — 2021.6.30.까지 공급분 카드 발행세액공제율 2.6%(그 밖 1.3%), 2021.7.1.부터는 구분 없이 1.3%")] = False,
                             invoice_purchase_before_202107: Annotated[int | None, Field(ge=0, description="year=2021일 때만: 세금계산서 등 수취 매입 공급대가 가운데 2021.6.30.까지 공급받은 금액(원) — 그 부분은 종전 산식(매입세액 × 부가가치율)")] = None,
                             card_cash_receipt_before_202107: Annotated[int | None, Field(ge=0, description="year=2021일 때만: 카드·현금영수증 발급분 공급대가 가운데 2021.6.30.까지 공급한 금액(원)")] = None,
-                            no_invoice_purchase_before_202107: Annotated[int | None, Field(ge=0, description="year=2021일 때만: 세금계산서 미수취 매입 공급대가 가운데 2021.6.30.까지 공급받은 금액(원) — 그 부분은 가산세 없음")] = None) -> dict:
+                            no_invoice_purchase_before_202107: Annotated[int | None, Field(ge=0, description="year=2021일 때만: 세금계산서 미수취 매입 공급대가 가운데 2021.6.30.까지 공급받은 금액(원) — 그 부분은 가산세 없음")] = None,
+                            e_filing: Annotated[bool, Field(description="납세자가 직접 전자 확정신고하면 True")] = False,
+                            filed_on: Annotated[str | None, Field(description="실제 신고일(YYYY-MM-DD), 생략 시 다음 해 1월 25일 기준")] = None,
+                            e_invoice_count: Annotated[int, Field(ge=0, description="공제 요건을 충족한 전자세금계산서 발급 건수: 영수증 발급 대상 간이과세자 제외, 2023.7.1. 이후 공급분 중 2027.12.31.까지 발급·기한 내 전송하고 공제신고서 제출")] = 0,
+                            e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0) -> dict:
     """VAT simplified taxpayer VAT payable step by step, incl. exemption from payment (간이과세자 납부세액).
     간이과세자 납부세액 전 과정(과세표준·납부세액·매입공제·카드 발행세액공제·가산세·납부의무 면제 판정·차가감 납부세액). 언제: 간이과세자 부가가치세 신고 시 납부세액을 단계별로 계산한다.
 입력: 공급대가(부가세 포함, 원) → supply_incl_vat, 업종별 부가가치율(소수, 예: 0.15 = 15%) → value_added_rate, 세금계산서 등 수취 매입 공급대가(원) → invoice_purchase_incl_vat, 자기적립마일리지 등 결제분 공급대가(원) → mileage_supply_incl_vat, 신용카드매출전표·현금영수증 등 발급분 공급대가(원) → card_cash_receipt_supply_incl_vat, 세금계산서 미수취 매입 공급대가(원) → no_invoice_purchase_incl_vat, 직전 연도 공급대가(원) → prior_year_supply_incl_vat, 예정부과 고지·수시부과세액(원) → prepaid_tax, 적용 연도(2016~2026) → year.
@@ -4261,6 +4265,7 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
   연도(2020.12.22. 개정, 2021.7.1. 시행 — 부칙 제8조·제10조·제12조): 2021.6.30.까지 공급받은 매입분 공제는 매입세액(공급대가 × 10/110) × 부가가치율, 2021.7.1.부터 공급대가 × 0.5%.
     세금계산서 미수취 가산세 0.5%는 2021.7.1. 이후 공급받은 분만. 카드 발행세액공제는 2021.6.30.까지 음식점업·숙박업 2.6%(food_lodging), 그 밖 1.3%. 연 한도 2017년까지 500만원, 2018년부터 1,000만원.
     year=2021은 상·하반기가 섞이므로 매입·카드·미수취 금액이 있으면 2021.6.30.까지분을 *_before_202107에 넣어야 한다. 업종별 부가가치율도 2021.7.1.에 바뀌었으므로 2021년은 industries로 상·하반기를 나눠 넣는다.
+전자 공제: 직접 전자 확정신고 → e_filing, 실제 신고일 → filed_on, 공제 요건을 충족한 발급 건수 → e_invoice_count, 같은 해 기공제액 → e_invoice_credit_used.
 결과: 과세표준·납부세액·매입공제·카드공제·가산세·공제합계·예정부과세액 공제·차가감 납부세액(음수면 환급세액)·환급세액·납부의무 면제 여부·면제_판정_공급대가·환산_개월수·단계별 계산, 근거(부가가치세법 제46조·제63조·제68조의2·제69조)."""
     _e = _neg_err(("supply_incl_vat", supply_incl_vat, "공급대가"), ("invoice_purchase_incl_vat", invoice_purchase_incl_vat, "세금계산서 등 수취 매입 공급대가"),
                   ("mileage_supply_incl_vat", mileage_supply_incl_vat, "마일리지 결제분 공급대가"),
@@ -4270,7 +4275,10 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
                   *[(f"industries[{_i}].supply_incl_vat", _x.get("supply_incl_vat"), "업종별 공급대가") for _i, _x in _rows(industries)])
     if _e:
         return _e
-    from .engine.calc_vat import simplified_exempt_threshold
+    from .engine.calc_vat import (
+        SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS,
+        simplified_electronic_credits, simplified_exempt_threshold,
+    )
 
     # ── 2021.7.1. 전후 구분(법률 제17653호 부칙 제8조·제10조·제12조: 2021.7.1. 전에 공급하거나 공급받은 분은 종전 규정) ──
     try:
@@ -4354,6 +4362,14 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
 
     exempt = 면제_판정_공급대가 < exempt_threshold
 
+    electronic = e_filing or e_invoice_count
+    if electronic:
+        filing_credit, invoice_credit = simplified_electronic_credits(
+            year, 0 if exempt else max(0, tax_due - total_credits),
+            e_filing, filed_on, e_invoice_count, e_invoice_credit_used,
+        )
+        total_credits += filing_credit + invoice_credit
+
     # 차가감 납부세액 = 납부세액 − 공제 합계 + 가산세 (공제는 납부세액 한도, 음수이면 0)
     # 제69조①: 납부의무 면제면 차가감_납부세액 0 (납부세액은 계산된 값 유지, 판단에만 0 기재)
     if exempt:
@@ -4386,6 +4402,10 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
          "금액": input_credit, "근거": "부가가치세법 제63조" + ("(2020.12.22. 개정 전 제3항), 법률 제17653호 부칙 제10조" if _inv_old else "")},
         {"항목": (f"신용카드매출전표등 발행세액공제({'2021.6.30.까지 ' + format(_card_rate_old * 100, '.1f') + '%' + (', 이후 1.3%' if card_cash_receipt_supply_incl_vat > _card_old else '') if _card_old else '1.3%'}, "
                  f"한도 {_card_cap // 10_000:,}만원)"), "금액": card_credit, "근거": "부가가치세법 제46조"},
+        *([
+            {"항목": "전자신고세액공제", "금액": filing_credit, "근거": SIMPLIFIED_E_FILING_BASIS},
+            {"항목": "전자세금계산서발급세액공제", "금액": invoice_credit, "근거": SIMPLIFIED_E_INVOICE_BASIS},
+        ] if electronic else []),
         {"항목": "공제 합계(납부세액 한도)", "금액": total_credits, "근거": "부가가치세법 제63조"},
         {"항목": "세금계산서 미수취 가산세(0.5%" + (", 2021.7.1. 이후 공급받은 분만)" if year <= 2021 else ")"), "금액": no_invoice_penalty,
          "근거": "부가가치세법 제68조의2" + ("(2021.7.1. 시행, 법률 제17653호 부칙 제12조)" if year <= 2021 else "")},
@@ -4410,6 +4430,7 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
         "매입세금계산서등_공제": input_credit,
         "카드발행세액공제": card_credit,
         "가산세": total_penalties,
+        **({"전자신고세액공제": filing_credit, "전자세금계산서발급세액공제": invoice_credit} if electronic else {}),
         "공제_합계": total_credits,
         "예정부과세액_공제": prepaid_tax,
         "차가감_납부세액": net_tax,
@@ -4427,7 +4448,9 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
         result["주의"] = ("2021.6.30.까지 공급분은 종전 규정 — 업종별 부가가치율도 2021.7.1.에 바뀌었으므로(5~30% → 15~40%) 그 과세기간의 율을 넣어야 함. "
                         "종전 규정의 의제매입세액공제(음식점업 등)는 이 도구가 계산하지 않음")
     return _ok(result, "부가가치세법 제46조·제63조·제67조·제68조의2·제69조" + (", 법률 제17653호 부칙 제8조·제10조·제12조" if year <= 2021 else ""),
-               산식="과세표준 = 공급대가 − 마일리지, 납부세액 = 과세표준 × 부가가치율 × 10%, 차가감 = max(0, 납부세액 − min(매입공제+카드공제, 납부세액)) + 가산세 − 예정부과·수시부과세액(음수면 환급)" +
+               산식="과세표준 = 공급대가 − 마일리지, 납부세액 = 과세표준 × 부가가치율 × 10%, 차가감 = max(0, 납부세액 − min(매입공제+카드공제" +
+               ("+전자신고공제+전자세금계산서발급공제" if electronic else "") +
+               ", 납부세액)) + 가산세 − 예정부과·수시부과세액(음수면 환급)" +
                (" (면제 — 납부세액 0)" if exempt else ""))
 
 
@@ -7580,7 +7603,11 @@ def simplified_vat_return(year: YEAR,
                          closed_on: Annotated[str | None, Field(description="휴업·폐업·유형전환일 YYYY-MM-DD — 1.1~그날 공급대가를 12개월 환산해 면제 판정(제69조제3항제2호)")] = None,
                          ledger: Annotated[dict, Field(description="원장형 입력 {공급: [{항목, 금액}], 매입: [{항목, 금액}]} — 금액은 공급대가(부가세 포함). 공급 항목이 없으면 error. 항목명은 어휘 간이과세자_원장항목의 키워드로 역할을 정함. year=2021이면 항목마다 기간('상반기'·'하반기') 또는 공급일(YYYY-MM-DD) 필요")] = ...,
                          entertainment_venue: Annotated[bool, Field(description="음식점업 중 개별소비세법상 과세유흥장소 여부 — 2021.6.30.까지 공급받은 면세농산물등의 의제매입세액 공제율(시행령 제113조제2항제1호)에만 씀")] = False,
-                         business_type_before_202107: Annotated[str | None, Field(description="year=2021일 때만: 2021.6.30.까지 공급분에 쓰는 종전 표(5·10·20·30%)의 업종명 — business_type과 이름이 같으면 생략")] = None) -> dict:
+                         business_type_before_202107: Annotated[str | None, Field(description="year=2021일 때만: 2021.6.30.까지 공급분에 쓰는 종전 표(5·10·20·30%)의 업종명 — business_type과 이름이 같으면 생략")] = None,
+                         e_filing: Annotated[bool, Field(description="납세자가 직접 전자 확정신고하면 True")] = False,
+                         filed_on: Annotated[str | None, Field(description="실제 신고일(YYYY-MM-DD), 생략 시 다음 해 1월 25일 기준")] = None,
+                         e_invoice_count: Annotated[int, Field(ge=0, description="공제 요건을 충족한 전자세금계산서 발급 건수: 영수증 발급 대상 간이과세자 제외, 2023.7.1. 이후 공급분 중 2027.12.31.까지 발급·기한 내 전송하고 공제신고서 제출")] = 0,
+                         e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0) -> dict:
     """VAT simplified taxpayer final VAT return net tax payable (간이과세자 확정신고).
     간이과세자 부가가치세 확정신고 차가감납부세액 계산(부가가치세법 제63조·제68조의2·제69조·제46조).
     언제: 간이과세자의 과세기간(1.1~12.31) 부가가치세 확정신고 시 차가감납부세액을 원래 사실관계에서 계산한다.
@@ -7598,7 +7625,12 @@ def simplified_vat_return(year: YEAR,
         소매업·재생용 재료수집 및 판매업·음식점업, 제조업·농업·임업 및 어업·숙박업·운수 및 통신업, 건설업·부동산임대업·그 밖의 서비스업), 매입세액 × 부가가치율 공제,
         음식점업·제조업의 면세농산물등 의제매입세액 공제(과세유흥장소면 entertainment_venue=true), 카드 발행세액공제 음식점업·숙박업 2.6%.
         year=2021은 ledger 항목마다 기간('상반기'·'하반기') 또는 공급일을 넣고, 종전 표의 업종명이 다르면 business_type_before_202107에 넣는다(법률 제17653호 부칙 제8조·제10조~제13조).
+    전자 공제: 직접 전자 확정신고 → e_filing, 실제 신고일 → filed_on, 공제 요건을 충족한 발급 건수 → e_invoice_count, 같은 해 기공제액 → e_invoice_credit_used.
     결과: 판단(항목·결론·근거)·계산(과세표준·부가가치율·납부세액·공제·가산세)·결과(납부의무면제·예정부과세액_공제·차가감납부세액(음수면 환급세액, 제67조제2항)·환급세액)·산식·근거."""
+
+    from .engine.calc_vat import (
+        SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, simplified_electronic_credits,
+    )
 
     # ── 빈 원장 거부 ──
     if not ledger.get("공급"):
@@ -7612,7 +7644,8 @@ def simplified_vat_return(year: YEAR,
         return simplified_return_old(year, business_type, ledger, bad_debt_confirmed=bad_debt_confirmed, prior_year_supplies=prior_year_supplies,
                                      prepaid_assessed=prepaid_assessed, business_start=business_start, closed_on=closed_on,
                                      entertainment_venue=entertainment_venue, business_type_before_202107=business_type_before_202107,
-                                     annualize=_simplified_annualize)
+                                     annualize=_simplified_annualize, e_filing=e_filing, filed_on=filed_on,
+                                     e_invoice_count=e_invoice_count, e_invoice_credit_used=e_invoice_credit_used)
     if entertainment_venue or business_type_before_202107:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["entertainment_venue·business_type_before_202107은 2021.6.30.까지 공급분(year 2016~2021)에만 씀"]}
@@ -7747,6 +7780,14 @@ def simplified_vat_return(year: YEAR,
         공제합계 = min(세금계산서수취공제 + 카드발급공제, 납부세액)
         공제후세액 = max(0, 납부세액 - 공제합계)
 
+    electronic = e_filing or e_invoice_count
+    if electronic:
+        전자신고공제, 전자발급공제 = simplified_electronic_credits(
+            year, 공제후세액, e_filing, filed_on, e_invoice_count, e_invoice_credit_used,
+        )
+        공제합계 += 전자신고공제 + 전자발급공제
+        공제후세액 -= 전자신고공제 + 전자발급공제
+
     # 7. 세금계산서미수취가산세 = no_tax_invoice_from_issuer × 0.5% — 납부의무 면제와 무관하게 적용
     #   (제69조①은 제63조② 납부의무만 면제, 제69조②는 제60조① 미등록 가산세만 배제. CodeSolar 지적 후 Claude 확인 10-13)
     #   다만 prior_year_supplies < 영수증발급기준(4,800만)이면 0 (제68조의2②1호, 제36조①2호가목)
@@ -7779,6 +7820,10 @@ def simplified_vat_return(year: YEAR,
          "근거": "부가가치세법 제65조 삭제(2021.2.17. 개정)"},
         {"항목": "대손세액공제", "결론": "적용 없음 (제45조 대손세액공제는 일반과세자 납부세액 공제, 간이과세자 미적용)",
          "근거": "부가가치세법 제45조① — 간이과세자 납부세액 계산 범위 밖"},
+        *([
+            {"항목": "전자신고세액공제", "결론": f"{전자신고공제:,}원", "근거": SIMPLIFIED_E_FILING_BASIS},
+            {"항목": "전자세금계산서발급세액공제", "결론": f"{전자발급공제:,}원", "근거": SIMPLIFIED_E_INVOICE_BASIS},
+        ] if electronic else []),
         {"항목": "공제합계", "결론": f"{공제합계:,}원 (납부세액 {납부세액:,}원 한도)",
          "근거": "부가가치세법 제63조⑥"},
         {"항목": "공제후세액", "결론": f"{공제후세액:,}원",
@@ -7806,7 +7851,9 @@ def simplified_vat_return(year: YEAR,
         f"납부세액 = 과세표준 × 부가가치율 × 10% = {과세표준:,} × {부가가치율} × 0.1 = {납부세액:,}원 (제63조②)",
         f"세금계산서등수취세액공제 = tax_invoice_received × 0.5% = {세금계산서수취:,} × 0.005 = {세금계산서수취공제:,}원 (제63조③1호)",
         f"신용카드매출전표등발급세액공제 = min(card × {카드공제율}, {카드공제한도:,}) = min({카드발급:,} × {카드공제율}, {카드공제한도:,}) = {카드발급공제:,}원 (제46조①3호)",
-        f"공제합계 = min(매입공제 + 카드공제, 납부세액) = min({세금계산서수취공제:,} + {카드발급공제:,}, {납부세액:,}) = {공제합계:,}원 (제63조⑥)",
+        (f"공제합계 = min({세금계산서수취공제:,} + {카드발급공제:,} + 전자신고 {전자신고공제:,} + 전자발급 {전자발급공제:,}, {납부세액:,}) = {공제합계:,}원"
+         if electronic else
+         f"공제합계 = min(매입공제 + 카드공제, 납부세액) = min({세금계산서수취공제:,} + {카드발급공제:,}, {납부세액:,}) = {공제합계:,}원 (제63조⑥)"),
         f"공제후세액 = max(0, 납부세액 − 공제합계) = max(0, {납부세액:,} − {공제합계:,}) = {공제후세액:,}원",
         f"세금계산서미수취가산세 = {('0원 (영수증 발급 기간)' if 직전연도 < 영수증발급기준 else '0원 (미수취 매입 없음)') if 미수취가산세 == 0 else f'no_tax_invoice × 0.5% = {미수취매입:,} × 0.005 = {미수취가산세:,}원 (제68조의2②1호)'}",
         f"차가감납부세액 = 공제후세액 + 가산세 − 예정부과세액 공제 = {공제후세액:,} + {미수취가산세:,} − {예정고지:,} = {차가감납부세액:,}원 (제67조②, 음수면 환급세액 {환급세액:,}원)",
@@ -7821,6 +7868,7 @@ def simplified_vat_return(year: YEAR,
             "세금계산서등수취세액공제": 세금계산서수취공제,
             "신용카드매출전표등발급세액공제": 카드발급공제,
             "의제매입세액공제": 의제매입세액공제,
+            **({"전자신고세액공제": 전자신고공제, "전자세금계산서발급세액공제": 전자발급공제} if electronic else {}),
             "공제합계": 공제합계,
             "공제후세액": 공제후세액,
             "세금계산서미수취가산세": 미수취가산세,
