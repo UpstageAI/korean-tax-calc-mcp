@@ -3,6 +3,11 @@
 """
 
 import calendar
+from datetime import date, timedelta
+from fractions import Fraction
+
+from . import inputs as _chk
+from .calc_deadline import add_months, roll
 
 from .errors import NoYearTable
 from .exact import exact as _x, floor_won as _floor, trunc_won as _trunc
@@ -1506,3 +1511,136 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
             "주의": 구주의 + ["장려금을 금전이 아닌 재화로 주면 사업상 증여 여부를 따로 판정(vat_deemed_supply_items)",
                     "자기적립마일리지등 = 당초 공급하고 마일리지등을 적립해 준 그 사업자에게 사용한 것. 여러 사업자가 함께 쓰는 마일리지등은 적립·사용 실적 구분 관리 + 제3자 보전 없음 요건을 모두 갖춰야 함(영 제61조 9호 나목)",
                     "마일리지등 거래의 금액은 sales에 넣지 않는다(이 도구가 공급가액을 따로 계산해 더함)"]}
+
+
+# 영 제86조③ 및 대통령령 제31445호 부칙 제1조·제15조. 전환일이 아닌 공급받은 날 기준.
+_INVENTORY_CREDIT_ERAS = (
+    (date(2021, 7, 1), Fraction(945, 1000), "개정(2021.7.1. 이후 취득: 1 − 0.5%×110/10)"),
+    (date.min, None, "종전(2021.7.1. 전 취득: 1 − 업종별 부가가치율)"),
+)
+_INVENTORY_ASSET_YEARS = {"건물·구축물": 10, "기타감가상각자산": 2}
+
+
+def _simplified_elapsed_periods(acquired_date: date, switch_date: date) -> int:
+    """법 제5조: 전환연도 1월 1일부터 전환 전날까지의 단축 과세기간도 1기로 센다."""
+    return switch_date.year - acquired_date.year + (switch_date.month > 1)
+
+
+def _inventory_credit_row(item, index, switched, legacy_rate):
+    key = f"items[{index}]"
+    _chk.need(isinstance(item, dict), f"{key} — 자산 정보를 객체로 입력하세요")
+    name = item.get("항목", f"자산 {index + 1}")
+    kind = item.get("구분")
+    method = item.get("취득방식", "매입")
+    _chk.need(isinstance(name, str), f"{key}.항목 — 문자열을 입력하세요")
+    _chk.need(kind in ("재고품", "건설중인자산", *_INVENTORY_ASSET_YEARS),
+              f"{key}.구분 — 재고품, 건설중인자산, 건물·구축물, 기타감가상각자산 중 하나를 입력하세요")
+    _chk.need(method in ("매입", "자가건설제작"), f"{key}.취득방식 — 매입 또는 자가건설제작을 입력하세요")
+    acquired = _chk.to_date(f"{key}.취득일", item.get("취득일"))
+    _chk.need(acquired < switched, f"{key}.취득일 — 전환일보다 앞서야 합니다")
+    for field in ("취득가액", "매입세액", "경과과세기간수"):
+        value = item.get(field)
+        _chk.need(value is None or (type(value) is int and value >= 0),
+                  f"{key}.{field} — 0 이상의 정수를 입력하세요")
+
+    confirmed = item.get("취득가액_확인",
+                         item.get("취득가액") is not None or item.get("매입세액") is not None)
+    deductible = item.get("공제대상_매입", True)
+    reconverted = item.get("재전환_재고납부미적용", False)
+    for field, value in (("취득가액_확인", confirmed), ("공제대상_매입", deductible),
+                         ("재전환_재고납부미적용", reconverted)):
+        _chk.need(type(value) is bool, f"{key}.{field} — true 또는 false를 입력하세요")
+
+    _, factor, rule = next(row for row in _INVENTORY_CREDIT_ERAS if acquired >= row[0])
+    if factor is None:
+        _chk.need(legacy_rate is not None,
+                  "value_added_rate — 2021-07-01 전 취득 자산의 업종별 부가가치율이 필요합니다")
+        factor = 1 - legacy_rate
+
+    years = _INVENTORY_ASSET_YEARS.get(kind)
+    elapsed = None
+    remaining = Fraction(1)
+    if years is not None:
+        elapsed = item.get("경과과세기간수")
+        if elapsed is None:
+            elapsed = _simplified_elapsed_periods(acquired, switched)
+        remaining = max(Fraction(0), 1 - Fraction(elapsed, years))
+
+    reason = None
+    if not confirmed:
+        reason = "장부·세금계산서로 취득가액 미확인(영 제86조②)"
+    elif not deductible:
+        reason = "매입세액 공제 대상 아님(법 제38조~제43조)"
+    elif reconverted:
+        reason = "일반→간이 전환 시 재고납부세액 미적용(영 제86조⑤)"
+    elif years is not None and switched > add_months(acquired, years * 12):
+        reason = f"취득 후 {years}년 초과(영 제86조①제5호)"
+    elif not remaining:
+        reason = "경과 과세기간에 따른 체감 후 잔액 없음(영 제86조③)"
+
+    field = "취득가액"
+    tax_fraction = Fraction(10, 110)
+    if kind == "건설중인자산" or (years is not None and method == "자가건설제작"):
+        field = "매입세액"
+        tax_fraction = Fraction(1)
+
+    amount = 0
+    formula = None
+    if reason is None:
+        base = item.get(field)
+        _chk.need(base is not None, f"{key}.{field} — {kind}의 계산에 필요한 금액입니다")
+        amount = _floor(base, remaining, tax_fraction, factor)
+        formula = f"{name} = {base:,} × {remaining} × {tax_fraction} × {factor} → {amount:,}원"
+
+    return {
+        "항목": name, "구분": kind, "취득일": acquired.isoformat(), "적용규정": rule,
+        "경과과세기간수": elapsed, "체감계수": float(remaining), "공제계수": float(factor),
+        "재고매입세액": amount, "제외사유": reason,
+    }, formula
+
+
+def inventory_input_credit(switch_date, items, value_added_rate=None, switch_reason="기준초과"):
+    """간이과세에서 일반과세로 전환할 때의 재고매입세액과 자산별 산출 내역."""
+    _chk.supported_year("switch_date", switch_date)
+    switched = _chk.to_date("switch_date", switch_date)
+    _chk.need(switch_reason in ("기준초과", "간이포기"), "switch_reason — 기준초과 또는 간이포기를 입력하세요")
+    _chk.need(switched.day == 1 and (switch_reason == "간이포기" or switched.month == 7),
+              "switch_date — 기준초과 전환은 7월 1일, 간이포기 전환은 해당 월 1일입니다")
+    _chk.need(isinstance(items, list), "items — 자산 목록을 입력하세요")
+
+    legacy_rate = None
+    if value_added_rate is not None:
+        try:
+            raw = value_added_rate.strip() if isinstance(value_added_rate, str) else value_added_rate
+            if isinstance(raw, str) and raw.endswith("%"):
+                legacy_rate = _x(raw[:-1].strip()) / 100
+            else:
+                _chk.need(not isinstance(raw, bool), "숫자 필요")
+                legacy_rate = _x(raw)
+            _chk.need(0 <= legacy_rate <= 1, "비율 범위 초과")
+        except (ValueError, TypeError, ZeroDivisionError):
+            raise ValueError("value_added_rate — 0~1 사이의 소수 또는 '20%' 형식으로 입력하세요") from None
+
+    rows, formulas = [], []
+    for index, item in enumerate(items):
+        row, formula = _inventory_credit_row(item, index, switched, legacy_rate)
+        rows.append(row)
+        if formula is not None:
+            formulas.append(formula)
+
+    end = switched - timedelta(days=1)
+    due = roll(end + timedelta(days=25))["날짜"]
+    excluded = sum(row["제외사유"] is not None for row in rows)
+    return {
+        "결과": {
+            "재고매입세액_합계": sum(row["재고매입세액"] for row in rows),
+            "공제대상_건수": len(rows) - excluded,
+            "제외_건수": excluded,
+            "공제_귀속시기_안내": (
+                f"신고기한({due.isoformat()}) 후 1개월 이내 승인·통지, 미통지 시 승인 간주. "
+                "승인일이 속하는 일반과세 예정신고기간 또는 과세기간의 매출세액에서 공제"
+            ),
+        },
+        "계산": {"전환일": switched.isoformat(), "자산별": rows},
+        "산식": formulas,
+    }
