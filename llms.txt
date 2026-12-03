@@ -39,7 +39,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Loss carryforward / carryback | `loss_carryforward_limit`, `loss_carryforward_ledger`, `loss_carryback_refund` |
 | Individual income tax, wage income, year-end settlement | `income_tax`, `wage_income_tax`, `earned_income_gross_pay`, `personal_deduction`, `special_tax_credit`, `child_tax_credit` |
 | Financial income, dividends received, deemed dividends | `financial_income_aggregate`, `dividend_tax_credit`, `dividend_received_deduction`, `deemed_dividend_bonus_shares`, `deemed_dividend_capital_reduction` |
-| VAT return items and the general VAT return | `vat_input_tax_deduction`, `common_input_tax`, `vat_supply_timing`, `vat_return_general`, `simplified_vat_return` |
+| VAT return items and the general VAT return | `vat_input_tax_deduction`, `common_input_tax`, `vat_supply_timing`, `vat_return_general`, `simplified_vat_return`, `vat_inventory_input_credit` |
 | Capital gains on real estate and shares | `capital_gains_income`, `capital_gains_tax`, `stock_capital_gains_tax`, `stock_major_shareholder` |
 | Inheritance and gift tax, valuation | `inheritance_tax`, `gift_tax`, `inheritance_gift_valuation`, `unlisted_stock_valuation` |
 | Penalties, assessment period, refund claim deadline | `underreporting_penalty`, `late_payment_penalty`, `withholding_late_payment_penalty`, `invoice_penalty`, `assessment_limitation`, `refund_claim_deadline`, `national_tax_refund_interest` |
