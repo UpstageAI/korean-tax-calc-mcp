@@ -15,6 +15,9 @@ from tests._helpers import call as c
 from tests.test_export_workbook_blend import CALLS, ISSUES, SCENARIOS, SOURCES
 from tests.test_workbook_cached_values import _formula_cells, compare_with_recalculated
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 BLEND = {"scenarios": SCENARIOS, "sources": SOURCES, "issues": ISSUES}
 LABELS = {"약정_순액": "Agreed net amount", "역산": "Gross-up", "세율_구성": "Rate components", "지방소득세_근거": "Local income tax basis",
           "원천징수세액(법인세)": "CIT withheld", "과세표준": "Base amount", "시트에_없는_키": "Nothing"}

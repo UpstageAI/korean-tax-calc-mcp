@@ -5,6 +5,10 @@ import openpyxl
 from test_form_old_intl_1115 import A, B, OS
 from test_form_templates import build
 from test_form_vat21_years import BASE
+import pytest
+
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
 
 
 def _names(tmp_path, calls, **kw):

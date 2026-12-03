@@ -21,6 +21,9 @@ from korean_tax_calc_mcp import server
 from tests._helpers import call as run
 
 
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
+
 def build(tmp_path, calls, **kw):
     r = server.export_workbook(title="wb", calls=calls, output_dir=str(tmp_path), **kw)
     assert "error" not in r, r

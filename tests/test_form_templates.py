@@ -7,6 +7,9 @@ from test_gold_gaps5 import ENT as MARKET_LEDGER, REV as MARKET_REV, VOUCHER
 from tests._helpers import call as c
 from tests._recalc import recalc as recalculate_file, recalc_available
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 CALLS = json.loads((pathlib.Path(__file__).parent / "data" / "workbook_forms_calls.json").read_text(encoding="utf-8"))
 GAP, EUL = "별지23(갑) 기업업무추진비", "별지23(을) 기업업무추진비"
 

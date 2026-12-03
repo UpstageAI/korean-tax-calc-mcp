@@ -7,6 +7,9 @@
 import openpyxl, pytest
 from test_form_templates import build, recalc
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 S15, S23, S29 = "별지15 소득금액조정합계표", "별지23(갑) 기업업무추진비", "별지29 업무용승용차"
 LEDGER = [{"항목": "법인카드 사용분", "금액": 46_447_000, "증빙": "적격"},
           {"항목": "경조금", "금액": 300_000, "증빙": "영수증 등", "성격": "경조금", "건당기준초과": False},

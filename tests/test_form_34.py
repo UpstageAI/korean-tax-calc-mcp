@@ -114,7 +114,7 @@ def test_form_sheet_values_and_checks(tmp_path):
     assert checks and set(checks) == {"일치"}
 
 
-def test_form_sheet_layout(tmp_path):
+def test_form_sheet_layout(workbook_work_dir, tmp_path):
     wb = openpyxl.load_workbook(build(tmp_path, [{"tool": "bad_debt_adjustment", "args": ARGS}]))
     assert SHEET in wb.sheetnames
     ws = wb[SHEET]
