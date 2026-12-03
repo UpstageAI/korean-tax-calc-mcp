@@ -13,6 +13,7 @@ import pytest
 
 from korean_tax_calc_mcp import server as S
 from tests._helpers import call as c
+from tests.test_readme_tables import NAMES
 
 
 pytestmark = pytest.mark.usefixtures("workbook_work_dir")
@@ -237,10 +238,13 @@ def test_dotted_key_and_same_call_runs_once(made, monkeypatch):
 
 
 def test_description_and_registration():
-    tools = {t.name: t for t in S.mcp._tool_manager.list_tools()}
+    registered = S.mcp._tool_manager.list_tools()
+    tools = {t.name: t for t in registered}
+    assert "verify_workbook" in tools
     assert "national_tax_refund_interest" in tools
     assert "vehicle_ownership_tax" in tools
-    assert len(tools) == 149
+    assert len(registered) == len(NAMES)
+    assert len(registered) == len(tools)
     d = tools["verify_workbook"].description
     first = d.splitlines()[0]
     assert first.startswith("After saving an Excel workbook (.xlsx file or spreadsheet — workings or a report) you built yourself, call this tool (직접 만든 엑셀 검산)") and "언제:" in d and "입력:" in d

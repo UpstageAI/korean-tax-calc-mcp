@@ -16,6 +16,7 @@ import pytest
 
 from korean_tax_calc_mcp import server as S
 from tests._helpers import call as c
+from tests.test_readme_tables import NAMES
 from tests.test_export_workbook_c import ENT
 from tests._recalc import recalc as recalculate_file
 
@@ -365,10 +366,13 @@ def test_description_first_sentence_says_statutory_forms_and_where():
     assert "언제:" in tool.description and "입력:" in tool.description
     for name in ("scenarios", "sources", "issues", "extra_sheets", "actions", "key_figures"):
         assert name in tool.parameters["properties"] and f"{name}" in tool.description
-    registered_names = {t.name for t in S.mcp._tool_manager.list_tools()}
+    registered = S.mcp._tool_manager.list_tools()
+    registered_names = {t.name for t in registered}
+    assert "export_workbook" in registered_names
     assert "national_tax_refund_interest" in registered_names
     assert "vehicle_ownership_tax" in registered_names
-    assert len(S.mcp._tool_manager.list_tools()) == 149
+    assert len(registered) == len(NAMES)
+    assert len(registered) == len(registered_names)
 
 
 def test_instructions_tell_to_build_then_verify_for_workings():
