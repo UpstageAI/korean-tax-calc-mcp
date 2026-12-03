@@ -71,6 +71,35 @@ def _표2_공제율(보유년: int, 거주년: int, 표2_보유: list[list[int |
 
 # ── 메인 계산 ──────────────────────────────────────────────────────────────
 
+# 법률 제15225호 부칙 및 제17477호 부칙 제3조.
+_분양권_종전세율_시작 = date(2018, 1, 1)
+_분양권_종전세율_종료 = date(2020, 12, 31)
+_분양권_신세율_시작 = date(2021, 6, 1)
+_분양권_지원_종료 = date(2026, 12, 31)
+
+
+def _분양권_세율(양도일: date, 보유년: int, adjusted_area: bool | None,
+            presale_flat_rate_excluded: bool) -> tuple[str, float, str, str] | dict:
+    if _분양권_신세율_시작 <= 양도일 <= _분양권_지원_종료:
+        if 보유년 < 1:
+            return "분양권 1년 미만 70%", 0.70, "소득세법 제104조①3호", "1-46"
+        조문 = "제104조①2호" if 보유년 < 2 else "제104조①1호"
+        return "분양권 1년 이상 60%", 0.60, f"소득세법 {조문}", "1-23"
+    if _분양권_종전세율_시작 <= 양도일 <= _분양권_종전세율_종료:
+        if adjusted_area is None:
+            return {"error": "입력 확인 필요 — 조정대상지역 소재 여부",
+                    "필요 입력": {"adjusted_area": "양도일 현재 조정대상지역이면 true, 그 외 false"}}
+        if adjusted_area and not presale_flat_rate_excluded:
+            return "조정대상지역 분양권 50%", 0.50, "소득세법 제104조①4호(종전)", "1-21"
+        if 보유년 < 1:
+            return "분양권 1년 미만 50%", 0.50, "소득세법 제104조①3호(종전)", "1-20"
+        if 보유년 < 2:
+            return "분양권 1년 이상 2년 미만 40%", 0.40, "소득세법 제104조①2호(종전)", "1-15"
+        return "분양권 2년 이상 기본세율", 0.0, "소득세법 제104조①1호(종전)·제55조①", "1-10"
+    return {"error": "지원 안 함 — 분양권 양도 시기",
+            "문제": ["분양권 양도일은 2018-01-01~2020-12-31 또는 2021-06-01~2026-12-31만 지원"]}
+
+
 def calc_cg(args: dict[str, Any], vocab_on) -> dict:
     """capital_gains_income 계산 본체. vocab_on(date_int) → rule dict.
 
@@ -79,11 +108,12 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
     """
     # ── 자산 유형 검증 ──
     asset_type = args.get("asset_type")
-    if asset_type not in ("토지", "건물", "주택"):
+    is_분양권 = asset_type == "분양권"
+    if asset_type not in ("토지", "건물", "주택", "분양권"):
         return {
             "error": "입력 확인 필요 — 계산하지 않음",
-            "문제": [f"asset_type='{asset_type}' 은(는) '토지'|'건물'|'주택' 중 하나여야 함"],
-            "필요 입력": {"asset_type": ["토지", "건물", "주택"]},
+            "문제": [f"asset_type='{asset_type}' 은(는) '토지'|'건물'|'주택'|'분양권' 중 하나여야 함"],
+            "필요 입력": {"asset_type": ["토지", "건물", "주택", "분양권"]},
         }
 
     # ── 날짜 파싱 ──
@@ -96,6 +126,12 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
             "문제": ["acquisition_date·transfer_date — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"],
             "필요 입력": {"acquisition_date": "str(YYYY-MM-DD)", "transfer_date": "str(YYYY-MM-DD)"},
         }
+
+    if is_분양권:
+        분양권_세율 = _분양권_세율(양도일, full_years(취득일, 양도일), args.get("adjusted_area"),
+                            args.get("presale_flat_rate_excluded", False))
+        if isinstance(분양권_세율, dict):
+            return 분양권_세율
 
     if not (date(2017, 1, 1) <= 양도일 <= date(2026, 12, 31)):
         return {
@@ -146,7 +182,7 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
     adjusted_area = args.get("adjusted_area")
     exclusion_reason = args.get("exclusion_reason")
     exclusion_basis = args.get("exclusion_basis")
-    중과사실 = houses_count is not None or adjusted_area is not None or exclusion_reason is not None
+    중과사실 = houses_count is not None or exclusion_reason is not None or (adjusted_area is not None and not is_분양권)
     중과: dict[str, Any] | None = None
     apply_basic = bool(args.get("apply_basic_deduction", False))
 
@@ -222,7 +258,7 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
     산식목록: list[str] = [f"양도차익 = 양도가액({양도가액:,}원) − 취득가액({취득가액:,}원) − 자본적지출({자본적지출:,}원) − 양도비({양도비:,}원) = {양도차익:,}원 (소득세법 제97조)"]
 
     # ── 미등기 → 비과세·장기보유특별공제·기본공제 모두 배제 ──
-    미등기 = not 등기
+    미등기 = not 등기 and not is_분양권
 
     # ── 보유기간(만 년수) 계산 ──
     보유년 = full_years(취득일, 양도일)
@@ -288,6 +324,9 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
             "결론": "1세대 1주택 비과세(전액) — 장기보유특별공제 대상 없음",
             "근거": "소득세법 제89조①3호",
         })
+    elif is_분양권:
+        판단.append({"항목": "장기보유특별공제", "결론": "분양권은 장기보유특별공제 대상에서 제외",
+                   "근거": "소득세법 제94조①2호가목·제95조②"})
     elif 중과_적용:
         판단.append({
             "항목": "장기보유특별공제",
@@ -431,6 +470,8 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
         ["소득세법", "제97조", "", "양도차익 = 양도가액 − 취득가액 − 자본적지출 − 양도비"],
     ]
 
+    if is_분양권:
+        근거목록.append(["소득세법", "제95조", "②", "분양권은 장기보유특별공제 대상에서 제외"])
     if 장기보유특별공제액 > 0:
         근거목록.append(["소득세법", "제95조", "②", "장기보유특별공제 표1·표2, 보유 3년 이상 등기자산"])
     if 중과_적용:
@@ -483,10 +524,11 @@ def _세율_계산식(base: int, yr: int, 기본: int, 후보: list, 세액: int
 def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, transfer_date: str,
                              registered: bool, non_business_land: bool, basic_tax,
                              designated_area: bool = False, heavy_surcharge: float = 0.0,
-                             heavy_label: str | None = None) -> dict:
+                             heavy_label: str | None = None, *, adjusted_area: bool | None = None,
+                             presale_flat_rate_excluded: bool = False) -> dict:
     """양도소득 과세표준 → 산출세액. basic_tax(base, year) = 제55조 기본세율 세액.
 
-    후보 세율이 둘 이상이면 큰 세액(제104① 각 호 외 단서). 분양권은 지원하지 않음(호출 쪽에서 거부).
+    후보 세율이 둘 이상이면 큰 세액(제104① 각 호 외 단서).
     heavy_surcharge>0(다주택_중과_판정 결과 가산세율)이면 기본세율+가산 후보를 더한다 — 단기 보유 주택은 제104조⑦ 후단에 따라
     제1항제2호·제3호 세액과 비교(이미 후보에 있음)해 큰 세액.
     designated_area=True(지정지역, 제104조의2②)인 비사업용 토지는 2018.1.1. 이후 양도분 기본세율+20%p(제104조④3호)."""
@@ -498,11 +540,24 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
     주택 = asset_type == "주택"
     비사업용 = bool(non_business_land and asset_type == "토지")
     지정 = bool(비사업용 and designated_area and tr >= _지정지역_비사업용_가산일)
+    분양권_세율 = None
+    if asset_type == "분양권":
+        분양권_세율 = _분양권_세율(tr, held, adjusted_area, presale_flat_rate_excluded)
+        if isinstance(분양권_세율, dict):
+            return 분양권_세율
     # 후보: (세율 표기, 세액, 근거, 세율구분 코드(별지 제84호서식 작성방법), 세율, 누진공제, 가산세율, 엑셀 수식)
     후보: list[tuple[str, int, str, str, float, int, float, str]] = []
     기본 = basic_tax(base, yr)
     한계, 누진 = 한계세율(base, yr)
-    if not registered:
+    if 분양권_세율 is not None:
+        라벨, 세율, 근거, 코드 = 분양권_세율
+        if 세율:
+            후보.append((라벨, _floor(base, 세율), 근거, 코드, 세율, 0, 0.0,
+                       f"ROUNDDOWN(과세표준*{세율},0)"))
+        if not 세율 or 코드 in ("1-15", "1-20"):
+            후보.append(("분양권 기본세율", 기본, "소득세법 제104조①1호(종전)·제55조①",
+                       "1-10", 한계, 누진, 0.0, "기본세율세액"))
+    elif not registered:
         후보.append(("미등기 70%", _floor(base, 0.70), "소득세법 제104조①10호", "1-30", 0.70, 0, 0.0, "ROUNDDOWN(과세표준*0.7,0)"))
     else:
         if held < 1:

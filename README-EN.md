@@ -344,7 +344,7 @@ Click a group to expand its tools.
 | `daily_worker_withholding` | daily workers |
 | `deemed_bonus_resettlement` | deemed bonus resettlement |
 | `special_tax_credit` | special tax credit |
-| `capital_gains_income` | capital gains |
+| `capital_gains_income` | capital gains, including residential pre-sale rights (tax base and tax with `apply_basic_deduction=True`) |
 | `inheritance_tax` | inheritance tax |
 | `gift_tax` | gift tax |
 | `estimated_business_income` | estimated business income |
@@ -353,7 +353,7 @@ Click a group to expand its tools.
 | `income_loss_offset` | loss offset |
 | `pension_account_withdrawal` | pension account withdrawal |
 | `inheritance_gift_valuation` | inheritance/gift valuation |
-| `capital_gains_tax` | capital gains tax |
+| `capital_gains_tax` | capital gains tax (use `asset_type="분양권"` for residential pre-sale rights and `adjusted_area` for 2018–2020 transfers) |
 | `housing_deemed_rent_income` | housing deemed rent |
 | `excess_withdrawal_interest` | sole proprietor: non-deductible interest on liabilities exceeding business assets, highest interest rate first (ITA Enforcement Decree Arts. 61(1)2 and 78-2; Enforcement Rule Art. 27) |
 | `housing_rental_income` | housing rental income |
@@ -506,7 +506,7 @@ When a case is out of scope, the tool stops with "input needed" or an error, or 
 | Tool | Not handled |
 |---|---|
 | `retirement_allowance_adjustment` | Pre-conversion retirement allowance of employees moved to defined-contribution plans (Enforcement Rule Art. 31(2)) is only set aside as entered — its calculation, input for DC-only companies, its payout or transfer, and splitting related disallowed balances are not handled. Income inclusion when line ⑧ of Form 33 is negative |
-| `capital_gains_income`·`capital_gains_tax` | Pre-sale rights, union membership rights, shares; designated-area 3+ house surcharge before 2018-04-01; counting houses; holding-period exceptions; residential conversion; partial sale of high-value houses |
+| `capital_gains_income`·`capital_gains_tax` | Pre-sale right transfers outside 2018–2020 and 2021-06-01 through 2026-12-31, union membership rights, shares; designated-area 3+ house surcharge before 2018-04-01; counting houses; holding-period exceptions; residential conversion; partial sale of high-value houses |
 | `stock_capital_gains_tax` | Foreign shares before 2019, derivatives, netting of losses |
 | `housing_rental_income` | Mixed-use house split, counting co-owned houses (computes if you enter the count) |
 | `dividend_tax_credit` | Deductions larger than non-financial income, RSTA Art. 104-27 dividends (2016–2018), other credits and reductions |

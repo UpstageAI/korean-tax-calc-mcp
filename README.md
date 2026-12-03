@@ -348,7 +348,7 @@ flowchart LR
 | `daily_worker_withholding` | 일용근로자 |
 | `deemed_bonus_resettlement` | 소득처분 상여 재정산 |
 | `special_tax_credit` | 특별세액공제 |
-| `capital_gains_income` | 양도소득 |
+| `capital_gains_income` | 양도소득 (주택 분양권 포함, 과세표준·산출세액은 `apply_basic_deduction=True`) |
 | `inheritance_tax` | 상속세 |
 | `gift_tax` | 증여세 |
 | `estimated_business_income` | 추계 사업소득 |
@@ -357,7 +357,7 @@ flowchart LR
 | `income_loss_offset` | 결손금 공제 |
 | `pension_account_withdrawal` | 연금계좌 인출 |
 | `inheritance_gift_valuation` | 상속·증여재산 평가 |
-| `capital_gains_tax` | 양도소득 산출세액 |
+| `capital_gains_tax` | 양도소득 산출세액 (주택 분양권은 `asset_type="분양권"`, 2018~2020년 양도는 `adjusted_area` 입력) |
 | `housing_deemed_rent_income` | 주택 간주임대료 |
 | `excess_withdrawal_interest` | 초과인출금 지급이자 필요경비불산입 — 개인사업자의 부채가 사업용 자산을 넘는 금액에 상당하는 지급이자, 높은 이자율 차입금부터(소득세법 시행령 제61조①2호·제78조의2, 시행규칙 제27조) |
 | `housing_rental_income` | 주택임대소득(비과세·분리과세) |
@@ -510,7 +510,7 @@ flowchart LR
 | 도구 | 처리하지 않는 경우 |
 |---|---|
 | `retirement_allowance_adjustment` | 확정기여형 전환 전 근무분 퇴직급여충당금(시행규칙 제31조제2항)은 입력한 금액을 떼어 두는 것까지만 처리 — 금액 계산, 확정기여형만 있는 회사의 입력, 그 몫의 지급·이전, 관련 부인누계 구분은 하지 않음. 별지 제33호서식 ⑧이 음수일 때의 익금산입 |
-| `capital_gains_income`·`capital_gains_tax` | 분양권·조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산, 주택 수 계산, 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도 |
+| `capital_gains_income`·`capital_gains_tax` | 2018~2020년 및 2021.6.1.~2026.12.31. 범위 밖의 분양권 양도, 조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산, 주택 수 계산, 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도 |
 | `stock_capital_gains_tax` | 2019년 이전 국외주식, 파생상품, 양도차손 통산 |
 | `housing_rental_income` | 겸용주택 주택 부분 판정, 공동소유 주택의 주택 수 판정(주택 수를 직접 넣으면 계산) |
 | `dividend_tax_credit` | 종합소득공제가 금융소득 외 소득보다 큰 경우, 조세특례제한법 제104조의27 배당(2016–2018), 다른 세액공제·감면 |

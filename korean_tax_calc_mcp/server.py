@@ -9134,7 +9134,7 @@ def _자본이득_기간키_설명(계산: dict) -> dict:
 @mcp.tool(annotations=CALC)
 @_guard
 def capital_gains_income(
-        asset_type: Annotated[str, Field(description="양도자산 종류 — '토지'|'건물'(주택 아닌 건물)|'주택'(딸린 토지 포함). 그 밖의 자산은 지원하지 않음")],
+        asset_type: Annotated[str, Field(description="양도자산 종류 — '토지'|'건물'(주택 아닌 건물)|'주택'(딸린 토지 포함)|'분양권'(주택 분양권). 그 밖의 자산은 지원하지 않음")],
         acquisition_date: Annotated[str, Field(description="취득일 YYYY-MM-DD(대금청산일, 등기접수일이 앞서면 그날)")],
         transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(대금청산일, 2017-01-01 ~ 2026-12-31)")],
         transfer_price: Annotated[int, Field(description="양도가액 — 양도 당시 실지거래가액(원). burdened_gift 입력 시 생략 가능(생략 시 0)", ge=0)] = 0,
@@ -9155,14 +9155,15 @@ def capital_gains_income(
         residence_end: Annotated[str | None, Field(description="거주 종료일 YYYY-MM-DD — 생략 시 transfer_date를 사용")] = None,
         heavy_multi_home: Annotated[bool | None, Field(description="one_house=False인 주택: 다주택 중과(제104조제7항) 대상 여부(이전 입력). False=중과 대상 아님. True만으로는 계산하지 않음 — houses_count·adjusted_area로 입력")] = None,
         houses_count: Annotated[int | None, Field(description="one_house=False인 주택: 양도일 현재 1세대 주택 수(조합원입주권·분양권 포함, 분양권은 2021.1.1. 이후 취득분부터). 영 제167조의3제1항·제167조의10제1항 각 호 외의 부분 괄호(지방 기준시가 3억원 이하 주택 등)로 주택 수에서 빼는 주택은 사용자가 판단해 뺀 수. 2=1세대 2주택(제104조제7항제1호·제2호), 3 이상=3주택 이상(3호·4호)", ge=1)] = None,
-        adjusted_area: Annotated[bool | None, Field(description="one_house=False인 주택: 양도일 현재 양도 주택이 조정대상지역(주택법 제63조의2제1항제1호)에 있는지")] = None,
+        adjusted_area: Annotated[bool | None, Field(description="one_house=False인 주택: 양도일 현재 조정대상지역 소재 여부. 2018~2020년 양도 분양권에도 필수")] = None,
         exclusion_reason: Annotated[str | None, Field(description="중과 배제 사유(사용자 주장, 요건 충족은 사용자 확인): '지방저가주택'|'장기임대주택'|'감면대상장기임대주택'|'장기사원용주택'|'조특법감면주택'|'문화재주택'|'상속주택'|'저당권실행취득주택'|'어린이집주택'|'취학근무요양'(2주택만)|'수도권밖주택'(2주택만)|'소송주택'(2주택만)|'기준시가1억이하'(2주택만)|'일반주택'|'조정지역공고전계약'|'1세대1주택특례주택'|'한시배제_경과'(2026.5.10.~11.9. 양도, 영 12호의2 나·다목)|'기타'(exclusion_basis 필수). 한시 배제(2019.12.17.~2020.6.30. 보유 10년 이상, 2022.5.10.~2026.5.9. 보유 2년 이상)는 도구가 날짜로 판정")] = None,
         exclusion_basis: Annotated[str | None, Field(description="exclusion_reason='기타'일 때 근거 조문·호와 요건 충족 사실")] = None,
         designated_area: Annotated[bool, Field(description="non_business_land=True인 토지: 지정지역(제104조의2제2항) 소재 여부. True면 2018.1.1. 이후 양도분 기본세율+20%p(제104조제4항제3호). apply_basic_deduction=True일 때 산출세액에 반영")] = False,
         apply_basic_deduction: Annotated[bool, Field(description="True면 양도소득 기본공제(연 250만원)와 과세표준까지 계산(같은 해 같은 그룹에서 이미 공제받았으면 False)")] = False,
-        burdened_gift: Annotated[dict | None, Field(description="부담부증여(소득세법 시행령 제159조) — {증여가액, 채무액, 평가:'시가'|'기준시가', 취득_기준시가?(평가='기준시가'면 필수), 취득가액_실지?(평가='시가'면 필수)}. 증여가액·채무액으로 양도가액과 취득가액을 자동 계산. transfer_price나 acquisition_price와 함께 입력 불가")] = None) -> dict:
+        burdened_gift: Annotated[dict | None, Field(description="부담부증여(소득세법 시행령 제159조) — {증여가액, 채무액, 평가:'시가'|'기준시가', 취득_기준시가?(평가='기준시가'면 필수), 취득가액_실지?(평가='시가'면 필수)}. 증여가액·채무액으로 양도가액과 취득가액을 자동 계산. transfer_price나 acquisition_price와 함께 입력 불가")] = None,
+        presale_flat_rate_excluded: Annotated[bool, Field(description="2018~2020년 조정대상지역 분양권: 종전 제104조제1항제4호 단서에 따른 50% 제외 요건을 충족하면 True(법정 무주택세대 또는 해당 연도 공고 전 양도계약·계약금 수령 요건).")] = False) -> dict:
     """Real estate capital gains income amount: one-house exemption, long-term holding deduction (양도소득금액).
-    토지·건물·주택의 양도차익 → 1세대1주택 비과세·고가주택 안분 → 장기보유특별공제(표1·표2) → 양도소득금액(소득세법 제89조·제92조·제95조·제97조·제103조, 시행령 제154조·제156조·제159조의4(2021.2.17. 전 제159조의3)·제160조·제176조의2·제163조).
+    토지·건물·주택·분양권의 양도차익 → 1세대1주택 비과세·고가주택 안분 → 장기보유특별공제(표1·표2) → 양도소득금액(소득세법 제89조·제92조·제95조·제97조·제103조, 시행령 제154조·제156조·제159조의4(2021.2.17. 전 제159조의3)·제160조·제176조의2·제163조).
     언제: 부동산 양도소득금액·장기보유특별공제를 양도일 기준 공제율·고가주택 기준(2021.12.8. 전 9억원, 이후 12억원)으로 계산할 때.
     입력:
       자산 종류 → asset_type, 취득일·양도일 → acquisition_date·transfer_date,
@@ -9175,7 +9176,8 @@ def capital_gains_income(
         중과: 2018.4.1.~2021.5.31. 양도 2주택 +10%p·3주택 이상 +20%p, 2021.6.1.~ +20%p·+30%p, 장기보유특별공제 배제(제95조제2항), 단기 보유는 제104조제1항제2호·제3호 세액과 비교해 큰 세액.
         한시 배제: 2019.12.17.~2020.6.30. 보유 10년 이상(영 12호), 2022.5.10.~2026.5.9. 보유 2년 이상(영 12호의2) — 날짜로 도구가 판정. 2026.5.10. 이후 나·다목 경과 요건은 exclusion_reason='한시배제_경과'(사용자 주장).
       기본공제·과세표준·산출세액까지 → apply_basic_deduction(True면 제104조 세율로 산출세액·지방소득세도 계산: 보유 1년 미만·2년 미만 단기세율, 미등기 70%, 비사업용 토지 → non_business_land, 지정지역 비사업용 토지 → designated_area).
-      지원하지 않음(error): 분양권·조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도.
+      (주택 분양권) 실지거래가액 기준, 장기보유특별공제 제외. 2018~2020년 양도는 adjusted_area와 presale_flat_rate_excluded로 종전 50% 특례를 적용하고, 2021.6.1. 이후에는 보유 1년 미만 70%, 1년 이상 60%.
+      지원하지 않음(error): 분양권 지원 기간(2018~2020년, 2021.6.1.~2026.12.31.) 밖의 양도, 분양권 환산취득가액·부담부증여, 조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도.
       토지는 one_house=False, exempt_met=False 입력해도 오류 아님(주택 요건 무관).
     결과: 판단(비과세·고가주택·적용 표, 환산취득가액 사용 시 필요경비 선택 근거)·결과(양도차익·과세대상 양도차익·보유·거주기간·공제율·장기보유특별공제액·양도소득금액, 선택 시 기본공제·과세표준·산출세액·지방소득세·적용 세율)·산식·근거."""
     양도일_dt = date.fromisoformat(transfer_date)
@@ -9183,6 +9185,11 @@ def capital_gains_income(
 
     def _vocab_on(name: str, yyyymmdd: int) -> dict:
         return vocab.rule_on(name, yyyymmdd)
+
+    if asset_type == "분양권" and (
+        burdened_gift is not None or acquisition_standard_price is not None or transfer_standard_price is not None
+    ):
+        return {"error": "지원 안 함 — 분양권은 실지거래가액 입력만 지원"}
 
     # 부담부증여 처리 (소득세법 시행령 제159조) — 환산취득가액 처리보다 먼저 실행하여
     # acquisition_price가 0인 상태에서의 환산취득가액 오류 체크를 우회
@@ -9290,6 +9297,7 @@ def capital_gains_income(
             "houses_count": houses_count, "adjusted_area": adjusted_area,
             "exclusion_reason": exclusion_reason, "exclusion_basis": exclusion_basis,
             "apply_basic_deduction": apply_basic_deduction,
+            "presale_flat_rate_excluded": presale_flat_rate_excluded,
             "환산취득가액_사용": False,
             "개산공제": 0,
         }, _vocab_on)
@@ -9313,6 +9321,7 @@ def capital_gains_income(
             "houses_count": houses_count, "adjusted_area": adjusted_area,
             "exclusion_reason": exclusion_reason, "exclusion_basis": exclusion_basis,
             "apply_basic_deduction": apply_basic_deduction,
+            "presale_flat_rate_excluded": presale_flat_rate_excluded,
             "환산취득가액_사용": 사용환산취득가액,
             "개산공제": 개산공제,
         }, _vocab_on)
@@ -9382,7 +9391,7 @@ def capital_gains_income(
         _근거_추가("소득세법", "제103조", "①", "양도소득 기본공제 연 250만원", _근거문자열(기본공제_적용근거))
 
     # 토지는 주택 요건 무관 안내 (one_house=False, exempt_met=False가 무시된 경우)
-    if not is_주택:
+    if not is_주택 and asset_type != "분양권":
         r["판단"] = r.get("판단", []) + [{"항목": "자산 종류", "결론": "토지는 주택 요건(1세대1주택·비과세 요건)과 무관", "근거": "소득세법 제89조①·제95조"}]
 
     if apply_basic_deduction:
@@ -9392,7 +9401,10 @@ def capital_gains_income(
         세 = CG.capital_gains_tax_amount(r["결과"]["양도소득_과세표준"], asset_type, acquisition_date, transfer_date,
                                       registered, non_business_land, I.income_tax, designated_area=designated_area,
                                       heavy_surcharge=_중과["가산세율"] if _중과.get("적용") else 0.0,
-                                      heavy_label=_중과.get("구분"))
+                                      heavy_label=_중과.get("구분"), adjusted_area=adjusted_area,
+                                      presale_flat_rate_excluded=presale_flat_rate_excluded)
+        if "error" in 세:
+            return 세
         식입력, 식단계 = 세.pop("_계산식")
         # 과세표준 입력 대신 양도소득금액 − 기본공제 단계로(제92조②)
         식입력 = [{"이름": "양도소득금액", "값": r["결과"]["양도소득금액"],
@@ -9438,6 +9450,8 @@ def capital_gains_income(
         자산_코드 = "1"
     elif asset_type == "주택":
         자산_코드 = "2" if _고가판단 else "3"
+    elif asset_type == "분양권":
+        자산_코드 = "25"
     else:
         자산_코드 = "4"
     계산: dict[str, Any] = {
@@ -9990,7 +10004,7 @@ def pension_income(
 @mcp.tool(annotations=CALC)
 @_guard
 def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과세표준(원)", ge=0)],
-                      asset_type: Annotated[Literal["토지", "건물", "주택"], Field(description="양도자산 종류")],
+                      asset_type: Annotated[Literal["토지", "건물", "주택", "분양권"], Field(description="양도자산 종류")],
                       acquisition_date: Annotated[str, Field(description="취득일 YYYY-MM-DD(세율 보유기간 계산용)")],
                       transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(2016-01-01 ~ 2026-12-31)")],
                       registered: Annotated[bool, Field(description="등기 여부(False = 미등기 70%)")] = True,
@@ -9998,20 +10012,22 @@ def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과�
                       designated_area: Annotated[bool, Field(description="비사업용 토지가 지정지역(제104조의2제2항)에 있으면 True — 2018.1.1. 이후 양도분 기본세율+20%p(제104조제4항제3호)")] = False,
                       heavy_multi_home: Annotated[bool | None, Field(description="주택만: 조정대상지역 다주택 중과(제104조제7항) 대상 여부(이전 입력). True만 주면 2018.4.1. 전 양도·한시 배제(2022.5.10.~2026.5.9. 양도·보유 2년 이상)만 계산하고, 중과 기간은 houses_count·adjusted_area를 요구")] = None,
                       houses_count: Annotated[int | None, Field(description="주택만: 양도일 현재 1세대 주택 수(조합원입주권·분양권 포함, 분양권은 2021.1.1. 이후 취득분부터). 영 제167조의3제1항·제167조의10제1항 괄호로 주택 수에서 빼는 주택은 사용자가 판단해 뺀 수", ge=1)] = None,
-                      adjusted_area: Annotated[bool | None, Field(description="주택만: 양도일 현재 조정대상지역 소재 여부")] = None,
+                      adjusted_area: Annotated[bool | None, Field(description="양도일 현재 조정대상지역 소재 여부(주택, 2018~2020년 양도 분양권)")] = None,
                       exclusion_reason: Annotated[str | None, Field(description="중과 배제 사유(사용자 주장) — capital_gains_income의 exclusion_reason과 같은 값. 한시 배제는 도구가 날짜로 판정")] = None,
-                      exclusion_basis: Annotated[str | None, Field(description="exclusion_reason='기타'일 때 근거 조문·호와 요건 충족 사실")] = None) -> dict:
+                      exclusion_basis: Annotated[str | None, Field(description="exclusion_reason='기타'일 때 근거 조문·호와 요건 충족 사실")] = None,
+                      presale_flat_rate_excluded: Annotated[bool, Field(description="2018~2020년 조정대상지역 분양권: 종전 제104조제1항제4호 단서의 50% 제외 요건 충족 여부")] = False) -> dict:
     """Capital gains tax and local income tax from capital gains tax base (양도소득세).
     양도소득 과세표준 → 산출세액·지방소득세(소득세법 제104조제1항·제4항·제7항). 언제: 양도소득 과세표준이 이미 주어졌거나 따로 계산했을 때 세율을 적용한다(가액부터 계산하면 capital_gains_income에 apply_basic_deduction=True).
     입력: 과세표준 → base, 자산 종류 → asset_type, 취득일·양도일 → acquisition_date·transfer_date, 등기 → registered, 비사업용 토지 → non_business_land, 지정지역 → designated_area, 다주택 중과(주택) → houses_count·adjusted_area·exclusion_reason(선택).
     세율: 2년 이상 기본세율(제55조) / 1년 이상 2년 미만 40%(주택 60%, 2021.6.1. 전 양도 주택은 기본세율) / 1년 미만 50%(주택 70%, 2021.6.1. 전 40%) / 미등기 70% / 비사업용 토지 기본세율+10%p(지정지역 2018~ +20%p) — 둘 이상이면 큰 세액.
     다주택 중과(제104조제7항, 조정대상지역): 2018.4.1.~2021.5.31. 양도 2주택 +10%p·3주택 이상 +20%p, 2021.6.1.~ +20%p·+30%p, 단기 보유는 제104조제1항제2호·제3호 세액과 비교해 큰 세액. 한시 배제(영 제167조의3제1항·제167조의10제1항 12호 2019.12.17.~2020.6.30. 보유 10년 이상, 12호의2 2022.5.10.~2026.5.9. 보유 2년 이상)는 날짜로 판정, 그 밖의 배제 사유와 2026.5.10. 이후 나·다목 경과 요건은 사용자 주장(exclusion_reason).
-    지원하지 않음: 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 분양권·조합원입주권·주식.
+    주택 분양권: 2018~2020년 조정대상지역 50%(법정 예외 제외), 2021.6.1. 이후 1년 미만 70%·1년 이상 60%.
+    지원하지 않음: 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 분양권 지원 기간(2018~2020년, 2021.6.1.~2026.12.31.) 밖의 양도, 조합원입주권·주식.
     결과: 산출세액·지방소득세(10%)·적용 세율·세율 후보·근거."""
-    if not (2016 <= int(transfer_date[:4]) <= 2026):
+    if asset_type != "분양권" and not (2016 <= int(transfer_date[:4]) <= 2026):
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"transfer_date={transfer_date} — 2016~2026 양도분만 지원"]}
     판단: list[dict] = []
-    중과사실 = houses_count is not None or adjusted_area is not None or exclusion_reason is not None
+    중과사실 = houses_count is not None or exclusion_reason is not None or (adjusted_area is not None and asset_type != "분양권")
     중과 = None
     if heavy_multi_home or 중과사실:
         if asset_type != "주택":
@@ -10031,7 +10047,10 @@ def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과�
     적용 = bool(중과 and 중과["적용"])
     r = CG.capital_gains_tax_amount(base, asset_type, acquisition_date, transfer_date, registered, non_business_land,
                                     I.income_tax, designated_area=designated_area,
-                                    heavy_surcharge=중과["가산세율"] if 적용 else 0.0, heavy_label=중과["구분"] if 적용 else None)
+                                    heavy_surcharge=중과["가산세율"] if 적용 else 0.0, heavy_label=중과["구분"] if 적용 else None,
+                                    adjusted_area=adjusted_area, presale_flat_rate_excluded=presale_flat_rate_excluded)
+    if "error" in r:
+        return r
     근거 = r.pop("근거")
     서식 = r.pop("_서식")
     계산 = {"세율구분_코드": 서식["세율구분_코드"], "세율": 서식["세율"], "누진공제": 서식["누진공제"], "가산세율": 서식["가산세율"],
