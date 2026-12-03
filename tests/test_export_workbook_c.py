@@ -1,9 +1,10 @@
 """살아 있는 수식(계산식 단계) 정답 테스트. 작성 Claude 2026-10-24 (docs/SPEC_export_workbook_c.md)."""
-import re, shutil, subprocess
+import re
 import openpyxl
 import pytest
 from korean_tax_calc_mcp.engine.exact import trunc_won
 from tests._helpers import call as c
+from tests._recalc import recalc as recalculate_file
 
 
 ENT = {"year": 2025, "sme": True, "ledger": [
@@ -80,12 +81,11 @@ def test_workbook_has_live_formulas_and_names(tmp_path):
     assert not any(re.fullmatch(r"=\d+", f) for f in fs)                         # 값만 붙인 수식 없음
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_formulas_recalculate_to_tool_values(tmp_path):
     path = _formula_sheet(tmp_path)
     out = tmp_path / "recalc"
-    subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), path], check=True, capture_output=True, timeout=120)
-    wb = openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    wb = openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
     checks = [c.value for s in ("계산 1", "계산 2") for row in wb[s].iter_rows() for c in row if c.value in ("일치", "확인 필요")]
     assert len(checks) >= 10 and set(checks) == {"일치"}
 

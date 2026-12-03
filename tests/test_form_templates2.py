@@ -1,20 +1,20 @@
 """법정서식 2단계(별지3·15·20(1)·16의2·50(을)) 정답 테스트. 작성 Claude 2026-10-25 (docs/SPEC_form_templates2.md).
 값은 가상 사례(가람정밀, 2025) 손 검산."""
-import copy, pathlib, re, shutil
+import copy, re
 import openpyxl
 import pytest
 from test_form_templates import CALLS, build, recalc, c
+from tests._recalc import recalc_available
 
 S3, S15, S20, S16, S50 = ("별지3 과세표준및세액조정계산서", "별지15 소득금액조정합계표", "별지20(1) 감가상각비(정률법)",
                           "별지16의2 수입배당금액명세서", "별지50(을) 자본금과적립금")
-soffice = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 
 
 @pytest.fixture(scope="module")
 def demo(tmp_path_factory):
     d = tmp_path_factory.mktemp("tpl2")
     path = build(d, CALLS)
-    return openpyxl.load_workbook(path), (recalc(path, d) if shutil.which("soffice") else None)
+    return openpyxl.load_workbook(path), (recalc(path, d) if recalc_available() else None)
 
 
 def test_sheet_order(demo):
@@ -36,7 +36,7 @@ def test_links_between_forms(demo):
     assert "'별지20(1) 감가상각비(정률법)'!E16" in str(raw[S50]["B8"].value)
 
 
-@soffice
+@pytest.mark.recalc
 def test_values_after_recalc(demo):
     _, calc = demo
     assert [calc[S3].cell(r, 6).value for r in range(5, 13)] == [300000000, 27830000, 7200000, 320630000, 0, 0, 320630000, 320630000]
@@ -62,7 +62,7 @@ def test_adjustment_items_carry_kind():
     assert [i["종류"] for i in r["결과"]["세무조정"]] == ["법인세비용", "기업업무추진비 한도초과", "감가상각비 한도초과", "수입배당금 익금불산입"]
 
 
-@soffice
+@pytest.mark.recalc
 def test_reversal_and_two_investees(tmp_path):
     calls = copy.deepcopy(CALLS)
     dep = next(x for x in calls if x["tool"] == "depreciation_adjustment"); dep["args"]["booked_depreciation"] = 5000000
@@ -89,7 +89,7 @@ def test_fallback_calc_sheet_same_as_steps(tmp_path):
     assert cells(forms["계산 1"]) == cells(steps["계산 1"])                 # 틀 없는 도구는 steps와 같은 계산 시트
 
 
-@soffice
+@pytest.mark.recalc
 def test_two_checks_on_same_row(demo):
     _, calc = demo
     checks = [x.value for r in calc[S15].iter_rows() for x in r if x.value in ("일치", "확인 필요")]

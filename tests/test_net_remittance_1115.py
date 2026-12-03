@@ -6,18 +6,16 @@
   국고금 관리법 제47조(2011.10.5.·2026.1.2. 시행본 같은 문언): 제1항 수입·지출 10원 미만 끝수 버림, 제2항 국세 과세표준 1원 미만 버림.
   지방세기본법 제59조: 지방자치단체 징수금 끝수에 국고금 관리법 제47조 준용.
 기대값은 손으로 계산(아래 주석). 사례 값은 모두 지어낸 값."""
-import shutil
-import subprocess
 
 import openpyxl
 import pytest
 
 from korean_tax_calc_mcp.engine.calc_income import nonresident_withholding as nw
 from tests._helpers import call as c
+from tests._recalc import recalc as recalculate_file
 
 M = 1_000_000
 ROY = dict(income_kind="사용료", recipient_type="법인", residence_country="미국", treaty_rate=0.15)
-HAS_LO = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 
 
 def _nw(amount, **kw):
@@ -143,13 +141,11 @@ def test_old_row_names_still_resolve_for_links(tmp_path):
     assert [ws.cell(k, 2).value for k in (5, 6)] == [100 * M, 100 * M]
 
 
-@HAS_LO
+@pytest.mark.recalc
 def test_scenario_sheet_recalculates_to_tool_values(tmp_path):
     path = _export(tmp_path, "en")
     out = tmp_path / "re"
-    subprocess.run(["soffice", f"-env:UserInstallation=file://{tmp_path / 'lo_profile'}", "--headless", "--calc", "--convert-to", "xlsx",
-                    "--outdir", str(out), str(path)], check=True, capture_output=True, timeout=300)
-    ws = _sheet(openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True))
+    ws = _sheet(openpyxl.load_workbook(recalculate_file(path, out), data_only=True))
     rows = _rows(ws)
     r, g = rows["Net amount remitted to the recipient"], rows["Difference from fractional numbers (tax base − total tax − net amount remitted)"]
     assert [ws.cell(r, j).value for j in (2, 3, 4)] == [83_500_000, 98_235_300, 100 * M] and [ws.cell(g, j).value for j in (3, 4)] == [8, 9]

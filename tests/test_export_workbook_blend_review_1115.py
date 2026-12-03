@@ -12,8 +12,6 @@
 import json
 import pathlib
 import re
-import shutil
-import subprocess
 
 import openpyxl
 import pytest
@@ -21,8 +19,8 @@ from openpyxl.formula import Tokenizer
 
 from korean_tax_calc_mcp.server import mcp
 from tests._helpers import call as c
+from tests._recalc import recalc as recalculate_file
 
-HAS_LO = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
 DIV = dict(income_kind="배당", recipient_type="법인", residence_country="미국", amount=85_000_000, treaty_rate=0.15)
 PEN = dict(unpaid_tax=1_110_000, due="2024-03-11", until="2024-05-20")
 BASE = [{"label": "A", "tool": "nonresident_withholding", "args": DIV},
@@ -38,9 +36,7 @@ def export(d, calls, name="검토", **kw):
 
 def recalc(path, d):
     out = pathlib.Path(d) / "re"
-    subprocess.run(["soffice", f"-env:UserInstallation=file://{pathlib.Path(d) / 'lo_profile'}", "--headless", "--calc", "--convert-to", "xlsx",
-                    "--outdir", str(out), str(path)], check=True, capture_output=True, timeout=300)
-    return openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    return openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
 
 
 def col(ws, j=2):
@@ -124,7 +120,7 @@ def test_on_time_payment_steps_have_no_fixed_portion():
     assert data["결과"]["가산세"] == 0 and steps["기본가산세"]["식"] == "ROUNDDOWN(0,0)" and steps["가산세"]["값"] == 0
 
 
-@HAS_LO
+@pytest.mark.recalc
 def test_notice_penalty_summary_equals_tool_after_recalc(tmp_path):
     cases = {"5년한도": FIVE_YEARS,
              "소액경과": dict(unpaid_tax=1_200_000, due="2021-05-10", until="2021-09-01", notice_due="2021-10-01", paid_on="2022-03-01"),
@@ -205,7 +201,7 @@ def test_every_tool_in_a_scenario_block_has_no_broken_formula(sweep):
         assert not [f for f in formula_cells(wb) if re.search(r"=None|결과\.", f[2])]
 
 
-@HAS_LO
+@pytest.mark.recalc
 def test_every_tool_in_a_scenario_block_recalculates_to_tool_values(sweep):
     compared = 0
     for d, calls, r in sweep:
@@ -354,7 +350,7 @@ def test_mixed_old_and_new_notice_columns_keep_their_own_row_names(tmp_path):
     assert lint(wb, wb.sheetnames) == []
 
 
-@HAS_LO
+@pytest.mark.recalc
 def test_mixed_notice_columns_recalculate_to_tool_values(tmp_path):
     r = export(tmp_path, MIXED, scenarios=[{"sheet": "S", "heading": "h", "columns": ["n1", "n2", "n3", "n4"]}])
     wb = recalc(r["결과"]["파일"], tmp_path)

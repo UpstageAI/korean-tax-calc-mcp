@@ -1,5 +1,9 @@
 # Changelog
 
+## 미배포
+
+- 엑셀 재계산 대조 시험은 필요할 때만 켜며, 맥에서는 Microsoft Excel을 우선 사용합니다.
+
 ## 0.77.0 (2026-12-02)
 
 빈 곳 보강 3건. 구현 Codex(OpenAI), 검증·PR Claude.
