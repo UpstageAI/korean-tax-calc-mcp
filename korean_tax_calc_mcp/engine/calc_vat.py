@@ -3,6 +3,10 @@
 """
 
 import calendar
+import re
+from datetime import date
+
+from . import inputs as _chk
 
 from .errors import NoYearTable
 from .exact import exact as _x, floor_won as _floor, trunc_won as _trunc
@@ -72,6 +76,201 @@ def deemed_rent(deposit, days, year_days=None, rate=None, period=None):
         year_days = 366 if calendar.isleap(y) else 365
     if rate is None: rate = DEEMED_RENT_RATE[y] if period else 0.031
     return _floor(deposit, rate, days, div=year_days)  # 원 미만 절사(분수 계산이라 3,257,999.9999 같은 오차 없음)
+
+
+# 시작 과세기간, 도시지역/그 밖 배수, 면세 범위 조문, 겸용주택 판정 항.
+# 대통령령 제34270호 부칙 제1조·제5조: 2024.7.1. 이후 공급분부터 개정 조문 적용.
+_HOUSING_LAND_RULES = (
+    ((2016, 1), 5, 10, "제1항·제2항", "제2항"),
+    ((2024, 2), 5, 10, "제1항~제3항", "제3항"),
+)
+
+
+def _housing_land_error(problem, *fields):
+    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [problem], "필요 입력": list(fields)}
+
+
+def housing_land_rent_split(
+    *, period, housing_area, footprint_area, total_land_area, land_value, building_value,
+    days, urban_area=True, commercial_area=0.0, housing_footprint_area=None,
+    value_basis="기준시가", mode="일괄임대", rent=0, deposit=0, housing_rent=0,
+    housing_deposit=0, commercial_rent=0, commercial_deposit=0, commercial_direct_fee=0,
+    rate=None,
+):
+    """주택 부수토지 및 겸용건물 임대 대가의 과세·면세 안분."""
+    try:
+        period = period.strip()
+        if not re.fullmatch(r"[0-9]{4}-[12]", period):
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", period):
+                raise ValueError
+            date.fromisoformat(period)
+        year, half = _period(period)
+        _chk.supported_year("period", year)
+    except (AttributeError, ValueError):
+        return _housing_land_error(
+            "period는 2016~2026년의 YYYY-1, YYYY-2 또는 유효한 YYYY-MM-DD로 입력하세요.", "period"
+        )
+
+    for field, value, hint in (
+        ("housing_area", housing_area, " 순수 상가 임대는 vat_deemed_rent를 사용하세요."),
+        ("footprint_area", footprint_area, ""),
+        ("total_land_area", total_land_area, " 부수토지가 없는 상시주거용 주택 임대는 면세입니다."),
+        ("land_value", land_value, ""),
+        ("building_value", building_value, ""),
+        ("commercial_area", commercial_area, ""),
+    ):
+        allow_zero = field == "commercial_area"
+        requirement = "0 이상" if allow_zero else "0보다 큰 값"
+        try:
+            valid = _x(value) >= 0 if allow_zero else _x(value) > 0
+        except (TypeError, ValueError, OverflowError):
+            valid = False
+        if not valid:
+            return _housing_land_error(f"{field}는 {requirement}으로 입력하세요.{hint}", field)
+    if housing_footprint_area is not None:
+        try:
+            valid = 0 < _x(housing_footprint_area) <= _x(footprint_area)
+        except (TypeError, ValueError, OverflowError):
+            valid = False
+        if not valid:
+            return _housing_land_error(
+                "주택 정착면적은 0보다 크고 전체 건물 정착면적 이하여야 합니다.",
+                "housing_footprint_area", "footprint_area",
+            )
+
+    max_days = (date(year, 7, 1) - date(year, 1, 1)).days if half == 1 else 184
+    if type(days) is not int or not 1 <= days <= max_days:
+        return _housing_land_error(f"days는 {year}년 제{half}기 중 1~{max_days}일로 입력하세요.", "days")
+    if value_basis not in ("감정평가가액", "기준시가", "장부가액", "취득가액"):
+        return _housing_land_error("지원하는 안분 가액 기준을 입력하세요.", "value_basis")
+    if mode not in ("일괄임대", "분리임대"):
+        return _housing_land_error("mode는 일괄임대 또는 분리임대로 입력하세요.", "mode")
+    for field, value in (
+        ("rent", rent), ("deposit", deposit), ("housing_rent", housing_rent),
+        ("housing_deposit", housing_deposit), ("commercial_rent", commercial_rent),
+        ("commercial_deposit", commercial_deposit), ("commercial_direct_fee", commercial_direct_fee),
+    ):
+        if type(value) is not int or value < 0:
+            return _housing_land_error(f"{field}는 0 이상의 정수 금액으로 입력하세요.", field)
+    if mode == "일괄임대" and any((housing_rent, housing_deposit, commercial_rent, commercial_deposit)):
+        return _housing_land_error("일괄임대의 임대료·보증금은 rent와 deposit에 입력하세요.", "mode", "rent", "deposit")
+    if mode == "분리임대" and (rent or deposit):
+        return _housing_land_error(
+            "분리임대의 임대료·보증금은 계약별로 입력하세요.",
+            "mode", "housing_rent", "housing_deposit", "commercial_rent", "commercial_deposit",
+        )
+    if _x(commercial_area) == 0 and (commercial_rent or commercial_deposit):
+        return _housing_land_error("상가 계약 금액을 입력하려면 상가 면적이 필요합니다.", "commercial_area")
+    try:
+        applied_rate = _x(DEEMED_RENT_RATE[year] if rate is None else rate)
+        if not 0 <= applied_rate <= 1:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+        return _housing_land_error("rate는 0~1 사이의 정기예금이자율로 입력하세요(예: 0.015).", "rate")
+
+    _, urban_multiple, rural_multiple, article_range, mixed_paragraph = next(
+        row for row in reversed(_HOUSING_LAND_RULES) if row[0] <= (year, half)
+    )
+    multiple = urban_multiple if urban_area else rural_multiple
+    housing, commercial = _x(housing_area), _x(commercial_area)
+    footprint, land = _x(footprint_area), _x(total_land_area)
+    building = housing + commercial
+    all_housing = housing > commercial
+    if all_housing:
+        housing_land = land
+        exempt_limit = max(building, footprint * multiple)
+        taxable_building = 0
+        decision = (f"주택면적 > 상가면적 → 건물 전체를 주택 임대로 봄(영 제41조{mixed_paragraph}제1호)"
+                    if commercial else "상시주거용 단독주택 → 건물 전부 면세")
+    else:
+        housing_share = housing / building
+        housing_land = land * housing_share
+        housing_footprint = (footprint * housing_share if housing_footprint_area is None
+                             else _x(housing_footprint_area))
+        exempt_limit = max(housing, housing_footprint * multiple)
+        taxable_building = commercial
+        decision = f"주택면적 ≤ 상가면적 → 상가 과세, 주택 면세(영 제41조{mixed_paragraph}제2호)"
+    exempt_land = min(housing_land, exempt_limit)
+    taxable_land = land - exempt_land
+    land_share = _x(land_value) / (_x(land_value) + _x(building_value))
+    building_share = 1 - land_share
+
+    deemed = {"전체": None, "주택계약": None, "상가계약": None}
+    commercial_supply = 0
+    land_area_ratio = taxable_land / land
+    land_formula = "안분대상 대가 × 토지가액 비율 × 전체 과세토지면적 / 총토지면적"
+    notes = [
+        "간주임대료에서 보증금 운용 이자수익을 차감하지 않습니다. 간주임대료와 안분한 토지·건물 공급가액은 각각 원 미만을 버립니다.",
+        "지급 약정일이 지난 미수 임대료도 해당 기간 임대료에 포함합니다(시행령 제29조).",
+        "시행규칙 제48조제1항의 안분 가액은 예정신고기간 또는 과세기간 종료일 현재 기준시가입니다.",
+    ]
+    if rate is not None:
+        notes.append("입력한 이자율을 적용했습니다. 신고용 계산에서는 해당 기간의 시행규칙 제47조 이자율을 확인하세요.")
+    if value_basis != "기준시가":
+        notes.append("입력한 가액으로 계산한 결과입니다. 신고용 계산에는 기간 종료일 현재 기준시가를 입력하세요.")
+    if mode == "일괄임대":
+        deemed["전체"] = deemed_rent(deposit, days, period=period, rate=applied_rate)
+        consideration = rent + deemed["전체"]
+    else:
+        deemed["주택계약"] = deemed_rent(housing_deposit, days, period=period, rate=applied_rate)
+        deemed["상가계약"] = deemed_rent(commercial_deposit, days, period=period, rate=applied_rate)
+        consideration = housing_rent + deemed["주택계약"]
+        commercial_consideration = commercial_rent + deemed["상가계약"]
+        if all_housing:
+            consideration += commercial_consideration
+            if commercial:
+                notes.append("분리임대라도 건물 전체를 주택 임대로 보아 두 계약의 대가를 합산하고 부수토지 초과분만 안분 과세합니다.")
+        else:
+            commercial_supply = commercial_consideration
+            taxable_building = 0  # 상가 계약의 건물·토지 대가는 전액과세 공급가액에 포함.
+            land_area_ratio = (housing_land - exempt_land) / housing_land
+            land_formula = "주택 계약 대가 × 토지가액 비율 × 주택 초과토지면적 / 주택 귀속토지면적"
+
+    land_supply = _floor(consideration, land_share, land_area_ratio)
+    building_supply = _floor(consideration, building_share, taxable_building, div=building)
+    tax_base = land_supply + building_supply + commercial_supply + commercial_direct_fee
+    return {
+        "결과": {
+            "과세표준_합계": tax_base,
+            "건물_과세공급가액": building_supply,
+            "토지_과세공급가액": land_supply,
+            "상가_전액과세_공급가액": commercial_supply,
+            "실지귀속_과세금액": commercial_direct_fee,
+            "면세_공급가액": consideration - land_supply - building_supply,
+            "부가가치세": _floor(tax_base, 10, div=100),
+        },
+        "계산": {
+            "겸용주택_판정": decision,
+            "배수": multiple,
+            "주택_귀속토지면적": float(housing_land),
+            "주택_부수토지_면세한도": float(exempt_limit),
+            "면세_토지면적": float(exempt_land),
+            "과세_토지면적": float(taxable_land),
+            "간주임대료": deemed,
+            "토지비율": float(land_share),
+            "건물비율": float(building_share),
+            "적용_이자율": float(applied_rate),
+        },
+        "판단": [decision, f"{mode}, 안분 가액 기준: {value_basis}"],
+        "산식": [
+            "부수토지 면세한도 = max(주택 연면적, 주택 정착면적 × 지역 배수)",
+            "간주임대료 = 보증금 × 정기예금이자율 × 임대 일수 / 연간 일수(365 또는 366)",
+            f"토지 과세공급가액 = {land_formula}",
+            "건물 과세공급가액 = 안분대상 대가 × 건물가액 비율 × 과세건물면적 / 총건물면적",
+            "부가가치세 = 과세표준 합계 × 10%",
+        ],
+        "근거": (
+            f"부가가치세법 제26조제1항제12호·제29조제10항·제30조, 시행령 제41조{article_range}·"
+            "제65조제1항·제4항, 시행규칙 제47조·제48조"
+        ),
+        "주의": notes,
+        "한계": [
+            "상시주거용 주택 및 일정한 면적·보증금의 계약을 대상으로 합니다. 토지임대부 분양주택 특례 및 기간 중 면적·보증금 변동은 별도 검토가 필요합니다.",
+            "선불·후불 임대료는 시행령 제65조제5항에 따라 월수로 안분한 후 해당 기간 금액을 입력하세요. "
+            "1개월 미만인 개시월은 1개월로 세고, 1개월 미만인 종료월은 빼세요.",
+            "일반과세 신고 시 과세 임대료는 증빙에 따라 sales_invoice 또는 sales_other, 과세 간주임대료는 sales_other로 입력하세요. 구성액을 반영했다면 과세표준 합계의 중복 입력을 피하세요.",
+        ],
+    }
 
 
 def bad_debt_vat(amount_incl_vat):

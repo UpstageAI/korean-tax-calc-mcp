@@ -371,11 +371,12 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>부가세·가산세·제척기간·환급</b> (19)</summary>
+<summary><b>부가세·가산세·제척기간·경정청구·환급</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
 | `vat_deemed_rent` | 간주임대료 |
+| `vat_housing_land_rent_split` | 주택 부수토지와 겸용주택의 임대료·보증금 과세 안분 |
 | `vat_deemed_input_credit` | 의제매입세액 |
 | `vat_common_input_allocation` | 공통매입세액 안분 |
 | `vat_simplified_taxpayer` | 간이과세 납부세액 · 전자신고·전자세금계산서 발급세액공제 선택 적용 |

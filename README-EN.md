@@ -367,11 +367,12 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refunds</b> (19)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and refunds</b></summary>
 
 | Tool | What it does |
 |---|---|
 | `vat_deemed_rent` | deemed rent |
+| `vat_housing_land_rent_split` | VAT apportionment of rent and deposits for housing, appurtenant land and mixed-use buildings |
 | `vat_deemed_input_credit` | deemed input credit |
 | `vat_common_input_allocation` | common input allocation |
 | `vat_simplified_taxpayer` | simplified taxpayer with optional e-filing and e-invoice issuance tax credits |

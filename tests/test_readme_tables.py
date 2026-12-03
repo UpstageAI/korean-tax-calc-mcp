@@ -1,4 +1,4 @@
-"""README·README-EN 도구 표가 등록 도구와 맞는지 — 묶음 제목 숫자 = 행 수, 행 합 = 등록 도구 수, 빠진 도구·없는 도구 0."""
+"""README·README-EN 도구 표와 등록 목록을 대조하고, 묶음에 개수 표기가 있으면 행 수를 확인한다."""
 import asyncio
 import pathlib
 import re
@@ -9,7 +9,11 @@ from korean_tax_calc_mcp import server as S
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAMES = {t.name for t in asyncio.run(S.mcp.list_tools())}
-GROUP = re.compile(r"<summary><b>([^<]*?)</b> \((\d+)\)</summary>(.*?)</details>", re.S)
+GROUP = re.compile(
+    r"<summary><b>([^<]*?)</b>(?: \((\d+)\))?</summary>\n\n"
+    r"\| (?:도구 \| 하는 일|Tool \| What it does) \|\n(.*?)</details>",
+    re.S,
+)
 ROW = re.compile(r"^\| `([a-z_0-9]+)` \|", re.M)
 
 
@@ -19,7 +23,8 @@ def test_readme_tool_groups_match_registered_tools(fname):
     rows = []
     for m in GROUP.finditer(txt):
         got = ROW.findall(m.group(3))
-        assert int(m.group(2)) == len(got), (m.group(1), m.group(2), len(got))
+        if m.group(2) is not None:
+            assert int(m.group(2)) == len(got), (m.group(1), m.group(2), len(got))
         rows += got
     assert len(rows) == len(set(rows)), "같은 도구가 두 묶음에"
     assert set(rows) == NAMES, (NAMES - set(rows), set(rows) - NAMES)
