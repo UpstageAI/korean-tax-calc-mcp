@@ -8446,7 +8446,7 @@ def depreciation_adjustment(
 언제: 감가상각비 세무조정(상각부인액·시인부족액·전기 부인액 추인·감면법인 의제상각)과 세무상 미상각잔액을 구할 때.
 입력:
   year — 사업연도(2016~2026), method — 정액법|정률법|생산량비례법|무신고(asset_class 필요).
-  useful_life 또는 rate — 내용연수(별표4 상각률) 또는 상각률. 생산량비례법은 두 값 대신 production_units를 입력.
+  useful_life 또는 rate — 내용연수(별표4 상각률) 또는 상각률. 생산량비례법은 asset_class(광업권·폐기물매립시설·광업용_유형자산)와 production_units를 입력.
   acquisition_cost·booked_depreciation — 기말 취득가액·당기 감가상각비.
   accumulated_dep_begin 또는 accumulated_dep_end — 기초 또는 기말 감가상각누계액.
   expensed_capex·repair_total·periodic_repair·prior_book_value — 비용 처리한 자본적 지출과 즉시상각의제 예외 판단(600만원·2019년까지 300만원 미만, 직전 장부가액 5% 미만, 3년 미만 주기 수선).
@@ -8465,15 +8465,19 @@ def depreciation_adjustment(
   그 전 사업연도, 무신고분의 사업연도 중 사용개시(월할 방법 미확정)는 범위 밖으로 돌려줌.
 결과: 세무조정(상각부인액 유보, 추인·감가상각의제 △유보)·상각범위액·회사계상액·기말 상각부인누계액·세무상 미상각잔액·판단·근거. 사실이 빠지거나 맞지 않으면 error와 필요 입력을 돌려주고 계산하지 않음."""
     if observed_disallowed is not None:
-        if method == "생산량비례법" or asset_class in C._PRODUCTION_METHODS or any(
-            value is not None for value in (method_change, useful_life_change, production_units, tax_action_date)
+        if (
+            method == "생산량비례법"
+            or (method == "무신고" and asset_class in C._PRODUCTION_METHODS)
+            or any(value is not None for value in (
+                method_change, useful_life_change, production_units, tax_action_date,
+            ))
         ):
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": ["상각방법·내용연수 변경 및 생산량비례법 입력은 정방향 시부인에서 지원합니다"],
                     "필요 입력": ["observed_disallowed 생략"]}
         if prior_book_value is None or expensed_capex != 0 or repair_total is not None:
             raise ValueError("수선비 역산에는 prior_book_value 필요, expensed_capex·repair_total 생략")
-        if asset_class in ("무형자산", "기타무형자산"):
+        if asset_class in ("무형자산", "기타무형자산", "광업권"):
             raise ValueError("수선비 역산은 유형자산 지원")
         if in_service_date and not (fy_start or f"{year}-01-01") <= in_service_date <= (fy_end or f"{year}-12-31"):
             raise ValueError("사용 개시일은 해당 사업연도 중 날짜")

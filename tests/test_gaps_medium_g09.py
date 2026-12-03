@@ -109,6 +109,39 @@ def test_production_invalid_inputs(overrides):
     assert r["error"] == "입력 확인 필요 — 계산하지 않음"
 
 
+@pytest.mark.parametrize(("method", "change"), [
+    ("생산량비례법", None),
+    ("정액법", {"prior_method": "생산량비례법"}),
+    ("생산량비례법", {"prior_method": "정액법", "approved": False}),
+])
+def test_production_method_requires_eligible_asset_class(method, change):
+    units = {**MINE["production_units"], "unit_basis": "광구"}
+    r = calculate(method=method, method_change=change, production_units=units,
+                  tax_action_date="2025-12-31")
+    assert r["필요 입력"] == ["method, prior_method, asset_class"]
+
+
+@pytest.mark.parametrize(("asset_class", "method"), [
+    ("광업용_유형자산", "정액법"),
+    ("광업용_유형자산", "정률법"),
+    ("폐기물매립시설", "정액법"),
+])
+def test_reverse_repair_uses_reported_rate_method(asset_class, method):
+    args = dict(method=method, asset_class=asset_class, prior_book_value=109_800_000)
+    repair = 12_000_000
+    forward = calculate(**args, expensed_capex=repair)
+    reverse = calculate(**args, observed_disallowed=forward["결과"]["상각부인액"])
+    result = reverse["결과"]
+    assert result["가능_최소"] <= repair <= result["가능_최대"]
+
+
+@pytest.mark.parametrize("method", ["생산량비례법", "무신고"])
+def test_reverse_repair_rejects_production_method(method):
+    r = calculate(method=method, asset_class="광업용_유형자산",
+                  prior_book_value=109_800_000, observed_disallowed=0)
+    assert r["필요 입력"] == ["observed_disallowed 생략"]
+
+
 def test_followup_workbook_matches_engine(tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     followup = {**BASE, "accumulated_dep_begin": 179_000_000,

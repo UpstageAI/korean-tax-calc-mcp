@@ -1694,7 +1694,8 @@ _PRODUCTION_METHODS = {
     "폐기물매립시설": ("생산량비례법", "정액법"),
     "광업용_유형자산": ("생산량비례법", "정률법", "정액법"),
 }
-_DEPRECIATION_METHODS = ("정액법", "정률법", "생산량비례법")
+_RATE_DEPRECIATION_METHODS = ("정액법", "정률법")
+_DEPRECIATION_METHODS = (*_RATE_DEPRECIATION_METHODS, "생산량비례법")
 _LIFE_CHANGE_LIMITS = {
     "부식마모": 50, "가동률증가": 50, "신기술": 50, "가동률감소": 50,
     "KIFRS최초": 25, "기준내용연수변경": 25,
@@ -1949,16 +1950,13 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
         판단_목록.append({"항목": "상각방법", "결론": f"신고방법 {실제방법} 적용",
                           "근거": "법인세법 제23조①", "이유": "신고한 상각방법"})
 
-    허용방법 = _PRODUCTION_METHODS.get(asset_class)
+    허용방법 = _PRODUCTION_METHODS.get(asset_class, _RATE_DEPRECIATION_METHODS)
     if asset_class in 정액법만_허용 or 기타무형:
         허용방법 = ("정액법",)
-    elif asset_class == "건축물외_유형자산":
-        허용방법 = ("정률법", "정액법")
-    if (실제방법 not in _DEPRECIATION_METHODS or
-            (허용방법 and (실제방법 not in 허용방법 or
-                         (방법변경 and 방법변경["변경전"] not in 허용방법)))):
+    if (실제방법 not in 허용방법 or
+            (방법변경 and (방법변경["변경전"] not in 허용방법 or 방법변경["변경후"] not in 허용방법))):
         return _depreciation_error("method, prior_method, asset_class",
-                                   f"자산 구분 '{asset_class}'의 허용 상각방법: {', '.join(허용방법 or _DEPRECIATION_METHODS)}만 허용(영 제26조①)")
+                                   f"자산 구분 '{asset_class}'의 허용 상각방법: {', '.join(허용방법)}만 허용(영 제26조①)")
     if 방법변경:
         판단_목록.append({"항목": "상각방법 변경", "결론": f"{실제방법} 적용",
                           "근거": 방법변경["적용조문"],
