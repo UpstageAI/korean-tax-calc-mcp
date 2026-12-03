@@ -128,6 +128,7 @@
  "vat_simplified_taxpayer": {"supply_incl_vat": 78000000, "value_added_rate": 0.15, "invoice_purchase_incl_vat": 20000000, "card_cash_receipt_supply_incl_vat": 50000000, "no_invoice_purchase_incl_vat": 5000000, "prior_year_supply_incl_vat": 60000000, "prepaid_tax": 500000, "year": 2025},
  "vat_supply_timing": {"period": "2025-2기", "transactions": [{"이름": "푸드트럭", "종류": "중간지급조건부", "인도일": "2025-11-30", "대가": [{"약정일": "2025-05-01", "금액": 3000000, "구분": "계약금"}, {"약정일": "2025-08-01", "금액": 4000000, "구분": "중도금"}, {"약정일": "2025-11-30", "금액": 3000000, "구분": "잔금"}], "세금계산서": [{"발급일": "2025-05-01", "금액": 3000000, "수령일": "2025-05-01"}, {"발급일": "2025-10-20", "금액": 4000000, "수령일": "2025-08-01"}, {"발급일": "2025-11-30", "금액": 3000000, "수령일": "2025-11-30"}]}]},
  "vat_tax_base_adjustments": {"period": "2025-2", "sales": 1000000000, "adjustments": [{"종류": "환입", "금액": 50000000, "발생일": "2025-09-10"}, {"종류": "매출에누리", "금액": 10000000}, {"종류": "매출할인", "금액": 3000000}, {"종류": "판매장려금", "금액": 20000000}, {"종류": "대손금", "금액": 7000000}]},
+ "vehicle_acquisition_tax": {"acquired_on": "2026-06-15", "cause": "매매", "vehicle_type": "승용", "use": "비영업용", "standard_case": true, "acquisition_price": 12345678, "price_basis": "매매계약서 및 취득비용 명세", "standard_value": 10000000, "standard_value_basis": "차량 시가표준액 조회"},
  "vehicle_ownership_tax": {"year": 2026, "displacement_cc": 1600, "age_start_on": "2024-07-01", "prepay_month": 9},
  "wage_income_tax": {"gross_pay": 50000000, "year": 2025},
  "withholding_late_payment_penalty": {"unpaid_tax": 5000000, "due": "2025-07-10", "until": "2026-06-30"},
