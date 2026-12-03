@@ -2836,6 +2836,35 @@ def _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sinc
     raise ValueError(f"tax={tax!r} — 지원하지 않는 세목")
 
 
+class NationalTaxRefundPayment(BaseModel):
+    paid_on: Annotated[str, Field(description="납부일 YYYY-MM-DD. 중간예납·원천징수분은 해당 세목의 법정신고기한 만료일")]
+    amount: Annotated[int, Field(gt=0, strict=True, description="납부액(원)")]
+
+
+@mcp.tool(annotations=CALC)
+@_guard
+def national_tax_refund_interest(
+    refund_amount: Annotated[int, Field(gt=0, strict=True, description="가산금을 제외한 국세환급금(원)")],
+    payments: Annotated[list[NationalTaxRefundPayment], Field(min_length=1, description="같은 국세의 납부 내역. 일시납은 한 건, 분할납부는 각 건을 입력")],
+    end_date: Annotated[str, Field(description="충당일 또는 지급결정일 YYYY-MM-DD. 국세기본법 제51조제8항에 따른 충당은 지급결정일")],
+) -> dict:
+    """National tax refund interest by effective rate period (국세환급가산금).
+    언제: 착오·이중납부 및 납부 후 경정·취소로 발생한 환급에 기본이율을 적용할 때.
+    입력: 환급 원금은 refund_amount, 납부일·납부액 목록은 payments, 충당일 또는 지급결정일은 end_date.
+    마지막 납부부터 환급 원금을 배정하고, 각 납부일 다음 날부터 종료일까지 이율 구간별로 계산한다.
+    이율표 범위는 2023-03-20~2026-12-31이다. 시행령 제43조의3제2항 단서의 가중이율,
+    제1항제2호~제4호의 별도 기산일, 국세기본법 제52조제3항의 가산 제외 판정은 이 도구의 적용 범위 밖이다.
+    """
+    from .engine import calc_refund_interest
+
+    result = calc_refund_interest.national_tax_refund_interest(
+        refund_amount,
+        [(_chk.to_date("paid_on", payment.paid_on), payment.amount) for payment in payments],
+        _chk.to_date("end_date", end_date),
+    )
+    return _ok(result, " / ".join(calc_refund_interest.BASIS))
+
+
 @mcp.tool(annotations=CALC)
 @_guard
 def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액경정"],
@@ -12436,6 +12465,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "다자녀": ["child_tax_credit"], "자녀 세액": ["child_tax_credit"], "의료비": ["special_tax_credit"], "교육비": ["special_tax_credit"], "보험료": ["special_tax_credit"],
     "기타소득": ["other_income_aggregate"], "종교인소득": ["religious_income"], "종교인": ["religious_income"], "목사": ["religious_income"], "사례비": ["religious_income"], "승려": ["religious_income"], "복권": ["other_income_aggregate"], "강연료": ["other_income_aggregate"],
     "연금소득": ["pension_income"], "제척기간": ["assessment_limitation"], "과소자본": ["thin_capitalization"],
+    "국세환급가산금": ["national_tax_refund_interest"], "환급가산금": ["national_tax_refund_interest"],
     "경정청구": ["refund_claim_deadline", "assessment_limitation"], "후발적 경정청구": ["refund_claim_deadline"], "제45조의2": ["refund_claim_deadline"],
     "법정신고기한": ["refund_claim_deadline", "assessment_limitation"], "기한의 특례": ["refund_claim_deadline", "assessment_limitation"],
     "기한 특례": ["refund_claim_deadline", "assessment_limitation"], "신고기한 공휴일": ["refund_claim_deadline"],
