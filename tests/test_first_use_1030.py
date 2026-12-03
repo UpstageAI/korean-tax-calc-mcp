@@ -27,7 +27,8 @@ def test_find_tool_longer_alias_wins():
 
 
 def test_find_tool_names_missing_calculations():
-    for q, what in (("월세 100만원 내는데 세액공제 얼마 돼요?", "월세액 세액공제"), ("연금저축 400만원 넣으면 세액공제?", "연금계좌 세액공제"),
+    assert top("월세 100만원 내는데 세액공제 얼마 돼요?")[0] == "rent_tax_credit"
+    for q, what in (("연금저축 400만원 넣으면 세액공제?", "연금계좌 세액공제"),
                     ("종부세 얼마", "종합부동산세")):
         r = c("find_tool", {"query": q})["결과"]
         assert r["후보"] == [] and what in r["없는 계산"]
