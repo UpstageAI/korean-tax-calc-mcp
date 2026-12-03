@@ -8,6 +8,7 @@
  "building_standard_price": {"year": 2026, "area_m2": 500, "structure": "철근콘크리트조", "use": "사무실", "land_price_per_m2": 10000000, "built_year": 2016},
  "bundled_supply_split": {"total_price": 100000000, "vat_included": false, "standard_value": {"building": 40000000, "land": 60000000}, "supply_date": "2021-03-01"},
  "business_car_expense": {"upkeep": 10000000, "depreciation": 8000000, "booked_depreciation": 8000000, "log_kept": true, "business_ratio": 1.0, "plate_ok": false, "year": 2023, "fy_start": "2023-07-01"},
+ "calc_acquisition_house": {"acquisition_date": "2026-11-03", "acquisition_price": 500000000, "adjusted_area": false, "house_count": 1, "over_85sqm": true},
  "capital_gains_income": {"asset_type": "주택", "acquisition_date": "2012-03-15", "transfer_date": "2025-09-30", "transfer_price": 2000000000, "acquisition_price": 700000000, "acquisition_tax": 23000000, "capital_expenditure": 30000000, "transfer_expenses": 10000000, "one_house": true, "exempt_met": true, "residence_start": "2017-02-01", "residence_end": "2025-09-30", "apply_basic_deduction": true},
  "capital_gains_tax": {"base": 100000000, "asset_type": "주택", "acquisition_date": "2025-09-01", "transfer_date": "2026-07-01", "houses_count": 2, "adjusted_area": true},
  "capital_gains_unfair_transaction": {"transaction": "양도", "market_value": 1000000000, "price": 700000000, "related_party": true},
