@@ -46,11 +46,21 @@ def test_text_over_budget_stops_current_page_and_skips_remaining_pages():
 
 
 def test_exact_text_budget_does_not_request_next_page():
+    def extract_first(*, visitor_text):
+        visitor_text("첫째")
+        return "첫째"
+
+    def extract_second(*, visitor_text):
+        visitor_text("둘")
+        visitor_text("째")
+        return "둘째"
+
     def pages():
-        yield SimpleNamespace(extract_text=lambda **kwargs: "첫째")
-        yield SimpleNamespace(extract_text=lambda **kwargs: "둘째")
+        yield SimpleNamespace(extract_text=extract_first)
+        yield SimpleNamespace(extract_text=extract_second)
         pytest.fail("글자 수 상한에 도달한 뒤 다음 페이지를 읽었습니다")
 
+    # 두 페이지의 텍스트 4자와 페이지 사이 줄바꿈 1자가 예산을 채운다.
     assert upstage._extract_pdf_text(SimpleNamespace(pages=pages()), 5) == "첫째\n둘째"
 
 
