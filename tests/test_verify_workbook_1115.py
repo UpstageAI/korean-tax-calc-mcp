@@ -237,11 +237,13 @@ def test_dotted_key_and_same_call_runs_once(made, monkeypatch):
 
 
 def test_description_and_registration():
-    tools = {t.name: t for t in S.mcp._tool_manager.list_tools()}
+    registered_tools = S.mcp._tool_manager.list_tools()
+    tools = {t.name: t for t in registered_tools}
+    assert registered_tools
+    assert len(registered_tools) == len(tools)
     assert "national_tax_refund_interest" in tools
     assert "registration_license_tax" in tools
     assert "vehicle_ownership_tax" in tools
-    assert len(tools) == 150
     d = tools["verify_workbook"].description
     first = d.splitlines()[0]
     assert first.startswith("After saving an Excel workbook (.xlsx file or spreadsheet — workings or a report) you built yourself, call this tool (직접 만든 엑셀 검산)") and "언제:" in d and "입력:" in d

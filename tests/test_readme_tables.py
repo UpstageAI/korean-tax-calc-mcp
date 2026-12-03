@@ -33,11 +33,13 @@ def test_readme_details_render(fname):
     assert not re.search(r"</summary>\n(?!\n)", txt)
 
 
-def test_pyproject_description_has_no_stale_count():
+def test_pyproject_has_no_tool_count():
     txt = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    desc = re.search(r'^description = "(.*)"$', txt, re.M).group(1)
-    for n in re.findall(r"(\d+) tools", desc):
-        assert int(n) == len(NAMES)
+    assert not re.search(
+        r"\d+\s*tools\b|도구\s*\d+\s*개|도구 전체\s*\(\d+\s*개\)|\d+\s*개는 생성형",
+        txt,
+        re.IGNORECASE,
+    )
 
 
 def test_server_instructions_answer_in_user_language():
