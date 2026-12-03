@@ -431,6 +431,7 @@ Click a group to expand its tools.
 | `registration_license_tax` | registration license tax and local education tax for real estate and corporate registrations |
 | `calc_acquisition_house` | Acquisition tax, local education tax, special rural tax, relief and filing deadline for individual home purchases |
 | `vehicle_ownership_tax` | Non-commercial passenger vehicle ownership tax (2026), including age relief, electric cars, local education tax and prepayment discounts |
+| `vehicle_acquisition_tax` | Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Relief such as the multiple-child tax reduction is outside scope. |
 | `building_standard_price` | building standard price (NTS formula) |
 | `stock_price_lookup` | listed share price lookup (KRX) |
 | `official_property_price` | official land/housing price lookup (VWORLD, VWORLD_KEY) |

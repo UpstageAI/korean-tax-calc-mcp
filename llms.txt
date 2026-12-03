@@ -45,6 +45,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Inheritance and gift tax, valuation | `inheritance_tax`, `gift_tax`, `inheritance_gift_valuation`, `unlisted_stock_valuation` |
 | Penalties, assessment period, refund claim deadline | `underreporting_penalty`, `late_payment_penalty`, `withholding_late_payment_penalty`, `invoice_penalty`, `assessment_limitation`, `refund_claim_deadline`, `national_tax_refund_interest` |
 | Passenger vehicle ownership tax (2026), including electric cars and prepayment discounts | `vehicle_ownership_tax` |
+| Vehicle acquisition tax on standard sales (2026), including value-basis selection and surtax status | `vehicle_acquisition_tax` |
 | Residential property tax, including statutory caps, urban surcharge and local education tax | `residential_property_tax` |
 | Tax-audit checks (return precheck, tunnelling gift) | `return_precheck`, `tunnelling_gift`, `tunnelling_gift_nts` |
 | Excel / xlsx / spreadsheet / workings or report (엑셀, 계산 근거): build the workbook yourself (layout, sheets and names are yours — only the lines the reader needs), take every amount from a calculation tool call, save it, then check the amount cells | `verify_workbook` with `path`, `checks=[{cell, call}]` — `call` is the `호출_id` (e.g. "c7") on each calculation result; `key` optional |
