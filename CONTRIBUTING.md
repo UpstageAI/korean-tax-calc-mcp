@@ -38,6 +38,8 @@ python -m pytest -q tests
 
 Run the full suite locally before opening a pull request.
 
+엑셀 재계산 대조 시험은 `KTCM_RECALC=1`로 켠다(맥은 Excel, 없으면 LibreOffice).
+
 ## Pull request rules
 
 - **Cite the statute for every rule and number.** Give the law name, article, 공포번호 and 시행일, checked against the statute text. Do not rely on summaries or memory.
