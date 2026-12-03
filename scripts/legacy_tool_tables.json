@@ -609,6 +609,10 @@
         "ko": "비영업용 승용 자동차세(2026년) — 배기량·차령 경감·전기차 정액·지방교육세·연납 공제",
         "en": "Non-commercial passenger vehicle ownership tax (2026), including age relief, electric cars, local education tax and prepayment discounts"
       },
+      "vehicle_acquisition_tax": {
+        "ko": "자동차 일반 매매 취득세(2026년) — 신고가액·시가표준액 비교, 표준세율·면세점, 지방교육세·농어촌특별세 판정. 다자녀 등 감면은 범위 밖",
+        "en": "Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Relief such as the multiple-child tax reduction is outside scope."
+      },
       "building_standard_price": {
         "ko": "건물 기준시가(국세청 고시 산식)",
         "en": "building standard price (NTS formula)"

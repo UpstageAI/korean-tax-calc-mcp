@@ -160,6 +160,7 @@ vat_reverse_charge
 vat_simplified_taxpayer
 vat_supply_timing
 vat_tax_base_adjustments
+vehicle_acquisition_tax
 vehicle_ownership_tax
 verify_workbook
 wage_income_tax
