@@ -242,8 +242,9 @@ Form templates were built by checking cell layout against the official form PDFs
 
 Click a group to expand its tools.
 
+<!-- 도구표 시작 -->
 <details>
-<summary><b>Corporate tax</b></summary>
+<summary><b>Corporate tax</b> (21)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -271,7 +272,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>International tax and cross-border</b></summary>
+<summary><b>International tax and cross-border</b> (21)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -299,7 +300,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax crimes and nominee property</b></summary>
+<summary><b>Tax crimes and nominee property</b> (2)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -308,7 +309,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax incentives (credits, reductions) and minimum tax</b></summary>
+<summary><b>Tax incentives (credits, reductions) and minimum tax</b> (11)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -326,7 +327,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Income, withholding, transfer, inheritance</b></summary>
+<summary><b>Income, withholding, transfer, inheritance</b> (34)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -367,7 +368,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and refund interest</b></summary>
+<summary><b>VAT, penalties, limitation, refund claims and interest</b> (21)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -395,7 +396,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Facts and ledgers → tax adjustments</b></summary>
+<summary><b>Facts and ledgers → tax adjustments</b> (18)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -439,7 +440,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax audit checks</b></summary>
+<summary><b>Tax audit checks</b> (8)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -454,7 +455,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>PDF table extraction</b></summary>
+<summary><b>PDF table extraction</b> (3)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -464,7 +465,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tax collection</b></summary>
+<summary><b>Tax collection</b> (1)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -472,7 +473,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Excel export and checking</b></summary>
+<summary><b>Excel export and checking</b> (2)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -481,13 +482,14 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Tool finder</b></summary>
+<summary><b>Tool finder</b> (1)</summary>
 
 | Tool | What it does |
 |---|---|
 | `find_tool` | find the right tool in plain words |
 
 </details>
+<!-- 도구표 끝 -->
 
 - **Statutory-form Excel**: see 'Excel — checking a workbook you built, and the statutory-form workbook' above for the sheets and forms. `entertainment_limit` also produces Form 23(a) and (b).
 - **Cross-border adjustments chain on**: the arm's-length range, outbound loan interest, secondee cost, foreign subsidiary dividend, CFC and provision tools return adjustment items (type, amount, disposition, basis) with their results, so they go straight into `income_adjustment_total` and on to the statement of adjustments (Form 15). Arm's-length adjustments are recorded as provisional reserve (code 700) until repatriation is confirmed.

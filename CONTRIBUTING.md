@@ -45,7 +45,6 @@ Run the full suite locally before opening a pull request.
 - **Cite the statute for every rule and number.** Give the law name, article, 공포번호 and 시행일, checked against the statute text. Do not rely on summaries or memory.
 - **Apply the amendment's effective-date rule (부칙).** Rates and limits are split by year or effective date according to the 부칙 적용례; do not replace an old value wholesale.
 - **Answer tests are hand-computed from the statute**, not copied from the tool's output, and include boundary cases (thresholds, bracket edges, the day before/after an effective date).
-- **New or renamed tools must update the README tool tables and tool counts** (`README.md`, `README-EN.md`, and other files that list tools such as `llms.txt`) so the consistency tests pass in CI.
 - **Tool descriptions start with an English line**, followed by Korean detail.
 - **No secrets.** Never commit API keys (`LAW_OC` or `UPSTAGE_API_KEY`), tokens, or personal data, including in tests and fixtures.
 - Docs-only changes do not need a version bump; maintainers handle releases and `CHANGELOG.md`.
@@ -69,3 +68,9 @@ Every pull request runs the test workflow and an automated CodeSolar review. Add
 ## Disclaimer (면책)
 
 These tools are not tax advice. Results are reference material that shows the statutory basis and the calculation; confirm real filings, audits, and appeals with a qualified professional and check the original statute text. See the [README disclaimer](https://github.com/UpstageAI/korean-tax-calc-mcp#면책-및-고지).
+
+## 계산 도구 추가
+
+`korean_tax_calc_mcp/tools/`에 도구 함수와 `TOOLS = (Tool(...),)` 선언을 담은 모듈 하나를 추가합니다.
+`Tool`에 함수, 분류 키(`scripts/legacy_tool_tables.json` 참조), 한·영 표 문구, 오프라인 통합 문서용 호출 인자를 지정합니다.
+`python -m scripts.generate_tool_catalog`를 실행하고 생성된 파일을 변경에 포함합니다. 공용 도구 목록과 생성본은 손으로 편집하지 않습니다.

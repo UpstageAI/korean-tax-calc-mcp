@@ -246,8 +246,9 @@ flowchart LR
 
 묶음 이름을 누르면 도구 목록이 펼쳐집니다.
 
+<!-- 도구표 시작 -->
 <details>
-<summary><b>법인세</b></summary>
+<summary><b>법인세</b> (21)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -275,7 +276,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>국제조세·해외 거래</b></summary>
+<summary><b>국제조세·해외 거래</b> (21)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -303,7 +304,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>조세범·명의신탁</b></summary>
+<summary><b>조세범·명의신탁</b> (2)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -312,7 +313,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>조세특례(세액공제·감면)·최저한세</b></summary>
+<summary><b>조세특례(세액공제·감면)·최저한세</b> (11)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -330,7 +331,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>소득세·원천·양도·상속증여</b></summary>
+<summary><b>소득세·원천·양도·상속증여</b> (34)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -371,7 +372,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>부가세·가산세·제척기간·경정청구·환급</b></summary>
+<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (21)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -399,7 +400,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>사실관계·원장 → 세무조정</b></summary>
+<summary><b>사실관계·원장 → 세무조정</b> (18)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -443,7 +444,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>세무조사 판정</b></summary>
+<summary><b>세무조사 판정</b> (8)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -458,7 +459,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>PDF 표 추출</b></summary>
+<summary><b>PDF 표 추출</b> (3)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -468,7 +469,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>국세징수</b></summary>
+<summary><b>국세징수</b> (1)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -476,7 +477,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>엑셀 내보내기·검산</b></summary>
+<summary><b>엑셀 내보내기·검산</b> (2)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -485,13 +486,14 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>도구 찾기</b></summary>
+<summary><b>도구 찾기</b> (1)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
 | `find_tool` | 평소 말로 맞는 도구 찾기 |
 
 </details>
+<!-- 도구표 끝 -->
 
 - **법정서식 엑셀**: 시트 구성과 서식 목록은 위 '엑셀 — 직접 짠 통합 문서의 검산과 법정서식 엑셀' 참조. 기업업무추진비는 `entertainment_limit` 도구로도 별지 제23호(갑)·(을)가 나옵니다.
 - **국제거래 조정의 연결**: 정상가격 범위·국외 대여 이자·파견 인건비·외국자회사 배당·배당간주·충당부채 도구는 결과에 세무조정 항목(조정·금액·소득처분·근거)을 함께 돌려주므로 `income_adjustment_total`에 그대로 넣어 소득금액조정합계표(별지 제15호서식)까지 이어집니다. 정상가격 조정은 반환 여부 확인 전까지 임시유보(코드 700)로 적습니다.
