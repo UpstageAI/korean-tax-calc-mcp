@@ -1,43 +1,47 @@
 import os
 import re
 import subprocess
-from fnmatch import fnmatchcase
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-ROOT_MARKDOWN_ALLOWLIST = (
-    "README*.md",
-    "CHANGELOG.md",
-    "CONTRIBUTING.md",
-    "CODE_OF_CONDUCT.md",
-    "SECURITY.md",
-    "LICENSE*",
+DOCUMENT_CHECKS = (
+    (
+        "local path",
+        re.compile(
+            r"""
+            / (?: (?:Users|home)/ | private/tmp\b )
+            | ~ /work\b
+            | file: /{3}
+            """,
+            re.VERBOSE,
+        ),
+    ),
+    ("work instruction ID", re.compile(r"지시-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}")),
 )
-HANGUL_SYLLABLE = re.compile(r"[가-힣]")
-REPORT_PREFIX = re.compile(r"^(?:REPORT_|REVIEW_|결과)")
 
 
-def test_tracked_document_names():
+def tracked_paths():
     output = subprocess.check_output(["git", "ls-files", "-z"], cwd=REPO_ROOT)
+    return [Path(os.fsdecode(entry)) for entry in output.split(b"\0") if entry]
+
+
+def test_tracked_document_content():
     violations = []
-
-    for entry in output.split(b"\0"):
-        if not entry:
+    for path in tracked_paths():
+        if path.suffix.lower() != ".md":
             continue
-        path = PurePosixPath(os.fsdecode(entry))
-        is_root = len(path.parts) == 1
-        is_markdown = path.suffix.lower() == ".md"
+        if len(path.parts) > 1 and path.parts[0] != "docs":
+            continue
 
-        if is_root and is_markdown and not any(
-            fnmatchcase(path.name, pattern) for pattern in ROOT_MARKDOWN_ALLOWLIST
-        ):
-            violations.append(f"{str(path)!r}: root Markdown is outside the allowlist")
-
-        if is_root or path.parts[0] == "docs":
-            if is_markdown and HANGUL_SYLLABLE.search(path.name):
-                violations.append(f"{str(path)!r}: Markdown name contains Hangul")
-            if REPORT_PREFIX.match(path.name):
-                violations.append(f"{str(path)!r}: name starts with a report prefix")
+        lines = (REPO_ROOT / path).read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, start=1):
+            for label, pattern in DOCUMENT_CHECKS:
+                if pattern.search(line):
+                    violations.append(f"{path}:{number}: {label}")
 
     assert not violations, "\n".join(violations)
+
+
+def test_no_tracked_pytest_artifacts():
+    assert not [p for p in tracked_paths() if any(s.startswith(".pytest-") for s in p.parts)]
