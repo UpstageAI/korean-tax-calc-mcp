@@ -6,7 +6,6 @@
 - 사례 값은 모두 지어낸 값.
 """
 import json
-import shutil
 
 import openpyxl
 import pytest
@@ -14,7 +13,7 @@ import pytest
 from korean_tax_calc_mcp import server as S
 from tests._helpers import call as c
 from tests.test_export_workbook_blend import CALLS, ISSUES, SCENARIOS, SOURCES
-from tests.test_workbook_cached_values import _formula_cells, compare_with_libreoffice
+from tests.test_workbook_cached_values import _formula_cells, compare_with_recalculated
 
 BLEND = {"scenarios": SCENARIOS, "sources": SOURCES, "issues": ISSUES}
 LABELS = {"약정_순액": "Agreed net amount", "역산": "Gross-up", "세율_구성": "Rate components", "지방소득세_근거": "Local income tax basis",
@@ -144,8 +143,8 @@ def test_result_and_description_say_not_to_resave(made):
     assert "다시 저장하면" in S.mcp.instructions and "Re-saving a file made by export_workbook" in S.mcp.instructions
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 @pytest.mark.parametrize("lang", ["en", "ko"])
 def test_labelled_workbook_matches_libreoffice_recalculation(made, lang, tmp_path):
-    n, bad = compare_with_libreoffice(made[lang, "labels"]["결과"]["파일"], tmp_path)
+    n, bad = compare_with_recalculated(made[lang, "labels"]["결과"]["파일"], tmp_path)
     assert n > 50 and bad == []

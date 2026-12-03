@@ -4,11 +4,12 @@
 수식 칸을 정의 이름만으로 다시 계산해 도구 값과 맞는지, 입력 칸을 바꾸면 도구를 다시 부른 값과 같아지는지 확인한다.
 기대값은 조문으로 손계산(각 사례 주석).
 """
-import copy, re, shutil, subprocess
+import copy, re
 import openpyxl
 import pytest
 from test_export_workbook_c import c, evaluate
 from test_excel_defined_names import VALID, CELL_A1, CELL_R1C1, _names
+from tests._recalc import recalc as recalculate_file
 
 # ── 사례(도구, args, {단계 이름: 손계산 값}) ─────────────────────────────────────
 
@@ -264,13 +265,11 @@ def test_changing_input_cell_recomputes(tmp_path, tool, args, inp, new, new_args
     assert got == want, (tool, got, want)
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_libreoffice_recalc_all_match(tmp_path):
     path = _book(tmp_path)
     out = tmp_path / "recalc"
-    subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), path],
-                   check=True, capture_output=True, timeout=180)
-    wb = openpyxl.load_workbook(next(out.glob("*.xlsx")), data_only=True)
+    wb = openpyxl.load_workbook(recalculate_file(path, out), data_only=True)
     for i in range(1, len(CASES) + 1):
         checks = [x.value for row in wb[f"계산 {i}"].iter_rows() for x in row if x.value in ("일치", "확인 필요")]
         assert checks and set(checks) == {"일치"}, (i, CASES[i - 1][0], checks)

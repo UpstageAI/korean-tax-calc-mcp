@@ -20,7 +20,7 @@ CASE_B — ⑩1 400,000,000(조정 없음), 산출세액 56,000,000, 최저한�
   별지8(갑): 13W ⑤ 7,000,000 ⑥ 12,000,000 ⑦ 18,000,000, 14Z ⑥ 6,000,000 ⑦ 0, 112 ③④ 10,000,000, 16B ③④ 8,000,000,
   261 = 10,000,000 + 18,000,000 = 28,000,000, 262 총계 = 8,000,000 + 28,000,000 = 36,000,000. 적용제외 뒤 세액 20,000,000.
 """
-import openpyxl, pytest, shutil
+import openpyxl, pytest
 from test_form_templates import build, c, recalc
 
 S4, S8 = "별지4 최저한세조정", "별지8(갑) 공제감면합계"
@@ -263,7 +263,7 @@ def test_input_errors(bad, word):
     assert "error" in r and any(word in p for p in r["문제"]), r
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_form_sheets_values_and_checks(tmp_path):
     path = build(tmp_path, [{"tool": T, "args": CASE_B}])
     wb = recalc(path, tmp_path)
@@ -284,7 +284,7 @@ def test_form_sheets_values_and_checks(tmp_path):
         assert checks and set(checks) == {"일치"}, ws.title
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_not_below_leaves_columns_4_5_blank(tmp_path):
     a = dict(CASE_B, reductions=[], credits=[{"code": "13W", "current": 5_000_000}])
     wb = recalc(build(tmp_path, [{"tool": T, "args": a}]), tmp_path)

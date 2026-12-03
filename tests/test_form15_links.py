@@ -4,7 +4,6 @@
 별지15에 숫자로 박혔다. 같은 계정 묶음의 adjustment 칸 중 도구 값이 금액과 같은 칸이 하나뿐이면 그 칸을 가리킨다.
 기업업무추진비 적격증빙 미수취는 별지23(갑) ②를 가리킨다. 입력 사실(법인세비용·비지정기부금)은 숫자 그대로.
 """
-import shutil
 import openpyxl, pytest
 from test_form_templates import build, recalc
 
@@ -48,7 +47,7 @@ def test_rows_point_to_form_cells(book):
     assert len(set(linked)) == len(linked)                                       # 한 칸을 두 행이 가리키지 않음
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice 없음")
+@pytest.mark.recalc
 def test_linked_values_unchanged(book):
     path, d = book
     ws = recalc(path, d)[S15]
