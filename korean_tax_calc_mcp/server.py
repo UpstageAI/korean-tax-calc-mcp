@@ -10,6 +10,7 @@ import math
 import os
 import re
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
@@ -10021,6 +10022,46 @@ def child_tax_credit(
                               settlement_date=settlement_date)
 
 
+@mcp.tool(annotations=CALC)
+@_guard
+def rent_tax_credit(
+    year: Annotated[int, Field(description="귀속연도(2024~2026)", ge=2024, le=2026)],
+    gross_pay: Annotated[int, Field(description="근로소득 총급여액(비과세 제외, 원)", ge=0)],
+    comprehensive_income: Annotated[int, Field(description="종합소득과세표준에 합산하는 종합소득금액(원)")],
+    annual_rent: Annotated[int, Field(description="해당 귀속연도에 지급한 월세 중 주소 등 임대차 요건을 충족한 금액(원, 한도 적용 전). 연도에 걸친 계약은 계약상 월세 총액 ÷ 계약일수 × 해당 과세기간 임차일수로 안분", ge=0)],
+    homeless_household: Annotated[bool, Field(description="과세기간 종료일에 시행령 제95조제1항의 세대 전체가 무주택이면 true")],
+    eligible_claimant: Annotated[bool, Field(description="세대주, 세대주가 법 제95조의2제1항에서 열거한 공제를 받지 않은 세대원, 요건을 충족한 외국인 또는 제2항 별거 배우자로 신청할 수 있으면 true. 외국인은 시행령 제95조제4항 확인")],
+    eligible_dwelling_type: Annotated[bool, Field(description="주택, 주거용 오피스텔 또는 고시원업 시설이면 true")],
+    exclusive_area: Annotated[Decimal, Field(description="주거전용면적(㎡, 다가구는 가구당)", gt=0)],
+    standard_value: Annotated[int, Field(description="주택 기준시가(원). 면적 요건을 별도로 충족하고 기준시가를 모르면 0", ge=0)],
+    address_matches: Annotated[bool, Field(description="임대차계약증서와 주민등록표 등본의 주소가 일치하면 true. 외국인은 조문상 국내 체류지 또는 국내거소 적용")],
+    eligible_contract_holder: Annotated[bool, Field(description="거주자 또는 소득세법 제50조제1항제2호·제3호의 해당 기본공제대상자가 계약했으면 true")],
+    attached_land_within_limit: Annotated[bool, Field(description="부수토지가 없거나 시행령 제95조제2항제2호의 배율 이내이면 true(도시지역 5배, 그 외 10배)")],
+    rural_area_exception: Annotated[bool, Field(description="수도권 밖의 비도시 읍·면 지역이면 true(국민주택규모 100㎡, 그 외 85㎡)")] = False,
+    dependent_children: Annotated[int, Field(description="소득세법상 기본공제대상 자녀(입양자·위탁아동 포함)와 손자녀 수. 2026년 지급분은 3명 이상이면 100㎡ 기준 적용", ge=0)] = 0,
+    head_claimed_rent: Annotated[int | None, Field(description="2026년 제2항으로 추가 공제를 신청하는 배우자만, 세대주가 공제받은 월세의 한도 적용 전 금액(원)을 입력. 세대주 공제액 자체가 아님", gt=0)] = None,
+    spouse_conditions_met: Annotated[bool, Field(description="제2항 추가 공제 신청 시 세대주와 주소지가 다른 시·군·자치구이고, 배우자와 같은 주소인 양쪽 직계존비속(그 배우자 포함)과 형제자매가 연말 무주택이면 true")] = False,
+) -> dict:
+    """Employee monthly rent tax credit by tax year (근로자 월세액 세액공제).
+    언제: 2024~2026년 귀속 연말정산·종합소득세 신고에서 월세액 세액공제 요건과 금액을 확인할 때.
+    입력: 총급여·종합소득금액, 귀속연도의 요건을 충족한 월세 합계, 연말 세대 무주택 여부, 신청인과 주택·계약 요건.
+    규칙: 연간 월세액 1,000만 원 한도에 15% 또는 17% 적용. 2026년 이후 지급분의 별거 배우자 추가 공제는 세대주 월세와 한도를 공유.
+    결과: 적용 요건과 미충족 사유, 공제대상 월세액, 적용 공제율, 세액공제 계산액, 산식과 근거 조문.
+    산출세액과 다른 공제를 반영한 결정세액이나 환급액은 별도 정산 대상이다.
+    """
+    from .engine import calc_rent_credit
+
+    return calc_rent_credit.rent_tax_credit(
+        year=year, gross_pay=gross_pay, comprehensive_income=comprehensive_income,
+        annual_rent=annual_rent, homeless_household=homeless_household,
+        eligible_claimant=eligible_claimant, eligible_dwelling_type=eligible_dwelling_type,
+        exclusive_area=exclusive_area, standard_value=standard_value, address_matches=address_matches,
+        eligible_contract_holder=eligible_contract_holder, attached_land_within_limit=attached_land_within_limit,
+        rural_area_exception=rural_area_exception, dependent_children=dependent_children,
+        head_claimed_rent=head_claimed_rent, spouse_conditions_met=spouse_conditions_met,
+    )
+
+
 # ── 연금소득금액(소득세법 제20조의3·제14조③9호·제47조의2·제64조의4·제40조) ────────
 @mcp.tool(annotations=CALC)
 @_guard
@@ -12534,6 +12575,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "기업구매자금": ["nonbusiness_interest_disallowance"], "미지급소득 대납": ["nonbusiness_interest_disallowance"],
     "인정이자": ["deemed_interest"], "간주임대료": ["housing_deemed_rent_income", "vat_deemed_rent", "corporate_deemed_rent_income"],
     "주택 임대 보증금": ["housing_deemed_rent_income"], "전세 보증금 소득세": ["housing_deemed_rent_income"], "주택임대": ["housing_rental_income", "housing_deemed_rent_income"],
+    "월세": ["rent_tax_credit"], "월세 세액공제": ["rent_tax_credit"], "월세액": ["rent_tax_credit"], "rent tax credit": ["rent_tax_credit"],
     "주택임대소득": ["housing_rental_income"], "월세 소득세": ["housing_rental_income"], "분리과세 주택임대": ["housing_rental_income"],
     "1주택 비과세 임대": ["housing_rental_income"], "임대사업자 등록": ["housing_rental_income"], "2천만원 이하 임대": ["housing_rental_income"],
     "임대보증금": ["corporate_deemed_rent_income", "vat_deemed_rent"], "상속세": ["inheritance_tax", "inheritance_gift_valuation"],
@@ -12686,8 +12728,6 @@ _TOOL_ALIASES: dict[str, list[str]] = {
 
 # 계산 도구가 없는 흔한 질문 — 있는 척 엉뚱한 도구를 고르지 않도록 먼저 걸러 근거 조문만 안내(처음 쓰는 사람 점검 2026-10-30)
 _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
-    (("월세", "세액공제"), "월세액 세액공제(조세특례제한법 제95조의2)", [("조세특례제한법", "제95조의2")]),
-    (("월세액",), "월세액 세액공제(조세특례제한법 제95조의2)", [("조세특례제한법", "제95조의2")]),
     (("연금", "세액공제"), "연금계좌 세액공제(소득세법 제59조의3) — 연금저축·IRP 납입액 공제", [("소득세법", "제59조의3")]),
     (("종합부동산세",), "종합부동산세(종합부동산세법)", [("종합부동산세법", "제7조"), ("종합부동산세법", "제9조")]),
     (("종부세",), "종합부동산세(종합부동산세법)", [("종합부동산세법", "제7조"), ("종합부동산세법", "제9조")]),
