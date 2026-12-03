@@ -42,6 +42,7 @@ from .engine import calc_building as BL
 from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
 from .engine import calc_local_withholding_penalty as LWP
+from .engine import calc_vehicle_tax as VT
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won, exact as _exact
 from .engine import inputs as _chk
 from .engine import calc_batch0300 as B
@@ -779,6 +780,8 @@ def _guard(fn):
         except ValueError as e:
             if fn.__name__ == "vat_inventory_input_credit":
                 return _inventory_credit_error(str(e))
+            if fn.__name__ == "executive_retirement_limit":
+                return _executive_retirement_error(e)
             return {"error": f"입력 오류: {e}"}
         key = (fn.__name__, _call_key(fn.__name__, a, k))
         count = _CALL_HISTORY.get().repeat_count(key)
@@ -2836,6 +2839,35 @@ def _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sinc
     raise ValueError(f"tax={tax!r} — 지원하지 않는 세목")
 
 
+class NationalTaxRefundPayment(BaseModel):
+    paid_on: Annotated[str, Field(description="납부일 YYYY-MM-DD. 중간예납·원천징수분은 해당 세목의 법정신고기한 만료일")]
+    amount: Annotated[int, Field(gt=0, strict=True, description="납부액(원)")]
+
+
+@mcp.tool(annotations=CALC)
+@_guard
+def national_tax_refund_interest(
+    refund_amount: Annotated[int, Field(gt=0, strict=True, description="가산금을 제외한 국세환급금(원)")],
+    payments: Annotated[list[NationalTaxRefundPayment], Field(min_length=1, description="같은 국세의 납부 내역. 일시납은 한 건, 분할납부는 각 건을 입력")],
+    end_date: Annotated[str, Field(description="충당일 또는 지급결정일 YYYY-MM-DD. 국세기본법 제51조제8항에 따른 충당은 지급결정일")],
+) -> dict:
+    """National tax refund interest by effective rate period (국세환급가산금).
+    언제: 착오·이중납부 및 납부 후 경정·취소로 발생한 환급에 기본이율을 적용할 때.
+    입력: 환급 원금은 refund_amount, 납부일·납부액 목록은 payments, 충당일 또는 지급결정일은 end_date.
+    마지막 납부부터 환급 원금을 배정하고, 각 납부일 다음 날부터 종료일까지 이율 구간별로 계산한다.
+    이율표 범위는 2023-03-20~2026-12-31이다. 시행령 제43조의3제2항 단서의 가중이율,
+    제1항제2호~제4호의 별도 기산일, 국세기본법 제52조제3항의 가산 제외 판정은 이 도구의 적용 범위 밖이다.
+    """
+    from .engine import calc_refund_interest
+
+    result = calc_refund_interest.national_tax_refund_interest(
+        refund_amount,
+        [(_chk.to_date("paid_on", payment.paid_on), payment.amount) for payment in payments],
+        _chk.to_date("end_date", end_date),
+    )
+    return _ok(result, " / ".join(calc_refund_interest.BASIS))
+
+
 @mcp.tool(annotations=CALC)
 @_guard
 def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액경정"],
@@ -3237,6 +3269,86 @@ def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득
                산식=산식)
 
 
+def _executive_retirement_error(problem):
+    return {
+        "error": "입력 확인 필요 — 계산하지 않음",
+        "문제": [str(problem)],
+        "필요 입력": [
+            "retire_date와 retirement_pay",
+            "hire_date 또는 months_before_2012·months_2012_2019·months_2020_on",
+            "근무 구간별 avg_pay_2019 또는 pay_3y_to_2019, avg_pay_final 또는 pay_3y_to_retire",
+            "method_2011이 규정이면 bylaw_amount_2011",
+        ],
+    }
+
+
+@mcp.tool(annotations=CALC)
+@_guard
+def executive_retirement_limit(
+    retire_date: Annotated[str, Field(description="실제 퇴직일(2016~2026, YYYY-MM-DD)")],
+    retirement_pay: Annotated[int, Field(description="과세대상 법인 퇴직급여·퇴직위로금 합계(비과세·공적연금 제외, 원)")],
+    public_pension_lump_sum: WON = 0,
+    nontaxable_retirement: WON = 0,
+    hire_date: Annotated[str | None, Field(description="근속 기산일(YYYY-MM-DD). 생략 시 세 구간 근무월수를 입력")] = None,
+    months_before_2012: Annotated[int | None, Field(description="2011년 말까지 근무월수(1개월 미만 올림)")] = None,
+    months_2012_2019: Annotated[int | None, Field(description="2012년부터 2019년 말 또는 그 이전 퇴직일까지 근무월수(올림)")] = None,
+    months_2020_on: Annotated[int | None, Field(description="2020년부터 퇴직일까지 근무월수(올림)")] = None,
+    avg_pay_2019: Annotated[int | None, Field(description="2019년 말 또는 그 이전 퇴직일 소급 연평균환산 총급여(원)")] = None,
+    pay_3y_to_2019: Annotated[int | None, Field(description="같은 소급 기간의 실제 총급여 합계(원)")] = None,
+    avg_pay_final: Annotated[int | None, Field(description="2020년 이후 퇴직일 소급 연평균환산 총급여(원)")] = None,
+    pay_3y_to_retire: Annotated[int | None, Field(description="같은 소급 기간의 실제 총급여 합계(원)")] = None,
+    bylaw_amount_2011: Annotated[int | None, Field(description="2011년 말에 유효한 정관·위임 규정에 따른 퇴직 가정액(원)")] = None,
+    method_2011: Annotated[Literal["최적", "안분", "규정"], Field(description="2011년 말 퇴직 가정액 선택 방식. 최적은 안분액과 규정액 중 큰 금액")] = "최적",
+    include_tax: Annotated[bool, Field(description="최종 퇴직소득금액의 산출세액까지 계산할지 여부")] = False,
+    service_years_for_tax: Annotated[int | None, Field(description="연계 퇴직소득세 근속연수(1~60년). 기본값은 전체 근무월수에서 올림")] = None,
+) -> dict:
+    """Executive retirement income limit and excess treated as wages (임원 퇴직소득 한도).
+    임원 퇴직급여 중 퇴직소득으로 인정되는 금액과 근로소득으로 전환되는 초과액을 계산합니다.
+    언제: 퇴직일 기준으로 종전 3배수 또는 2012~2019년 3배수와 2020년 이후 2배수를 적용할 때.
+    입력: retire_date, retirement_pay, hire_date 또는 months_before_2012·months_2012_2019·months_2020_on.
+    급여: avg_pay_2019 또는 pay_3y_to_2019, avg_pay_final 또는 pay_3y_to_retire. 소급 3년과 해당 기간 중 짧은 기간의 과세 총급여를 넣습니다.
+    기타: public_pension_lump_sum은 과세대상 공적연금 일시금, nontaxable_retirement는 참고용 비과세 금액입니다.
+    2011년 가정액: bylaw_amount_2011과 method_2011(최적·안분·규정)을 선택합니다. 최적은 두 방식 중 큰 금액을 적용합니다.
+    결과: 한도·근로소득 전환액·최종 퇴직소득금액. include_tax=True이면 service_years_for_tax 기준 퇴직소득 산출세액도 계산합니다.
+    """
+    neg = _neg_err(
+        ("retirement_pay", retirement_pay, "과세대상 법인 퇴직급여"),
+        ("public_pension_lump_sum", public_pension_lump_sum, "공적연금 일시금"),
+        ("nontaxable_retirement", nontaxable_retirement, "비과세 퇴직소득"),
+        ("avg_pay_2019", avg_pay_2019, "연평균환산급여"),
+        ("pay_3y_to_2019", pay_3y_to_2019, "소급 총급여"),
+        ("avg_pay_final", avg_pay_final, "연평균환산급여"),
+        ("pay_3y_to_retire", pay_3y_to_retire, "소급 총급여"),
+        ("bylaw_amount_2011", bylaw_amount_2011, "정관·위임 규정에 따른 퇴직 가정액"),
+    )
+    if neg:
+        return {**_executive_retirement_error(neg["문제"][0]), **neg}
+    try:
+        detail = I.exec_retirement_limit_detail(
+            retire_date, retirement_pay, public_pension_lump_sum=public_pension_lump_sum,
+            nontaxable_retirement=nontaxable_retirement, hire_date=hire_date,
+            months_before_2012=months_before_2012, months_2012_2019=months_2012_2019,
+            months_2020_on=months_2020_on, avg_pay_2019=avg_pay_2019,
+            pay_3y_to_2019=pay_3y_to_2019, avg_pay_final=avg_pay_final,
+            pay_3y_to_retire=pay_3y_to_retire, bylaw_amount_2011=bylaw_amount_2011,
+            method_2011=method_2011, include_tax=include_tax, service_years_for_tax=service_years_for_tax,
+        )
+    except ValueError as exc:
+        return _executive_retirement_error(exc)
+    basis = "소득세법 제20조제1항제4호·제22조제3항·제4항, 시행령 제42조의2제5항·제6항, 법률 제16834호 부칙 제3조·제14조"
+    if retire_date[:4] >= "2020":
+        basis += ", 시행령 제42조의2제7항"
+    return _ok(
+        detail.pop("결과"), basis,
+        **detail,
+        한계=[
+            "시행령 제42조의2제5항의 임원인 단일 법인 근속을 전제로 합니다. 중간정산·합병·복수 법인 근속·비임원 전환 기간은 별도 검토가 필요합니다.",
+            "법인세법 시행령 제44조제4항의 임원 퇴직급여 손금한도는 별도로 검토하세요.",
+            "근로소득 전환분을 당해 연도 총급여에 합산해 wage_income_tax 등으로 근로소득세를 계산할 수 있습니다.",
+        ],
+    )
+
+
 @mcp.tool(annotations=CALC)
 @_guard
 def vat_deemed_rent(deposit: WON, days: Annotated[int, Field(description="과세기간 중 임대 일수(1~184)")],
@@ -3536,7 +3648,7 @@ def nonprofit_reserve_limit(year: Annotated[int, Field(description="사업연도
                             other_income: Annotated[int, Field(description="그 밖의 수익사업 소득(원) — 결손이면 음수")]=0,
                             reserve_booked: Annotated[int, Field(description="계상액(원, ≥0)")] = 0,
                             entity: Annotated[str, Field(description="법인 종류: '일반'(기본, 50%) | '공익법인_장학'(80%) | '조특법74'(2028년까지 100%, 이후 50%) — 학교법인·사회복지법인·국립대병원·도서관·박물관 등")]="일반",
-                            interest_separate_tax: Annotated[bool, Field(description="제62조 분리과세 선택으로 이자소득을 한도에서 제외 여부(기본 False)")]=False) -> dict:
+                            interest_separate_tax: Annotated[bool, Field(description="제62조 분리과세 선택으로 이자소득을 한도에서 제외 여부(기본 False)")] = False) -> dict:
     """Nonprofit corporation reserve for proper purpose business deduction limit (고유목적사업준비금).
     비영리내국법인 고유목적사업준비금 손금산입 한도(법인세법 제29조제1항·제5항제4호·제7항, 조세특례제한법 제74조제1항).
     언제: 비영리내국법인이 고유목적사업준비금을 손금에 계상할 때 손금산입 한도와 한도초과액을 구한다.
@@ -4141,7 +4253,11 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
                             food_lodging: Annotated[bool, Field(description="음식점업·숙박업 간이과세자 여부 — 2021.6.30.까지 공급분 카드 발행세액공제율 2.6%(그 밖 1.3%), 2021.7.1.부터는 구분 없이 1.3%")] = False,
                             invoice_purchase_before_202107: Annotated[int | None, Field(ge=0, description="year=2021일 때만: 세금계산서 등 수취 매입 공급대가 가운데 2021.6.30.까지 공급받은 금액(원) — 그 부분은 종전 산식(매입세액 × 부가가치율)")] = None,
                             card_cash_receipt_before_202107: Annotated[int | None, Field(ge=0, description="year=2021일 때만: 카드·현금영수증 발급분 공급대가 가운데 2021.6.30.까지 공급한 금액(원)")] = None,
-                            no_invoice_purchase_before_202107: Annotated[int | None, Field(ge=0, description="year=2021일 때만: 세금계산서 미수취 매입 공급대가 가운데 2021.6.30.까지 공급받은 금액(원) — 그 부분은 가산세 없음")] = None) -> dict:
+                            no_invoice_purchase_before_202107: Annotated[int | None, Field(ge=0, description="year=2021일 때만: 세금계산서 미수취 매입 공급대가 가운데 2021.6.30.까지 공급받은 금액(원) — 그 부분은 가산세 없음")] = None,
+                            e_filing: Annotated[bool, Field(description="납세자가 직접 전자 확정신고하면 True")] = False,
+                            filed_on: Annotated[str | None, Field(description="실제 신고일(YYYY-MM-DD), 생략 시 다음 해 1월 25일 기준")] = None,
+                            e_invoice_count: Annotated[int, Field(ge=0, description="공제 요건을 충족한 전자세금계산서 발급 건수: 영수증 발급 대상 간이과세자 제외, 2023.7.1. 이후 공급분 중 2027.12.31.까지 발급·기한 내 전송하고 공제신고서 제출")] = 0,
+                            e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0) -> dict:
     """VAT simplified taxpayer VAT payable step by step, incl. exemption from payment (간이과세자 납부세액).
     간이과세자 납부세액 전 과정(과세표준·납부세액·매입공제·카드 발행세액공제·가산세·납부의무 면제 판정·차가감 납부세액). 언제: 간이과세자 부가가치세 신고 시 납부세액을 단계별로 계산한다.
 입력: 공급대가(부가세 포함, 원) → supply_incl_vat, 업종별 부가가치율(소수, 예: 0.15 = 15%) → value_added_rate, 세금계산서 등 수취 매입 공급대가(원) → invoice_purchase_incl_vat, 자기적립마일리지 등 결제분 공급대가(원) → mileage_supply_incl_vat, 신용카드매출전표·현금영수증 등 발급분 공급대가(원) → card_cash_receipt_supply_incl_vat, 세금계산서 미수취 매입 공급대가(원) → no_invoice_purchase_incl_vat, 직전 연도 공급대가(원) → prior_year_supply_incl_vat, 예정부과 고지·수시부과세액(원) → prepaid_tax, 적용 연도(2016~2026) → year.
@@ -4151,6 +4267,7 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
   연도(2020.12.22. 개정, 2021.7.1. 시행 — 부칙 제8조·제10조·제12조): 2021.6.30.까지 공급받은 매입분 공제는 매입세액(공급대가 × 10/110) × 부가가치율, 2021.7.1.부터 공급대가 × 0.5%.
     세금계산서 미수취 가산세 0.5%는 2021.7.1. 이후 공급받은 분만. 카드 발행세액공제는 2021.6.30.까지 음식점업·숙박업 2.6%(food_lodging), 그 밖 1.3%. 연 한도 2017년까지 500만원, 2018년부터 1,000만원.
     year=2021은 상·하반기가 섞이므로 매입·카드·미수취 금액이 있으면 2021.6.30.까지분을 *_before_202107에 넣어야 한다. 업종별 부가가치율도 2021.7.1.에 바뀌었으므로 2021년은 industries로 상·하반기를 나눠 넣는다.
+전자 공제: 직접 전자 확정신고 → e_filing, 실제 신고일 → filed_on, 공제 요건을 충족한 발급 건수 → e_invoice_count, 같은 해 기공제액 → e_invoice_credit_used.
 결과: 과세표준·납부세액·매입공제·카드공제·가산세·공제합계·예정부과세액 공제·차가감 납부세액(음수면 환급세액)·환급세액·납부의무 면제 여부·면제_판정_공급대가·환산_개월수·단계별 계산, 근거(부가가치세법 제46조·제63조·제68조의2·제69조)."""
     _e = _neg_err(("supply_incl_vat", supply_incl_vat, "공급대가"), ("invoice_purchase_incl_vat", invoice_purchase_incl_vat, "세금계산서 등 수취 매입 공급대가"),
                   ("mileage_supply_incl_vat", mileage_supply_incl_vat, "마일리지 결제분 공급대가"),
@@ -4160,7 +4277,10 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
                   *[(f"industries[{_i}].supply_incl_vat", _x.get("supply_incl_vat"), "업종별 공급대가") for _i, _x in _rows(industries)])
     if _e:
         return _e
-    from .engine.calc_vat import simplified_exempt_threshold
+    from .engine.calc_vat import (
+        SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS,
+        simplified_electronic_credits, simplified_exempt_threshold,
+    )
 
     # ── 2021.7.1. 전후 구분(법률 제17653호 부칙 제8조·제10조·제12조: 2021.7.1. 전에 공급하거나 공급받은 분은 종전 규정) ──
     try:
@@ -4244,6 +4364,14 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
 
     exempt = 면제_판정_공급대가 < exempt_threshold
 
+    electronic = e_filing or e_invoice_count
+    if electronic:
+        filing_credit, invoice_credit = simplified_electronic_credits(
+            year, 0 if exempt else max(0, tax_due - total_credits),
+            e_filing, filed_on, e_invoice_count, e_invoice_credit_used,
+        )
+        total_credits += filing_credit + invoice_credit
+
     # 차가감 납부세액 = 납부세액 − 공제 합계 + 가산세 (공제는 납부세액 한도, 음수이면 0)
     # 제69조①: 납부의무 면제면 차가감_납부세액 0 (납부세액은 계산된 값 유지, 판단에만 0 기재)
     if exempt:
@@ -4276,6 +4404,10 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
          "금액": input_credit, "근거": "부가가치세법 제63조" + ("(2020.12.22. 개정 전 제3항), 법률 제17653호 부칙 제10조" if _inv_old else "")},
         {"항목": (f"신용카드매출전표등 발행세액공제({'2021.6.30.까지 ' + format(_card_rate_old * 100, '.1f') + '%' + (', 이후 1.3%' if card_cash_receipt_supply_incl_vat > _card_old else '') if _card_old else '1.3%'}, "
                  f"한도 {_card_cap // 10_000:,}만원)"), "금액": card_credit, "근거": "부가가치세법 제46조"},
+        *([
+            {"항목": "전자신고세액공제", "금액": filing_credit, "근거": SIMPLIFIED_E_FILING_BASIS},
+            {"항목": "전자세금계산서발급세액공제", "금액": invoice_credit, "근거": SIMPLIFIED_E_INVOICE_BASIS},
+        ] if electronic else []),
         {"항목": "공제 합계(납부세액 한도)", "금액": total_credits, "근거": "부가가치세법 제63조"},
         {"항목": "세금계산서 미수취 가산세(0.5%" + (", 2021.7.1. 이후 공급받은 분만)" if year <= 2021 else ")"), "금액": no_invoice_penalty,
          "근거": "부가가치세법 제68조의2" + ("(2021.7.1. 시행, 법률 제17653호 부칙 제12조)" if year <= 2021 else "")},
@@ -4300,6 +4432,7 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
         "매입세금계산서등_공제": input_credit,
         "카드발행세액공제": card_credit,
         "가산세": total_penalties,
+        **({"전자신고세액공제": filing_credit, "전자세금계산서발급세액공제": invoice_credit} if electronic else {}),
         "공제_합계": total_credits,
         "예정부과세액_공제": prepaid_tax,
         "차가감_납부세액": net_tax,
@@ -4317,7 +4450,9 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
         result["주의"] = ("2021.6.30.까지 공급분은 종전 규정 — 업종별 부가가치율도 2021.7.1.에 바뀌었으므로(5~30% → 15~40%) 그 과세기간의 율을 넣어야 함. "
                         "종전 규정의 의제매입세액공제(음식점업 등)는 이 도구가 계산하지 않음")
     return _ok(result, "부가가치세법 제46조·제63조·제67조·제68조의2·제69조" + (", 법률 제17653호 부칙 제8조·제10조·제12조" if year <= 2021 else ""),
-               산식="과세표준 = 공급대가 − 마일리지, 납부세액 = 과세표준 × 부가가치율 × 10%, 차가감 = max(0, 납부세액 − min(매입공제+카드공제, 납부세액)) + 가산세 − 예정부과·수시부과세액(음수면 환급)" +
+               산식="과세표준 = 공급대가 − 마일리지, 납부세액 = 과세표준 × 부가가치율 × 10%, 차가감 = max(0, 납부세액 − min(매입공제+카드공제" +
+               ("+전자신고공제+전자세금계산서발급공제" if electronic else "") +
+               ", 납부세액)) + 가산세 − 예정부과·수시부과세액(음수면 환급)" +
                (" (면제 — 납부세액 0)" if exempt else ""))
 
 
@@ -7470,7 +7605,11 @@ def simplified_vat_return(year: YEAR,
                          closed_on: Annotated[str | None, Field(description="휴업·폐업·유형전환일 YYYY-MM-DD — 1.1~그날 공급대가를 12개월 환산해 면제 판정(제69조제3항제2호)")] = None,
                          ledger: Annotated[dict, Field(description="원장형 입력 {공급: [{항목, 금액}], 매입: [{항목, 금액}]} — 금액은 공급대가(부가세 포함). 공급 항목이 없으면 error. 항목명은 어휘 간이과세자_원장항목의 키워드로 역할을 정함. year=2021이면 항목마다 기간('상반기'·'하반기') 또는 공급일(YYYY-MM-DD) 필요")] = ...,
                          entertainment_venue: Annotated[bool, Field(description="음식점업 중 개별소비세법상 과세유흥장소 여부 — 2021.6.30.까지 공급받은 면세농산물등의 의제매입세액 공제율(시행령 제113조제2항제1호)에만 씀")] = False,
-                         business_type_before_202107: Annotated[str | None, Field(description="year=2021일 때만: 2021.6.30.까지 공급분에 쓰는 종전 표(5·10·20·30%)의 업종명 — business_type과 이름이 같으면 생략")] = None) -> dict:
+                         business_type_before_202107: Annotated[str | None, Field(description="year=2021일 때만: 2021.6.30.까지 공급분에 쓰는 종전 표(5·10·20·30%)의 업종명 — business_type과 이름이 같으면 생략")] = None,
+                         e_filing: Annotated[bool, Field(description="납세자가 직접 전자 확정신고하면 True")] = False,
+                         filed_on: Annotated[str | None, Field(description="실제 신고일(YYYY-MM-DD), 생략 시 다음 해 1월 25일 기준")] = None,
+                         e_invoice_count: Annotated[int, Field(ge=0, description="공제 요건을 충족한 전자세금계산서 발급 건수: 영수증 발급 대상 간이과세자 제외, 2023.7.1. 이후 공급분 중 2027.12.31.까지 발급·기한 내 전송하고 공제신고서 제출")] = 0,
+                         e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0) -> dict:
     """VAT simplified taxpayer final VAT return net tax payable (간이과세자 확정신고).
     간이과세자 부가가치세 확정신고 차가감납부세액 계산(부가가치세법 제63조·제68조의2·제69조·제46조).
     언제: 간이과세자의 과세기간(1.1~12.31) 부가가치세 확정신고 시 차가감납부세액을 원래 사실관계에서 계산한다.
@@ -7488,7 +7627,12 @@ def simplified_vat_return(year: YEAR,
         소매업·재생용 재료수집 및 판매업·음식점업, 제조업·농업·임업 및 어업·숙박업·운수 및 통신업, 건설업·부동산임대업·그 밖의 서비스업), 매입세액 × 부가가치율 공제,
         음식점업·제조업의 면세농산물등 의제매입세액 공제(과세유흥장소면 entertainment_venue=true), 카드 발행세액공제 음식점업·숙박업 2.6%.
         year=2021은 ledger 항목마다 기간('상반기'·'하반기') 또는 공급일을 넣고, 종전 표의 업종명이 다르면 business_type_before_202107에 넣는다(법률 제17653호 부칙 제8조·제10조~제13조).
+    전자 공제: 직접 전자 확정신고 → e_filing, 실제 신고일 → filed_on, 공제 요건을 충족한 발급 건수 → e_invoice_count, 같은 해 기공제액 → e_invoice_credit_used.
     결과: 판단(항목·결론·근거)·계산(과세표준·부가가치율·납부세액·공제·가산세)·결과(납부의무면제·예정부과세액_공제·차가감납부세액(음수면 환급세액, 제67조제2항)·환급세액)·산식·근거."""
+
+    from .engine.calc_vat import (
+        SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, simplified_electronic_credits,
+    )
 
     # ── 빈 원장 거부 ──
     if not ledger.get("공급"):
@@ -7502,7 +7646,8 @@ def simplified_vat_return(year: YEAR,
         return simplified_return_old(year, business_type, ledger, bad_debt_confirmed=bad_debt_confirmed, prior_year_supplies=prior_year_supplies,
                                      prepaid_assessed=prepaid_assessed, business_start=business_start, closed_on=closed_on,
                                      entertainment_venue=entertainment_venue, business_type_before_202107=business_type_before_202107,
-                                     annualize=_simplified_annualize)
+                                     annualize=_simplified_annualize, e_filing=e_filing, filed_on=filed_on,
+                                     e_invoice_count=e_invoice_count, e_invoice_credit_used=e_invoice_credit_used)
     if entertainment_venue or business_type_before_202107:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["entertainment_venue·business_type_before_202107은 2021.6.30.까지 공급분(year 2016~2021)에만 씀"]}
@@ -7637,6 +7782,14 @@ def simplified_vat_return(year: YEAR,
         공제합계 = min(세금계산서수취공제 + 카드발급공제, 납부세액)
         공제후세액 = max(0, 납부세액 - 공제합계)
 
+    electronic = e_filing or e_invoice_count
+    if electronic:
+        전자신고공제, 전자발급공제 = simplified_electronic_credits(
+            year, 공제후세액, e_filing, filed_on, e_invoice_count, e_invoice_credit_used,
+        )
+        공제합계 += 전자신고공제 + 전자발급공제
+        공제후세액 -= 전자신고공제 + 전자발급공제
+
     # 7. 세금계산서미수취가산세 = no_tax_invoice_from_issuer × 0.5% — 납부의무 면제와 무관하게 적용
     #   (제69조①은 제63조② 납부의무만 면제, 제69조②는 제60조① 미등록 가산세만 배제. CodeSolar 지적 후 Claude 확인 10-13)
     #   다만 prior_year_supplies < 영수증발급기준(4,800만)이면 0 (제68조의2②1호, 제36조①2호가목)
@@ -7669,6 +7822,10 @@ def simplified_vat_return(year: YEAR,
          "근거": "부가가치세법 제65조 삭제(2021.2.17. 개정)"},
         {"항목": "대손세액공제", "결론": "적용 없음 (제45조 대손세액공제는 일반과세자 납부세액 공제, 간이과세자 미적용)",
          "근거": "부가가치세법 제45조① — 간이과세자 납부세액 계산 범위 밖"},
+        *([
+            {"항목": "전자신고세액공제", "결론": f"{전자신고공제:,}원", "근거": SIMPLIFIED_E_FILING_BASIS},
+            {"항목": "전자세금계산서발급세액공제", "결론": f"{전자발급공제:,}원", "근거": SIMPLIFIED_E_INVOICE_BASIS},
+        ] if electronic else []),
         {"항목": "공제합계", "결론": f"{공제합계:,}원 (납부세액 {납부세액:,}원 한도)",
          "근거": "부가가치세법 제63조⑥"},
         {"항목": "공제후세액", "결론": f"{공제후세액:,}원",
@@ -7696,7 +7853,9 @@ def simplified_vat_return(year: YEAR,
         f"납부세액 = 과세표준 × 부가가치율 × 10% = {과세표준:,} × {부가가치율} × 0.1 = {납부세액:,}원 (제63조②)",
         f"세금계산서등수취세액공제 = tax_invoice_received × 0.5% = {세금계산서수취:,} × 0.005 = {세금계산서수취공제:,}원 (제63조③1호)",
         f"신용카드매출전표등발급세액공제 = min(card × {카드공제율}, {카드공제한도:,}) = min({카드발급:,} × {카드공제율}, {카드공제한도:,}) = {카드발급공제:,}원 (제46조①3호)",
-        f"공제합계 = min(매입공제 + 카드공제, 납부세액) = min({세금계산서수취공제:,} + {카드발급공제:,}, {납부세액:,}) = {공제합계:,}원 (제63조⑥)",
+        (f"공제합계 = min({세금계산서수취공제:,} + {카드발급공제:,} + 전자신고 {전자신고공제:,} + 전자발급 {전자발급공제:,}, {납부세액:,}) = {공제합계:,}원"
+         if electronic else
+         f"공제합계 = min(매입공제 + 카드공제, 납부세액) = min({세금계산서수취공제:,} + {카드발급공제:,}, {납부세액:,}) = {공제합계:,}원 (제63조⑥)"),
         f"공제후세액 = max(0, 납부세액 − 공제합계) = max(0, {납부세액:,} − {공제합계:,}) = {공제후세액:,}원",
         f"세금계산서미수취가산세 = {('0원 (영수증 발급 기간)' if 직전연도 < 영수증발급기준 else '0원 (미수취 매입 없음)') if 미수취가산세 == 0 else f'no_tax_invoice × 0.5% = {미수취매입:,} × 0.005 = {미수취가산세:,}원 (제68조의2②1호)'}",
         f"차가감납부세액 = 공제후세액 + 가산세 − 예정부과세액 공제 = {공제후세액:,} + {미수취가산세:,} − {예정고지:,} = {차가감납부세액:,}원 (제67조②, 음수면 환급세액 {환급세액:,}원)",
@@ -7711,6 +7870,7 @@ def simplified_vat_return(year: YEAR,
             "세금계산서등수취세액공제": 세금계산서수취공제,
             "신용카드매출전표등발급세액공제": 카드발급공제,
             "의제매입세액공제": 의제매입세액공제,
+            **({"전자신고세액공제": 전자신고공제, "전자세금계산서발급세액공제": 전자발급공제} if electronic else {}),
             "공제합계": 공제합계,
             "공제후세액": 공제후세액,
             "세금계산서미수취가산세": 미수취가산세,
@@ -9089,7 +9249,7 @@ def _자본이득_기간키_설명(계산: dict) -> dict:
 @mcp.tool(annotations=CALC)
 @_guard
 def capital_gains_income(
-        asset_type: Annotated[str, Field(description="양도자산 종류 — '토지'|'건물'(주택 아닌 건물)|'주택'(딸린 토지 포함). 그 밖의 자산은 지원하지 않음")],
+        asset_type: Annotated[str, Field(description="양도자산 종류 — '토지'|'건물'(주택 아닌 건물)|'주택'(딸린 토지 포함)|'분양권'(주택 분양권). 그 밖의 자산은 지원하지 않음")],
         acquisition_date: Annotated[str, Field(description="취득일 YYYY-MM-DD(대금청산일, 등기접수일이 앞서면 그날)")],
         transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(대금청산일, 2017-01-01 ~ 2026-12-31)")],
         transfer_price: Annotated[int, Field(description="양도가액 — 양도 당시 실지거래가액(원). burdened_gift 입력 시 생략 가능(생략 시 0)", ge=0)] = 0,
@@ -9110,14 +9270,15 @@ def capital_gains_income(
         residence_end: Annotated[str | None, Field(description="거주 종료일 YYYY-MM-DD — 생략 시 transfer_date를 사용")] = None,
         heavy_multi_home: Annotated[bool | None, Field(description="one_house=False인 주택: 다주택 중과(제104조제7항) 대상 여부(이전 입력). False=중과 대상 아님. True만으로는 계산하지 않음 — houses_count·adjusted_area로 입력")] = None,
         houses_count: Annotated[int | None, Field(description="one_house=False인 주택: 양도일 현재 1세대 주택 수(조합원입주권·분양권 포함, 분양권은 2021.1.1. 이후 취득분부터). 영 제167조의3제1항·제167조의10제1항 각 호 외의 부분 괄호(지방 기준시가 3억원 이하 주택 등)로 주택 수에서 빼는 주택은 사용자가 판단해 뺀 수. 2=1세대 2주택(제104조제7항제1호·제2호), 3 이상=3주택 이상(3호·4호)", ge=1)] = None,
-        adjusted_area: Annotated[bool | None, Field(description="one_house=False인 주택: 양도일 현재 양도 주택이 조정대상지역(주택법 제63조의2제1항제1호)에 있는지")] = None,
+        adjusted_area: Annotated[bool | None, Field(description="one_house=False인 주택: 양도일 현재 조정대상지역 소재 여부. 2018~2020년 양도 분양권에도 필수")] = None,
         exclusion_reason: Annotated[str | None, Field(description="중과 배제 사유(사용자 주장, 요건 충족은 사용자 확인): '지방저가주택'|'장기임대주택'|'감면대상장기임대주택'|'장기사원용주택'|'조특법감면주택'|'문화재주택'|'상속주택'|'저당권실행취득주택'|'어린이집주택'|'취학근무요양'(2주택만)|'수도권밖주택'(2주택만)|'소송주택'(2주택만)|'기준시가1억이하'(2주택만)|'일반주택'|'조정지역공고전계약'|'1세대1주택특례주택'|'한시배제_경과'(2026.5.10.~11.9. 양도, 영 12호의2 나·다목)|'기타'(exclusion_basis 필수). 한시 배제(2019.12.17.~2020.6.30. 보유 10년 이상, 2022.5.10.~2026.5.9. 보유 2년 이상)는 도구가 날짜로 판정")] = None,
         exclusion_basis: Annotated[str | None, Field(description="exclusion_reason='기타'일 때 근거 조문·호와 요건 충족 사실")] = None,
         designated_area: Annotated[bool, Field(description="non_business_land=True인 토지: 지정지역(제104조의2제2항) 소재 여부. True면 2018.1.1. 이후 양도분 기본세율+20%p(제104조제4항제3호). apply_basic_deduction=True일 때 산출세액에 반영")] = False,
         apply_basic_deduction: Annotated[bool, Field(description="True면 양도소득 기본공제(연 250만원)와 과세표준까지 계산(같은 해 같은 그룹에서 이미 공제받았으면 False)")] = False,
-        burdened_gift: Annotated[dict | None, Field(description="부담부증여(소득세법 시행령 제159조) — {증여가액, 채무액, 평가:'시가'|'기준시가', 취득_기준시가?(평가='기준시가'면 필수), 취득가액_실지?(평가='시가'면 필수)}. 증여가액·채무액으로 양도가액과 취득가액을 자동 계산. transfer_price나 acquisition_price와 함께 입력 불가")] = None) -> dict:
+        burdened_gift: Annotated[dict | None, Field(description="부담부증여(소득세법 시행령 제159조) — {증여가액, 채무액, 평가:'시가'|'기준시가', 취득_기준시가?(평가='기준시가'면 필수), 취득가액_실지?(평가='시가'면 필수)}. 증여가액·채무액으로 양도가액과 취득가액을 자동 계산. transfer_price나 acquisition_price와 함께 입력 불가")] = None,
+        presale_flat_rate_excluded: Annotated[bool, Field(description="2018~2020년 조정대상지역 분양권: 종전 제104조제1항제4호 단서에 따른 50% 제외 요건을 충족하면 True(법정 무주택세대 또는 해당 연도 공고 전 양도계약·계약금 수령 요건).")] = False) -> dict:
     """Real estate capital gains income amount: one-house exemption, long-term holding deduction (양도소득금액).
-    토지·건물·주택의 양도차익 → 1세대1주택 비과세·고가주택 안분 → 장기보유특별공제(표1·표2) → 양도소득금액(소득세법 제89조·제92조·제95조·제97조·제103조, 시행령 제154조·제156조·제159조의4(2021.2.17. 전 제159조의3)·제160조·제176조의2·제163조).
+    토지·건물·주택·분양권의 양도차익 → 1세대1주택 비과세·고가주택 안분 → 장기보유특별공제(표1·표2) → 양도소득금액(소득세법 제89조·제92조·제95조·제97조·제103조, 시행령 제154조·제156조·제159조의4(2021.2.17. 전 제159조의3)·제160조·제176조의2·제163조).
     언제: 부동산 양도소득금액·장기보유특별공제를 양도일 기준 공제율·고가주택 기준(2021.12.8. 전 9억원, 이후 12억원)으로 계산할 때.
     입력:
       자산 종류 → asset_type, 취득일·양도일 → acquisition_date·transfer_date,
@@ -9130,7 +9291,8 @@ def capital_gains_income(
         중과: 2018.4.1.~2021.5.31. 양도 2주택 +10%p·3주택 이상 +20%p, 2021.6.1.~ +20%p·+30%p, 장기보유특별공제 배제(제95조제2항), 단기 보유는 제104조제1항제2호·제3호 세액과 비교해 큰 세액.
         한시 배제: 2019.12.17.~2020.6.30. 보유 10년 이상(영 12호), 2022.5.10.~2026.5.9. 보유 2년 이상(영 12호의2) — 날짜로 도구가 판정. 2026.5.10. 이후 나·다목 경과 요건은 exclusion_reason='한시배제_경과'(사용자 주장).
       기본공제·과세표준·산출세액까지 → apply_basic_deduction(True면 제104조 세율로 산출세액·지방소득세도 계산: 보유 1년 미만·2년 미만 단기세율, 미등기 70%, 비사업용 토지 → non_business_land, 지정지역 비사업용 토지 → designated_area).
-      지원하지 않음(error): 분양권·조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도.
+      (주택 분양권) 실지거래가액 기준, 장기보유특별공제 제외. 2018~2020년 양도는 adjusted_area와 presale_flat_rate_excluded로 종전 50% 특례를 적용하고, 2021.6.1. 이후에는 보유 1년 미만 70%, 1년 이상 60%.
+      지원하지 않음(error): 분양권 지원 기간(2018~2020년, 2021.6.1.~2026.12.31.) 밖의 양도, 분양권 환산취득가액·부담부증여, 조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도.
       토지는 one_house=False, exempt_met=False 입력해도 오류 아님(주택 요건 무관).
     결과: 판단(비과세·고가주택·적용 표, 환산취득가액 사용 시 필요경비 선택 근거)·결과(양도차익·과세대상 양도차익·보유·거주기간·공제율·장기보유특별공제액·양도소득금액, 선택 시 기본공제·과세표준·산출세액·지방소득세·적용 세율)·산식·근거."""
     양도일_dt = date.fromisoformat(transfer_date)
@@ -9138,6 +9300,11 @@ def capital_gains_income(
 
     def _vocab_on(name: str, yyyymmdd: int) -> dict:
         return vocab.rule_on(name, yyyymmdd)
+
+    if asset_type == "분양권" and (
+        burdened_gift is not None or acquisition_standard_price is not None or transfer_standard_price is not None
+    ):
+        return {"error": "지원 안 함 — 분양권은 실지거래가액 입력만 지원"}
 
     # 부담부증여 처리 (소득세법 시행령 제159조) — 환산취득가액 처리보다 먼저 실행하여
     # acquisition_price가 0인 상태에서의 환산취득가액 오류 체크를 우회
@@ -9245,6 +9412,7 @@ def capital_gains_income(
             "houses_count": houses_count, "adjusted_area": adjusted_area,
             "exclusion_reason": exclusion_reason, "exclusion_basis": exclusion_basis,
             "apply_basic_deduction": apply_basic_deduction,
+            "presale_flat_rate_excluded": presale_flat_rate_excluded,
             "환산취득가액_사용": False,
             "개산공제": 0,
         }, _vocab_on)
@@ -9268,6 +9436,7 @@ def capital_gains_income(
             "houses_count": houses_count, "adjusted_area": adjusted_area,
             "exclusion_reason": exclusion_reason, "exclusion_basis": exclusion_basis,
             "apply_basic_deduction": apply_basic_deduction,
+            "presale_flat_rate_excluded": presale_flat_rate_excluded,
             "환산취득가액_사용": 사용환산취득가액,
             "개산공제": 개산공제,
         }, _vocab_on)
@@ -9337,7 +9506,7 @@ def capital_gains_income(
         _근거_추가("소득세법", "제103조", "①", "양도소득 기본공제 연 250만원", _근거문자열(기본공제_적용근거))
 
     # 토지는 주택 요건 무관 안내 (one_house=False, exempt_met=False가 무시된 경우)
-    if not is_주택:
+    if not is_주택 and asset_type != "분양권":
         r["판단"] = r.get("판단", []) + [{"항목": "자산 종류", "결론": "토지는 주택 요건(1세대1주택·비과세 요건)과 무관", "근거": "소득세법 제89조①·제95조"}]
 
     if apply_basic_deduction:
@@ -9347,7 +9516,10 @@ def capital_gains_income(
         세 = CG.capital_gains_tax_amount(r["결과"]["양도소득_과세표준"], asset_type, acquisition_date, transfer_date,
                                       registered, non_business_land, I.income_tax, designated_area=designated_area,
                                       heavy_surcharge=_중과["가산세율"] if _중과.get("적용") else 0.0,
-                                      heavy_label=_중과.get("구분"))
+                                      heavy_label=_중과.get("구분"), adjusted_area=adjusted_area,
+                                      presale_flat_rate_excluded=presale_flat_rate_excluded)
+        if "error" in 세:
+            return 세
         식입력, 식단계 = 세.pop("_계산식")
         # 과세표준 입력 대신 양도소득금액 − 기본공제 단계로(제92조②)
         식입력 = [{"이름": "양도소득금액", "값": r["결과"]["양도소득금액"],
@@ -9393,6 +9565,8 @@ def capital_gains_income(
         자산_코드 = "1"
     elif asset_type == "주택":
         자산_코드 = "2" if _고가판단 else "3"
+    elif asset_type == "분양권":
+        자산_코드 = "25"
     else:
         자산_코드 = "4"
     계산: dict[str, Any] = {
@@ -9945,7 +10119,7 @@ def pension_income(
 @mcp.tool(annotations=CALC)
 @_guard
 def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과세표준(원)", ge=0)],
-                      asset_type: Annotated[Literal["토지", "건물", "주택"], Field(description="양도자산 종류")],
+                      asset_type: Annotated[Literal["토지", "건물", "주택", "분양권"], Field(description="양도자산 종류")],
                       acquisition_date: Annotated[str, Field(description="취득일 YYYY-MM-DD(세율 보유기간 계산용)")],
                       transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(2016-01-01 ~ 2026-12-31)")],
                       registered: Annotated[bool, Field(description="등기 여부(False = 미등기 70%)")] = True,
@@ -9953,20 +10127,22 @@ def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과�
                       designated_area: Annotated[bool, Field(description="비사업용 토지가 지정지역(제104조의2제2항)에 있으면 True — 2018.1.1. 이후 양도분 기본세율+20%p(제104조제4항제3호)")] = False,
                       heavy_multi_home: Annotated[bool | None, Field(description="주택만: 조정대상지역 다주택 중과(제104조제7항) 대상 여부(이전 입력). True만 주면 2018.4.1. 전 양도·한시 배제(2022.5.10.~2026.5.9. 양도·보유 2년 이상)만 계산하고, 중과 기간은 houses_count·adjusted_area를 요구")] = None,
                       houses_count: Annotated[int | None, Field(description="주택만: 양도일 현재 1세대 주택 수(조합원입주권·분양권 포함, 분양권은 2021.1.1. 이후 취득분부터). 영 제167조의3제1항·제167조의10제1항 괄호로 주택 수에서 빼는 주택은 사용자가 판단해 뺀 수", ge=1)] = None,
-                      adjusted_area: Annotated[bool | None, Field(description="주택만: 양도일 현재 조정대상지역 소재 여부")] = None,
+                      adjusted_area: Annotated[bool | None, Field(description="양도일 현재 조정대상지역 소재 여부(주택, 2018~2020년 양도 분양권)")] = None,
                       exclusion_reason: Annotated[str | None, Field(description="중과 배제 사유(사용자 주장) — capital_gains_income의 exclusion_reason과 같은 값. 한시 배제는 도구가 날짜로 판정")] = None,
-                      exclusion_basis: Annotated[str | None, Field(description="exclusion_reason='기타'일 때 근거 조문·호와 요건 충족 사실")] = None) -> dict:
+                      exclusion_basis: Annotated[str | None, Field(description="exclusion_reason='기타'일 때 근거 조문·호와 요건 충족 사실")] = None,
+                      presale_flat_rate_excluded: Annotated[bool, Field(description="2018~2020년 조정대상지역 분양권: 종전 제104조제1항제4호 단서의 50% 제외 요건 충족 여부")] = False) -> dict:
     """Capital gains tax and local income tax from capital gains tax base (양도소득세).
     양도소득 과세표준 → 산출세액·지방소득세(소득세법 제104조제1항·제4항·제7항). 언제: 양도소득 과세표준이 이미 주어졌거나 따로 계산했을 때 세율을 적용한다(가액부터 계산하면 capital_gains_income에 apply_basic_deduction=True).
     입력: 과세표준 → base, 자산 종류 → asset_type, 취득일·양도일 → acquisition_date·transfer_date, 등기 → registered, 비사업용 토지 → non_business_land, 지정지역 → designated_area, 다주택 중과(주택) → houses_count·adjusted_area·exclusion_reason(선택).
     세율: 2년 이상 기본세율(제55조) / 1년 이상 2년 미만 40%(주택 60%, 2021.6.1. 전 양도 주택은 기본세율) / 1년 미만 50%(주택 70%, 2021.6.1. 전 40%) / 미등기 70% / 비사업용 토지 기본세율+10%p(지정지역 2018~ +20%p) — 둘 이상이면 큰 세액.
     다주택 중과(제104조제7항, 조정대상지역): 2018.4.1.~2021.5.31. 양도 2주택 +10%p·3주택 이상 +20%p, 2021.6.1.~ +20%p·+30%p, 단기 보유는 제104조제1항제2호·제3호 세액과 비교해 큰 세액. 한시 배제(영 제167조의3제1항·제167조의10제1항 12호 2019.12.17.~2020.6.30. 보유 10년 이상, 12호의2 2022.5.10.~2026.5.9. 보유 2년 이상)는 날짜로 판정, 그 밖의 배제 사유와 2026.5.10. 이후 나·다목 경과 요건은 사용자 주장(exclusion_reason).
-    지원하지 않음: 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 분양권·조합원입주권·주식.
+    주택 분양권: 2018~2020년 조정대상지역 50%(법정 예외 제외), 2021.6.1. 이후 1년 미만 70%·1년 이상 60%.
+    지원하지 않음: 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 분양권 지원 기간(2018~2020년, 2021.6.1.~2026.12.31.) 밖의 양도, 조합원입주권·주식.
     결과: 산출세액·지방소득세(10%)·적용 세율·세율 후보·근거."""
-    if not (2016 <= int(transfer_date[:4]) <= 2026):
+    if asset_type != "분양권" and not (2016 <= int(transfer_date[:4]) <= 2026):
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"transfer_date={transfer_date} — 2016~2026 양도분만 지원"]}
     판단: list[dict] = []
-    중과사실 = houses_count is not None or adjusted_area is not None or exclusion_reason is not None
+    중과사실 = houses_count is not None or exclusion_reason is not None or (adjusted_area is not None and asset_type != "분양권")
     중과 = None
     if heavy_multi_home or 중과사실:
         if asset_type != "주택":
@@ -9986,7 +10162,10 @@ def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과�
     적용 = bool(중과 and 중과["적용"])
     r = CG.capital_gains_tax_amount(base, asset_type, acquisition_date, transfer_date, registered, non_business_land,
                                     I.income_tax, designated_area=designated_area,
-                                    heavy_surcharge=중과["가산세율"] if 적용 else 0.0, heavy_label=중과["구분"] if 적용 else None)
+                                    heavy_surcharge=중과["가산세율"] if 적용 else 0.0, heavy_label=중과["구분"] if 적용 else None,
+                                    adjusted_area=adjusted_area, presale_flat_rate_excluded=presale_flat_rate_excluded)
+    if "error" in r:
+        return r
     근거 = r.pop("근거")
     서식 = r.pop("_서식")
     계산 = {"세율구분_코드": 서식["세율구분_코드"], "세율": 서식["세율"], "누진공제": 서식["누진공제"], "가산세율": 서식["가산세율"],
@@ -11584,6 +11763,24 @@ def building_standard_price(year: Annotated[int, Field(description="적용연도
 
 
 
+@mcp.tool(annotations=CALC)
+@_guard
+def vehicle_ownership_tax(
+        year: Annotated[int, Field(description="과세연도(2026년 지원)")],
+        displacement_cc: Annotated[int | None, Field(description="배기량(cc). 전기 승용차는 생략 또는 0", ge=0)] = None,
+        electric: Annotated[bool, Field(description="전기 승용차 여부")] = False,
+        age_start_on: Annotated[str | None, Field(description="자동차관리법 시행령 제3조에 따른 차령기산일(YYYY-MM-DD). 배기량 기준 차량에 필수")] = None,
+        prepay_month: Annotated[Literal[1, 3, 6, 9] | None, Field(description="연납 신고납부월(1·3·6·9월). 생략하면 공제 전 세액 계산")] = None,
+) -> dict:
+    """Annual vehicle ownership tax for non-commercial passenger cars (비영업용 승용 자동차세).
+    언제: 배기량 기준 차량 또는 전기 승용차의 자동차세, 지방교육세, 연납 공제액을 계산할 때.
+    입력: 과세연도 → year, 배기량 → displacement_cc, 차령기산일 → age_start_on, 전기차 → electric, 연납월 → prepay_month.
+    결과: 기분별 경감률·세액, 지방교육세와 공제 전후 연간 합계, 계산식, 근거 조문.
+    연중 계속 소유 기준이며 신규·이전·말소 일할 부과·환급은 적용 범위 밖이다."""
+    age_start = _chk.to_date("age_start_on", age_start_on) if age_start_on is not None else None
+    return VT.vehicle_tax(year, electric, displacement_cc, age_start, prepay_month)
+
+
 # ── 세무조정 계산기 결과 → 비상장주식 평가 순손익액 입력 연결(영 제56조④) ────────────────────────
 _VAL_LINK = {   # 도구 → [(구분, 항목, 결과 키 또는 키 목록)]; 구분 '각사업연도소득'은 기준값
     "income_adjustment_total": [("각사업연도소득", "", "각사업연도소득금액")],
@@ -12455,6 +12652,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "다자녀": ["child_tax_credit"], "자녀 세액": ["child_tax_credit"], "의료비": ["special_tax_credit"], "교육비": ["special_tax_credit"], "보험료": ["special_tax_credit"],
     "기타소득": ["other_income_aggregate"], "종교인소득": ["religious_income"], "종교인": ["religious_income"], "목사": ["religious_income"], "사례비": ["religious_income"], "승려": ["religious_income"], "복권": ["other_income_aggregate"], "강연료": ["other_income_aggregate"],
     "연금소득": ["pension_income"], "제척기간": ["assessment_limitation"], "과소자본": ["thin_capitalization"],
+    "국세환급가산금": ["national_tax_refund_interest"], "환급가산금": ["national_tax_refund_interest"],
     "경정청구": ["refund_claim_deadline", "assessment_limitation"], "후발적 경정청구": ["refund_claim_deadline"], "제45조의2": ["refund_claim_deadline"],
     "법정신고기한": ["refund_claim_deadline", "assessment_limitation"], "기한의 특례": ["refund_claim_deadline", "assessment_limitation"],
     "기한 특례": ["refund_claim_deadline", "assessment_limitation"], "신고기한 공휴일": ["refund_claim_deadline"],
@@ -12478,7 +12676,11 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "종합과세": ["financial_income_aggregate", "dividend_tax_credit"], "2천만원 초과": ["financial_income_aggregate", "dividend_tax_credit"],
     "2천만 원 초과": ["financial_income_aggregate", "dividend_tax_credit"], "금융소득종합과세": ["financial_income_aggregate", "dividend_tax_credit"],
     "증여": ["gift_tax", "inheritance_gift_valuation"], "상속": ["inheritance_tax", "inheritance_gift_valuation"],
-    "법인세": ["corporate_tax", "income_adjustment_total"], "퇴직소득세": ["retirement_income_tax"],
+    "법인세": ["corporate_tax", "income_adjustment_total"], "퇴직소득세": ["retirement_income_tax", "executive_retirement_limit"],
+    "임원 퇴직": ["executive_retirement_limit"],
+    "임원 퇴직소득 한도": ["executive_retirement_limit"],
+    "퇴직소득 한도초과": ["executive_retirement_limit"],
+    "executive severance": ["executive_retirement_limit"],
     # 0.25.5 — 소득처분·인정상여·재정산·업무무관 경비·부가가치세 묶음(통합 시나리오에서 find_tool이 못 찾던 말)
     "소득처분": ["income_adjustment_total", "deemed_bonus_resettlement"], "상여 처분": ["deemed_bonus_resettlement", "income_adjustment_total"],
     "인정상여": ["deemed_bonus_resettlement", "earned_income_gross_pay", "income_adjustment_total"], "대표자 상여": ["deemed_bonus_resettlement", "income_adjustment_total"],
@@ -12500,6 +12702,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "지연수취": ["vat_input_tax_deduction", "invoice_penalty", "invoice_penalty_bundle"], "늦게 받은 세금계산서": ["vat_input_tax_deduction", "invoice_penalty"],
     "매입세액 공제": ["vat_input_tax_deduction", "common_input_tax"], "매입세액공제": ["vat_input_tax_deduction", "common_input_tax"],
     "주식 양도": ["stock_capital_gains_tax", "stock_major_shareholder"], "주식 양도세": ["stock_capital_gains_tax", "stock_major_shareholder"], "주식 팔": ["stock_capital_gains_tax", "stock_major_shareholder"],
+    "자동차세": ["vehicle_ownership_tax"], "전기차세": ["vehicle_ownership_tax"], "자동차세 연납": ["vehicle_ownership_tax"],
     "대주주": ["stock_major_shareholder", "stock_capital_gains_tax"], "종가": ["stock_price_lookup"], "공시지가": ["official_property_price"], "개인 기부금": ["individual_donation_expense"], "기부금 필요경비": ["individual_donation_expense"], "사업자 기부금 한도": ["individual_donation_expense"], "연금수령한도": ["pension_account_withdrawal"], "연금수령연차": ["pension_account_withdrawal"], "연금계좌 인출": ["pension_account_withdrawal"], "연금외수령": ["pension_account_withdrawal"], "건물 기준시가": ["building_standard_price"], "건물 평가": ["building_standard_price"], "상가 기준시가": ["building_standard_price"], "신축가격기준액": ["building_standard_price"], "공시가격": ["official_property_price"], "기준시가 조회": ["official_property_price"], "공동주택가격": ["official_property_price"], "개별주택가격": ["official_property_price"], "아파트 공시": ["official_property_price"], "비상장주식 평가": ["unlisted_stock_valuation", "stock_basis_income_tax"], "보충적 평가": ["unlisted_stock_valuation"], "순손익가치": ["unlisted_stock_valuation"], "순자산가치": ["unlisted_stock_valuation", "stock_basis_income_tax"], "최대주주 할증": ["unlisted_stock_valuation"], "기준시가 주식": ["stock_basis_income_tax"], "시세": ["stock_price_lookup"], "주가 조회": ["stock_price_lookup"], "시가총액": ["stock_price_lookup", "stock_major_shareholder"], "비상장주식": ["stock_capital_gains_tax", "stock_major_shareholder"], "장외 양도": ["stock_capital_gains_tax"], "소액주주": ["stock_major_shareholder", "stock_capital_gains_tax"],
     "양도": ["capital_gains_income", "capital_gains_tax"], "필요경비": ["capital_gains_income", "estimated_business_income", "other_income_aggregate"],
     # 0.27.0 — 외화 환산·대리납부·고유목적사업준비금
@@ -12563,7 +12766,6 @@ _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
     (("자녀장려금",), "자녀장려금(조세특례제한법 제100조의27~)", [("조세특례제한법", "제100조의27"), ("조세특례제한법", "제100조의29")]),
     (("취득세",), "취득세(지방세법 — 국세 아님)", [("지방세법", "제10조"), ("지방세법", "제11조")]),
     (("재산세",), "재산세(지방세법 — 국세 아님)", [("지방세법", "제110조"), ("지방세법", "제111조")]),
-    (("자동차세",), "자동차세(지방세법 — 국세 아님)", [("지방세법", "제127조")]),
     # 거주자 판정은 계산이 아니라 사실관계 판정 — korean-tax-mcp residency_check로 보낸다(영어 질의 'tax residency')
     (("residency",), "거주자·비거주자 판정(tax residency)",
      [("소득세법", "제1조의2"), ("소득세법 시행령", "제2조"), ("소득세법 시행령", "제3조")]),
@@ -12645,7 +12847,7 @@ def _find_tool(q: str, n: int) -> dict:
     tools = _tool_catalog()
     qn = q.replace(" ", "").lower()
     for words, what, arts in _NOT_SUPPORTED:
-        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "재산세", "자동차세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
+        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "재산세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
             res = {"후보": [], "없는 계산": what,
                    "근거 조회": [{"도구": "law_article", "law_name": ln, "article": ar} for ln, ar in arts],
                    "근거 서버": _LAW_MCP_HINT,
