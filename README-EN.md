@@ -242,6 +242,7 @@ Form templates were built by checking cell layout against the official form PDFs
 
 Click a group to expand its tools.
 
+<!-- 도구표 시작 -->
 <details>
 <summary><b>Corporate tax</b> (21)</summary>
 
@@ -485,6 +486,7 @@ Click a group to expand its tools.
 | `find_tool` | find the right tool in plain words |
 
 </details>
+<!-- 도구표 끝 -->
 
 - **Statutory-form Excel**: see 'Excel — checking a workbook you built, and the statutory-form workbook' above for the sheets and forms. `entertainment_limit` also produces Form 23(a) and (b).
 - **Cross-border adjustments chain on**: the arm's-length range, outbound loan interest, secondee cost, foreign subsidiary dividend, CFC and provision tools return adjustment items (type, amount, disposition, basis) with their results, so they go straight into `income_adjustment_total` and on to the statement of adjustments (Form 15). Arm's-length adjustments are recorded as provisional reserve (code 700) until repatriation is confirmed.

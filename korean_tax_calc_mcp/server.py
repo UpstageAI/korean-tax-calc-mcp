@@ -55,6 +55,7 @@ from .engine import calc_tax_crime_fine as TCF
 from .engine import calc_nominee as NOM
 from .engine.errors import NoYearTable as _NoYearTable
 from . import vocab
+from .tools import register_tools as _register_tools
 from .tools_income import earned_income_gross_pay_impl as _earned_income_gross_pay_impl
 from .tools_vat import common_input_tax_impl as _common_input_tax_impl
 from .tools_cit import retirement_allowance_adjustment_impl as _retirement_allowance_adjustment_impl
@@ -13230,6 +13231,9 @@ def _tool_catalog() -> dict[str, str]:
                 cat[t.name] = (t.title or "") + "\n" + (t.description or "")
         _CATALOG = cat
     return _CATALOG
+
+
+_DISCOVERED_TOOLS = _register_tools(mcp)
 
 
 if __name__ == "__main__":
