@@ -12,6 +12,9 @@ import openpyxl, pytest
 from korean_tax_calc_mcp import server as S
 from tests._recalc import recalc as recalculate_file, recalc_available
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 M = 1_000_000
 SHEET = "부가 별지21 신고서"
 BASE = dict(period="2", kind="확정", sales_invoice=114 * M, sales_card_cash=225 * M, deemed_supply=5 * M, sales_zero_other=60 * M,

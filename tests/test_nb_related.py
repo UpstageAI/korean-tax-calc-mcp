@@ -101,7 +101,7 @@ def test_old_inputs_unchanged():
     assert "특수관계_판정" not in row and r["결과"]["손금불산입(기타사외유출)"] == 252_054
 
 
-def test_export_workbook_form_26(tmp_path):
+def test_export_workbook_form_26(workbook_work_dir, tmp_path):
     adv = [{"상대방": "김배우", "금액": 10_000_000, "지급일": "2025-10-01"},
            {"상대방": "박거래", "금액": 5_000_000, "지급일": "2025-10-01"}]
     path = build(tmp_path, [{"label": "지급이자", "tool": T,

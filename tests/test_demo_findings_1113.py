@@ -4,6 +4,10 @@
 - 업무무관 지급이자: 특수관계법인 대여금의 업무 관련성 해석 안내(법인세과-599, 법인세과-45, 조심2012서2206, 조심2016중1733, 서면인터넷방문상담2팀-1931 — 요지와 본문 대조, 조심2016중1733은 요지 기준)"""
 import openpyxl
 from korean_tax_calc_mcp import server as S
+import pytest
+
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
 
 M = 1_000_000
 

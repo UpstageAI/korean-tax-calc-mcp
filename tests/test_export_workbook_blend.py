@@ -19,6 +19,9 @@ from tests._helpers import call as c
 from tests.test_export_workbook_c import ENT
 from tests._recalc import recalc as recalculate_file
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 NAVY, BAND, BLUE, GREEN, YELLOW = "001F3864", "00D9E1F2", "000000FF", "00008000", "00FFFF00"
 
 DIV = dict(income_kind="배당", recipient_type="법인", residence_country="일본", year=2025)          # 조약 대상조세에 지방소득세 포함
@@ -364,7 +367,8 @@ def test_description_first_sentence_says_statutory_forms_and_where():
         assert name in tool.parameters["properties"] and f"{name}" in tool.description
     registered_names = {t.name for t in S.mcp._tool_manager.list_tools()}
     assert "national_tax_refund_interest" in registered_names
-    assert len(S.mcp._tool_manager.list_tools()) == 147
+    assert "vehicle_ownership_tax" in registered_names
+    assert len(S.mcp._tool_manager.list_tools()) == 149
 
 
 def test_instructions_tell_to_build_then_verify_for_workings():

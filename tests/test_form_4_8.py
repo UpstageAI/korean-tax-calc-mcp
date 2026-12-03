@@ -292,7 +292,7 @@ def test_not_below_leaves_columns_4_5_blank(tmp_path):
     assert w4["D30"].value == 51_000_000 and w4["G30"].value in (None, "") and w4["F29"].value in (None, "")
 
 
-def test_form_sheet_layout(tmp_path):
+def test_form_sheet_layout(workbook_work_dir, tmp_path):
     wb = openpyxl.load_workbook(build(tmp_path, [{"tool": T, "args": CASE_A}]))
     assert S4 in wb.sheetnames and S8 in wb.sheetnames
     assert wb.sheetnames.index(S8) == wb.sheetnames.index(S4) + 1

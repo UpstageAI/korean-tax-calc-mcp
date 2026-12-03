@@ -10,6 +10,9 @@ import pytest
 from test_form_templates import build, recalc, c
 from tests._recalc import recalc_available
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 S84, S84_2, S84T = "별지84 양도소득과세표준 신고", "별지84 양도소득과세표준 신고 (2)", "별지84 신고서(세율 적용)"
 B1, B1_2 = "별지84부표1 양도소득금액 계산명세서", "별지84부표1 양도소득금액 계산명세서 (2)"
 

@@ -142,6 +142,7 @@ def test_reverse_repair_rejects_production_method(method):
     assert r["필요 입력"] == ["observed_disallowed 생략"]
 
 
+@pytest.mark.usefixtures("workbook_work_dir")
 def test_followup_workbook_matches_engine(tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     followup = {**BASE, "accumulated_dep_begin": 179_000_000,
@@ -178,6 +179,7 @@ def test_revised_standard_life_book_floor_only_inside_statutory_range():
     assert r["결과"]["상각범위액"] == 40_000_000
 
 
+@pytest.mark.usefixtures("workbook_work_dir")
 @pytest.mark.parametrize(("args", "amount"), [
     ({**MINE, "method_change": {"prior_method": "정률법"}}, 75_000_000),
     ({**MINE, "asset_class": "폐기물매립시설",
