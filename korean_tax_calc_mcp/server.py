@@ -4558,6 +4558,7 @@ def wage_income_tax(gross_pay: Annotated[int, Field(description="총급여(원, 
     """Employee earned income tax: wage deduction, calculated tax and determined tax (근로소득세).
     근로소득공제·산출세액·근로소득세액공제·결정세액(참고). 언제: 근로소득만 있는 근로자의 연말정산에서, 또는 '연봉 얼마면 세금 얼마'를 어림할 때.
 입력: 총급여(원, 비과세 제외) → gross_pay, 귀속연도(2016~2026) → year, 종합소득 과세표준(원, 모르면 생략) → tax_base.
+인적공제·신용카드 소득공제 등이 있으면 personal_deduction과 credit_card_deduction 등으로 계산해 근로소득금액에서 차감한 과세표준을 넣으세요.
 결과: 근로소득공제·근로소득금액·과세표준·산출세액·근로소득세액공제·결정세액(참고: 표준세액공제 13만 원만 적용)·지방소득세, 근거(소득세법 제47조제1항·제55조·제59조·제59조의4제9항). Wage income: employment income deduction, computed tax and wage tax credit."""
     ded = I.earned_deduction(gross_pay, year)
     income_amt = max(0, gross_pay - ded)
@@ -9772,6 +9773,57 @@ def special_tax_credit(
     )
 
 
+@mcp.tool(annotations=CALC)
+@_guard
+def credit_card_deduction(
+    year: Annotated[YEAR, Field(strict=True)],
+    gross_pay: Annotated[int, Field(ge=0, strict=True, description="해당 귀속연도 총급여액(원, 비과세 제외)")],
+    items: Annotated[list[dict] | None, Field(description=(
+        "항목별 원장. summary와 택일. 각 항목의 필수 키는 금액(원)과 수단(신용카드·직불카드·현금영수증·선불카드). "
+        "선택 키는 사용자(본인·배우자·직계존속·직계비속·형제자매·기타), 사용자_소득초과(bool), 타인_기본공제(bool), "
+        "구분(일반·전통시장·대중교통·도서공연·박물관미술관·신문·영화관·체육시설), 사용월(1~12), 설명, "
+        "항목성격(일반·병원비·취학전학원·교복·중고차·신차·국외사용·세금공과금·보험료·학교교육비·상품권·리스·"
+        "금융수수료·월세세액공제·기부금세액공제·면세점·사업비용·체육강습입회비). "
+        "사용월 필수: 2020년 적격 지출 전부, 2022년 대중교통, 2023년 전통시장. 총급여 7천만원 이하이면 "
+        "2018년 도서공연, 2019년 박물관미술관, 2023년 적격 문화 항목(영화관 포함), 2025년 체육시설도 필수."
+    ))] = None,
+    summary: Annotated[dict | None, Field(description=(
+        "적격 사용액(원) 집계. items와 택일. 기본 키는 신용카드·직불현금·전통시장·대중교통·문화체육"
+        "(2018년부터 총급여 7천만원 이하). 기간 키 금액은 기본 키에서 빼고 입력. "
+        "2020년 기본 키는 1~2월과 8~12월, 기간 키는 신용카드_3월·신용카드_4_7월·직불현금_3월·직불현금_4_7월·"
+        "문화체육_3월·문화체육_4_7월·전통시장_3_7월·대중교통_3_7월. "
+        "2022년 대중교통은 상반기, 대중교통_하반기는 하반기. 2023년 전통시장·문화체육은 1~3월, "
+        "전통시장_4_12월·문화체육_4_12월은 4~12월 적격분."
+    ))] = None,
+    prior_year_total: Annotated[Annotated[int, Field(ge=0, strict=True)] | None, Field(
+        description="직전연도 적격 사용액 합계(원). 2021·2022·2024년 증가분 공제용. 생략하면 이 증가분은 계산하지 않음"
+    )] = None,
+    prior_year_market: Annotated[Annotated[int, Field(ge=0, strict=True)] | None, Field(
+        description="2021년 전통시장사용분(원). 2022년 전통시장 증가분 공제용. 생략하면 이 증가분은 계산하지 않음"
+    )] = None,
+    eligible_children: Annotated[int, Field(ge=0, strict=True, description="2026년 자녀등 기본한도 가산 요건을 충족하는 인원")] = 0,
+) -> dict:
+    """Credit card deduction for employee income: credit/debit cards and cash receipts (신용카드 등 사용금액 소득공제).
+    연말정산 신용카드 등 사용금액 소득공제. 언제: 근로자의 신용카드·체크카드·현금영수증 사용액으로 소득공제를 계산할 때.
+    입력: 귀속연도(2016~2026), 총급여, 원장 또는 집계와 해당 연도의 소비증가분·자녀등 한도 자료.
+    결과: 소득공제액, 최저사용금액, 구분별 사용액·산출공제액과 제외 항목.
+    """
+    negative = _neg_err(
+        ("gross_pay", gross_pay, "총급여"), ("eligible_children", eligible_children, "자녀등 수"),
+        ("prior_year_total", prior_year_total, "직전연도 사용액"),
+        ("prior_year_market", prior_year_market, "직전연도 전통시장 사용액"),
+    )
+    if negative:
+        return {**negative, "필요 입력": ["해당 금액 또는 수량을 0 이상의 정수로 입력하세요"]}
+    calculated = I.credit_card_deduction(
+        year, gross_pay, items, summary, prior_year_total, prior_year_market, eligible_children,
+    )
+    if "error" in calculated:
+        return calculated
+    result = calculated.pop("결과")
+    return _ok(result, "조세특례제한법 제126조의2, 시행령 제121조의2", **calculated)
+
+
 # ── 종합소득 인적공제(소득세법 제50조·제51조·제53조) ─────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
@@ -12314,6 +12366,16 @@ def capital_gains_unfair_transaction(
     return _ok(r["결과"], r["근거"], 판단=r.get("판단", []), 주의=r.get("주의", []))
 
 _TOOL_ALIASES: dict[str, list[str]] = {
+    "신용카드 소득공제": ["credit_card_deduction"],
+    "신용카드 등 사용금액 소득공제": ["credit_card_deduction"],
+    "신용카드 공제": ["credit_card_deduction"],
+    "현금영수증 공제": ["credit_card_deduction"],
+    "체크카드 공제": ["credit_card_deduction"],
+    "전통시장 소득공제": ["credit_card_deduction"],
+    "대중교통 공제": ["credit_card_deduction"],
+    "문화체육 공제": ["credit_card_deduction"],
+    "credit card deduction": ["credit_card_deduction"],
+    "cash receipt deduction": ["credit_card_deduction"],
     "해외직접투자 신고": ["foreign_exchange_reporting"], "외국환 신고": ["foreign_exchange_reporting"], "해외직접투자": ["foreign_exchange_reporting"],
     "청산보고": ["foreign_exchange_reporting"], "외화증권취득보고": ["foreign_exchange_reporting"], "해외법인 청산": ["foreign_exchange_reporting"],
     "외국환거래": ["foreign_exchange_reporting"], "해외법인 신고": ["foreign_exchange_reporting"], "외국환은행 신고": ["foreign_exchange_reporting"],
@@ -12488,7 +12550,6 @@ _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
     (("연금", "세액공제"), "연금계좌 세액공제(소득세법 제59조의3) — 연금저축·IRP 납입액 공제", [("소득세법", "제59조의3")]),
     (("종합부동산세",), "종합부동산세(종합부동산세법)", [("종합부동산세법", "제7조"), ("종합부동산세법", "제9조")]),
     (("종부세",), "종합부동산세(종합부동산세법)", [("종합부동산세법", "제7조"), ("종합부동산세법", "제9조")]),
-    (("신용카드", "소득공제"), "신용카드 등 사용금액 소득공제(조세특례제한법 제126조의2)", [("조세특례제한법", "제126조의2")]),
     (("근로장려금",), "근로장려금(조세특례제한법 제100조의2~)", [("조세특례제한법", "제100조의2"), ("조세특례제한법", "제100조의5")]),
     (("자녀장려금",), "자녀장려금(조세특례제한법 제100조의27~)", [("조세특례제한법", "제100조의27"), ("조세특례제한법", "제100조의29")]),
     (("취득세",), "취득세(지방세법 — 국세 아님)", [("지방세법", "제10조"), ("지방세법", "제11조")]),
