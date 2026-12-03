@@ -364,7 +364,7 @@ def test_description_first_sentence_says_statutory_forms_and_where():
         assert name in tool.parameters["properties"] and f"{name}" in tool.description
     registered_names = {t.name for t in S.mcp._tool_manager.list_tools()}
     assert "national_tax_refund_interest" in registered_names
-    assert len(S.mcp._tool_manager.list_tools()) == 147
+    assert len(S.mcp._tool_manager.list_tools()) == 148
 
 
 def test_instructions_tell_to_build_then_verify_for_workings():

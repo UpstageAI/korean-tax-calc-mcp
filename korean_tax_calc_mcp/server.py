@@ -779,6 +779,8 @@ def _guard(fn):
         try:
             a, k = _normalize_call_dates(fn.__name__, sig, a, k)
         except ValueError as e:
+            if fn.__name__ == "executive_retirement_limit":
+                return _executive_retirement_error(e)
             return {"error": f"입력 오류: {e}"}
         key = (fn.__name__, _call_key(fn.__name__, a, k))
         count = _CALL_HISTORY.get().repeat_count(key)
@@ -3264,6 +3266,86 @@ def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득
                 "환산산출세액": st["환산산출세액"]},
                "소득세법 제48조·제55조②" + (" (2022년 이전 퇴직 — 근속연수공제 구표)" if retire_year <= 2022 else ""),
                산식=산식)
+
+
+def _executive_retirement_error(problem):
+    return {
+        "error": "입력 확인 필요 — 계산하지 않음",
+        "문제": [str(problem)],
+        "필요 입력": [
+            "retire_date와 retirement_pay",
+            "hire_date 또는 months_before_2012·months_2012_2019·months_2020_on",
+            "근무 구간별 avg_pay_2019 또는 pay_3y_to_2019, avg_pay_final 또는 pay_3y_to_retire",
+            "method_2011이 규정이면 bylaw_amount_2011",
+        ],
+    }
+
+
+@mcp.tool(annotations=CALC)
+@_guard
+def executive_retirement_limit(
+    retire_date: Annotated[str, Field(description="실제 퇴직일(2016~2026, YYYY-MM-DD)")],
+    retirement_pay: Annotated[int, Field(description="과세대상 법인 퇴직급여·퇴직위로금 합계(비과세·공적연금 제외, 원)")],
+    public_pension_lump_sum: WON = 0,
+    nontaxable_retirement: WON = 0,
+    hire_date: Annotated[str | None, Field(description="근속 기산일(YYYY-MM-DD). 생략 시 세 구간 근무월수를 입력")] = None,
+    months_before_2012: Annotated[int | None, Field(description="2011년 말까지 근무월수(1개월 미만 올림)")] = None,
+    months_2012_2019: Annotated[int | None, Field(description="2012년부터 2019년 말 또는 그 이전 퇴직일까지 근무월수(올림)")] = None,
+    months_2020_on: Annotated[int | None, Field(description="2020년부터 퇴직일까지 근무월수(올림)")] = None,
+    avg_pay_2019: Annotated[int | None, Field(description="2019년 말 또는 그 이전 퇴직일 소급 연평균환산 총급여(원)")] = None,
+    pay_3y_to_2019: Annotated[int | None, Field(description="같은 소급 기간의 실제 총급여 합계(원)")] = None,
+    avg_pay_final: Annotated[int | None, Field(description="2020년 이후 퇴직일 소급 연평균환산 총급여(원)")] = None,
+    pay_3y_to_retire: Annotated[int | None, Field(description="같은 소급 기간의 실제 총급여 합계(원)")] = None,
+    bylaw_amount_2011: Annotated[int | None, Field(description="2011년 말에 유효한 정관·위임 규정에 따른 퇴직 가정액(원)")] = None,
+    method_2011: Annotated[Literal["최적", "안분", "규정"], Field(description="2011년 말 퇴직 가정액 선택 방식. 최적은 안분액과 규정액 중 큰 금액")] = "최적",
+    include_tax: Annotated[bool, Field(description="최종 퇴직소득금액의 산출세액까지 계산할지 여부")] = False,
+    service_years_for_tax: Annotated[int | None, Field(description="연계 퇴직소득세 근속연수(1~60년). 기본값은 전체 근무월수에서 올림")] = None,
+) -> dict:
+    """Executive retirement income limit and excess treated as wages (임원 퇴직소득 한도).
+    임원 퇴직급여 중 퇴직소득으로 인정되는 금액과 근로소득으로 전환되는 초과액을 계산합니다.
+    언제: 퇴직일 기준으로 종전 3배수 또는 2012~2019년 3배수와 2020년 이후 2배수를 적용할 때.
+    입력: retire_date, retirement_pay, hire_date 또는 months_before_2012·months_2012_2019·months_2020_on.
+    급여: avg_pay_2019 또는 pay_3y_to_2019, avg_pay_final 또는 pay_3y_to_retire. 소급 3년과 해당 기간 중 짧은 기간의 과세 총급여를 넣습니다.
+    기타: public_pension_lump_sum은 과세대상 공적연금 일시금, nontaxable_retirement는 참고용 비과세 금액입니다.
+    2011년 가정액: bylaw_amount_2011과 method_2011(최적·안분·규정)을 선택합니다. 최적은 두 방식 중 큰 금액을 적용합니다.
+    결과: 한도·근로소득 전환액·최종 퇴직소득금액. include_tax=True이면 service_years_for_tax 기준 퇴직소득 산출세액도 계산합니다.
+    """
+    neg = _neg_err(
+        ("retirement_pay", retirement_pay, "과세대상 법인 퇴직급여"),
+        ("public_pension_lump_sum", public_pension_lump_sum, "공적연금 일시금"),
+        ("nontaxable_retirement", nontaxable_retirement, "비과세 퇴직소득"),
+        ("avg_pay_2019", avg_pay_2019, "연평균환산급여"),
+        ("pay_3y_to_2019", pay_3y_to_2019, "소급 총급여"),
+        ("avg_pay_final", avg_pay_final, "연평균환산급여"),
+        ("pay_3y_to_retire", pay_3y_to_retire, "소급 총급여"),
+        ("bylaw_amount_2011", bylaw_amount_2011, "정관·위임 규정에 따른 퇴직 가정액"),
+    )
+    if neg:
+        return {**_executive_retirement_error(neg["문제"][0]), **neg}
+    try:
+        detail = I.exec_retirement_limit_detail(
+            retire_date, retirement_pay, public_pension_lump_sum=public_pension_lump_sum,
+            nontaxable_retirement=nontaxable_retirement, hire_date=hire_date,
+            months_before_2012=months_before_2012, months_2012_2019=months_2012_2019,
+            months_2020_on=months_2020_on, avg_pay_2019=avg_pay_2019,
+            pay_3y_to_2019=pay_3y_to_2019, avg_pay_final=avg_pay_final,
+            pay_3y_to_retire=pay_3y_to_retire, bylaw_amount_2011=bylaw_amount_2011,
+            method_2011=method_2011, include_tax=include_tax, service_years_for_tax=service_years_for_tax,
+        )
+    except ValueError as exc:
+        return _executive_retirement_error(exc)
+    basis = "소득세법 제20조제1항제4호·제22조제3항·제4항, 시행령 제42조의2제5항·제6항, 법률 제16834호 부칙 제3조·제14조"
+    if retire_date[:4] >= "2020":
+        basis += ", 시행령 제42조의2제7항"
+    return _ok(
+        detail.pop("결과"), basis,
+        **detail,
+        한계=[
+            "시행령 제42조의2제5항의 임원인 단일 법인 근속을 전제로 합니다. 중간정산·합병·복수 법인 근속·비임원 전환 기간은 별도 검토가 필요합니다.",
+            "법인세법 시행령 제44조제4항의 임원 퇴직급여 손금한도는 별도로 검토하세요.",
+            "근로소득 전환분을 당해 연도 총급여에 합산해 wage_income_tax 등으로 근로소득세를 계산할 수 있습니다.",
+        ],
+    )
 
 
 @mcp.tool(annotations=CALC)
@@ -12502,7 +12584,11 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "종합과세": ["financial_income_aggregate", "dividend_tax_credit"], "2천만원 초과": ["financial_income_aggregate", "dividend_tax_credit"],
     "2천만 원 초과": ["financial_income_aggregate", "dividend_tax_credit"], "금융소득종합과세": ["financial_income_aggregate", "dividend_tax_credit"],
     "증여": ["gift_tax", "inheritance_gift_valuation"], "상속": ["inheritance_tax", "inheritance_gift_valuation"],
-    "법인세": ["corporate_tax", "income_adjustment_total"], "퇴직소득세": ["retirement_income_tax"],
+    "법인세": ["corporate_tax", "income_adjustment_total"], "퇴직소득세": ["retirement_income_tax", "executive_retirement_limit"],
+    "임원 퇴직": ["executive_retirement_limit"],
+    "임원 퇴직소득 한도": ["executive_retirement_limit"],
+    "퇴직소득 한도초과": ["executive_retirement_limit"],
+    "executive severance": ["executive_retirement_limit"],
     # 0.25.5 — 소득처분·인정상여·재정산·업무무관 경비·부가가치세 묶음(통합 시나리오에서 find_tool이 못 찾던 말)
     "소득처분": ["income_adjustment_total", "deemed_bonus_resettlement"], "상여 처분": ["deemed_bonus_resettlement", "income_adjustment_total"],
     "인정상여": ["deemed_bonus_resettlement", "earned_income_gross_pay", "income_adjustment_total"], "대표자 상여": ["deemed_bonus_resettlement", "income_adjustment_total"],
