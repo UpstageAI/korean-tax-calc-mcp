@@ -1,14 +1,17 @@
 """소득세·원천세 계산(2016~2026 귀속 연도표, 기본 2025 귀속) — 국세청 연말정산·중소기업 취업자 감면 안내 예시로 검증. 작성 Mia(윤승미)
 플레이북: knowledge/14_소득세_원천세_연말정산_조사포인트.md. 2026 귀속 변경분은 표 추가 후 적용.
 """
+from datetime import date
 from fractions import Fraction
 import json
 import math
 import os
 
 from .. import vocab
+from . import inputs as _chk
+from .calc_deadline import add_months
 from .errors import NoYearTable
-from .exact import exact as _x, floor_won as _floor, tier
+from .exact import exact as _x, floor_won as _floor, round_won as _round, tier
 from .inputs import supported_year
 
 
@@ -828,6 +831,177 @@ def exec_retirement_excess(retire_income, months_before_2012, months_2012_2019, 
     pre = amount_2011 if amount_2011 is not None else (_x(retire_income) * m0 / tot if tot else 0)
     lim = exec_retirement_limit(avg_pay_2019, m1, avg_pay_final, m2)
     return _floor(max(0, retire_income - _x(pre) - lim))
+
+
+_EXEC_RETIREMENT_MULTIPLIERS = {
+    # 법률 제16834호 부칙 제3조·제14조: 지급일과 관계없이 퇴직일 기준.
+    **dict.fromkeys(range(2016, 2020), (3, 0)),
+    **dict.fromkeys(range(2020, 2027), (3, 2)),
+}
+_EXEC_SERVICE_START = date(2012, 1, 1)
+_EXEC_SPLIT_DATE = date(2020, 1, 1)
+_EXEC_2019_END = date(2019, 12, 31)
+_EXEC_2011_END = date(2011, 12, 31)
+_EXEC_MONTH_FIELDS = ("months_before_2012", "months_2012_2019", "months_2020_on")
+
+
+def _service_months_ceil(start: date, end: date) -> int:
+    """양 끝 날짜를 포함한 근무기간. 1개월 미만 끝수는 올림."""
+    if start > end:
+        return 0
+    months = (end.year - start.year) * 12 + end.month - start.month
+    return months + int(add_months(start, months) <= end)
+
+
+def _exec_service_months(retire, hire, stated):
+    end_2019 = min(retire, _EXEC_2019_END)
+    caps = (
+        None,
+        _service_months_ceil(_EXEC_SERVICE_START, end_2019),
+        _service_months_ceil(_EXEC_SPLIT_DATE, retire),
+    )
+    if hire is None:
+        expected = stated
+    else:
+        _chk.need(hire <= retire, "hire_date는 retire_date 이하여야 합니다")
+        expected = (
+            _service_months_ceil(hire, _EXEC_2011_END),
+            _service_months_ceil(max(hire, _EXEC_SERVICE_START), end_2019),
+            _service_months_ceil(max(hire, _EXEC_SPLIT_DATE), retire),
+        )
+    for name, value, months, cap in zip(_EXEC_MONTH_FIELDS, stated, expected, caps):
+        _chk.need(months is not None, f"hire_date 또는 {name}(근무하지 않았으면 0)이 필요합니다")
+        _chk.need(value is None or (type(value) is int and value >= 0),
+                  f"{name}는 0 이상의 정수여야 합니다")
+        _chk.need(value is None or value == months, f"{name}가 hire_date 기준 {months}개월과 다릅니다")
+        _chk.need(cap is None or months <= cap, f"{name}는 해당 구간의 최대 {cap}개월을 넘을 수 없습니다")
+    total = _service_months_ceil(hire, retire) if hire is not None else sum(expected)
+    _chk.need(total > 0, "근무기간이 0개월입니다. hire_date 또는 근무월수를 확인하세요")
+    return expected, total
+
+
+def _exec_annual_pay(months, average, total_pay, average_field, total_field):
+    if not months:
+        _chk.need(not average and not total_pay, f"근무월수가 0인 구간의 {average_field}·{total_field}는 생략하거나 0을 넣으세요")
+        return _x(0)
+    _chk.need(average is not None or total_pay is not None, f"{average_field} 또는 {total_field}가 필요합니다")
+    if total_pay is None:
+        return _x(average)
+    annualized = _x(total_pay) * 12 / min(36, months)
+    _chk.need(average is None or average == annualized,
+              f"{average_field}와 {total_field}의 연평균환산액이 다릅니다. 둘 중 하나만 넣으세요")
+    return annualized
+
+
+def exec_retirement_limit_detail(
+    retire_date: str, retirement_pay: int, *, public_pension_lump_sum: int = 0,
+    nontaxable_retirement: int = 0, hire_date: str | None = None,
+    months_before_2012: int | None = None, months_2012_2019: int | None = None,
+    months_2020_on: int | None = None, avg_pay_2019: int | None = None,
+    pay_3y_to_2019: int | None = None, avg_pay_final: int | None = None,
+    pay_3y_to_retire: int | None = None, bylaw_amount_2011: int | None = None,
+    method_2011: str = "최적", include_tax: bool = False,
+    service_years_for_tax: int | None = None,
+) -> dict:
+    """임원 퇴직소득 한도, 근로소득 전환액 및 선택적 퇴직소득 산출세액."""
+    retire = _chk.to_date("retire_date", retire_date)
+    _chk.supported_year("retire_date", retire.year)
+    hire = _chk.to_date("hire_date", hire_date) if hire_date is not None else None
+    for name, value, optional in (
+        ("retirement_pay", retirement_pay, False),
+        ("public_pension_lump_sum", public_pension_lump_sum, False),
+        ("nontaxable_retirement", nontaxable_retirement, False),
+        ("avg_pay_2019", avg_pay_2019, True), ("pay_3y_to_2019", pay_3y_to_2019, True),
+        ("avg_pay_final", avg_pay_final, True), ("pay_3y_to_retire", pay_3y_to_retire, True),
+        ("bylaw_amount_2011", bylaw_amount_2011, True),
+    ):
+        _chk.need((optional and value is None) or (type(value) is int and value >= 0),
+                  f"{name}는 0 이상의 정수(원)여야 합니다")
+    (m0, m1, m2), total = _exec_service_months(
+        retire, hire, (months_before_2012, months_2012_2019, months_2020_on),
+    )
+    mult1, mult2 = _EXEC_RETIREMENT_MULTIPLIERS[retire.year]
+    avg1 = _exec_annual_pay(m1 if mult2 else m0 + m1, avg_pay_2019, pay_3y_to_2019,
+                            "avg_pay_2019", "pay_3y_to_2019")
+    avg2 = _exec_annual_pay(m2, avg_pay_final, pay_3y_to_retire, "avg_pay_final", "pay_3y_to_retire")
+    limit1, limit2 = avg1 * m1 * mult1 / 120, avg2 * m2 * mult2 / 120
+    limit = _floor(limit1 + limit2)
+
+    _chk.need(method_2011 in ("최적", "안분", "규정"), "method_2011은 최적·안분·규정 중 하나를 넣으세요")
+    _chk.need(method_2011 != "규정" or bylaw_amount_2011 is not None,
+              "method_2011이 규정이면 bylaw_amount_2011이 필요합니다")
+    _chk.need(m0 or not bylaw_amount_2011, "2011년 이전 근무월수가 없으면 bylaw_amount_2011은 적용할 수 없습니다")
+    ratio_exact = _x(retirement_pay) * m0 / total
+    ratio = _floor(ratio_exact)
+    apply_bylaw = m0 and (method_2011 == "규정" or
+                          (method_2011 == "최적" and bylaw_amount_2011 is not None and bylaw_amount_2011 > ratio))
+    selected = bylaw_amount_2011 if apply_bylaw else ratio
+    method = "규정" if apply_bylaw else "안분"
+    compared = max(0, retirement_pay - selected)
+    excess = max(0, compared - limit)
+    corporate = retirement_pay - excess
+    income = corporate + public_pension_lump_sum
+
+    tax = None
+    if service_years_for_tax is not None:
+        _chk.int_range("service_years_for_tax", service_years_for_tax, 1, 60)
+    if include_tax:
+        years = service_years_for_tax if service_years_for_tax is not None else (total + 11) // 12
+        _chk.int_range("service_years_for_tax", years, 1, 60)
+        if mult2:
+            tax = retirement_tax_steps(income, years, retire.year)
+        else:
+            if hire is not None:
+                pre_2013 = _service_months_ceil(hire, date(2012, 12, 31))
+            else:
+                # 연속 근무를 전제로 2013년 이후 근무월수를 먼저 차감한다.
+                post_2012 = _service_months_ceil(date(2013, 1, 1), retire)
+                pre_2013 = m0 + max(0, m1 - post_2012)
+            pre_years = (pre_2013 + 11) // 12
+            _chk.need(pre_years <= years, "service_years_for_tax가 2012년 말까지의 근속연수보다 짧습니다")
+            tax = retirement_tax_transition(income, years, retire.year, pre_years)
+            tax["2012년까지_근속연수"] = pre_years
+        tax["근속연수"] = years
+
+    band = "2020년 이후 퇴직 (2012~2019 3배 + 2020~ 2배)" if mult2 else "2016~2019년 퇴직 (3배)"
+    warnings = ["비과세 퇴직소득은 retirement_pay에서 이미 제외한 것으로 보고 참고용으로 표시합니다."]
+    if mult2:
+        warnings.append("해외현지법인 파견 중 국외 지급 급여는 총급여에 포함하고, 시행령 제42조의2제7항의 국내 지급액 초과분 제외 조건을 반영해 입력하세요.")
+    if m2:
+        warnings.append("퇴직일 소급 총급여의 대상기간은 2020년 이후 근무기간과 36개월 중 짧은 기간입니다.")
+    if _round(ratio_exact) != ratio:
+        warnings.append(f"2011년 안분액의 원 미만 반올림값은 {_round(ratio_exact):,}원입니다. 계산에는 버림값을 적용했습니다.")
+    if include_tax and public_pension_lump_sum:
+        warnings.append("연계 세액은 공적연금 일시금을 합산한 최종 퇴직소득금액 기준입니다. 지급처별 원천징수액은 별도로 확인하세요.")
+    if include_tax and not mult2 and hire is None:
+        warnings.append("경과 규정 세액의 2012년까지 근속연수는 퇴직일까지 연속 근무한 것으로 보아 월수로 산정했습니다.")
+    return {
+        "결과": {
+            "임원_퇴직소득_한도액": limit, "퇴직소득_한도초과액_근로소득": excess,
+            "임원_퇴직소득금액_법인분": corporate, "최종_퇴직소득금액": income,
+            "공적연금_일시금": public_pension_lump_sum, "근로소득_전환분": excess,
+        },
+        "계산": {
+            "적용_구간": band,
+            "근무월수": {"2011이전": m0, "2012_2019": m1, "2020이후": m2, "합계": total},
+            "연평균환산급여": {"2019소급": _floor(avg1), "퇴직일소급": _floor(avg2)},
+            "구간별_한도": {"2012_2019_3배": _floor(limit1), "2020이후_2배": _floor(limit2)},
+            "2011_퇴직가정액": {"안분": ratio, "규정": bylaw_amount_2011, "적용방법": method, "적용금액": selected},
+            "한도비교_대상_퇴직급여": compared, "비과세_퇴직소득": nontaxable_retirement,
+            "퇴직소득세_연계": tax,
+        },
+        "판단": [
+            f"퇴직일 {retire} 기준 {band}.",
+            f"구간별 근무월수 합계 {m0 + m1 + m2}개월, {'입사일부터 통산' if hire is not None else '입력 합계'} {total}개월을 2011년 안분의 분모로 사용합니다.",
+            f"2011년 퇴직 가정액은 {method} 방식으로 {selected:,}원을 적용합니다.",
+        ],
+        "산식": [
+            "한도 = 구간별 연평균환산급여 × 근무월수 × 배수 ÷ 120의 합계. 합산 후 원 미만을 버립니다. 구간별 표시액은 각각 원 미만을 버린 값입니다.",
+            f"근로소득 전환분 = max(0, {compared:,}원 − {limit:,}원) = {excess:,}원",
+            f"최종 퇴직소득금액 = {corporate:,}원 + 공적연금 일시금 {public_pension_lump_sum:,}원 = {income:,}원",
+        ],
+        "주의": warnings,
+    }
 
 
 # ── 특별세액공제 ────────────────────────────────────────────────────
