@@ -780,6 +780,8 @@ def _guard(fn):
         try:
             a, k = _normalize_call_dates(fn.__name__, sig, a, k)
         except ValueError as e:
+            if fn.__name__ == "vat_inventory_input_credit":
+                return _inventory_credit_error(str(e))
             if fn.__name__ == "executive_retirement_limit":
                 return _executive_retirement_error(e)
             return {"error": f"입력 오류: {e}"}
@@ -7890,6 +7892,71 @@ def simplified_vat_return(year: YEAR,
     }
 
 
+def _inventory_credit_error(problem: str) -> dict:
+    field = re.split(r"[= ]", problem, maxsplit=1)[0]
+    return {"error": "입력 확인 필요 — 계산하지 않음",
+            "문제": [mask_secrets(problem)], "필요 입력": [field]}
+
+
+@mcp.tool(annotations=CALC)
+@_guard
+def vat_inventory_input_credit(
+    switch_date: Annotated[str, Field(description="일반과세 전환일(YYYY-MM-DD, 2016~2026년)")],
+    items: Annotated[list[dict], Field(description=(
+        "전환일 현재 보유 자산 목록. 각 행: 항목(선택), 구분(재고품/건설중인자산/건물·구축물/기타감가상각자산), "
+        "취득일, 취득방식(매입/자가건설제작, 기본 매입), 취득가액(부가세 포함 원) 또는 매입세액(공제대상 원), "
+        "취득가액_확인·공제대상_매입·재전환_재고납부미적용(선택, 참/거짓), 경과과세기간수(선택)"
+    ))],
+    value_added_rate: Annotated[float | str | None, Field(description=(
+        "2021-07-01 전 취득 자산이 있으면 필수. 종전 영 제86조제4항의 업종별 부가가치율(0.2 또는 '20%')"
+    ))] = None,
+    switch_reason: Annotated[str, Field(description="기준초과(7월 1일) 또는 간이포기(해당 월 1일)")] = "기준초과",
+) -> dict:
+    """VAT inventory input credit on switching to general taxation (간이과세 → 일반과세 재고매입세액).
+    일반과세 전환일에 남은 상품·제품·재료, 건설 중인 자산, 감가상각자산의 공제액을 계산한다.
+    언제: 과세유형 전환 직전 간이과세 확정신고에 별지 제18호서식을 첨부할 때 사용한다. 승인된 금액은 승인일이 속하는
+    일반과세 신고의 vat_return_general.purchase_other_credit(그 밖의 공제매입세액)에 반영한다.
+    입력: 전환일 switch_date, 자산 목록 items, 종전 부가가치율 value_added_rate, 전환 사유 switch_reason."""
+    from .engine.calc_vat import inventory_input_credit
+
+    negative = _neg_err(*(
+        (f"items[{index}].{field}", row.get(field), field)
+        for index, row in _rows(items) for field in ("취득가액", "매입세액", "경과과세기간수")
+    )) if isinstance(items, list) else None
+    if negative:
+        return _inventory_credit_error(negative["문제"][0])
+    try:
+        result = inventory_input_credit(switch_date, items, value_added_rate, switch_reason)
+    except ValueError as exc:
+        return _inventory_credit_error(str(exc))
+
+    rows = result["계산"]["자산별"]
+    return _ok(
+        result["결과"],
+        "부가가치세법 제5조·제44조·제62조·제67조·제70조, 시행령 제66조·제86조, "
+        "대통령령 제31445호 부칙 제1조·제15조, 시행규칙 제59조(별지 제18호서식)",
+        계산=result["계산"],
+        판단=[
+            {"항목": row["항목"], "결론": row["제외사유"] or "재고매입세액 산정 대상"}
+            for row in rows
+        ],
+        산식=result["산식"],
+        주의=[
+            "전환 직전 간이과세 확정신고에 별지 제18호서식을 첨부하세요. 승인된 금액을 "
+            "승인일이 속하는 vat_return_general의 purchase_other_credit에 반영하세요.",
+            "자산별 계산 결과의 원 미만을 버린 뒤 합산합니다.",
+        ],
+        한계=[
+            "종전 업종별 부가가치율은 감가상각자산의 취득일 또는 그 밖의 자산의 전환 직전일이 "
+            "속한 과세기간 기준입니다. 단일 입력값이므로 적용률이 다른 자산은 나누어 계산하세요.",
+            "경과 과세기간은 취득부터 전환 직전까지 간이과세가 이어졌다고 보고 계산합니다. "
+            "실제 과세기간 수가 다르면 감가상각자산별 경과과세기간수를 입력하세요.",
+            "취득일은 공제계수의 적용 기준인 공급받은 날로 입력하세요. "
+            "건설·제작 매입이 개정 경계를 걸치면 공급분별 적용 규정과 경과 과세기간을 확인하세요.",
+        ],
+    )
+
+
 # ── 일반과세자 부가가치세 신고서(별지 제21호서식) 집계 ──────────────────────────────────────────
 # 부품 도구(vat_input_tax_deduction·common_input_tax·vat_bad_debt_credit·vat_card_sales_credit·
 # invoice_penalty_bundle·late_payment_penalty)의 결과를 받아 별지 제21호서식 제1쪽 ① 신고내용 순서로 합산.
@@ -12764,6 +12831,9 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "부가가치세 신고서": ["vat_return_general"], "확정신고 집계": ["vat_return_general"],
     "차가감 납부세액": ["vat_return_general"], "환급세액": ["vat_return_general"],
     "일반과세자 신고": ["vat_return_general"], "신고서 작성": ["vat_return_general"],
+    "재고매입세액": ["vat_inventory_input_credit"], "간이과세 일반과세 전환": ["vat_inventory_input_credit"],
+    "유형전환 재고": ["vat_inventory_input_credit"], "일반과세 전환 재고": ["vat_inventory_input_credit"],
+    "간이에서 일반": ["vat_inventory_input_credit"], "inventory input credit": ["vat_inventory_input_credit"],
     "지연수취": ["vat_input_tax_deduction", "invoice_penalty", "invoice_penalty_bundle"], "늦게 받은 세금계산서": ["vat_input_tax_deduction", "invoice_penalty"],
     "매입세액 공제": ["vat_input_tax_deduction", "common_input_tax"], "매입세액공제": ["vat_input_tax_deduction", "common_input_tax"],
     "주식 양도": ["stock_capital_gains_tax", "stock_major_shareholder"], "주식 양도세": ["stock_capital_gains_tax", "stock_major_shareholder"], "주식 팔": ["stock_capital_gains_tax", "stock_major_shareholder"],

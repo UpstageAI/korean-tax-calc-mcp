@@ -371,7 +371,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>부가세·가산세·제척기간·환급</b> (19)</summary>
+<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (20)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -391,6 +391,7 @@ flowchart LR
 | `national_tax_refund_interest` | 국세환급가산금 — 납부 다음 날부터 이율별로 계산하고 분할납부는 최근 납부일부터 소급 |
 | `vat_exempt_use_deemed_supply` | 면세전용 간주공급 |
 | `vat_input_tax_deduction` | 매입세액 공제 판정 |
+| `vat_inventory_input_credit` | 간이과세에서 일반과세로 전환할 때 재고매입세액 계산 |
 | `vat_deemed_supply_items` | 간주공급 판정 |
 | `vat_tax_base_adjustments` | 과세표준 조정 — 반품(환입)·에누리·할인·장려금·대손금, 마일리지·포인트 결제 거래의 공급가액(부가가치세법 제29조, 시행령 제61조) |
 | `vat_supply_timing` | 공급시기 판정(예정·확정 귀속) |

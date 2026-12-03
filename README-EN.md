@@ -367,7 +367,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refunds</b> (19)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and interest</b> (20)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -387,6 +387,7 @@ Click a group to expand its tools.
 | `national_tax_refund_interest` | national tax refund interest by rate period, allocating refunds to the latest installments first |
 | `vat_exempt_use_deemed_supply` | exempt-use deemed supply |
 | `vat_input_tax_deduction` | input tax deduction check |
+| `vat_inventory_input_credit` | inventory input credit on switching to general VAT taxation |
 | `vat_deemed_supply_items` | deemed supply check |
 | `vat_tax_base_adjustments` | VAT tax base adjustments — returns, allowances, discounts, incentives, bad debts, and sales paid with mileage/points (VAT Act art.29, Decree art.61) |
 | `vat_supply_timing` | supply timing |
