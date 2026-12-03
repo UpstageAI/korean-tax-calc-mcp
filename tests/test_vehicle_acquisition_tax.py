@@ -89,6 +89,24 @@ def test_vehicle_missing_value():
     assert result["농어촌특별세"] == {"상태": "판정 필요", "금액": None}
 
 
+@pytest.mark.parametrize(("reported", "price", "price_fields"), [
+    (None, None, ["acquisition_price", "price_basis"]),
+    (True, None, ["acquisition_price", "price_basis"]),
+    (True, 0, ["price_basis"]),
+    (False, None, []),
+    (False, 0, ["acquisition_price", "price_reported"]),
+])
+def test_vehicle_required_inputs_are_unique(reported, price, price_fields):
+    result = _calculate(
+        standard_case=None, acquisition_price=price, price_basis=" ",
+        price_reported=reported, standard_value=None, standard_value_basis=None,
+    )["결과"]
+    assert result["상태"] == "입력 확인 필요"
+    assert result["필요한_추가_입력"] == [
+        "standard_case", *price_fields, "standard_value", "standard_value_basis",
+    ]
+
+
 def test_vehicle_unsupported_type():
     result = _calculate(vehicle_type="이륜자동차")["결과"]
     assert result["상태"] == "지원 범위 밖"

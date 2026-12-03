@@ -99,6 +99,7 @@ def calculate(
     if not (standard_value_basis or "").strip():
         required.append("standard_value_basis")
     if required:
+        result["필요한_추가_입력"] = list(dict.fromkeys(required))
         return out
 
     if acquisition_price is None or acquisition_price < standard_value:
