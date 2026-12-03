@@ -114,6 +114,7 @@ qualified_merger_asset_adjustment
 reduction_income_segments
 refund_claim_deadline
 registration_license_tax
+residential_property_tax
 related_judge
 religious_income
 rent_tax_credit
@@ -151,6 +152,7 @@ vat_deemed_rent
 vat_deemed_supply_items
 vat_exempt_use_deemed_supply
 vat_foreign_currency_base
+vat_housing_land_rent_split
 vat_input_tax_deduction
 vat_inventory_input_credit
 vat_return_general

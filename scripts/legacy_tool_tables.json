@@ -411,6 +411,10 @@
         "ko": "간주임대료",
         "en": "deemed rent"
       },
+      "vat_housing_land_rent_split": {
+        "ko": "주택 부수토지와 겸용주택의 임대료·보증금 과세 안분",
+        "en": "VAT apportionment of rent and deposits for housing, appurtenant land and mixed-use buildings"
+      },
       "vat_deemed_input_credit": {
         "ko": "의제매입세액",
         "en": "deemed input credit"
@@ -616,6 +620,10 @@
       "official_property_price": {
         "ko": "부동산 공시가격 조회(브이월드, VWORLD_KEY)",
         "en": "official land/housing price lookup (VWORLD, VWORLD_KEY)"
+      },
+      "residential_property_tax": {
+        "ko": "주택 재산세(과세표준·세부담 상한, 도시지역분, 지방교육세)",
+        "en": "residential property tax with statutory caps, urban surcharge and local education tax"
       }
     }
   },

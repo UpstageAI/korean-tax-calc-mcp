@@ -244,6 +244,7 @@ def test_description_and_registration():
     assert "national_tax_refund_interest" in tools
     assert "registration_license_tax" in tools
     assert "vehicle_ownership_tax" in tools
+    assert {"residential_property_tax", "credit_card_deduction"} <= tools.keys()
     assert "calc_acquisition_house" in tools
     d = tools["verify_workbook"].description
     first = d.splitlines()[0]
