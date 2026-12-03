@@ -376,7 +376,7 @@ flowchart LR
 | `vat_deemed_rent` | 간주임대료 |
 | `vat_deemed_input_credit` | 의제매입세액 |
 | `vat_common_input_allocation` | 공통매입세액 안분 |
-| `vat_simplified_taxpayer` | 간이과세 납부세액 |
+| `vat_simplified_taxpayer` | 간이과세 납부세액 · 전자신고·전자세금계산서 발급세액공제 선택 적용 |
 | `vat_card_sales_credit` | 카드 발행세액공제 |
 | `vat_bad_debt_credit` | 대손세액공제(회수하면 매출세액 가산) |
 | `underreporting_penalty` | 과소신고가산세 |
@@ -405,7 +405,7 @@ flowchart LR
 | `financial_income_aggregate` | 금융소득 합산 |
 | `other_income_aggregate` | 기타소득 |
 | `earned_income_gross_pay` | 근로소득 총급여 |
-| `simplified_vat_return` | 간이과세 확정신고 |
+| `simplified_vat_return` | 간이과세 확정신고 · 전자신고·전자세금계산서 발급세액공제 선택 적용 |
 | `vat_return_general` | 일반과세자 부가가치세 신고서(별지 제21호서식) 집계 — 부품 도구 결과를 차가감 납부(환급)세액까지 합산 |
 | `vat_foreign_currency_base` | 외화 대가 부가가치세 과세표준 환산(시행령 제59조·제95조제3항) |
 | `vat_reverse_charge` | 국외사업자 용역등 대리납부(법 제52조) |
