@@ -10,6 +10,9 @@ import pytest
 from tests._helpers import call as c
 from tests._recalc import recalc as recalculate_file, recalc_available
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 DATA = json.loads((pathlib.Path(__file__).parent / "data" / "forms_vat_gift_wh_calls.json").read_text(encoding="utf-8"))
 
 # 시트 이름

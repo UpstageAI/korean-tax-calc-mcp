@@ -12,6 +12,9 @@ from test_form_templates import build
 from test_form_26 import Evaluator
 from test_tools import c
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 G31, E31, B31 = "국조 별지31갑 합산과세판정", "국조 별지31을 조세부담", "국조 별지31병 보유비율"
 G32, E32 = "국조 별지32갑 해외지주회사", "국조 별지32을 적용범위"
 S47, S48 = "국조 별지47 해외현지법인명세", "국조 별지48 재무상황표"

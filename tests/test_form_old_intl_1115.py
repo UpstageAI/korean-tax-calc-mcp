@@ -22,6 +22,9 @@ from korean_tax_calc_mcp.engine import calc_intl_statement as I
 from korean_tax_calc_mcp.forms_workbook import load_templates
 from tests._recalc import recalc as recalculate_file
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 T, OST = "international_transaction_statement", "overseas_subsidiary_statement"
 EX = [{"amount": 100, "days": 60}, {"amount": 200, "days": 180}]          # 서식 예시: 적수 42,000, 평균 115(365일)
 A = {"name": "Alpha Inc.", "country": "미국", "local_id": "123", "tax_id": "T-1", "fiscal_year": "1.1.~12.31.", "industry_code": "515050",

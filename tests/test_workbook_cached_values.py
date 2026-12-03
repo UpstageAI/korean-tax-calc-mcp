@@ -23,6 +23,9 @@ from tests._helpers import call as c
 from tests.test_export_workbook_blend import CALLS, ISSUES, SCENARIOS, SOURCES
 from tests._recalc import recalc as recalculate_file
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 BLEND = {"scenarios": SCENARIOS, "sources": SOURCES, "issues": ISSUES}
 CASES = {

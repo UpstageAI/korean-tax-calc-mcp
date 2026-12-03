@@ -27,6 +27,9 @@ S = _Live()
 from tests.test_verify_workbook_1115 import CHECKS, DIV, FILED, NW, PEN, PEN_ARGS, _book
 
 
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
+
 @pytest.fixture()
 def calls():
     """호출 기록을 비우고 세 번 호출 — (맞는 20%, 신고 15%, 가산세)의 호출_id."""

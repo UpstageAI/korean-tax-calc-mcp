@@ -6,6 +6,9 @@ import pytest
 from test_form_templates import CALLS, build, recalc, c
 from tests._recalc import recalc_available
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 S3, S15, S20, S16, S50 = ("별지3 과세표준및세액조정계산서", "별지15 소득금액조정합계표", "별지20(1) 감가상각비(정률법)",
                           "별지16의2 수입배당금액명세서", "별지50(을) 자본금과적립금")
 

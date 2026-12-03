@@ -7,6 +7,9 @@ from tests._helpers import call as c
 from tests._recalc import recalc as recalculate_file
 
 
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
+
 ENT = {"year": 2025, "sme": True, "ledger": [
     {"항목": "일반 접대비", "금액": 52000000, "증빙": "적격"},
     {"항목": "체육활동 입장권", "금액": 20000000, "증빙": "적격", "성격": "문화"},

@@ -14,6 +14,9 @@ from korean_tax_calc_mcp.engine.calc_income import nonresident_withholding as nw
 from tests._helpers import call as c
 from tests._recalc import recalc as recalculate_file
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 M = 1_000_000
 ROY = dict(income_kind="사용료", recipient_type="법인", residence_country="미국", treaty_rate=0.15)
 

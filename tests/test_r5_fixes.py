@@ -18,6 +18,9 @@ from korean_tax_calc_mcp import server as S
 from tests._helpers import call
 from tests._recalc import recalc as recalculate_file
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 DATA = pathlib.Path(__file__).parent / "data"
 CORP = json.loads((DATA / "r5_corp_adjust_calls.json").read_text(encoding="utf-8"))
 VAT_RETURN = json.loads((DATA / "r5_vat_return_calls.json").read_text(encoding="utf-8"))

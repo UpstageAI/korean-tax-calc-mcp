@@ -18,6 +18,9 @@ from korean_tax_calc_mcp import server as S
 from korean_tax_calc_mcp.engine.rounding import num_text, pct_text, tidy_amounts
 from tests._helpers import call_raw
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 EXP = re.compile(r"\d(?:\.\d+)?e[+-]?\d+", re.I)
 
 

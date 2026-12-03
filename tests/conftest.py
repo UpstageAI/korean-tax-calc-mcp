@@ -10,6 +10,13 @@ def call():
     return _call
 
 
+@pytest.fixture(scope="module")
+def workbook_work_dir(tmp_path_factory):
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("KTCM_WORK_DIR", str(tmp_path_factory.getbasetemp()))
+        yield
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "recalc: 표 계산기로 엑셀 수식을 다시 계산해 대조하는 시험")
 

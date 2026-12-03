@@ -14,6 +14,9 @@ from korean_tax_calc_mcp import workbook_i18n as i18n
 from tests._helpers import call as c
 from tests.test_verify_workbook_1115 import CHECKS, DIV, FILED, NW, PEN, PEN_ARGS, _book
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 HANGUL = re.compile(r"[가-힣]")
 GLOSS = re.compile(r"\([^()]*\)")
 
