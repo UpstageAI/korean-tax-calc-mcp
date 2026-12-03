@@ -1688,14 +1688,181 @@ def thin_capitalization_loans(equity, loans, ratio=2, year=None, days_in_year=No
     return {"결과": 결과, "계산": 계산, "주의": 주의, "근거표": B}
 
 
+# 영 제26조①·④, 제27조⑤·⑥, 제29조①·⑤: 2016~2026 계산 규칙 동일.
+_PRODUCTION_METHODS = {
+    "광업권": ("생산량비례법", "정액법"),
+    "폐기물매립시설": ("생산량비례법", "정액법"),
+    "광업용_유형자산": ("생산량비례법", "정률법", "정액법"),
+}
+_DEPRECIATION_METHODS = ("정액법", "정률법", "생산량비례법")
+_LIFE_CHANGE_LIMITS = {
+    "부식마모": 50, "가동률증가": 50, "신기술": 50, "가동률감소": 50,
+    "KIFRS최초": 25, "기준내용연수변경": 25,
+}
+# 사업연도가 아닌 신고·결정·경정일의 연도표. 대통령령 제36130호 부칙 제4조.
+_MINE_REMAINING_UNITS_FROM = {2026: date(2026, 2, 27)}
+
+
+def _depreciation_error(field, problem):
+    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [problem], "필요 입력": [field]}
+
+
+def _depreciation_changes(method, useful_life, method_change, life_change, fy_start):
+    from .calc_deadline import add_months
+    from .inputs import to_date
+
+    method_detail = life_detail = None
+    if method_change is not None:
+        if not isinstance(method_change, dict):
+            raise ValueError("method_change는 객체로 입력하세요")
+        prior = method_change.get("prior_method")
+        approved = method_change.get("approved", True)
+        change_year = method_change.get("is_change_year", True)
+        if prior not in _DEPRECIATION_METHODS or method not in _DEPRECIATION_METHODS:
+            raise ValueError("method와 prior_method에 구체적인 상각방법이 필요합니다(영 제27조)")
+        if type(approved) is not bool or type(change_year) is not bool:
+            raise ValueError("approved와 is_change_year는 참·거짓으로 입력하세요")
+        method_detail = {
+            "변경전": prior, "변경후": method, "승인": approved, "변경연도": change_year,
+            "적용조문": "법인세법 시행령 제27조" + (
+                "⑤" if not approved else "⑥" + {"정액법": "1호", "정률법": "2호", "생산량비례법": "3호"}[method]
+                if prior != method else "①"),
+        }
+        if not approved:
+            method = prior
+
+    if life_change is not None:
+        if not isinstance(life_change, dict):
+            raise ValueError("useful_life_change는 객체로 입력하세요")
+        prior = life_change.get("prior_useful_life")
+        approved = life_change.get("approved", True)
+        if type(prior) is not int or prior < 1 or type(approved) is not bool:
+            raise ValueError("prior_useful_life(양의 정수)와 approved(참·거짓)를 확인하세요")
+        if type(useful_life) is not int or useful_life < 1:
+            raise ValueError("변경 후 useful_life(양의 정수)가 필요합니다")
+        life_detail = {"변경전": prior, "변경후": useful_life, "승인": approved, "법정범위": None}
+        if approved:
+            reason = life_change.get("reason")
+            base = life_change.get("base_useful_life")
+            book = life_change.get("book_useful_life")
+            if reason is not None and reason not in _LIFE_CHANGE_LIMITS:
+                raise ValueError("영 제29조①에 해당하는 내용연수 변경 사유가 필요합니다")
+            for field, value in (("base_useful_life", base), ("book_useful_life", book)):
+                if value is not None and (type(value) is not int or value < 1):
+                    raise ValueError(f"{field}는 양의 정수로 입력하세요")
+            if base is not None:
+                if reason is None:
+                    raise ValueError("base_useful_life와 함께 변경 사유 reason을 입력하세요")
+                pct = _LIFE_CHANGE_LIMITS[reason]
+                lower = _x(base) * (100 - pct) / 100
+                upper = _x(base) * (100 + pct) / 100
+                if not lower <= useful_life <= upper:
+                    raise ValueError(f"변경 후 내용연수가 기준내용연수 ±{pct}% 범위 밖입니다(영 제29조①)")
+                life_detail["법정범위"] = [float(lower), float(upper)]
+            if reason in ("KIFRS최초", "기준내용연수변경") and useful_life < prior:
+                if book is None:
+                    raise ValueError("내용연수 단축 시 book_useful_life가 필요합니다(영 제29조①5·6호)")
+                if reason == "기준내용연수변경" and base is None:
+                    raise ValueError("결산내용연수 하한 판정에는 변경된 base_useful_life가 필요합니다(영 제29조①6호)")
+                # 제6호 단서: 결산내용연수가 변경된 기준내용연수의 ±25% 안에 있는 경우에만 하한 적용.
+                if (reason == "KIFRS최초" or lower <= book <= upper) and useful_life < book:
+                    raise ValueError("변경 후 내용연수는 결산내용연수 이상이어야 합니다(영 제29조①5·6호)")
+            prior_end = life_change.get("prior_change_fy_end")
+            if prior_end is not None:
+                earliest = add_months(to_date("prior_change_fy_end", prior_end), 36)
+                if earliest > to_date("fy_start", fy_start):
+                    raise ValueError("최초 변경 적용 사업연도 종료일부터 3년이 지나야 합니다(영 제29조⑤)")
+                life_detail["재변경_가능일"] = earliest.isoformat()
+        else:
+            useful_life = prior
+    return method, useful_life, method_detail, life_detail
+
+
+def _changed_depreciation_base(change):
+    base = change.get("change_year_tax_base")
+    if type(base) is not int or base < 0:
+        raise ValueError("후속 사업연도의 change_year_tax_base(0 이상 정수)가 필요합니다")
+    return base
+
+
+def _production_quantity(units, field, default=None, *, positive=False):
+    value = units.get(field, default)
+    if (type(value) not in (int, float) or (isinstance(value, float) and not math.isfinite(value))
+            or value < 0 or (positive and value == 0)):
+        raise ValueError(f"{field}에 {'양수' if positive else '0 이상의 수'}를 입력하세요")
+    return value
+
+
+def _production_depreciation(units, asset_class, change, converted, tax_action_date,
+                             acquisition, opening, deemed_capex):
+    from .inputs import supported_year, to_date
+
+    if not isinstance(units, dict):
+        raise ValueError("생산량비례법에는 production_units 객체가 필요합니다")
+    current = _production_quantity(units, "current_output")
+    total = _production_quantity(units, "total_estimated", positive=True)
+    cumulative = _production_quantity(units, "prior_cumulative_output", 0)
+    inferred_basis = None
+    if asset_class in _PRODUCTION_METHODS:
+        inferred_basis = "폐기물매립시설" if asset_class == "폐기물매립시설" else "광구"
+    change_year = converted and change.get("is_change_year", True)
+    unit_basis = units.get("unit_basis")
+    if unit_basis is None:
+        unit_basis = inferred_basis
+    if ((unit_basis is not None or not change_year) and unit_basis not in ("광구", "폐기물매립시설")
+            or (inferred_basis and inferred_basis != unit_basis)):
+        raise ValueError("자산 종류에 맞는 unit_basis(광구 또는 폐기물매립시설)가 필요합니다")
+
+    revised = False
+    if unit_basis == "광구" and not change_year:
+        action = to_date("tax_action_date", tax_action_date)
+        supported_year("tax_action_date", action)
+        effective = _MINE_REMAINING_UNITS_FROM.get(action.year)
+        revised = effective is not None and action >= effective
+    article = "법인세법 시행령 제26조②3호" + ("가목" if unit_basis == "광구" else "나목")
+    if change_year or revised:
+        base = opening
+        denominator = _x(total) - _x(cumulative)
+        source = "기초미상각"
+        if change_year:
+            article = "법인세법 시행령 제27조⑥3호"
+        else:
+            article += " (대통령령 제36130호 부칙 제4조)"
+    elif converted:
+        base = _changed_depreciation_base(change) + deemed_capex
+        denominator = _x(_production_quantity(change, "change_year_remaining_estimated", positive=True))
+        source = "변경연도"
+        article = "법인세법 시행령 제27조⑥3호 (변경 시점 기준)"
+    else:
+        base, denominator, source = acquisition, _x(total), "취득가액"
+    if denominator <= 0:
+        raise ValueError("총채굴(매립)예정량은 기준일 전 누적 채굴(매립)량보다 커야 합니다")
+    ratio = _x(current) / denominator
+    detail = {
+        "기준금액": base, "기준금액_구분": source, "당기생산량": current,
+        "총예정량": total, "변경전_누적생산량": cumulative,
+        "분모_기준예정량": int(denominator) if denominator.denominator == 1 else float(denominator),
+        "적용조문": article,
+    }
+    return ratio, detail
+
+
 def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
                             useful_life=None, rate=None, asset_class=None,
                             accumulated_dep_begin=None, accumulated_dep_end=None,
                             expensed_capex=0, repair_total=None, periodic_repair=False,
                             prior_book_value=None, prior_deemed_capex=0, prior_disallowed=0,
-                            in_service_date=None, fy_start=None, fy_end=None, tax_exempt=False):
+                            in_service_date=None, fy_start=None, fy_end=None, tax_exempt=False,
+                            method_change=None, useful_life_change=None, production_units=None,
+                            tax_action_date=None):
     """법인세 감가상각 시부인(법인세법 제23조, 시행령 제26조·제28조·제30조·제31조·제32조)."""
     from .. import vocab
+    from .inputs import supported_year
+
+    try:
+        supported_year("year", year)
+    except ValueError as exc:
+        return _depreciation_error("year", str(exc))
 
     # ── 연도별 판단 규칙 ──────────────────────────────────────────────
     rule_data = vocab.rule("감가상각_시부인", year)
@@ -1718,6 +1885,19 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
                 "문제": [f"사업연도 월수가 {총월수}개월 — 12개월만 지원"],
                 "필요 입력": ["사업연도 12개월 확인"]}
 
+    try:
+        적용방법, useful_life, 방법변경, 연수변경 = _depreciation_changes(
+            method, useful_life, method_change, useful_life_change, fy_s)
+    except (ValueError, TypeError, OverflowError) as exc:
+        return _depreciation_error("method_change 또는 useful_life_change", str(exc))
+    방법전환 = bool(방법변경 and 방법변경["승인"] and 방법변경["변경전"] != 적용방법)
+    if 연수변경:
+        판단_목록.append({"항목": "내용연수 변경", "결론": f"{useful_life}년 적용",
+                          "근거": "법인세법 시행령 제29조①·⑤",
+                          "이유": "변경 승인" if 연수변경["승인"] else "미승인으로 종전 내용연수 유지"})
+        if not 연수변경["승인"]:
+            rate = None
+
     # ── 기타 무형자산(영 제24조제1항제2호차목, 대통령령 제35350호 2025.2.28.) ──────────
     # 부칙 제6조: 제24조①2호·제26조①④·제28조①2호 개정규정은 "이 영 시행일이 속하는 사업연도에 감가상각하는 경우부터".
     # 신고: 제26조①9호 — 연 단위 신고 내용연수(기업회계기준 내용연수)에 따라 매 사업연도별 경과월수에 비례.
@@ -1728,7 +1908,7 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
         if fy_e < "2025-02-28":
             문제.append(f"사업연도 {fy_s}~{fy_e} — 영 제24조①2호차목(기타 무형자산)은 2025.2.28.이 속하는 사업연도부터(대통령령 제35350호 부칙 제6조). "
                       "그 전 사업연도에는 차목이 없어 감가상각자산 목록 밖 — 이 도구 범위 밖(확인 필요)")
-        if method == "정률법":
+        if 적용방법 in ("정률법", "생산량비례법"):
             문제.append("기타 무형자산은 영 제26조①9호(신고 내용연수 경과월수 비례) 또는 ④6호(무신고 5년 균등)만 — method='정액법'(내용연수 신고) 또는 '무신고'")
         if rate is not None:
             문제.append("기타 무형자산은 별표4 상각률을 쓰지 않음 — rate 대신 useful_life(신고) 또는 method='무신고'")
@@ -1738,7 +1918,7 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제, "필요 입력": ["기타 무형자산 적용 조건 확인"]}
 
     # ── 상각 방법 결정 (무신고) ──────────────────────────────────────
-    실제방법 = method
+    실제방법 = 적용방법
     if 기타무형:
         실제방법 = "정액법"
         n = useful_life if method == "정액법" else 5
@@ -1761,12 +1941,31 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": ["무신고 시 asset_class 필요 (영 제26조④)"],
                     "필요 입력": ["asset_class"]}
-        실제방법 = 무신고_상각방법[asset_class]
+        실제방법 = (_PRODUCTION_METHODS[asset_class][0] if asset_class in _PRODUCTION_METHODS
+                  else 무신고_상각방법.get(asset_class))
         판단_목록.append({"항목": "상각방법(무신고)", "결론": f"무신고 → {asset_class} 법정방법 {실제방법} 적용",
                           "근거": "법인세법 시행령 제26조④", "이유": f"자산 구분 '{asset_class}'의 무신고 법정 상각방법"})
     else:
-        판단_목록.append({"항목": "상각방법", "결론": f"신고방법 {method} 적용",
+        판단_목록.append({"항목": "상각방법", "결론": f"신고방법 {실제방법} 적용",
                           "근거": "법인세법 제23조①", "이유": "신고한 상각방법"})
+
+    허용방법 = _PRODUCTION_METHODS.get(asset_class)
+    if asset_class in 정액법만_허용 or 기타무형:
+        허용방법 = ("정액법",)
+    elif asset_class == "건축물외_유형자산":
+        허용방법 = ("정률법", "정액법")
+    if (실제방법 not in _DEPRECIATION_METHODS or
+            (허용방법 and (실제방법 not in 허용방법 or
+                         (방법변경 and 방법변경["변경전"] not in 허용방법)))):
+        return _depreciation_error("method, prior_method, asset_class",
+                                   f"자산 구분 '{asset_class}'의 허용 상각방법: {', '.join(허용방법 or _DEPRECIATION_METHODS)}만 허용(영 제26조①)")
+    if 방법변경:
+        판단_목록.append({"항목": "상각방법 변경", "결론": f"{실제방법} 적용",
+                          "근거": 방법변경["적용조문"],
+                          "이유": "변경 승인" if 방법변경["승인"] else "미승인 임의 변경으로 종전 방법 유지"})
+    생산량비례 = 실제방법 == "생산량비례법"
+    if 생산량비례:
+        useful_life = rate = None
 
     # ── 상각률 결정 ─────────────────────────────────────────────────
     표상각률 = None
@@ -1795,20 +1994,12 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
         최종상각률 = rate
     elif 표상각률 is not None:
         최종상각률 = 표상각률
-    elif 기타무형:
+    elif 기타무형 or 생산량비례:
         pass
     else:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["useful_life 또는 rate 필요 — 상각률 미확정"],
                 "필요 입력": ["useful_life 또는 rate"]}
-
-    # 건축물·무형자산 + 정률법 → 오류 (영 제26조①, 어휘 정액법만_허용)
-    if method in ("정률법", "무신고") and asset_class in 정액법만_허용:
-        실제방법_확인 = 실제방법 if method == "무신고" else method
-        if 실제방법_확인 == "정률법":
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"자산 구분 '{asset_class}'는 정액법만 허용(법인세법 시행령 제26조①, 어휘 감가상각_시부인.정액법만_허용)"],
-                    "필요 입력": ["method='정액법'"]}
 
     # ── 기초/기말 감가상각누계액 ─────────────────────────────────────
     기초누계 = accumulated_dep_begin
@@ -1829,7 +2020,10 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
 
     # ── 사용월수 ───────────────────────────────────────────────────
     사용월수 = 총월수
-    if in_service_date is not None:
+    if 생산량비례:
+        판단_목록.append({"항목": "월할", "결론": "월할 미적용", "근거": "법인세법 시행령 제26조②3호",
+                          "이유": "사업연도의 실제 채굴량·매립량을 사용"})
+    elif in_service_date is not None:
         사용개시일 = in_service_date if in_service_date > fy_s else fy_s
         사용월수 = months_in(사용개시일, fy_e)
         판단_목록.append({"항목": "사용월수(월할)", "결론": f"{사용월수}개월 (사용개시일 {사용개시일} ~ 사업연도 종료 {fy_e})",
@@ -1880,7 +2074,25 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
     # ── 상각범위액 ─────────────────────────────────────────────────
     월할계수 = _x(사용월수) / 12   # 분수로 계산(상각률 0.451 같은 곱의 부동소수 절사 오차 방지), 원 미만은 아래에서 버림
 
-    if 기타무형:
+    비망가액 = min(_x(acquisition_cost) * _x(상각종료_비망가액["비율"]), 상각종료_비망가액["한도"])
+    상각종료상한 = max(0, 기초세무상미상각 - 비망가액)
+    정액기준 = 세무상취득가액 if 실제방법 == "정액법" else None
+    기준구분 = "취득가액" if 실제방법 == "정액법" else "기초미상각"
+    정액상한 = False
+    생산량내역 = None
+    if 생산량비례:
+        try:
+            ratio, 생산량내역 = _production_depreciation(
+                production_units, asset_class, method_change, 방법전환, tax_action_date,
+                세무상취득가액, 기초세무상미상각, 당기즉시상각의제)
+        except (ValueError, TypeError, OverflowError) as exc:
+            return _depreciation_error("production_units, tax_action_date 또는 method_change", str(exc))
+        기준구분 = 생산량내역["기준금액_구분"]
+        최종상각률 = float(ratio)
+        범위액 = min(max(0, _x(생산량내역["기준금액"]) * ratio), 상각종료상한)
+        판단_목록.append({"항목": "생산량비례법", "결론": f"{기준구분} 기준",
+                          "근거": 생산량내역["적용조문"], "이유": "당기 생산량을 기준예정량으로 나눈 비율"})
+    elif 기타무형:
         from fractions import Fraction as _F
         범위액 = max(0, _x(세무상취득가액) * _F(1, n) * 월할계수)
         if 범위액 > max(0, 기초세무상미상각):   # 5년(신고 내용연수) 균등 — 누계가 취득가액을 넘지 않게 미상각잔액에서 멈춤
@@ -1888,9 +2100,20 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
             판단_목록.append({"항목": "상각범위액 상한", "결론": f"세무상 미상각잔액 {기초세무상미상각:,}원에서 멈춤",
                               "근거": "법인세법 시행령 제26조①9호·④6호", "이유": "균등 상각 누계는 취득가액 이내"})
     elif 실제방법 == "정액법":
-        범위액 = max(0, _x(세무상취득가액) * _x(최종상각률) * 월할계수)
+        if 방법전환:
+            if 방법변경["변경연도"]:
+                정액기준, 기준구분 = 기초세무상미상각, "기초미상각"
+            else:
+                try:
+                    정액기준 = _changed_depreciation_base(method_change) + 당기즉시상각의제
+                except ValueError as exc:
+                    return _depreciation_error("method_change.change_year_tax_base", str(exc))
+                기준구분 = "변경연도"
+        범위액 = max(0, _x(정액기준) * _x(최종상각률) * 월할계수)
+        정액상한 = bool(방법변경 or 연수변경 or 범위액 > 기초세무상미상각)
+        if 정액상한:
+            범위액 = min(범위액, 상각종료상한)
     else:  # 정률법 — 영 제26조⑥⑦: 잔존가액 5%를 미리 빼지 않음
-        비망가액 = min(_x(acquisition_cost) * _x(정률법_잔존가액_비율), 1000)
         # 기본 상각범위액 = 기초 미상각잔액 × 상각률 × 월할 (잔존가액 차감 없음)
         기본범위액 = max(0, _x(기초세무상미상각) * _x(최종상각률) * 월할계수)
         # 미상각잔액 − 기본범위액 ≤ 취득가액×5% 가 처음 되는 해 → 잔존가액(5%) 가산 (영 제26조⑥)
@@ -1902,7 +2125,7 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
         상한 = 기초세무상미상각 - 비망가액
         범위액 = max(0, min(기본범위액, 상한))
 
-    범위액 = int(범위액)  # 원 미만 버림
+    범위액 = _floor(범위액)
 
     # ── 회사계상액 ────────────────────────────────────────────────
     회사계상액 = booked_depreciation + 당기즉시상각의제
@@ -1953,11 +2176,15 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
     손금불산입 = sum(v for k, v in 처분별.items() if k != "△유보")
 
     # ── 계산 근거 판단 ──────────────────────────────────────────
+    if 방법변경:
+        방법변경["기준금액_구분"] = 기준구분
     계산_근거 = []
-    계산_근거.append({"항목": "상각범위액(정액법)" if 실제방법 == "정액법" else "상각범위액(정률법)",
+    계산_근거.append({"항목": f"상각범위액({실제방법})",
                       "금액": 범위액,
                       "산식": (f"({세무상취득가액:,}) × 1/{n} × {사용월수}/{12} (기타 무형자산)" if 기타무형 else
-                               f"({세무상취득가액:,}) × {최종상각률} × {사용월수}/{12}"
+                               f"기준금액 {생산량내역['기준금액']:,} × {생산량내역['당기생산량']} ÷ {생산량내역['분모_기준예정량']} (비망가액 상한 적용)"
+                               if 생산량비례 else
+                               f"({정액기준:,}) × {최종상각률} × {사용월수}/{12}"
                                if 실제방법 == "정액법" else
                                f"기초 미상각잔액 {기초세무상미상각:,} × 상각률 {최종상각률} × {사용월수}/{12} (잔존가액 5% 사전차감 없음, 상각 종료 시 비망가액 적용, 영 제26조⑥⑦)")})
 
@@ -1977,6 +2204,13 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
     }
     계산 = {
         "상각방법": 실제방법,
+        "상각방법_변경": 방법변경,
+        "내용연수_변경": 연수변경,
+        "정액법_적용기준액": 정액기준,
+        "정액법_상각종료_상한적용": 정액상한,
+        "생산량비례_내역": 생산량내역,
+        "비망가액": float(비망가액),
+        "정률법_잔존가액": float(_x(acquisition_cost) * _x(정률법_잔존가액_비율)),
         "상각률": 최종상각률,
         "사용월수": 사용월수,
         "즉시상각의제액": 당기즉시상각의제,
