@@ -57,7 +57,8 @@ def _role(table, name):
 
 def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, prior_year_supplies=None, prepaid_assessed=0,
                           business_start=None, closed_on=None, entertainment_venue=False,
-                          business_type_before_202107=None, annualize=None):
+                          business_type_before_202107=None, annualize=None,
+                          e_filing=False, filed_on=None, e_invoice_count=0, e_invoice_credit_used=0):
     원장규칙 = vocab.rule("간이과세자_원장항목", year)
     공급표, 매입표 = 원장규칙.get("공급", {}), 원장규칙.get("매입", {})
     구규칙 = vocab.rule_on("간이과세자_납부세액", min(year * 10000 + 630, 20210630))
@@ -177,6 +178,15 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
         수취공제_적용, 의제공제_적용, 카드공제_적용 = 수취공제, 의제공제, 카드공제
         공제합계 = min(수취공제 + 의제공제 + 카드공제, 납부세액)       # 구 제63조제5항
         공제후 = 납부세액 - 공제합계
+    electronic = e_filing or e_invoice_count
+    if electronic:
+        from .calc_vat import SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, simplified_electronic_credits
+
+        전자신고공제, 전자발급공제 = simplified_electronic_credits(
+            year, max(0, 공제후), e_filing, filed_on, e_invoice_count, e_invoice_credit_used,
+        )
+        공제합계 += 전자신고공제 + 전자발급공제
+        공제후 -= 전자신고공제 + 전자발급공제
     차가감 = 공제후 + 미수취가산세 - 예정고지
     환급 = max(0, -차가감)
 
@@ -206,6 +216,10 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
                 + (f" + 2021.7.1. 이후 {카드[_H2]:,}원 × {카드율_신 * 100:.1f}%" if 두반기 else "") + f", 연 한도 {카드한도:,}원)",
          "근거": "부가가치세법 제46조제1항(그해 시행본)" + (", 법률 제17653호 부칙 제8조" if 두반기 else "")},
         {"항목": "대손세액공제", "결론": "적용 없음 (제45조 대손세액공제는 일반과세자 납부세액 공제)", "근거": "부가가치세법 제45조제1항"},
+        *([
+            {"항목": "전자신고세액공제", "결론": f"{전자신고공제:,}원", "근거": SIMPLIFIED_E_FILING_BASIS},
+            {"항목": "전자세금계산서발급세액공제", "결론": f"{전자발급공제:,}원", "근거": SIMPLIFIED_E_INVOICE_BASIS},
+        ] if electronic else []),
         {"항목": "공제합계", "결론": f"{공제합계:,}원 (납부세액 {납부세액_적용:,}원 한도)", "근거": "부가가치세법 제63조제5항(2021.7.1. 전 시행본)"},
         {"항목": "공제후세액", "결론": f"{공제후:,}원", "근거": "부가가치세법 제63조제5항(2021.7.1. 전 시행본)"},
         {"항목": "세금계산서미수취가산세",
@@ -231,7 +245,9 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
         + (f" + {수취[_H2]:,} × {수취율_신}" if 두반기 else "") + f" = {수취공제:,}원",
         f"의제매입세액공제 = " + (f"{농산물[_H1]:,} × {의제율[0]}/{의제율[1]} = {의제공제:,}원" if 의제율 else "0원"),
         f"신용카드매출전표등발급세액공제 = min({카드[_H1]:,} × {카드율_구}" + (f" + {카드[_H2]:,} × {카드율_신}" if 두반기 else "") + f", {카드한도:,}) = {카드공제:,}원",
-        f"공제합계 = min({수취공제:,} + {의제공제:,} + {카드공제:,}, {납부세액:,})" + (" → 납부의무 면제라 납부세액·공제 0" if 면제 else f" = {공제합계:,}원"),
+        f"공제합계 = min({수취공제:,} + {의제공제:,} + {카드공제:,}"
+        + (f" + 전자신고 {전자신고공제:,} + 전자발급 {전자발급공제:,}" if electronic else "")
+        + f", {납부세액:,})" + (" → 납부의무 면제라 납부세액·공제 0" if 면제 else f" = {공제합계:,}원"),
         f"차가감납부세액 = {공제후:,} + {미수취가산세:,} − {예정고지:,} = {차가감:,}원",
         "원 미만: 규정이 없어 납부세액·공제액·가산세 각 금액에서만 버림",
     ]
@@ -239,6 +255,7 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
         "판단": 판단,
         "계산": {"과세표준": 과세표준, "부가가치율": 구율, **({"부가가치율_2021하반기": 신율} if 두반기 else {}),
                "납부세액": 납부세액_적용, "세금계산서등수취세액공제": 수취공제_적용, "신용카드매출전표등발급세액공제": 카드공제_적용,
+               **({"전자신고세액공제": 전자신고공제, "전자세금계산서발급세액공제": 전자발급공제} if electronic else {}),
                "의제매입세액공제": 의제공제_적용, "공제합계": 공제합계, "공제후세액": 공제후, "세금계산서미수취가산세": 미수취가산세},
         "결과": {"납부의무면제": 면제, "예정부과세액_공제": 예정고지, "차가감납부세액": 차가감, "환급세액": 환급,
                **({"면제판정_공급대가": 면제판정, "환산_개월수": 환산개월} if 환산개월 else {})},
