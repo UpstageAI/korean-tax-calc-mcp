@@ -1,5 +1,5 @@
 """10/28 프론티어 모델 점검에서 나온 수정의 회귀 테스트. 작성 Claude 2026-10-28."""
-import json, os, tempfile
+import json
 import openpyxl
 from tests._helpers import call as c
 
@@ -26,12 +26,11 @@ def test_withheld_default_keeps_separate_taxation():
     assert r["결과"]["합산액"] == 0
 
 
-def test_form_keeps_traditional_market_ratio_with_zero_spending():
-    with tempfile.TemporaryDirectory() as d:
-        r = c("export_workbook", {"title": "t", "output_dir": d, "calls": [{"label": "x", "tool": "entertainment_adjustment",
-              "args": {"year": 2025, "sme": True, "revenue": {"매출액": 15000000000}, "ledger": [{"항목": "카드", "금액": 93000000}]}}]})
-        ws = openpyxl.load_workbook(r["결과"]["파일"])["별지23(갑) 기업업무추진비"]
-        assert "전통시장등비율" in str(ws["D25"].value)
+def test_form_keeps_traditional_market_ratio_with_zero_spending(tmp_path, workbook_work_dir):
+    r = c("export_workbook", {"title": "t", "output_dir": str(tmp_path), "calls": [{"label": "x", "tool": "entertainment_adjustment",
+          "args": {"year": 2025, "sme": True, "revenue": {"매출액": 15000000000}, "ledger": [{"항목": "카드", "금액": 93000000}]}}]})
+    ws = openpyxl.load_workbook(r["결과"]["파일"])["별지23(갑) 기업업무추진비"]
+    assert "전통시장등비율" in str(ws["D25"].value)
 
 
 def test_deemed_input_preliminary_return_skips_limit():

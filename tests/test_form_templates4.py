@@ -5,6 +5,9 @@ import pytest
 from korean_tax_calc_mcp.forms_workbook import cross_fallback_value, load_templates
 from test_form_templates import CALLS, build, c
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 ENT = next(x for x in CALLS if x["tool"] == "entertainment_adjustment")
 
 

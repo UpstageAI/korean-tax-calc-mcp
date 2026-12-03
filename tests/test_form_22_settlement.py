@@ -9,6 +9,9 @@
 import openpyxl, pytest
 from test_form_templates import build, c, recalc
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 SHEET = "부가 별지22 공제받지못할매입세액"
 BLDG = {"항목": "신축 건물", "총공통매입세액": 60_000_000, "면적": {"과세": 650, "면세": 350}, "기불공제": 13_200_000}
 ARGS = {"year": 2026, "period": "2기", "filing": "확정", "supplies": {}, "ledger": [], "settlements": [BLDG]}

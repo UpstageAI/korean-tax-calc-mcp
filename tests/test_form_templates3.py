@@ -5,6 +5,9 @@ import pytest
 from test_form_templates import CALLS, build, recalc, c
 from tests._recalc import recalc_available
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 V22, V63, V64, IDIV, IWAGE = ("부가 별지22 공제받지못할매입세액", "부가 계산근거 공통사용재화", "부가 계산근거 일괄양도",
                               "종소 배당·이자소득명세서", "종소 근로소득명세서")
 
