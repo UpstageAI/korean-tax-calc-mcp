@@ -8648,12 +8648,12 @@ def bundled_supply_split(total_price: WON,
 @_guard
 def depreciation_adjustment(
     year: YEAR,
-    method: Annotated[Literal["정액법", "정률법", "무신고"], Field(description="신고한 상각방법. 신고하지 않았으면 '무신고'(asset_class로 법정 방법 결정)")],
+    method: Annotated[Literal["정액법", "정률법", "생산량비례법", "무신고"], Field(description="신고한 상각방법. 신고하지 않았으면 '무신고'(asset_class로 법정 방법 결정)")],
     acquisition_cost: Annotated[int, Field(description="기말 재무상태표상 취득가액(원, 자산으로 처리한 자본적 지출 포함)", ge=0)],
     booked_depreciation: Annotated[int, Field(description="당기 손익계산서 감가상각비(회사계상, 원)", ge=0)],
     useful_life: Annotated[int | None, Field(description="신고내용연수(무신고면 기준내용연수, 2~60년) — 시행규칙 별표4 상각률을 고름. 기타무형자산은 연 단위로 신고한 기업회계기준 내용연수(별표4 미적용)")] = None,
     rate: Annotated[float | None, Field(description="상각률을 직접 줄 때(소수, 예: 0.259). useful_life와 함께 주면 별표4와 같아야 함", gt=0, lt=1)] = None,
-    asset_class: Annotated[Literal["건축물", "건축물외_유형자산", "무형자산", "기타무형자산"] | None, Field(description="자산 구분 — 무신고 법정 방법(영 제26조제4항)과 정률법 허용 여부 판단. '기타무형자산'은 영 제24조제1항제2호차목(그 밖에 가목~자목과 유사한 무형자산, 2025.2.28.이 속하는 사업연도부터): method='정액법'+useful_life면 신고 내용연수 경과월수 비례(영 제26조제1항제9호), '무신고'면 5년 균등(제26조제4항제6호)")] = None,
+    asset_class: Annotated[Literal["건축물", "건축물외_유형자산", "무형자산", "기타무형자산", "광업권", "폐기물매립시설", "광업용_유형자산"] | None, Field(description="자산 구분 — 무신고 법정 방법(영 제26조제4항)과 정률법 허용 여부 판단. '기타무형자산'은 영 제24조제1항제2호차목(그 밖에 가목~자목과 유사한 무형자산, 2025.2.28.이 속하는 사업연도부터): method='정액법'+useful_life면 신고 내용연수 경과월수 비례(영 제26조제1항제9호), '무신고'면 5년 균등(제26조제4항제6호)")] = None,
     accumulated_dep_begin: Annotated[int | None, Field(description="기초(전기말) 재무상태표상 감가상각누계액(원)", ge=0)] = None,
     accumulated_dep_end: Annotated[int | None, Field(description="기말 재무상태표상 감가상각누계액(원, 당기 감가상각비 포함)", ge=0)] = None,
     expensed_capex: Annotated[int, Field(description="당기 수선비 등 비용으로 처리한 자본적 지출(원)", ge=0)] = 0,
@@ -8667,13 +8667,17 @@ def depreciation_adjustment(
     fy_end: Annotated[str | None, Field(description="사업연도 종료일(YYYY-MM-DD), 생략하면 year-12-31")] = None,
     tax_exempt: Annotated[bool, Field(description="당기 법인세를 면제·감면받았는지(영 제30조 감가상각의제)")] = False,
     observed_disallowed: Annotated[int | None, Field(ge=0, description="역산할 때만 입력: 관측한 당기 상각부인액(원). prior_book_value 필수. expensed_capex·repair_total은 생략")] = None,
+    method_change: Annotated[dict | None, Field(description="상각방법 변경 {prior_method, approved?=true, reason?, is_change_year?=true, change_year_tax_base?, change_year_remaining_estimated?}. 변경연도 기준액에서 당기 즉시상각의제는 제외")] = None,
+    useful_life_change: Annotated[dict | None, Field(description="내용연수 변경 {prior_useful_life, approved?=true, reason?(부식마모|가동률증가|신기술|가동률감소|KIFRS최초|기준내용연수변경), base_useful_life?, book_useful_life?, prior_change_fy_end?}")] = None,
+    production_units: Annotated[dict | None, Field(description="생산량비례법에 필수 {current_output, total_estimated, prior_cumulative_output?=0, unit_basis?(광구|폐기물매립시설)}. 단위 통일")] = None,
+    tax_action_date: Annotated[str | None, Field(description="광구에 영 제26조제2항제3호가목 적용 시 필수. 과세표준·세액 신고·결정·경정일(YYYY-MM-DD), 2026-02-27부터 개정 산식")] = None,
 ) -> dict:
     """Corporate tax depreciation adjustment: depreciation limit vs book depreciation per asset (감가상각 시부인).
     법인세 감가상각 시부인 — 개별 자산별 상각범위액과 회사계상액 비교(법인세법 제23조, 시행령 제26조·제28조·제30조·제31조·제32조).
 언제: 감가상각비 세무조정(상각부인액·시인부족액·전기 부인액 추인·감면법인 의제상각)과 세무상 미상각잔액을 구할 때.
 입력:
-  year — 사업연도(2016~2026), method — 정액법|정률법|무신고(asset_class 필요).
-  useful_life 또는 rate — 내용연수(별표4 상각률) 또는 상각률.
+  year — 사업연도(2016~2026), method — 정액법|정률법|생산량비례법|무신고(asset_class 필요).
+  useful_life 또는 rate — 내용연수(별표4 상각률) 또는 상각률. 생산량비례법은 asset_class(광업권·폐기물매립시설·광업용_유형자산)와 production_units를 입력.
   acquisition_cost·booked_depreciation — 기말 취득가액·당기 감가상각비.
   accumulated_dep_begin 또는 accumulated_dep_end — 기초 또는 기말 감가상각누계액.
   expensed_capex·repair_total·periodic_repair·prior_book_value — 비용 처리한 자본적 지출과 즉시상각의제 예외 판단(600만원·2019년까지 300만원 미만, 직전 장부가액 5% 미만, 3년 미만 주기 수선).
@@ -8682,6 +8686,8 @@ def depreciation_adjustment(
   in_service_date — 기중 취득·사용개시일(월할, 1개월 미만은 1개월).
   fy_start·fy_end — 사업연도(12개월만 지원).
   tax_exempt — 법인세 면제·감면 여부.
+  method_change·useful_life_change — 변경 전 방법·연수와 승인 여부. method·useful_life에는 변경 후 값 입력.
+  tax_action_date — 광구의 영 제26조제2항제3호가목 적용일(신고·결정·경정일).
   observed_disallowed — 수선비 역산. 한 자산의 당기 수선비 전액을 손비로 계상하고 예외 적용 전 자본적 성격인 경우,
     순방향 시부인과 일치하는 수선비의 원 단위 범위를 반환한다. prior_book_value 필수, expensed_capex·repair_total 생략.
     유일한 금액 또는 가능한 범위(주기적 수선으로 상한이 없으면 가능_최대=null)를 반환하며, 일치하는 금액이 없으면 해 없음을 표시한다.
@@ -8690,9 +8696,19 @@ def depreciation_adjustment(
   그 전 사업연도, 무신고분의 사업연도 중 사용개시(월할 방법 미확정)는 범위 밖으로 돌려줌.
 결과: 세무조정(상각부인액 유보, 추인·감가상각의제 △유보)·상각범위액·회사계상액·기말 상각부인누계액·세무상 미상각잔액·판단·근거. 사실이 빠지거나 맞지 않으면 error와 필요 입력을 돌려주고 계산하지 않음."""
     if observed_disallowed is not None:
+        if (
+            method == "생산량비례법"
+            or (method == "무신고" and asset_class in C._PRODUCTION_METHODS)
+            or any(value is not None for value in (
+                method_change, useful_life_change, production_units, tax_action_date,
+            ))
+        ):
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": ["상각방법·내용연수 변경 및 생산량비례법 입력은 정방향 시부인에서 지원합니다"],
+                    "필요 입력": ["observed_disallowed 생략"]}
         if prior_book_value is None or expensed_capex != 0 or repair_total is not None:
             raise ValueError("수선비 역산에는 prior_book_value 필요, expensed_capex·repair_total 생략")
-        if asset_class in ("무형자산", "기타무형자산"):
+        if asset_class in ("무형자산", "기타무형자산", "광업권"):
             raise ValueError("수선비 역산은 유형자산 지원")
         if in_service_date and not (fy_start or f"{year}-01-01") <= in_service_date <= (fy_end or f"{year}-12-31"):
             raise ValueError("사용 개시일은 해당 사업연도 중 날짜")
@@ -8709,7 +8725,8 @@ def depreciation_adjustment(
                                    accumulated_dep_begin, accumulated_dep_end,
                                    expensed_capex, repair_total, periodic_repair,
                                    prior_book_value, prior_deemed_capex, prior_disallowed,
-                                   in_service_date, fy_start, fy_end, tax_exempt)
+                                   in_service_date, fy_start, fy_end, tax_exempt,
+                                   method_change, useful_life_change, production_units, tax_action_date)
     if "error" in r:
         return r
     # r = {"결과": {...}, "계산": {...}, "판단": [...], "산식": [...]}
@@ -8730,12 +8747,23 @@ def depreciation_adjustment(
     기초감가상각누계액 = calc_data["기초 감가상각누계액"]
     즉시상각의제 = calc_data["즉시상각의제액"]
     is_정액법 = (methodName == "정액법")
+    생산량내역 = calc_data["생산량비례_내역"]
+    연수변경 = calc_data["내용연수_변경"]
+    적용연수 = 연수변경["변경전"] if 연수변경 and not 연수변경["승인"] else useful_life
+    if 생산량내역:
+        상각률_설명 = "당기 생산량 ÷ 기준예정량"
+        사용월수_설명 = "생산량비례법은 월할 미적용"
+    else:
+        상각률_설명 = f"적용 상각률 ({상각률})"
+        if 적용연수 is not None:
+            상각률_설명 += f" — 적용 내용연수 {적용연수}년"
+        사용월수_설명 = f"월할 상각 월수 ({사용월수}개월) — 사업연도 12개월"
 
     계산식_입력 = [
-        {"이름": "정액법여부", "값": is_정액법, "설명": f"상각방법이 정액법이면 TRUE, 정률법·무신고(정률법)이면 FALSE"},
+        {"이름": "정액법여부", "값": is_정액법, "설명": "실제 적용한 상각방법이 정액법이면 TRUE"},
         {"이름": "취득가액", "값": acquisition_cost, "설명": "기말 재무상태표상 취득가액(원, 자본적 지출 포함)"},
-        {"이름": "상각률", "값": 상각률, "설명": f"시행규칙 별표4 상각률 ({상각률}) — 내용연수 {useful_life or '직접입력'}년"},
-        {"이름": "사용월수", "값": 사용월수, "설명": f"월할 상각 월수 ({사용월수}개월) — 사업연도 12개월"},
+        {"이름": "상각률", "값": 상각률, "설명": 상각률_설명},
+        {"이름": "사용월수", "값": 사용월수, "설명": 사용월수_설명},
         {"이름": "연간월수", "값": 12, "설명": "연간 월수(기준)"},
         {"이름": "기초감가상각누계", "값": 기초감가상각누계액, "설명": f"기초 감가상각누계액 = {기초감가상각누계액:,}원"},
         {"이름": "전기부인누계", "값": prior_disallowed, "설명": f"전기말 상각부인누계액(유보 잔액) = {prior_disallowed:,}원"},
@@ -8770,15 +8798,69 @@ def depreciation_adjustment(
          "값": result_data["시인부족액"],
          "설명": "MAX(상각범위액 − 회사계상액, 0) — 시인부족액"},
         {"이름": "전기부인액_추인",
-         "식": "MIN(시인부족액,전기부인누계)",
+         "식": "MIN(시인부족액,MAX(전기부인누계,0))",
          "값": result_data["전기부인액_추인"],
-         "설명": "MIN(시인부족액, 전기부인누계) — 전기 상각부인액 추인 (△유보, 영 제32조①)"},
+         "설명": "시인부족액과 양수인 전기부인누계 중 작은 금액을 추인 (△유보, 영 제32조①)"},
     ]
 
-    return {"결과": result_data, "계산": calc_data, "판단": 판단_data,
-            "근거": "법인세법 제23조, 시행령 제26조·제28조·제30조·제31조·제32조, 시행규칙 별표 4",
-            "산식": 산식_data,
-            "계산식_입력": 계산식_입력, "계산식": 계산식}
+    범위단계 = 계산식[2]
+    미상각_수식 = "정률법_기초미상각잔액"
+    상한_수식 = f"MAX({미상각_수식}-비망가액,0)"
+    방법변경 = calc_data["상각방법_변경"]
+    정액상한 = calc_data["정액법_상각종료_상한적용"]
+    if 생산량내역 or 정액상한 or methodName == "정률법":
+        계산식_입력.append({"이름": "비망가액", "값": calc_data["비망가액"], "설명": "영 제26조⑦ 상각종료 비망가액"})
+    기준액_수식 = {
+        "취득가액": "정액법_취득가액",
+        "기초미상각": 미상각_수식,
+        "변경연도": "변경연도_기준액 + 즉시상각의제",
+    }
+    if (생산량내역 or 방법변경 or {}).get("기준금액_구분") == "변경연도":
+        계산식_입력.append({"이름": "변경연도_기준액", "값": method_change["change_year_tax_base"],
+                         "설명": "변경 시점 기준액(당기 즉시상각의제 제외)"})
+    if 생산량내역:
+        for 이름 in ("당기생산량", "총예정량", "변경전_누적생산량"):
+            계산식_입력.append({"이름": 이름, "값": 생산량내역[이름], "설명": 이름})
+        구분 = 생산량내역["기준금액_구분"]
+        분모_수식 = "총예정량"
+        if 구분 == "기초미상각":
+            분모_수식 = "총예정량 - 변경전_누적생산량"
+        elif 구분 == "변경연도":
+            분모_수식 = "변경시점_잔존예정량"
+            계산식_입력.append({"이름": 분모_수식, "값": method_change["change_year_remaining_estimated"],
+                             "설명": "변경 시점의 잔존예정량"})
+        계산식[2:2] = [
+            {"이름": "생산량비례_기준액", "식": 기준액_수식[구분], "값": 생산량내역["기준금액"], "설명": "생산량비례법 기준금액"},
+            {"이름": "기준예정량", "식": 분모_수식, "값": 생산량내역["분모_기준예정량"], "설명": "생산량비례법 산식의 분모"},
+        ]
+        범위단계.update(식=f"ROUNDDOWN(MIN(MAX(0,생산량비례_기준액*당기생산량/기준예정량),{상한_수식}),0)",
+                    설명=생산량내역["적용조문"])
+    elif 정액상한:
+        구분 = 방법변경["기준금액_구분"] if 방법변경 else "취득가액"
+        계산식.insert(2, {"이름": "정액법_적용기준액", "식": 기준액_수식[구분],
+                         "값": calc_data["정액법_적용기준액"], "설명": "정액법 적용 기준액"})
+        범위단계.update(식=f"ROUNDDOWN(MIN(MAX(0,정액법_적용기준액*상각률*사용월수/연간월수),{상한_수식}),0)",
+                    설명="정액법 상각범위액에 비망가액 상한 적용(영 제26조⑦)")
+    elif methodName == "정률법":
+        계산식_입력.append({"이름": "정률법_잔존가액", "값": calc_data["정률법_잔존가액"],
+                         "설명": "영 제26조⑥ 가산 판정용 취득가액의 5%"})
+        기본액 = f"MAX(0,{미상각_수식}*상각률*사용월수/연간월수)"
+        가산액 = f"IF({미상각_수식}-{기본액}<=정률법_잔존가액,정률법_잔존가액,0)"
+        범위단계.update(식=f"ROUNDDOWN(MIN({기본액}+{가산액},{상한_수식}),0)",
+                    설명="정률법 기본액에 잔존가액 가산 조건과 비망가액 상한 적용(영 제26조⑥·⑦)")
+    elif asset_class == "기타무형자산":
+        적용연수 = 5 if method == "무신고" else 적용연수
+        계산식_입력.append({"이름": "적용내용연수", "값": 적용연수, "설명": "기타 무형자산 적용 내용연수"})
+        범위단계.update(식=f"ROUNDDOWN(MIN(정액법_취득가액*사용월수/(연간월수*적용내용연수),MAX({미상각_수식},0)),0)",
+                    설명="기타 무형자산의 경과월수 비례액과 기초 미상각잔액 중 작은 금액")
+
+    근거 = "법인세법 제23조, 시행령 제26조·제28조·제30조·제31조·제32조, 시행규칙 별표 4"
+    if method_change is not None:
+        근거 += ", 법인세법 시행령 제27조"
+    if useful_life_change is not None:
+        근거 += ", 법인세법 시행령 제29조"
+    return _ok(result_data, 근거, 계산=calc_data, 판단=판단_data, 산식=산식_data,
+               계산식_입력=계산식_입력, 계산식=계산식)
 
 
 # ── 끝에서 끝까지: 퇴직급여충당금·확정급여형 퇴직연금충당금 세무조정 ──
@@ -12775,6 +12857,9 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "결손금": ["income_loss_offset", "loss_carryforward_limit"], "이월결손금": ["loss_carryforward_limit", "income_loss_offset"],
     "연금저축": ["pension_account_withdrawal", "pension_income"], "연금수령한도": ["pension_account_withdrawal"], "IRP": ["pension_account_withdrawal"],
     "퇴직금": ["retirement_income_tax", "retirement_allowance_adjustment"], "퇴직소득": ["retirement_income_tax"],
+    "내용연수 변경": ["depreciation_adjustment"], "상각방법 변경": ["depreciation_adjustment"],
+    "감가상각 변경": ["depreciation_adjustment"], "생산량비례법 변경": ["depreciation_adjustment"],
+    "depreciation method change": ["depreciation_adjustment"], "units of production": ["depreciation_adjustment"],
     "감가상각": ["depreciation_adjustment"], "수선비 역산": ["depreciation_adjustment"], "즉시상각의제": ["depreciation_adjustment"], "대손": ["bad_debt_adjustment", "bad_debt_allowance", "vat_bad_debt_credit"],
     "재고자산": ["inventory_valuation_adjustment"], "업무용승용차": ["business_car_expense"], "법인차": ["business_car_expense"],
     "기부금": ["donation_limit"], "최저한세": ["minimum_tax", "minimum_tax_adjustment"], "외국납부세액": ["foreign_tax_credit"],

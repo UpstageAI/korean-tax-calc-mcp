@@ -1873,6 +1873,24 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
                 same = next((t for t in 템플릿_목록 if t["key"] == ref_key and t["call_idx"] == tinfo["call_idx"]), None)
                 if same is not None:
                     cross_this[(ref_key, ref_id)] = (same["sheet"], all_slots[ref_key][ref_id][1])
+            if tkey in _dep_keys and "상각범위액" in input_map:
+                # 별지20과 계산 시트가 같은 상각범위액 수식을 참조한다.
+                prefix = f"호출{tinfo['call_idx'] + 1}_"
+                formulas = {"⑲" if tkey == "별지20정액" else "㉒": f"={prefix}상각범위액"}
+                if tkey == "별지20정액" and "정액법_적용기준액" in input_map:
+                    formulas["⑯"] = (
+                        f"=ROUNDDOWN(MAX(0,{prefix}정액법_적용기준액*"
+                        "[입력.상각률]*[입력.사용월수]/[입력.연간월수]),0)"
+                    )
+                if "생산량비례_기준액" in input_map:
+                    formulas["⑭"] = (
+                        f"=ROUNDDOWN(MAX(0,{prefix}생산량비례_기준액*"
+                        f"[입력.당기생산량]/{prefix}기준예정량),0)"
+                    )
+                tpl = {**tpl, "slots": [
+                    {**slot, "f": formulas[slot["id"]]} if slot["id"] in formulas else slot
+                    for slot in tpl["slots"]
+                ]}
             try:
                 _info = render_form_sheet(ws, tpl, form_res, input_map,
                                           sheet_name_map, slot_map_all, cross_this, tkey,
