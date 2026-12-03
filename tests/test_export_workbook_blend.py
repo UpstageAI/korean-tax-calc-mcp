@@ -365,11 +365,13 @@ def test_description_first_sentence_says_statutory_forms_and_where():
     assert "언제:" in tool.description and "입력:" in tool.description
     for name in ("scenarios", "sources", "issues", "extra_sheets", "actions", "key_figures"):
         assert name in tool.parameters["properties"] and f"{name}" in tool.description
-    registered_names = {t.name for t in S.mcp._tool_manager.list_tools()}
+    names = [t.name for t in S.mcp._tool_manager.list_tools()]
+    registered_names = set(names)
+    assert names
+    assert len(names) == len(registered_names)
     assert "national_tax_refund_interest" in registered_names
     assert "registration_license_tax" in registered_names
     assert "vehicle_ownership_tax" in registered_names
-    assert len(S.mcp._tool_manager.list_tools()) == 150
 
 
 def test_instructions_tell_to_build_then_verify_for_workings():

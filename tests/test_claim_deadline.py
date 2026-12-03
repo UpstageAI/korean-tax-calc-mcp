@@ -10,6 +10,7 @@
 """
 import asyncio
 import json
+import pathlib
 import re
 
 from korean_tax_calc_mcp import server as S
@@ -219,11 +220,13 @@ def test_assessment_limitation_description_reads_as_text():
     assert "제26조의2제1항·제2항·제4항" in t.description
 
 
-def test_readme_tool_count_matches():
-    n = len(asyncio.run(S.mcp.list_tools()))
-    import pathlib
+def test_readme_has_no_tool_count():
     root = pathlib.Path(__file__).resolve().parents[1]
-    assert f"<summary><b>도구 전체 ({n}개)</b></summary>" in (root / "README.md").read_text(encoding="utf-8")
-    assert f"<summary><b>All tools ({n})</b></summary>" in (root / "README-EN.md").read_text(encoding="utf-8")
-    assert f"{n} tools" in (root / "server.json").read_text(encoding="utf-8")
-    assert "`refund_claim_deadline`" in (root / "README.md").read_text(encoding="utf-8")
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert not re.search(
+        r"\d+\s*tools\b|도구\s*\d+\s*개|도구 전체\s*\(\d+\s*개\)|\d+\s*개는 생성형",
+        readme,
+        re.IGNORECASE,
+    )
+    assert "<summary><b>도구 전체</b></summary>" in readme
+    assert "`refund_claim_deadline`" in readme
