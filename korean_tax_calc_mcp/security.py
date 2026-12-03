@@ -13,15 +13,16 @@ def workspace_path(path, *, allow_local_absolute=False):
     if HTTP_MODE.get():
         raise ValueError("HTTP 모드에서는 서버 파일 경로를 사용할 수 없습니다")
     configured = os.environ.get("KTCM_WORK_DIR")
-    requested = Path(path)
-    if allow_local_absolute and not configured and requested.is_absolute():
-        return requested.resolve()
+    requested = Path(path).expanduser()
     root = Path(configured or ".").expanduser().resolve()
     if not configured and root.parent == root:
         root = (Path.home() / "korean-tax-calc-mcp").resolve()
-    resolved = (root / requested.expanduser()).resolve()
+    resolved = (root / requested).resolve()
     if not resolved.is_relative_to(root):
-        raise ValueError("허용 작업 폴더 밖의 경로입니다")
+        raise ValueError(
+            "허용 작업 폴더 밖의 경로는 사용할 수 없습니다. "
+            "KTCM_WORK_DIR 환경 변수로 작업 폴더를 지정해 주세요."
+        )
     return resolved
 
 

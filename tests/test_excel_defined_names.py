@@ -4,6 +4,9 @@ import pytest
 from test_export_workbook_c import c, ENT, ADJ
 from test_export_workbook_f import DEMO
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 VALID = re.compile(r"^[가-힣A-Za-z_][가-힣A-Za-z0-9_.]*$")
 CELL_A1 = re.compile(r"^[A-Za-z]{1,3}[0-9]+$")
 CELL_R1C1 = re.compile(r"^[RrCc]$|^[Rr][0-9]*[Cc][0-9]*$")

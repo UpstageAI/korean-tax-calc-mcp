@@ -158,7 +158,7 @@ def test_each_judgment_item_once():
     assert len(names) == len(set(names)), names
 
 
-def test_form_sheet_not_used_for_new_inputs(tmp_path):
+def test_form_sheet_not_used_for_new_inputs(workbook_work_dir, tmp_path):
     # 부가근거64 틀은 토지·건물 전부 과세만 수식으로 맞음 → 새 입력을 쓰면 그 틀을 쓰지 않음
     from test_form_templates import build
     wb = openpyxl.load_workbook(build(tmp_path, [{"tool": "bundled_supply_split", "args": {"total_price": 240_000_000, "vat_included": False,

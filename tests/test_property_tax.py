@@ -23,6 +23,19 @@ def test_special_rate_and_urban_education_tax():
     assert "제110조제3항" in out["근거"]["과세표준상한"]
 
 
+@pytest.mark.parametrize(("price", "base", "tax"), [
+    (100_000_000, 43_000_000, 21_500),
+    (300_000_000, 129_000_000, 99_000),
+    (500_000_000, 220_000_000, 260_000),
+    (900_000_000, 405_000_000, 787_500),
+])
+def test_special_rate_each_bracket(price, base, tax):
+    result = calculate(price)["결과"]
+    assert result["1세대_1주택_특례세율_적용"]
+    assert result["과세표준"] == base
+    assert result["재산세_본세"] == tax
+
+
 @pytest.mark.parametrize(("price", "single", "base", "tax"), [
     # 3억 × 60% = 1.8억 → 195,000 + 3000만 × 0.25%.
     (300_000_000, False, 180_000_000, 270_000),

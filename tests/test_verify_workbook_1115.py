@@ -14,6 +14,9 @@ import pytest
 from korean_tax_calc_mcp import server as S
 from tests._helpers import call as c
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 DIV = dict(income_kind="배당", recipient_type="법인", residence_country="프랑스", year=2025, amount=40_000_000)
 NW, PEN = "nonresident_withholding", "withholding_late_payment_penalty"
 FILED = {**DIV, "treaty_rate": 0.15, "treaty_includes_local_tax": False}
@@ -235,8 +238,11 @@ def test_dotted_key_and_same_call_runs_once(made, monkeypatch):
 
 def test_description_and_registration():
     tools = {t.name: t for t in S.mcp._tool_manager.list_tools()}
-    assert {"residential_property_tax", "national_tax_refund_interest", "vehicle_ownership_tax"} <= tools.keys()
-    assert len(tools) == 148
+    assert "national_tax_refund_interest" in tools
+    assert "registration_license_tax" in tools
+    assert "vehicle_ownership_tax" in tools
+    assert len(tools) == 151
+    assert {"residential_property_tax", "credit_card_deduction"} <= tools.keys()
     d = tools["verify_workbook"].description
     first = d.splitlines()[0]
     assert first.startswith("After saving an Excel workbook (.xlsx file or spreadsheet — workings or a report) you built yourself, call this tool (직접 만든 엑셀 검산)") and "언제:" in d and "입력:" in d

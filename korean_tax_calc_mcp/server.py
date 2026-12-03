@@ -10,6 +10,7 @@ import math
 import os
 import re
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
@@ -43,6 +44,7 @@ from .engine import calc_property_tax as PT
 from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
 from .engine import calc_local_withholding_penalty as LWP
+from .engine import calc_registration_license as RL
 from .engine import calc_vehicle_tax as VT
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won, exact as _exact
 from .engine import inputs as _chk
@@ -4694,6 +4696,7 @@ def wage_income_tax(gross_pay: Annotated[int, Field(description="총급여(원, 
     """Employee earned income tax: wage deduction, calculated tax and determined tax (근로소득세).
     근로소득공제·산출세액·근로소득세액공제·결정세액(참고). 언제: 근로소득만 있는 근로자의 연말정산에서, 또는 '연봉 얼마면 세금 얼마'를 어림할 때.
 입력: 총급여(원, 비과세 제외) → gross_pay, 귀속연도(2016~2026) → year, 종합소득 과세표준(원, 모르면 생략) → tax_base.
+인적공제·신용카드 소득공제 등이 있으면 personal_deduction과 credit_card_deduction 등으로 계산해 근로소득금액에서 차감한 과세표준을 넣으세요.
 결과: 근로소득공제·근로소득금액·과세표준·산출세액·근로소득세액공제·결정세액(참고: 표준세액공제 13만 원만 적용)·지방소득세, 근거(소득세법 제47조제1항·제55조·제59조·제59조의4제9항). Wage income: employment income deduction, computed tax and wage tax credit."""
     ded = I.earned_deduction(gross_pay, year)
     income_amt = max(0, gross_pay - ded)
@@ -9947,6 +9950,57 @@ def special_tax_credit(
     )
 
 
+@mcp.tool(annotations=CALC)
+@_guard
+def credit_card_deduction(
+    year: Annotated[YEAR, Field(strict=True)],
+    gross_pay: Annotated[int, Field(ge=0, strict=True, description="해당 귀속연도 총급여액(원, 비과세 제외)")],
+    items: Annotated[list[dict] | None, Field(description=(
+        "항목별 원장. summary와 택일. 각 항목의 필수 키는 금액(원)과 수단(신용카드·직불카드·현금영수증·선불카드). "
+        "선택 키는 사용자(본인·배우자·직계존속·직계비속·형제자매·기타), 사용자_소득초과(bool), 타인_기본공제(bool), "
+        "구분(일반·전통시장·대중교통·도서공연·박물관미술관·신문·영화관·체육시설), 사용월(1~12), 설명, "
+        "항목성격(일반·병원비·취학전학원·교복·중고차·신차·국외사용·세금공과금·보험료·학교교육비·상품권·리스·"
+        "금융수수료·월세세액공제·기부금세액공제·면세점·사업비용·체육강습입회비). "
+        "사용월 필수: 2020년 적격 지출 전부, 2022년 대중교통, 2023년 전통시장. 총급여 7천만원 이하이면 "
+        "2018년 도서공연, 2019년 박물관미술관, 2023년 적격 문화 항목(영화관 포함), 2025년 체육시설도 필수."
+    ))] = None,
+    summary: Annotated[dict | None, Field(description=(
+        "적격 사용액(원) 집계. items와 택일. 기본 키는 신용카드·직불현금·전통시장·대중교통·문화체육"
+        "(2018년부터 총급여 7천만원 이하). 기간 키 금액은 기본 키에서 빼고 입력. "
+        "2020년 기본 키는 1~2월과 8~12월, 기간 키는 신용카드_3월·신용카드_4_7월·직불현금_3월·직불현금_4_7월·"
+        "문화체육_3월·문화체육_4_7월·전통시장_3_7월·대중교통_3_7월. "
+        "2022년 대중교통은 상반기, 대중교통_하반기는 하반기. 2023년 전통시장·문화체육은 1~3월, "
+        "전통시장_4_12월·문화체육_4_12월은 4~12월 적격분."
+    ))] = None,
+    prior_year_total: Annotated[Annotated[int, Field(ge=0, strict=True)] | None, Field(
+        description="직전연도 적격 사용액 합계(원). 2021·2022·2024년 증가분 공제용. 생략하면 이 증가분은 계산하지 않음"
+    )] = None,
+    prior_year_market: Annotated[Annotated[int, Field(ge=0, strict=True)] | None, Field(
+        description="2021년 전통시장사용분(원). 2022년 전통시장 증가분 공제용. 생략하면 이 증가분은 계산하지 않음"
+    )] = None,
+    eligible_children: Annotated[int, Field(ge=0, strict=True, description="2026년 자녀등 기본한도 가산 요건을 충족하는 인원")] = 0,
+) -> dict:
+    """Credit card deduction for employee income: credit/debit cards and cash receipts (신용카드 등 사용금액 소득공제).
+    연말정산 신용카드 등 사용금액 소득공제. 언제: 근로자의 신용카드·체크카드·현금영수증 사용액으로 소득공제를 계산할 때.
+    입력: 귀속연도(2016~2026), 총급여, 원장 또는 집계와 해당 연도의 소비증가분·자녀등 한도 자료.
+    결과: 소득공제액, 최저사용금액, 구분별 사용액·산출공제액과 제외 항목.
+    """
+    negative = _neg_err(
+        ("gross_pay", gross_pay, "총급여"), ("eligible_children", eligible_children, "자녀등 수"),
+        ("prior_year_total", prior_year_total, "직전연도 사용액"),
+        ("prior_year_market", prior_year_market, "직전연도 전통시장 사용액"),
+    )
+    if negative:
+        return {**negative, "필요 입력": ["해당 금액 또는 수량을 0 이상의 정수로 입력하세요"]}
+    calculated = I.credit_card_deduction(
+        year, gross_pay, items, summary, prior_year_total, prior_year_market, eligible_children,
+    )
+    if "error" in calculated:
+        return calculated
+    result = calculated.pop("결과")
+    return _ok(result, "조세특례제한법 제126조의2, 시행령 제121조의2", **calculated)
+
+
 # ── 종합소득 인적공제(소득세법 제50조·제51조·제53조) ─────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
@@ -10020,6 +10074,46 @@ def child_tax_credit(
     지원 안 함: 2016 전·2027 이후 귀속, 산출세액 초과분 처리(제61조)·다른 공제와 적용순서, 2022년 이전 귀속 손자녀를 2024년 이후 신고·결정하는 경우(입력 확인 필요로 멈춤). 아동수당 수급 여부는 조문 요건이 아니어서 묻지 않는다."""
     return I.child_tax_credit(year=year, children=[c.model_dump(exclude_none=True) for c in children],
                               settlement_date=settlement_date)
+
+
+@mcp.tool(annotations=CALC)
+@_guard
+def rent_tax_credit(
+    year: Annotated[int, Field(description="귀속연도(2024~2026)", ge=2024, le=2026)],
+    gross_pay: Annotated[int, Field(description="근로소득 총급여액(비과세 제외, 원)", ge=0)],
+    comprehensive_income: Annotated[int, Field(description="종합소득과세표준에 합산하는 종합소득금액(원)")],
+    annual_rent: Annotated[int, Field(description="해당 귀속연도에 지급한 월세 중 주소 등 임대차 요건을 충족한 금액(원, 한도 적용 전). 연도에 걸친 계약은 계약상 월세 총액 ÷ 계약일수 × 해당 과세기간 임차일수로 안분", ge=0)],
+    homeless_household: Annotated[bool, Field(description="과세기간 종료일에 시행령 제95조제1항의 세대 전체가 무주택이면 true")],
+    eligible_claimant: Annotated[bool, Field(description="세대주, 세대주가 법 제95조의2제1항에서 열거한 공제를 받지 않은 세대원, 요건을 충족한 외국인 또는 제2항 별거 배우자로 신청할 수 있으면 true. 외국인은 시행령 제95조제4항 확인")],
+    eligible_dwelling_type: Annotated[bool, Field(description="주택, 주거용 오피스텔 또는 고시원업 시설이면 true")],
+    exclusive_area: Annotated[Decimal, Field(description="주거전용면적(㎡, 다가구는 가구당)", gt=0)],
+    standard_value: Annotated[int, Field(description="주택 기준시가(원). 면적 요건을 별도로 충족하고 기준시가를 모르면 0", ge=0)],
+    address_matches: Annotated[bool, Field(description="임대차계약증서와 주민등록표 등본의 주소가 일치하면 true. 외국인은 조문상 국내 체류지 또는 국내거소 적용")],
+    eligible_contract_holder: Annotated[bool, Field(description="거주자 또는 소득세법 제50조제1항제2호·제3호의 해당 기본공제대상자가 계약했으면 true")],
+    attached_land_within_limit: Annotated[bool, Field(description="부수토지가 없거나 시행령 제95조제2항제2호의 배율 이내이면 true(도시지역 5배, 그 외 10배)")],
+    rural_area_exception: Annotated[bool, Field(description="수도권 밖의 비도시 읍·면 지역이면 true(국민주택규모 100㎡, 그 외 85㎡)")] = False,
+    dependent_children: Annotated[int, Field(description="소득세법상 기본공제대상 자녀(입양자·위탁아동 포함)와 손자녀 수. 2026년 지급분은 3명 이상이면 100㎡ 기준 적용", ge=0)] = 0,
+    head_claimed_rent: Annotated[int | None, Field(description="2026년 제2항으로 추가 공제를 신청하는 배우자만, 세대주가 공제받은 월세의 한도 적용 전 금액(원)을 입력. 세대주 공제액 자체가 아님", gt=0)] = None,
+    spouse_conditions_met: Annotated[bool, Field(description="제2항 추가 공제 신청 시 세대주와 주소지가 다른 시·군·자치구이고, 배우자와 같은 주소인 양쪽 직계존비속(그 배우자 포함)과 형제자매가 연말 무주택이면 true")] = False,
+) -> dict:
+    """Employee monthly rent tax credit by tax year (근로자 월세액 세액공제).
+    언제: 2024~2026년 귀속 연말정산·종합소득세 신고에서 월세액 세액공제 요건과 금액을 확인할 때.
+    입력: 총급여·종합소득금액, 귀속연도의 요건을 충족한 월세 합계, 연말 세대 무주택 여부, 신청인과 주택·계약 요건.
+    규칙: 연간 월세액 1,000만 원 한도에 15% 또는 17% 적용. 2026년 이후 지급분의 별거 배우자 추가 공제는 세대주 월세와 한도를 공유.
+    결과: 적용 요건과 미충족 사유, 공제대상 월세액, 적용 공제율, 세액공제 계산액, 산식과 근거 조문.
+    산출세액과 다른 공제를 반영한 결정세액이나 환급액은 별도 정산 대상이다.
+    """
+    from .engine import calc_rent_credit
+
+    return calc_rent_credit.rent_tax_credit(
+        year=year, gross_pay=gross_pay, comprehensive_income=comprehensive_income,
+        annual_rent=annual_rent, homeless_household=homeless_household,
+        eligible_claimant=eligible_claimant, eligible_dwelling_type=eligible_dwelling_type,
+        exclusive_area=exclusive_area, standard_value=standard_value, address_matches=address_matches,
+        eligible_contract_holder=eligible_contract_holder, attached_land_within_limit=attached_land_within_limit,
+        rural_area_exception=rural_area_exception, dependent_children=dependent_children,
+        head_claimed_rent=head_claimed_rent, spouse_conditions_met=spouse_conditions_met,
+    )
 
 
 # ── 연금소득금액(소득세법 제20조의3·제14조③9호·제47조의2·제64조의4·제40조) ────────
@@ -11725,6 +11819,36 @@ def building_standard_price(year: Annotated[int, Field(description="적용연도
 
 @mcp.tool(annotations=CALC)
 @_guard
+def registration_license_tax(
+    registration_type: Annotated[str, Field(description="등기 종류. 지원 입력은 도구 설명 참조")],
+    as_of: Annotated[str, Field(description="등기 기준일 YYYY-MM-DD. 2026년 지원")],
+    tax_base: Annotated[int | None, Field(description="건당 과세표준(원). 채권금액, 전세금, 부동산 가액, 납입 자본금 또는 증자액", ge=0)] = None,
+    count: Annotated[int, Field(description="같은 종류와 과세표준을 가진 독립 과세 건수. 동일 채권의 공동담보 저당권은 제25조제1항제17호에 따라 한 건", ge=1)] = 1,
+    metro_area: Annotated[bool | None, Field(description="법인 등기 소재지가 법령상 대도시인지 확인한 값")] = None,
+    exempt_industry: Annotated[bool | None, Field(description="지방세법 시행령 제44조의 중과 제외 업종 여부를 확인한 값")] = None,
+    within_metro_five_years: Annotated[bool | None, Field(description="설립·휴면법인 인수·대도시 전입 후 5년 이내 증자 여부를 확인한 값")] = None,
+    taxable_ownership: Annotated[bool | None, Field(description="소유권 등기가 지방세법 제23조제1호의 등록면허세 과세대상인지 확인한 값")] = None,
+    housing_acquisition_rate_bps: Annotated[int | None, Field(description="유상 이전 시 제11조제1항제8호에 따른 확인된 주택 취득세율(1%는 100). 해당 없으면 0", ge=0, le=300)] = None,
+) -> dict:
+    """Registration license tax and local education tax for real estate and corporations (등록면허세 등록분·지방교육세).
+    언제: 근저당권 설정·말소, 부동산 등기, 법인 설립·증자의 건당 표준세액과 합계를 구할 때.
+    입력: registration_type은 소유권 보존, 소유권 이전(유상), 소유권 이전(무상), 소유권 이전(상속),
+    저당권 설정, 근저당권 설정, 전세권 설정, 가등기, 말소, 단순 변경, 권리금액 변경,
+    법인 설립, 법인 증자, 비영리법인 설립, 비영리법인 출자·재산 증가, 자산재평가적립금 증자, 면허분, 주민세.
+    말소·단순 변경은 부동산 등기이며, 권리금액 변경은 과세 구분 판정이 필요하다.
+    as_of는 등기일, tax_base는 건당 과세표준, count는 독립 과세 건수다. 근저당권은 등록되는 채권최고액을 입력한다.
+    법인 등기의 법정 요건은 metro_area, exempt_industry, within_metro_five_years에, 소유권 등기 요건은
+    taxable_ownership과 housing_acquisition_rate_bps에 확인된 값을 넣는다.
+    결과: 세목별 원 단위 세액 합계, 최저세액 적용 여부, 중과 배수와 근거 조문. 미확정 요건은 판정 필요.
+    표준세율 기준이며 별도 감면·시행령 제45조 특례·사후 추징·조례 가감 및 납부 단계 끝수는 적용 범위 밖이다."""
+    return RL.calculate(
+        registration_type, as_of, tax_base, count, metro_area, exempt_industry,
+        within_metro_five_years, taxable_ownership, housing_acquisition_rate_bps,
+    )
+
+
+@mcp.tool(annotations=CALC)
+@_guard
 def vehicle_ownership_tax(
         year: Annotated[int, Field(description="과세연도(2026년 지원)")],
         displacement_cc: Annotated[int | None, Field(description="배기량(cc). 전기 승용차는 생략 또는 0", ge=0)] = None,
@@ -12540,6 +12664,16 @@ def capital_gains_unfair_transaction(
 _TOOL_ALIASES: dict[str, list[str]] = {
     "재산세": ["residential_property_tax"], "주택 재산세": ["residential_property_tax"],
     "세부담상한": ["residential_property_tax"], "과세표준상한": ["residential_property_tax"],
+    "신용카드 소득공제": ["credit_card_deduction"],
+    "신용카드 등 사용금액 소득공제": ["credit_card_deduction"],
+    "신용카드 공제": ["credit_card_deduction"],
+    "현금영수증 공제": ["credit_card_deduction"],
+    "체크카드 공제": ["credit_card_deduction"],
+    "전통시장 소득공제": ["credit_card_deduction"],
+    "대중교통 공제": ["credit_card_deduction"],
+    "문화체육 공제": ["credit_card_deduction"],
+    "credit card deduction": ["credit_card_deduction"],
+    "cash receipt deduction": ["credit_card_deduction"],
     "해외직접투자 신고": ["foreign_exchange_reporting"], "외국환 신고": ["foreign_exchange_reporting"], "해외직접투자": ["foreign_exchange_reporting"],
     "청산보고": ["foreign_exchange_reporting"], "외화증권취득보고": ["foreign_exchange_reporting"], "해외법인 청산": ["foreign_exchange_reporting"],
     "외국환거래": ["foreign_exchange_reporting"], "해외법인 신고": ["foreign_exchange_reporting"], "외국환은행 신고": ["foreign_exchange_reporting"],
@@ -12563,6 +12697,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "기업구매자금": ["nonbusiness_interest_disallowance"], "미지급소득 대납": ["nonbusiness_interest_disallowance"],
     "인정이자": ["deemed_interest"], "간주임대료": ["housing_deemed_rent_income", "vat_deemed_rent", "corporate_deemed_rent_income"],
     "주택 임대 보증금": ["housing_deemed_rent_income"], "전세 보증금 소득세": ["housing_deemed_rent_income"], "주택임대": ["housing_rental_income", "housing_deemed_rent_income"],
+    "월세": ["rent_tax_credit"], "월세 세액공제": ["rent_tax_credit"], "월세액": ["rent_tax_credit"], "rent tax credit": ["rent_tax_credit"],
     "주택임대소득": ["housing_rental_income"], "월세 소득세": ["housing_rental_income"], "분리과세 주택임대": ["housing_rental_income"],
     "1주택 비과세 임대": ["housing_rental_income"], "임대사업자 등록": ["housing_rental_income"], "2천만원 이하 임대": ["housing_rental_income"],
     "임대보증금": ["corporate_deemed_rent_income", "vat_deemed_rent"], "상속세": ["inheritance_tax", "inheritance_gift_valuation"],
@@ -12715,12 +12850,9 @@ _TOOL_ALIASES: dict[str, list[str]] = {
 
 # 계산 도구가 없는 흔한 질문 — 있는 척 엉뚱한 도구를 고르지 않도록 먼저 걸러 근거 조문만 안내(처음 쓰는 사람 점검 2026-10-30)
 _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
-    (("월세", "세액공제"), "월세액 세액공제(조세특례제한법 제95조의2)", [("조세특례제한법", "제95조의2")]),
-    (("월세액",), "월세액 세액공제(조세특례제한법 제95조의2)", [("조세특례제한법", "제95조의2")]),
     (("연금", "세액공제"), "연금계좌 세액공제(소득세법 제59조의3) — 연금저축·IRP 납입액 공제", [("소득세법", "제59조의3")]),
     (("종합부동산세",), "종합부동산세(종합부동산세법)", [("종합부동산세법", "제7조"), ("종합부동산세법", "제9조")]),
     (("종부세",), "종합부동산세(종합부동산세법)", [("종합부동산세법", "제7조"), ("종합부동산세법", "제9조")]),
-    (("신용카드", "소득공제"), "신용카드 등 사용금액 소득공제(조세특례제한법 제126조의2)", [("조세특례제한법", "제126조의2")]),
     (("근로장려금",), "근로장려금(조세특례제한법 제100조의2~)", [("조세특례제한법", "제100조의2"), ("조세특례제한법", "제100조의5")]),
     (("자녀장려금",), "자녀장려금(조세특례제한법 제100조의27~)", [("조세특례제한법", "제100조의27"), ("조세특례제한법", "제100조의29")]),
     (("취득세",), "취득세(지방세법 — 국세 아님)", [("지방세법", "제10조"), ("지방세법", "제11조")]),

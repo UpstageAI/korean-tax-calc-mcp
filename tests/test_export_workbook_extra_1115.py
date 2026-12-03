@@ -13,6 +13,9 @@ import pytest
 from korean_tax_calc_mcp import server as S
 from tests._helpers import call as c
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 DIV = dict(income_kind="배당", recipient_type="법인", residence_country="프랑스", year=2025, amount=40_000_000)
 CALLS = [{"label": "신고 15%", "tool": "nonresident_withholding", "args": {**DIV, "treaty_rate": 0.15}},
          {"label": "맞는 20%", "tool": "nonresident_withholding", "args": DIV},

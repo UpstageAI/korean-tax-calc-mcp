@@ -4,6 +4,10 @@ import json
 from pathlib import Path
 
 from korean_tax_calc_mcp import server as S
+import pytest
+
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
 
 CALLS = json.loads((Path(__file__).parent / "data" / "workbook_forms_calls.json").read_text())
 

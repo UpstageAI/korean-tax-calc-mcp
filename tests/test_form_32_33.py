@@ -13,6 +13,9 @@ DC 전환자 설정 전 충당금(⑤): ⑨ = ④ − ⑤ − ⑥ − ⑦ − �
 import openpyxl, pytest
 from test_form_templates import build, c, recalc
 
+
+pytestmark = pytest.mark.usefixtures("workbook_work_dir")
+
 S32, S33 = "별지32 퇴직급여충당금", "별지33 퇴직연금부담금"
 ARGS = {"year": 2025,
         "allowance": {"opening": 300_000_000, "provision": 30_000_000, "paid_cash": 40_000_000, "closing": 290_000_000},
