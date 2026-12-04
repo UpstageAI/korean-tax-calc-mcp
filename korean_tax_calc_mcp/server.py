@@ -7654,7 +7654,33 @@ def religious_income(year: YEAR,
 
 
 
+try:
+    from pydantic import MISSING
+except ImportError:  # Pydantic 2.12~2.13
+    from pydantic.experimental.missing_sentinel import MISSING
+
+
+def _omit_missing_filing(fn):
+    """MCP가 채운 생략 표시는 호출 기록에서도 생략해 JSON으로 다시 호출할 수 있게 한다."""
+    @functools.wraps(fn)
+    def wrapped(*args, **kwargs):
+        if kwargs.get("e_filing") is MISSING:
+            del kwargs["e_filing"]
+        return fn(*args, **kwargs)
+    return wrapped
+
+
+def _attach_vat_filing(result, filing):
+    if filing is not None and "계산" in result:
+        if filing["직접_전자신고"] is False:
+            # 전자 공제가 없으면 기존 엔진은 이 항목을 생략한다.
+            result["계산"].setdefault("전자신고세액공제", 0)
+        result["전자신고_인계"] = {**filing, "공제액": result["계산"]["전자신고세액공제"]}
+    return result
+
+
 @mcp.tool(annotations=CALC)
+@_omit_missing_filing
 @_guard
 def simplified_vat_return(year: YEAR,
                          business_type: Annotated[str, Field(description="업종 — 어휘 간이과세자_납부세액.적용[].판단.부가가치율 키(소매업·음식점업·제조업·숙박업·건설업·부동산임대업·그 밖의 서비스업 등)")],
@@ -7666,10 +7692,11 @@ def simplified_vat_return(year: YEAR,
                          ledger: Annotated[dict, Field(description="원장형 입력 {공급: [{항목, 금액}], 매입: [{항목, 금액}]} — 금액은 공급대가(부가세 포함). 공급 항목이 없으면 error. 항목명은 어휘 간이과세자_원장항목의 키워드로 역할을 정함. year=2021이면 항목마다 기간('상반기'·'하반기') 또는 공급일(YYYY-MM-DD) 필요")] = ...,
                          entertainment_venue: Annotated[bool, Field(description="음식점업 중 개별소비세법상 과세유흥장소 여부 — 2021.6.30.까지 공급받은 면세농산물등의 의제매입세액 공제율(시행령 제113조제2항제1호)에만 씀")] = False,
                          business_type_before_202107: Annotated[str | None, Field(description="year=2021일 때만: 2021.6.30.까지 공급분에 쓰는 종전 표(5·10·20·30%)의 업종명 — business_type과 이름이 같으면 생략")] = None,
-                         e_filing: Annotated[bool, Field(description="납세자가 직접 전자 확정신고하면 True")] = False,
+                         e_filing: Annotated[bool | None | MISSING, Field(description="납세자가 직접 전자 확정신고했으면 true, 아니면 false. 미확인은 null로 전달하며, 생략하면 기존처럼 전자신고 공제 없이 계산")] = MISSING,
                          filed_on: Annotated[str | None, Field(description="실제 신고일(YYYY-MM-DD), 생략 시 다음 해 1월 25일 기준")] = None,
                          e_invoice_count: Annotated[int, Field(ge=0, description="공제 요건을 충족한 전자세금계산서 발급 건수: 영수증 발급 대상 간이과세자 제외, 2023.7.1. 이후 공급분 중 2027.12.31.까지 발급·기한 내 전송하고 공제신고서 제출")] = 0,
-                         e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0) -> dict:
+                         e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0,
+                         e_filing_source: Annotated[str | None, Field(description="직접 전자신고 여부의 출처 위치(접수증·신고자료 쪽 등). 출처만 주면 여부는 미확인")] = None) -> dict:
     """VAT simplified taxpayer final VAT return net tax payable (간이과세자 확정신고).
     간이과세자 부가가치세 확정신고 차가감납부세액 계산(부가가치세법 제63조·제68조의2·제69조·제46조).
     언제: 간이과세자의 과세기간(1.1~12.31) 부가가치세 확정신고 시 차가감납부세액을 원래 사실관계에서 계산한다.
@@ -7688,11 +7715,29 @@ def simplified_vat_return(year: YEAR,
         음식점업·제조업의 면세농산물등 의제매입세액 공제(과세유흥장소면 entertainment_venue=true), 카드 발행세액공제 음식점업·숙박업 2.6%.
         year=2021은 ledger 항목마다 기간('상반기'·'하반기') 또는 공급일을 넣고, 종전 표의 업종명이 다르면 business_type_before_202107에 넣는다(법률 제17653호 부칙 제8조·제10조~제13조).
     전자 공제: 직접 전자 확정신고 → e_filing, 실제 신고일 → filed_on, 공제 요건을 충족한 발급 건수 → e_invoice_count, 같은 해 기공제액 → e_invoice_credit_used.
+    e_filing을 명시하면 전자신고_인계에 조건값·출처(e_filing_source)·법적 근거·공제액을 담는다. null이면 접수증 확인 질문을 반환하고 세액 확정을 보류한다.
     결과: 판단(항목·결론·근거)·계산(과세표준·부가가치율·납부세액·공제·가산세)·결과(납부의무면제·예정부과세액_공제·차가감납부세액(음수면 환급세액, 제67조제2항)·환급세액)·산식·근거."""
 
     from .engine.calc_vat import (
-        SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, simplified_electronic_credits,
+        SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, default_filed_on, simplified_electronic_credits,
     )
+
+    filing = None
+    if e_filing is MISSING and e_filing_source is None:
+        e_filing = False
+    else:
+        if e_filing is MISSING:  # 출처만으로는 신고 방식을 알 수 없다.
+            e_filing = None
+        filing = {
+            "직접_전자신고": e_filing, "출처": e_filing_source, "근거": SIMPLIFIED_E_FILING_BASIS,
+            "과세연도": year, "공제_기준일": filed_on or default_filed_on(year, "2"), "단위": "원",
+        }
+        if e_filing is None:
+            return {
+                "전자신고_인계": {**filing, "공제액": None},
+                "다음_행동": {"담당": "세무 담당자", "질문": "신고 접수증에서 납세자가 직접 전자 확정신고한 사실이 확인됩니까?"},
+                "안내": "신고 방식을 확인한 뒤 e_filing에 true 또는 false를 넣어 다시 계산하세요.",
+            }
 
     # ── 빈 원장 거부 ──
     if not ledger.get("공급"):
@@ -7703,11 +7748,12 @@ def simplified_vat_return(year: YEAR,
     # 2016~2020 과세기간·2021 과세기간(상반기 종전 + 하반기 개정, 법률 제17653호 부칙 제8조·제10조~제13조)은 종전 산식 모듈에서 계산
     if year < 2022:
         from .engine.calc_vat_simplified_old import simplified_return_old
-        return simplified_return_old(year, business_type, ledger, bad_debt_confirmed=bad_debt_confirmed, prior_year_supplies=prior_year_supplies,
-                                     prepaid_assessed=prepaid_assessed, business_start=business_start, closed_on=closed_on,
-                                     entertainment_venue=entertainment_venue, business_type_before_202107=business_type_before_202107,
-                                     annualize=_simplified_annualize, e_filing=e_filing, filed_on=filed_on,
-                                     e_invoice_count=e_invoice_count, e_invoice_credit_used=e_invoice_credit_used)
+        result = simplified_return_old(year, business_type, ledger, bad_debt_confirmed=bad_debt_confirmed, prior_year_supplies=prior_year_supplies,
+                                       prepaid_assessed=prepaid_assessed, business_start=business_start, closed_on=closed_on,
+                                       entertainment_venue=entertainment_venue, business_type_before_202107=business_type_before_202107,
+                                       annualize=_simplified_annualize, e_filing=e_filing, filed_on=filed_on,
+                                       e_invoice_count=e_invoice_count, e_invoice_credit_used=e_invoice_credit_used)
+        return _attach_vat_filing(result, filing)
     if entertainment_venue or business_type_before_202107:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["entertainment_venue·business_type_before_202107은 2021.6.30.까지 공급분(year 2016~2021)에만 씀"]}
@@ -7921,7 +7967,7 @@ def simplified_vat_return(year: YEAR,
         f"차가감납부세액 = 공제후세액 + 가산세 − 예정부과세액 공제 = {공제후세액:,} + {미수취가산세:,} − {예정고지:,} = {차가감납부세액:,}원 (제67조②, 음수면 환급세액 {환급세액:,}원)",
     ]
 
-    return {
+    result = {
         "판단": 판단,
         "계산": {
             "과세표준": 과세표준,
@@ -7947,6 +7993,7 @@ def simplified_vat_return(year: YEAR,
                 vocab.basis("신용카드매출전표등발급세액공제", year) + vocab.basis("간이과세자_납부의무면제", year) +
                 vocab.basis("간이과세자_세금계산서미수취가산세", year),
     }
+    return _attach_vat_filing(result, filing)
 
 
 def _inventory_credit_error(problem: str) -> dict:
