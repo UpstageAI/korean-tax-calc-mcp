@@ -19,7 +19,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from .tool_catalog import ToolCatalog
+from .tool_catalog import ToolCatalog, request_connection
 from .engine import calc as K, calc_cit as C, calc_income as I, calc_vat as V, calc_capgains as CG
 from .engine import calc_nonprofit as NP
 from .engine import calc_merger as MERGER
@@ -646,14 +646,12 @@ async def _call_tool_with_history(name, arguments, context=None):
     is_http = HTTP_MODE.get() or (context is not None and context.request_context.request is not None)
     if not is_http:
         return await _call_tool_original(name, arguments, context)
-    # Store history on the SDK session so session expiry releases it.
-    if context is None:
+    connection = request_connection(context)
+    if connection is None:
         history = _CALL_HISTORY.get()
-        if history is _LOCAL_HISTORY:
+        if context is not None or history is _LOCAL_HISTORY:
             history = _CallHistory()
     else:
-        # MCP 2.3 constructs a fresh ServerSession proxy for each request.
-        connection = context.session._connection
         history = getattr(connection, "_ktcm_call_history", None)
         if history is None:
             history = connection._ktcm_call_history = _CallHistory()

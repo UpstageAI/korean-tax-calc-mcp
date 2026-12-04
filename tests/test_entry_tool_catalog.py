@@ -7,11 +7,58 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 from starlette.testclient import TestClient
 
 from korean_tax_calc_mcp import security, server
+
+
+@pytest.mark.parametrize("group", ["full", "default", "vat"])
+def test_direct_find_tool_previews_group(group):
+    guide = server.find_tool()["결과"]
+    preview = server.find_tool(group=group)["결과"]
+    assert preview["선택"] == group
+    assert preview["묶음"] == guide["묶음"]
+    assert server.find_tool()["결과"] == guide
+    assert "error" in server.find_tool(group="unknown")
+
+
+@pytest.mark.parametrize("initial", ["default", "full"])
+def test_middleware_without_connection_uses_startup_profile(monkeypatch, initial):
+    catalog = server._entry_catalog
+    monkeypatch.setattr(catalog, "initial", initial)
+    ctx = SimpleNamespace(session=SimpleNamespace(), method="tools/call", params={"name": "find_tool"})
+    group = "full" if initial == "default" else "default"
+
+    async def call_find_tool(ctx):
+        return server.find_tool(group=group)
+
+    preview = asyncio.run(catalog.middleware(ctx, call_find_tool))
+    assert preview["결과"]["선택"] == group
+
+    tools = [{"name": "find_tool"}, {"name": "vat_deemed_rent"}]
+
+    async def list_tools(ctx):
+        return {"tools": tools}
+
+    ctx.method = "tools/list"
+    listing = asyncio.run(catalog.middleware(ctx, list_tools))
+    assert listing["tools"] == (tools if initial == "full" else [{"name": "find_tool"}])
+
+
+def test_http_calls_without_connection_keep_history_local_to_request(monkeypatch):
+    ctx = SimpleNamespace(session=SimpleNamespace(), request_context=SimpleNamespace(request=object()))
+
+    async def record(name, arguments, context):
+        assert security.HTTP_MODE.get()
+        assert server.call_record("c1") is None
+        return server._record_call(name, ("test",), arguments, {})
+
+    monkeypatch.setattr(server, "_call_tool_original", record)
+    assert asyncio.run(server.mcp.call_tool("probe", {}, ctx)) == "c1"
+    assert asyncio.run(server.mcp.call_tool("probe", {}, ctx)) == "c1"
 
 
 class Peer:
