@@ -42,6 +42,11 @@ def _published_groups():
     return groups
 
 
+def request_connection(ctx):
+    # The SDK's per-request session proxy may not expose a persistent connection.
+    return getattr(getattr(ctx, "session", None), "_connection", None)
+
+
 class ToolCatalog:
     def __init__(self):
         self.initial = "default"
@@ -66,12 +71,12 @@ class ToolCatalog:
         if group:
             if group not in counts and group not in {"full", "default"}:
                 return {"error": "알 수 없는 묶음입니다.", "묶음": menu}
-            if connection is None:
-                return {"error": "목록을 바꾸려면 MCP 연결에서 호출하세요.", "묶음": menu}
-            connection._ktcm_tool_group = group
-        return {"결과": {"선택": self.selected(connection), "묶음": menu,
-                       "안내": "find_tool(group=묶음 이름)으로 선택하고 tools/list를 다시 요청하세요. "
-                             "full은 전체, default는 검색만 표시합니다. 기존 도구명은 바로 호출할 수 있습니다."}}
+            if connection is not None:
+                connection._ktcm_tool_group = group
+        guide = ("연결 없이 호출하면 묶음 선택은 이번 응답에만 적용됩니다." if connection is None else
+                 "find_tool(group=묶음 이름)으로 선택하고 tools/list를 다시 요청하세요.")
+        return {"결과": {"선택": group or self.selected(connection), "묶음": menu,
+                       "안내": guide + " full은 전체, default는 검색만 표시합니다. 기존 도구명은 바로 호출할 수 있습니다."}}
 
     async def middleware(self, ctx, call_next):
         if ctx.method == "initialize":
@@ -82,7 +87,7 @@ class ToolCatalog:
             }}
         if ctx.method == "tools/list":
             result = await call_next(ctx)
-            group = self.selected(ctx.session._connection)
+            group = self.selected(request_connection(ctx))
             if group != "full":
                 result = {**result, "tools": [
                     tool for tool in result["tools"]
@@ -90,8 +95,7 @@ class ToolCatalog:
                 ]}
             return result
         if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "find_tool":
-            # The SDK creates a session proxy per request. Its connection lives until disconnect.
-            connection = ctx.session._connection
+            connection = request_connection(ctx)
             previous = self.selected(connection)
             reset = self.connection.set(connection)
             try:
