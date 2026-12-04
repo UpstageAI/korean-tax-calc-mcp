@@ -327,7 +327,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Income, withholding, transfer, inheritance</b> (34)</summary>
+<summary><b>Income, withholding, transfer, inheritance</b> (35)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -365,6 +365,7 @@ Click a group to expand its tools.
 | `religious_income` | religious income |
 | `individual_donation_expense` | donation expense limit for sole proprietors |
 | `capital_gains_unfair_transaction` | capital-gains unfair transaction: low-price transfer / high-price acquisition at market value (KRW 300m or 5%), gift-then-transfer within 10 years (art. 101) |
+| `commercial_rental_income` | Individual non-residential rental income, including allocated prepaid rent and deemed rent on deposits |
 
 </details>
 <details>

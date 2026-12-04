@@ -331,7 +331,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>소득세·원천·양도·상속증여</b> (34)</summary>
+<summary><b>소득세·원천·양도·상속증여</b> (35)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -369,6 +369,7 @@ flowchart LR
 | `religious_income` | 종교인소득 |
 | `individual_donation_expense` | 개인사업자 기부금 필요경비 한도 |
 | `capital_gains_unfair_transaction` | 양도소득 부당행위계산 — 저가양도·고가취득 시가 재계산(3억·5% 기준), 증여 후 10년 내 양도 비교 판정(소득세법 제101조) |
+| `commercial_rental_income` | 개인 비주택 임대 총수입금액 — 당기 임대료, 선세금 귀속액, 보증금 간주임대료 |
 
 </details>
 <details>

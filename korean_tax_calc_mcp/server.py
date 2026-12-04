@@ -58,6 +58,10 @@ from .engine import calc_nominee as NOM
 from .engine.errors import NoYearTable as _NoYearTable
 from . import vocab
 from .tools import register_tools as _register_tools
+from .tools.commercial_rental_income import (
+    commercial_rental_income as _commercial_rental_income,
+    input_error as _commercial_rental_input_error,
+)
 from .tools_income import earned_income_gross_pay_impl as _earned_income_gross_pay_impl
 from .tools_vat import common_input_tax_impl as _common_input_tax_impl
 from .tools_cit import retirement_allowance_adjustment_impl as _retirement_allowance_adjustment_impl
@@ -209,7 +213,15 @@ try:  # initialize 응답 serverInfo.version — 넘기지 않으면 빈 문자�
 except PackageNotFoundError:
     _SERVER_VERSION = ""
 
-mcp = MCPServer(
+class _TaxCalculatorServer(MCPServer):
+    def add_tool(self, fn, *args, **options):
+        # 모듈로 선언한 계산에도 이 서버의 날짜 정규화와 호출 기록을 적용한다.
+        if fn.__module__.startswith(f"{__package__}.tools.") and options.get("annotations") == CALC:
+            fn = _guard(fn)
+        return super().add_tool(fn, *args, **options)
+
+
+mcp = _TaxCalculatorServer(
     "korean-tax-calc-mcp", title="Korea Tax Calculator (한국 세금 계산)", version=_SERVER_VERSION,
     instructions="도구가 많으므로 맞는 도구 이름을 모르면 먼저 find_tool(query=평소 말)로 찾고, '도구가 없다'고 판단하기 전에도 find_tool을 부를 것. "
                  "답에 들어가는 금액과 판단마다 직접 계산하기 전에 맞는 도구가 있는지 먼저 확인하고, 도구가 있는 항목은 직접 계산보다 먼저 도구를 부를 것. 질문의 자료를 도구 입력으로 옮겨 계산하고, 도구 없이 답을 끝내지 않는다. "
@@ -788,6 +800,8 @@ def _guard(fn):
                 return _inventory_credit_error(str(e))
             if fn.__name__ == "executive_retirement_limit":
                 return _executive_retirement_error(e)
+            if fn.__name__ == "commercial_rental_income":
+                return _commercial_rental_input_error(e)
             return {"error": f"입력 오류: {e}"}
         key = (fn.__name__, _call_key(fn.__name__, a, k))
         count = _CALL_HISTORY.get().repeat_count(key)
@@ -10483,19 +10497,8 @@ def _소형주택_제외기준(year: int) -> tuple[int, int] | None:
     return None
 
 
-# 소득세법 시행규칙 제23조제1항 정기예금이자율(영 제53조제3항제1호 산식) — 연도별 시행본 대조(법제처, 2026-11-15).
-# 부칙: 각 개정령 제2조 "이 규칙 시행일이 속하는 과세기간에 발생하는 소득분부터 적용"(2016~2019), 2020년부터는
-# "시행일이 속하는 과세기간 전에 발생한 소득분은 종전 규정"(제781호 부칙 제7조, 제848호 제5조, 제966호 제4조, 제1052호 제3조, 제1124호 제6조)
-# → 개정된 해의 귀속분 전체에 새 율. 2022년은 개정 없음(1.2% 유지), 2026.1.2. 개정(재정경제부령 제1호)은 부처 이름만 바꿈.
-주택간주임대료_이자율 = {2016: 0.018,   # 기획재정부령 제556호(2016.3.16.) 연간 1,000분의 18
-                 2017: 0.016,   # 제604호(2017.3.10.) 1,000분의 16
-                 2018: 0.018,   # 제670호(2018.3.21.) 1천분의 18
-                 2019: 0.021,   # 제731호(2019.3.20.) 1천분의 21
-                 2020: 0.018,   # 제781호(2020.3.13.) 1천분의 18
-                 2021: 0.012, 2022: 0.012,   # 제848호(2021.3.16.) 1천분의 12
-                 2023: 0.029,   # 제966호(2023.3.20.) 1천분의 29
-                 2024: 0.035,   # 제1052호(2024.3.22.) 1천분의 35
-                 2025: 0.031, 2026: 0.031}   # 제1124호(2025.3.21.) 1천분의 31, 2026.7.1. 시행본 같은 율
+commercial_rental_income = _guard(_commercial_rental_income)
+주택간주임대료_이자율 = I.INCOME_DEEMED_RENT_RATE
 
 
 def _주택간주임대료_계산식(rows: list, days: int, rate: float, 금융: int, estimated: bool,
@@ -12988,6 +12991,15 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "월세": ["rent_tax_credit"], "월세 세액공제": ["rent_tax_credit"], "월세액": ["rent_tax_credit"], "rent tax credit": ["rent_tax_credit"],
     "주택임대소득": ["housing_rental_income"], "월세 소득세": ["housing_rental_income"], "분리과세 주택임대": ["housing_rental_income"],
     "1주택 비과세 임대": ["housing_rental_income"], "임대사업자 등록": ["housing_rental_income"], "2천만원 이하 임대": ["housing_rental_income"],
+    "비주택 임대": ["commercial_rental_income"], "비주택 임대소득": ["commercial_rental_income"],
+    "상가 임대소득": ["commercial_rental_income"], "상가 간주임대료": ["commercial_rental_income"],
+    "상가 보증금 간주임대료": ["commercial_rental_income"],
+    "비주택 간주임대료": ["commercial_rental_income"],
+    "선세금": ["commercial_rental_income"],
+    "임대보증금 간주임대료": ["commercial_rental_income"],
+    "부동산임대 총수입금액": ["commercial_rental_income"],
+    "commercial deemed rent": ["commercial_rental_income"],
+    "prepaid commercial rent": ["commercial_rental_income"],
     "임대보증금": ["corporate_deemed_rent_income", "vat_deemed_rent"], "상속세": ["inheritance_tax", "inheritance_gift_valuation"],
     "증여세": ["gift_tax", "inheritance_gift_valuation"], "재산평가": ["inheritance_gift_valuation"], "시가": ["inheritance_gift_valuation"],
     "무상주": ["deemed_dividend_bonus_shares"], "감자": ["deemed_dividend_capital_reduction"], "의제배당": ["deemed_dividend_bonus_shares", "deemed_dividend_capital_reduction"],
@@ -13287,6 +13299,14 @@ def _find_tool(q: str, n: int) -> dict:
     if house_purchase:
         scores["calc_acquisition_house"] = 10.0
         why["calc_acquisition_house"] = ["주택 취득세"]
+    if "간주임대료" in qn:
+        # 상가 보증금은 여러 세목에서 쓰이므로 명시한 세목을 별칭보다 우선한다.
+        for terms, name in ((("부가세", "부가가치세"), "vat_deemed_rent"),
+                            (("법인",), "corporate_deemed_rent_income")):
+            if any(term in qn for term in terms):
+                scores[name] = 5.0
+                why[name] = ["간주임대료 세목 일치"]
+                break
     matched = [alias for alias in _TOOL_ALIASES if alias.replace(" ", "").lower() in qn]
     # 긴 별칭이 맞으면 그 안에 든 짧은 별칭은 세지 않음('수입배당금'이 맞으면 '배당'은 무시)
     matched = [a for a in matched if not any(a != b and a.replace(" ", "").lower() in b.replace(" ", "").lower() for b in matched)]

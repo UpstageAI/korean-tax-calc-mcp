@@ -214,11 +214,18 @@ def test_package_modules_register_and_feed_generated_files(tool_modules, monkeyp
         return await original_list_tools() + listed
 
     monkeypatch.setattr(server.mcp, "list_tools", list_with_fixtures)
-    monkeypatch.setattr(server, "_DISCOVERED_TOOLS", discovered)
+    actual = server._DISCOVERED_TOOLS
+    assert "commercial_rental_income" in actual
+    monkeypatch.setattr(server, "_DISCOVERED_TOOLS", actual | discovered)
     generated = generate()
     assert "| `sample_first` | 표본 계산 |" in generated["README.md"].decode()
     assert b"| `sample_first` | Sample calculation |" in generated["README-EN.md"]
     assert json.loads(generated[SAMPLES])["sample_first"] == {"value": 4}
+    samples = json.loads(generated[SAMPLES])
+    for name, tool in actual.items():
+        assert f"| `{name}` | {tool.ko} |" in generated["README.md"].decode()
+        assert f"| `{name}` | {tool.en} |" in generated["README-EN.md"].decode()
+        assert samples[name] == tool.sample
 
 
 @pytest.mark.parametrize("existing_tool", [False, True])
