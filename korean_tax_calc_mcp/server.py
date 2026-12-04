@@ -19,6 +19,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
+from .tool_catalog import ToolCatalog
 from .engine import calc as K, calc_cit as C, calc_income as I, calc_vat as V, calc_capgains as CG
 from .engine import calc_nonprofit as NP
 from .engine import calc_merger as MERGER
@@ -208,6 +209,8 @@ stakes: [[보유자, 법인, 지분율(0~1)]] — 직접보유비율
 officers/employees: {법인: [이름]}, livelihood: [[부양자, 피부양자]], influence: [[사실상 영향력자, 법인]], group: {기업집단: [계열회사]}, group_exempt: {법인: 공정위 계열편입 유예·제외 통지 내용} — 이 법인은 계열회사로 보지 않음
 livelihood_shared: [{친족, 상대방(임원·사용인·생계유지자), 주민등록_동일세대: true|false|모름, 동거_사실: 같은집_공유구조|같은집_독립구조|따로거주|모름, 생활비_공동부담: 공동|각자분담_증빙있음|각자분담_증빙없음|일방지원|모름, 독립생계_소득: 안정소득_있음|소액_일시|없음|모름, 경제적_지원: 정기송금_있음|차입후상환|용돈수준|제3자_지원|없음|모름, 별거_사유: 취학|질병요양|근무|사업|혼인파탄|독립|해당없음, 별도_임대차: bool, 별거_증빙_유형: [공과금·관리비_명의|금융_송금|출입국|전화·인터넷_가입|임대차_중개확인|진술서만|없음], 연말정산_부양가족_등록: bool, 수입_상대방계좌_입금: bool, 혼인_독립가구: bool, 친족관계?·촌수?}] — 생계를 함께하는 친족"""
 
+_entry_catalog = ToolCatalog()
+
 try:  # initialize 응답 serverInfo.version — 넘기지 않으면 빈 문자열로 나간다
     _SERVER_VERSION = _pkg_version("korean-tax-calc-mcp")
 except PackageNotFoundError:
@@ -244,7 +247,10 @@ mcp = _TaxCalculatorServer(
                  "export_workbook이 만든 파일을 openpyxl 등으로 다시 저장하면 저장된 계산값이 지워져 휴대폰·미리보기에서 0으로 보인다 — 입력을 고쳐 다시 호출하거나 verify_workbook을 거치면 값이 다시 채워진다. "
                  "Re-saving a file made by export_workbook drops the stored values (phone viewers show 0): call it again with changed inputs, or run verify_workbook on the re-saved file. "
                  "도구 결과는 한국어로 나오지만, 답변은 사용자가 질문한 언어로 작성한다(국문 용어는 괄호로 병기). Tool results are in Korean; always answer in the language the user asked in, keeping key Korean terms in parentheses. "
-                 + AUDIT_INSTRUCTIONS)
+                 "find_tool()로 묶음을 보고 find_tool(group=묶음 이름)으로 이 연결의 도구 목록을 펼친다. "
+                 + AUDIT_INSTRUCTIONS,
+    middleware=[_entry_catalog.middleware],
+)
 CALC = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 # 조회만 하되 외부(법제처·Upstage API)를 부를 수 있는 도구
 CALC_OPEN = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
@@ -9026,7 +9032,10 @@ def main():
     p = argparse.ArgumentParser(prog="korean-tax-calc-mcp", description="한국 세금 계산 MCP 서버")
     p.add_argument("--http", action="store_true"); p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8001)))
+    p.add_argument("--tool-profile", choices=("default", "full"), default="default",
+                   help="시작할 때 표시할 도구 목록 (default: 검색·묶음 안내, full: 전체)")
     a = p.parse_args()
+    _entry_catalog.initial = a.tool_profile
     if a.http:
         import uvicorn
         from .security import http_app
@@ -13242,19 +13251,26 @@ def _en_words(name: str, desc: str) -> tuple[frozenset[str], frozenset[str]]:
 
 @mcp.tool(annotations=CALC)
 @_guard
-def find_tool(query: Annotated[str, Field(description="찾는 계산을 평소 말로. 예: '아파트 팔았을 때 양도세', '보험차익으로 산 기계', '접대비 한도', '해산한 법인 청산소득'")] = "",
+def find_tool(query: Annotated[str | None, Field(description="찾는 계산을 평소 말로. 예: '아파트 팔았을 때 양도세', '보험차익으로 산 기계', '접대비 한도', '해산한 법인 청산소득'")] = None,
               n: Annotated[int, Field(description="돌려줄 도구 수(1~10)", ge=1, le=10)] = 5,
-              keyword: Annotated[str, Field(description="query와 같음(korean-tax-mcp find_article과 같은 이름으로 불러도 되게)")] = "") -> dict:
+              keyword: Annotated[str | None, Field(description="query와 같음(korean-tax-mcp find_article과 같은 이름으로 불러도 되게)")] = None,
+              group: Annotated[str, Field(description="표시할 묶음 이름. 인자 없이 호출하면 묶음 안내. full은 전체, default는 검색만 표시.")] = "") -> dict:
     """Tool finder: find the right tool among Korean tax calculators (계산 도구 찾기).
     맞는 계산 도구 찾기 — 도구가 많으니, 어떤 도구를 쓸지 모르겠으면 먼저 이걸 부른다.
+    인자 없이 호출하면 세목별 묶음을 안내한다. group으로 묶음을 선택한 뒤 tools/list를 다시 요청하면 입력 스키마가 보인다.
+    Call without arguments for groups, then set group and refresh tools/list. Use full for all tools.
     언제: 계산 문제를 받았는데 맞는 도구 이름이 바로 떠오르지 않을 때, 또는 '이 계산 도구는 없다'고 판단하기 전에 반드시.
     입력: 찾는 계산 → query(평소 말, 세목·쟁점·조문 무엇이든), 개수 → n.
     결과: 후보 도구 목록(이름·한 줄 설명·언제 쓰는지·일치 이유). 후보가 없으면 계산 도구가 없는 것이니 korean-tax-mcp로 조문을 찾는다.
     엑셀·스프레드시트·계산 근거(excel·xlsx·workings)를 찾는 말이면 결과에 '엑셀 문서' 한 줄 — 직접 짠 뒤 verify_workbook으로 대조(법정서식 엑셀은 export_workbook).
     메모·의견서·Word(docx) 문서를 찾는 말이면 결과에 '메모 문서' 한 줄 — korean-tax-mcp tax_memo_guide → build_tax_memo(이 서버는 메모를 만들지 않음)."""
-    q = (query or keyword).strip()
+    q = (query or keyword or "").strip()
+    if group and q:
+        return {"error": "검색(query)과 묶음 선택(group)은 한 번에 하나씩 요청하세요."}
     if not q:
-        return {"error": "입력 확인 필요 — query(찾는 계산)를 넣으세요"}
+        if query is not None or keyword is not None:
+            return {"error": "입력 확인 필요 — query(찾는 계산)를 넣으세요"}
+        return _entry_catalog.browse(group)
     out = _find_tool(q, n)
     if _EXCEL_QUERY.search(q) and isinstance(out.get("결과"), dict):      # 엑셀을 찾는 말 — 담을 곳이 없어 보이는 표도 이 도구로
         out["결과"]["엑셀 문서"] = _EXCEL_HINT
@@ -13350,7 +13366,8 @@ def _find_tool(q: str, n: int) -> dict:
         desc = tools[name]
         lines = [ln.strip() for ln in desc.splitlines() if ln.strip()]
         en, ko, 언제 = _desc_parts(lines)
-        out.append({"도구": name, "설명": _clip_text(en, 160), "국문 설명": _clip_text(ko, 160), "언제": _clip_text(언제, 200),
+        out.append({"도구": name, "묶음": _entry_catalog.by_name[name],
+                    "설명": _clip_text(en, 160), "국문 설명": _clip_text(ko, 160), "언제": _clip_text(언제, 200),
                     "일치": ", ".join(why.get(name, [])) or "설명문 낱말 겹침", "점수": round(scores[name], 2)})
     return {"결과": {"후보": out,
                     "안내": "후보의 설명·입력 스키마를 확인한 뒤 호출하세요. 후보에 맞는 도구가 없으면 이 서버에 해당 계산이 없는 것이니 "
@@ -13422,6 +13439,7 @@ def _tool_catalog() -> dict[str, str]:
 
 
 _DISCOVERED_TOOLS = _register_tools(mcp)
+_entry_catalog.configure(mcp._tool_manager.list_tools(), _DISCOVERED_TOOLS)
 
 
 if __name__ == "__main__":
