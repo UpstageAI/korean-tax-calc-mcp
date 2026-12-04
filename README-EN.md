@@ -438,6 +438,8 @@ Click a group to expand its tools.
 | `stock_price_lookup` | listed share price lookup (KRX) |
 | `official_property_price` | official land/housing price lookup (VWORLD, VWORLD_KEY) |
 | `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
+| `housing_holding_tax` | Housing comprehensive real estate holding tax and rural surtax for individuals (2023–2026, KRW) |
+| `local_comprehensive_income_tax` | Individual local income tax on comprehensive income, including local relief, prepayments and refunds (2021–2026, KRW) |
 
 </details>
 <details>
