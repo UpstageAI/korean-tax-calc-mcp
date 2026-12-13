@@ -137,5 +137,7 @@
  "withholding_late_payment_penalty": {"unpaid_tax": 5000000, "due": "2025-07-10", "until": "2026-06-30"},
  "withholding_return": {"year": 2026, "month": 3, "lines": [{"코드": "A25", "인원": 2, "총지급액": 5000000, "소득세": 200000}, {"코드": "A26", "인원": 3, "총지급액": 40000000, "소득세": 1000000}, {"코드": "A27", "인원": 3, "총지급액": 0, "소득세": 600000}, {"코드": "A28", "인원": 3, "총지급액": 0, "소득세": 400000}], "paid_month": 3, "filed_on": "2026-04-10"},
  "withholding_tax": {"kind": "기타", "amount": 4000, "year": 2025},
- "commercial_rental_income": {"year": 2024, "leases": [{"보증금": 300000000, "건설비": 183000000, "임대일수": 182}]}
+ "commercial_rental_income": {"year": 2024, "leases": [{"보증금": 300000000, "건설비": 183000000, "임대일수": 182}]},
+ "housing_holding_tax": {"year": 2025, "homes": [{"year": 2025, "home_id": "주택 A", "official_price": 1700000000}], "one_household_one_home": true, "age": 68, "holding_years": 10, "assessment": {"year": 2025, "source": "주택분 계산명세서", "property_tax_credit": 100000, "cap_deduction": 0}},
+ "local_comprehensive_income_tax": {"year": 2025, "tax_base": 20000000, "local_credit": 15000, "local_reduction": 5000, "prepayments": [{"year": 2025, "kind": "특별징수", "amount": 40000}]}
 }
