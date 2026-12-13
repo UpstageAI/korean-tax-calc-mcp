@@ -442,6 +442,8 @@ flowchart LR
 | `stock_price_lookup` | 상장주식 시세 조회(KRX) |
 | `official_property_price` | 부동산 공시가격 조회(브이월드, VWORLD_KEY) |
 | `residential_property_tax` | 주택 재산세(과세표준·세부담 상한, 도시지역분, 지방교육세) |
+| `housing_holding_tax` | 개인 일반주택의 종부세 산출내역과 농어촌특별세(2023~2026년, 원 단위). 검색어 ‘주택분 보유세’ |
+| `local_comprehensive_income_tax` | 개인지방소득세 종합소득분 확정신고 — 지방세 공제·감면, 기납부액과 납부·환급액(2021~2026년, 원 단위) |
 
 </details>
 <details>
