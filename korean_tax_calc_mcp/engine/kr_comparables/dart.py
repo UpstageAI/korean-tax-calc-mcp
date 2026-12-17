@@ -117,13 +117,13 @@ class DartClient:
         os.makedirs(sub, exist_ok=True)
         return os.path.join(sub, h + (".bin" if binary else ".json"))
 
-    def get(self, endpoint, params, binary=False):
+    def get(self, endpoint, params, binary=False, *, cache_open_period=False):
         """캐시 우선. 반환: JSON(dict) 또는 bytes(zip). 오류면 {'status': ..., 'message': ...}."""
         path = self._path(endpoint, params, binary)
-        # 당일 접수분은 같은 날에도 바뀐다. 이전 실행이 저장한 당일 목록도 다시 받는다.
-        open_period = (endpoint == "list.json" and params.get("pblntf_ty") == "F"
-                       and params.get("end_de", "") >= _dt.date.today().strftime("%Y%m%d"))
-        if not open_period and os.path.exists(path):
+        # 당일 접수분은 바뀔 수 있다. 기준일 없는 회사별 목록은 이어서 조회할 수 있게 캐시한다.
+        refresh = (not cache_open_period and endpoint == "list.json" and params.get("pblntf_ty") == "F"
+                   and params.get("end_de", "") >= _dt.date.today().strftime("%Y%m%d"))
+        if not refresh and os.path.exists(path):
             self.cache_hits += 1
             with open(path, "rb") as f:
                 from ...security import bounded_read
@@ -178,7 +178,7 @@ class DartClient:
         if st == "020":
             raise DartStop("OpenDART 하루 한도 초과(status 020) — 내일 다시 실행하세요.")
         if st in ("000", "013"):   # 013 = 조회 데이터 없음(정상 결과로 캐시)
-            if not open_period:
+            if not refresh:
                 with open(path, "w", encoding="utf-8") as f:
                     json.dump(d, f, ensure_ascii=False)
             self._consec = 0

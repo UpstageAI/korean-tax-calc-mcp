@@ -145,7 +145,10 @@ class _Run:
         by = {}
         page = 1
         while True:
-            filings = self.dc.get("list.json", params)
+            if self.as_of:
+                # 첫 쪽도 명시해 기준일 없이 연말까지 미리 조회한 목록과 캐시를 구분한다.
+                params["page_no"] = str(page)
+            filings = self.dc.get("list.json", params, cache_open_period=self.as_of is None)
             if self.as_of and filings.get("status") not in ("000", "013"):
                 raise DartStop(f"회사별 감사보고서 목록 조회 실패 ({filings.get('status')})")
             for r in filings.get("list", []):
@@ -162,7 +165,6 @@ class _Run:
             if not self.as_of or page >= int(filings.get("total_page") or 1):
                 break
             page += 1
-            params["page_no"] = str(page)
         return {y: v[1] for y, v in by.items()}
 
     def unlisted(self, corp, years):
