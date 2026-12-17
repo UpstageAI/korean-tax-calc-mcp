@@ -1,0 +1,227 @@
+"""지방세기본법 제53조~제55조 및 제57조 일반 규정 (2026-12-17 대조).
+현행 법률 제22017호·시행령 제36728호(2026-10-02 시행).
+https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1031175765
+https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1033812591
+https://www.law.go.kr/LSW/lsLinkCommonInfo.do?lsJoLnkSeq=1033461733
+"""
+
+from datetime import date, timedelta
+from fractions import Fraction
+
+from .calc_deadline import add_months, nonbusiness, roll
+from .calc_income import _civil_months_elapsed
+from .calc_local_withholding_penalty import NEW_LAW_DATE, daily_rate_segments
+from .exact import exact, floor_won
+
+# 법률 제16854호 부칙 제1조·제5조·제14조, 제17768호 부칙 제1조제5호·제6조.
+FIRST_DATE = date(2020, 1, 1)
+VERIFIED_THROUGH = date(2026, 12, 17)
+# (본세 성립일, 제55조 제1·2호 한도, 고지 후 정률, 월 이율, 기간 한도, 소액 제외 기준)
+PAYMENT_RULES = (
+    (FIRST_DATE, "0.75", None, None, None, None),
+    (NEW_LAW_DATE, "0.75", "0.03", "0.0066", 60, 450_000),
+)
+LATE_RELIEF = ((1, 50, "가"), (3, 30, "나"), (6, 20, "다"))
+AMENDED_RELIEF = ((1, 90, "가"), (3, 75, "나"), (6, 50, "다"), (12, 30, "라"),
+                  (18, 20, "마"), (24, 10, "바"))
+DAY = timedelta(days=1)
+
+
+def _relief_band(filing_due, relief_date, table):
+    # 민법 제160조: 기산일의 대응일 전날 만료, 대응일이 없는 달은 말일 만료.
+    start = filing_due + DAY
+    for months, percent, letter in table:
+        anniversary = add_months(start, months)
+        expires = anniversary - DAY if anniversary.day == start.day else anniversary
+        if relief_date <= expires:
+            return percent, letter
+        adjusted = roll(expires)
+        if relief_date <= adjusted["날짜"] or adjusted["표_밖_연도"]:
+            raise ValueError("감면기간 말일의 휴일 특례 적용 여부를 확인하세요(제23조·제24조·제57조).")
+    return 0, ""
+
+
+def _filing_charge(late, base, fraud, fraud_tax):
+    if late:
+        rate, basis = (40, "제53조제2항") if fraud else (20, "제53조제1항")
+    elif not fraud:
+        rate, basis = 10, "제54조제1항"
+    else:
+        if fraud_tax is None:
+            raise ValueError("부정 과소신고 세액(fraud_tax)이 필요합니다. 구분이 곤란하면 시행령 제33조의 안분액을 확인하세요.")
+        ordinary = base - fraud_tax
+        return (Fraction(fraud_tax * 40 + ordinary * 10, 100),
+                f"{fraud_tax} × 40% + {ordinary} × 10%", "제54조제2항제1호·제2호")
+    return Fraction(base * rate, 100), f"{base} × {rate}%", basis
+
+
+def _filing_penalty(late, base, fraud, fraud_tax, filing_due, relief_date, foreknown, notice, notice_on):
+    amount, formula, basis = _filing_charge(late, base, fraud, fraud_tax)
+    pending = None
+    if relief_date and foreknown is not True:
+        if notice and (notice_on is None or relief_date >= notice_on):
+            raise ValueError("제49조·제51조에 따른 결정·경정 통지 전의 유효한 신고인지 확인하세요.")
+        percent, letter = _relief_band(filing_due, relief_date, LATE_RELIEF if late else AMENDED_RELIEF)
+        if percent:
+            ref = f"제57조제2항제{2 if late else 1}호{letter}목"
+            if foreknown is None:
+                pending = f"{ref}. 결정·경정 사전 인지 여부 확인. 감면 요건 충족 시 {percent}% 감면."
+            else:
+                amount *= Fraction(100 - percent, 100)
+                formula = f"({formula}) × (1 − {percent}%)"
+                basis += f"·{ref}"
+    return amount, formula, f"지방세기본법 {basis}", pending
+
+
+def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, payment_due,
+              paid_on, as_of, notice, notice_on, notice_due, notice_amount, accrued_on,
+              fraud, fraud_tax, amended_on, foreknown, decision_on):
+    items, pending, segments = {}, [], []
+    incomplete = False
+    gross_relief = False
+    payment_amounts = []
+
+    def add(name, value, formula, basis, capped=False):
+        if name.startswith("납부지연가산세"):
+            payment_amounts.append(value)
+        items[name] = {"금액": floor_won(value), "산식": formula, "근거": basis, "한도_적용": capped}
+
+    if any(d < FIRST_DATE for d in (payment_due, filing_due) if d is not None):
+        raise ValueError("신고·납부기한 2020-01-01 이후분을 지원합니다")
+    for label, due in (("신고기한", filing_due), ("납부기한", payment_due), ("고지서 납부기한", notice_due)):
+        if due and nonbusiness(due):
+            following = roll(due)["날짜"]
+            raise ValueError(f"{label} {due}은 휴일입니다. 제24조 특례·연장을 반영한 실제 기한을 확인하세요(통상 {following}).")
+    if not 0 <= paid_tax <= principal or reported_tax < 0 or principal < 0:
+        raise ValueError("세액은 0 이상, 납부한 본세는 본세액 이하여야 합니다")
+    if (paid_on is None) != (paid_tax == 0):
+        raise ValueError("납부한 본세가 있으면 실제 납부일을 함께 넣으세요")
+    end = as_of or paid_on
+    if end is None or any(d > end for d in (paid_on, filed_on, amended_on, notice_on, decision_on) if d):
+        raise ValueError("실제 신고·납부·고지·결정일 이후의 계산 기준일(as_of)이 필요합니다")
+    if accrued_on and accrued_on > payment_due:
+        raise ValueError("본세 성립일은 납부기한 이하여야 합니다")
+    if not notice and any(x is not None for x in (notice_on, notice_due, notice_amount, decision_on)):
+        raise ValueError("고지 관련 입력이 있으면 notice=true로 넣으세요")
+    if notice_on and notice_due and notice_on > notice_due:
+        raise ValueError("고지서 납부기한은 고지일 이후여야 합니다")
+    if notice_due and notice_due < payment_due:
+        raise ValueError("고지서 납부기한이 법정납부기한보다 빠릅니다")
+    if decision_on and notice_on and decision_on > notice_on:
+        raise ValueError("부과결정일은 그 결정의 납세고지일 이하여야 합니다")
+    if filed_on is None and reported_tax:
+        raise ValueError("신고한 세액이 있으면 실제 신고일을 넣으세요")
+    if filing_due is None and (not notice or any(x is not None for x in (filed_on, amended_on, fraud_tax))):
+        raise ValueError("신고납부 세목은 법정신고기한을 넣으세요")
+    if amended_on and (filed_on is None or filed_on > filing_due or amended_on <= filing_due):
+        raise ValueError("수정신고일은 기한 내 최초신고가 있고 법정신고기한이 지난 경우에 입력하세요")
+
+    if filing_due and end > filing_due:
+        late = filed_on is None or filed_on > filing_due
+        base = principal if late else max(0, principal - reported_tax)
+        if fraud_tax is not None and (late or not fraud or not 0 <= fraud_tax <= base):
+            raise ValueError("부정 과소신고 세액은 기한 내 신고의 과소신고액 범위에서 입력하세요")
+        if base:
+            try:
+                value, formula, basis, relief_note = _filing_penalty(
+                    late, base, fraud, fraud_tax, filing_due, filed_on if late else amended_on,
+                    foreknown, notice, notice_on,
+                )
+            except ValueError as exc:
+                pending.append(str(exc))
+                incomplete = True
+            else:
+                add("무신고가산세" if late else "과소신고가산세", value, formula, basis)
+                if relief_note:
+                    gross_relief = True
+                    pending.append(relief_note)
+
+    if as_of is None and paid_tax < principal:
+        pending.append("미납 잔액은 실제 납부일 현재까지만 계산했습니다. 이후 금액에는 as_of가 필요합니다.")
+
+    if notice and end > payment_due and (paid_tax < principal or (paid_on and paid_on > payment_due)):
+        if accrued_on is None:
+            pending.append("고지 후 적용 법령을 가르려면 본세 성립일(accrued_on)이 필요합니다. 법률 제17768호 부칙 제6조.")
+        if notice_due is None:
+            pending.append("고지 후 금액을 계산하려면 고지서 납부기한(notice_due)이 필요합니다.")
+        if accrued_on is None or notice_due is None:
+            incomplete = True
+
+    regime = PAYMENT_RULES[1] if accrued_on and accrued_on >= NEW_LAW_DATE else PAYMENT_RULES[0]
+    _, cap_rate, post_rate, monthly_rate, month_cap, small_notice = regime
+    portions = [(paid_tax, paid_on), (principal - paid_tax, end)]
+
+    if filing_due is not None:
+        # 종전 제55조제1항제1호의 일수 종점은 부과결정일, 개정 규정은 납세고지일.
+        cutoff = notice_on if post_rate else decision_on
+        daily = Fraction(0)
+        terms = []
+        daily_base = 0
+        capped = Fraction(0)
+        for amount, until in portions:
+            if not amount or until <= payment_due:
+                continue
+            if notice and (accrued_on is None or cutoff is None):
+                incomplete = True
+                pending.append("제55조제1항제1호 일수분은 본세 성립일과 적용 규정에 따른 고지일 또는 부과결정일이 필요합니다.")
+                continue
+            days = (min(until, cutoff or until) - payment_due).days
+            if days <= 0:
+                continue
+            daily_base += amount
+            portion_daily = Fraction(0)
+            for segment in daily_rate_segments(payment_due, days):
+                portion_daily += amount * segment["일수"] * exact(segment["이율"])
+                terms.append(f"{amount} × {segment['일수']}일 × {segment['이율']}")
+                segments.append({**segment, "대상세액": amount})
+            daily += portion_daily
+            capped += min(portion_daily, amount * exact(cap_rate))
+        if terms:
+            cap = daily_base * exact(cap_rate)
+            add("납부지연가산세_일수분", capped, " + ".join(terms) + f" (미납분별 {cap_rate} 한도, 합계 최대 {floor_won(cap)}원)",
+                "지방세기본법 제55조제1항제1호·시행령 제34조", daily > capped)
+
+    if notice and notice_due and end > notice_due:
+        overdue = [(amount, until) for amount, until in portions
+                   if amount and until > notice_due]
+        if overdue and accrued_on and post_rate is None:
+            pending.append("2024년 전 본세 성립분의 고지 후 금액은 종전 지방세징수법 가산금·중가산금 적용 여부를 확인하세요.")
+            incomplete = True
+        if overdue and post_rate:
+            post_base = sum(amount for amount, _ in overdue)
+            if notice_amount is not None and notice_amount < post_base:
+                raise ValueError("고지서별·세목별 세액은 해당 고지의 미납 본세 이상이어야 합니다")
+            add("납부지연가산세_고지후정률", post_base * exact(post_rate), f"{post_base} × 3%",
+                "지방세기본법 제55조제1항제3호")
+            month_counts = [(amount, _civil_months_elapsed(notice_due + DAY, until - DAY,
+                                                           cap=month_cap + 1))
+                            for amount, until in overdue]
+            if any(months for _, months in month_counts) and notice_amount is None:
+                pending.append("제55조제4항 월분 소액 제외 판정에는 납세고지서별·세목별 세액(notice_amount)이 필요합니다.")
+                incomplete = True
+            if notice_amount is not None and notice_amount >= small_notice:
+                amount_months = sum(amount * min(months, month_cap) for amount, months in month_counts)
+                add("납부지연가산세_고지후월분", amount_months * exact(monthly_rate),
+                    " + ".join(f"{amount} × {min(months, month_cap)}개월 × 0.66%" for amount, months in month_counts),
+                    "지방세기본법 제55조제1항제4호·제4항, 시행령 제34조제2항",
+                    any(months > month_cap for _, months in month_counts))
+            elif notice_amount is not None:
+                add("납부지연가산세_고지후월분", 0, f"고지서별·세목별 세액 {notice_amount}원 < {small_notice}원",
+                    "지방세기본법 제55조제4항")
+
+    if items:
+        pending.append("제57조제1항 기한연장 사유·정당한 사유 및 제2항제3호·제4호 개별 감면 요건을 확인하세요.")
+    if "지방소득세" in tax:
+        pending.append("지방소득세 과세기간 착오·증여의제이익 변경 예외(제54조제3항·제55조제2항·제3항)와 초과환급(제54조제1항·제55조제1항제2호)은 별도 판정이 필요합니다.")
+    if notice and post_rate and any("고지후" in name for name in items):
+        pending.append("제55조제5항 지방자치단체·지방자치단체조합 여부와 지방세관계법상 가산할 이자상당액은 별도 확인이 필요합니다.")
+    # 제55조제1항: 각 호를 합산한 뒤 원 미만을 버린다. 제53조·제54조는 별도 가산세다.
+    subtotal = floor_won(sum(payment_amounts)) + sum(
+        items[name]["금액"] for name in ("무신고가산세", "과소신고가산세") if name in items
+    )
+    if end > VERIFIED_THROUGH:
+        pending.append("법령 확인 기준일 이후 기간은 확인된 마지막 이율을 유지한 예상액입니다.")
+    return {"세목": tax, "계산기준일": end.isoformat(), "가산세별": items,
+            "합계": None if incomplete else subtotal, "합계_기준": "감면 전" if gross_relief else "입력한 일반 요건", "계산된_소계": subtotal,
+            "한도_적용": any(item["한도_적용"] for item in items.values()),
+            "기간별_이율": segments, "판정 필요": list(dict.fromkeys(pending))}
