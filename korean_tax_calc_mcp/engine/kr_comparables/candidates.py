@@ -8,6 +8,7 @@
 5. 프로필 지표(마지막 연도)와 독립성(특수관계 매출, 상장은 최대주주 지분)
 호출은 순차·캐시 우선·상한 안에서만. 상한·한도에 닿으면 그때까지 만든 결과와 멈춘 이유를 돌려준다(다시 실행하면 캐시로 이어짐).
 """
+from datetime import date
 import io
 import os
 import re
@@ -94,7 +95,8 @@ ADV = r"^(광고선전비|광고비|광고료|판매촉진비|판촉비)"
 
 
 class _Run:
-    def __init__(self, dc, upstage_key, solar_http):
+    def __init__(self, dc, upstage_key, solar_http, as_of=None):
+        self.as_of = as_of
         self.dc, self.upstage_key, self.solar_http = dc, upstage_key, solar_http
         self.stat = {}
         self.methods = set()
@@ -134,17 +136,35 @@ class _Run:
     # ---------- 비상장 ----------
     def unlisted_docs(self, corp, years):
         ys = sorted(years)
-        L = self.dc.get("list.json", {"corp_code": corp, "bgn_de": f"{ys[0] + 1}0101", "end_de": f"{ys[-1] + 1}1231", "pblntf_ty": "F", "page_count": "100"})
+        start, end = f"{ys[0] + 1}0101", f"{ys[-1] + 1}1231"
+        if self.as_of:
+            end = self.as_of.strftime("%Y%m%d")
+        if start > end:
+            return {}
+        params = {"corp_code": corp, "bgn_de": start, "end_de": end, "pblntf_ty": "F", "page_count": "100"}
         by = {}
-        for r in L.get("list", []):
-            m = re.search(r"감사보고서\s*\((\d{4})\.\d{2}\)", r["report_nm"])
-            if not m:
-                continue
-            y, cons = int(m.group(1)), "연결" in r["report_nm"]
-            # 별도 감사보고서 우선, 같은 종류면 나중 접수(정정 반영)
-            rank = (0 if cons else 1, r["rcept_no"])
-            if y not in by or rank > by[y][0]:
-                by[y] = (rank, r["rcept_no"])
+        page = 1
+        while True:
+            if self.as_of:
+                # 첫 쪽도 명시해 기준일 없이 연말까지 미리 조회한 목록과 캐시를 구분한다.
+                params["page_no"] = str(page)
+            filings = self.dc.get("list.json", params, cache_open_period=self.as_of is None)
+            if self.as_of and filings.get("status") not in ("000", "013"):
+                raise DartStop(f"회사별 감사보고서 목록 조회 실패 ({filings.get('status')})")
+            for r in filings.get("list", []):
+                if self.as_of and (r.get("rcept_dt") or r["rcept_no"][:8]) > end:
+                    continue
+                m = re.search(r"감사보고서\s*\((\d{4})\.\d{2}\)", r["report_nm"])
+                if not m:
+                    continue
+                y, cons = int(m.group(1)), "연결" in r["report_nm"]
+                # 별도 감사보고서 우선, 같은 종류면 나중 접수(정정 반영)
+                rank = (0 if cons else 1, r["rcept_no"])
+                if y not in by or rank > by[y][0]:
+                    by[y] = (rank, r["rcept_no"])
+            if not self.as_of or page >= int(filings.get("total_page") or 1):
+                break
+            page += 1
         return {y: v[1] for y, v in by.items()}
 
     def unlisted(self, corp, years):
@@ -584,7 +604,7 @@ def _unchecked(rest, IX, prefixes):
 
 def run(industry_codes, years, listed="둘 다", revenue_min=None, revenue_max=None, limit=30, fs_pref="별도",
         unlisted_window=None, max_calls=300, client=None, solar_http=None, upstage_key=None, build_index_only=False,
-        short_code_keywords=None, short_code_subclass="표시만", max_solar_calls=None):
+        short_code_keywords=None, short_code_subclass="표시만", max_solar_calls=None, as_of=None):
     """반환 {'결과': ..., '근거': [...], '주의': [...]} 또는 키 없음 안내."""
     key = os.environ.get(KEY_ENV, "")
     if client is None and not key:
@@ -614,21 +634,41 @@ def run(industry_codes, years, listed="둘 다", revenue_min=None, revenue_max=N
     short_drop, sub_other, sub_unsure = [], [], []
     dc = client or DartClient(key=key, max_calls=max_calls)
     up_key = upstage_key if upstage_key is not None else os.environ.get("UPSTAGE_API_KEY", "")
-    R = _Run(dc, up_key, solar_http)
+    if as_of is not None:
+        as_of = min(date.fromisoformat(as_of), date.today())
+    R = _Run(dc, up_key, solar_http, as_of)
     solar_cap = SOL.set_cap(R.stat, max_solar_calls)       # 매출 분류·세분류 판정이 함께 쓰는 실행당 Solar 호출 상한(캐시에서 읽는 것은 세지 않음)
     IX = CorpIndex()
     found, cand_rows, profiles, stop, skipped, short = [], [], [], None, [], []
     prog = {"left": None}
     pools = []
     cut = None       # 후보 수 상한(limit)에 닿아 확인하지 않고 남긴 회사 — 처음 닿은 자리에서 한 번만 셈
+    pool_cut = False
+    future_windows = []
     try:
         corps = _corp_list(dc)
         if listed in ("상장", "둘 다"):
             pools.append(("상장", sorted((c for c in corps if c["stock_code"]), key=lambda c: c["corp_code"])))
         if listed in ("비상장", "둘 다"):
-            y = max(years) + 1
-            bgn, end = unlisted_window or (f"{y}0301", f"{y}0331")
-            pools.append(("비상장", IX.pool(dc, bgn, end)))
+            if unlisted_window:
+                windows = [unlisted_window]
+            elif as_of is not None:
+                windows = [(f"{year + 1}0101", f"{year + 1}1231") for year in reversed(years)]
+            else:
+                y = max(years) + 1
+                windows = [(f"{y}0301", f"{y}0331")]
+            unlisted_pool = {}
+            for bgn, end in windows:
+                if as_of is not None and end > as_of.strftime("%Y%m%d"):
+                    future_windows.append(f"{bgn}~{end}")
+                for corp in IX.pool(dc, bgn, end, as_of):
+                    unlisted_pool.setdefault(corp["corp_code"], corp)
+                if IX.cut:
+                    pool_cut = True
+                    break
+            pools.append(("비상장", list(unlisted_pool.values())))
+            if pool_cut:
+                raise DartStop(IX.cut)
         for pi, (kind, pool) in enumerate(pools):
             # 색인에 있는 회사부터(업종을 색인으로 먼저 거름), 그다음 색인에 없는 회사(기업개황을 불러 색인에 쌓음)
             ordered = [c for c in pool if IX.get(c["corp_code"])] + [c for c in pool if not IX.get(c["corp_code"])]
@@ -693,13 +733,15 @@ def run(industry_codes, years, listed="둘 다", revenue_min=None, revenue_max=N
     except DartStop as e:
         stop = mask(str(e), key)
     IX.save()
-    pool_cut = stop and listed in ("비상장", "둘 다") and not any(k == "비상장" for k, _ in pools)
+    if stop and listed in ("비상장", "둘 다") and not any(k == "비상장" for k, _ in pools):
+        pool_cut = True
     if stop and prog["left"] is None:
         prog["left"] = sum(1 for _, pool in pools for c in pool if not IX.get(c["corp_code"]))
     ix_n = ix_N = 0
     for kind, pool in pools:
         a, b = IX.progress(pool)
         ix_n, ix_N = ix_n + a, ix_N + b
+    index_complete = bool(ix_N and ix_n == ix_N and not pool_cut)
     method = sorted(R.methods)
     low_acc = any("정확도 낮음" in m for m in method)
     result = {
@@ -721,19 +763,23 @@ def run(industry_codes, years, listed="둘 다", revenue_min=None, revenue_max=N
         "멈춤": stop or "",
         "남은_회사_수": (prog["left"] if stop else 0),
         "이어서": ("같은 입력으로 다시 부르면 캐시에 쌓인 결과는 다시 부르지 않고 남은 회사부터 이어서 계속합니다."
-                   + (" 비상장 모집단(공시 목록)을 모으는 중에 멈춰 남은 수에 비상장은 아직 빠져 있습니다." if pool_cut else "") if stop else ""),
+                   + (" 비상장 공시 목록을 모으는 중에 멈춰 아직 찾지 못한 회사는 남은 수에서 빠져 있습니다." if pool_cut else "") if stop else ""),
         "입력": {"industry_codes": prefixes, "years": years, "listed": listed, "revenue_min": revenue_min, "revenue_max": revenue_max, "limit": limit,
                  "fs_pref": fs_pref, "build_index_only": build_index_only, "short_code_keywords": kws,
                  "short_code_subclass": ("낱말 방식(short_code_keywords)을 써서 적용 안 함" if kws else short_code_subclass), "업종_이름": code_info},
         "색인": {"버전": IX.data["version"], "갱신": IX.data["updated"], "색인된_회사": len(IX.data["corps"]),
-                 "모집단_색인": f"{ix_n}/{ix_N}", "완료": ix_N > 0 and ix_n == ix_N, "비상장_모집단_일수": len(IX.data["days"]),
-                 "안내": ("" if ix_N and ix_n == ix_N else f"색인 {ix_n}/{ix_N} — 같은 입력으로 다시 부르면 이어서 계속(하루 상한 KR_COMPARABLES_DAILY_CAP 안에서)")},
+                 "모집단_색인": f"{ix_n}/{ix_N}", "완료": index_complete, "비상장_모집단_일수": len(IX.data["days"]),
+                 "안내": ("" if index_complete else f"색인 {ix_n}/{ix_N} — 같은 입력으로 다시 부르면 이어서 계속(하루 상한 KR_COMPARABLES_DAILY_CAP 안에서)")},
     }
     if build_index_only:
         result["후보_수"] = 0
     notes = ["후보 프로필은 숫자 신호와 근거(접수번호·계정)입니다 — 비교대상 적정성 판단은 kr_comparable_profile_compare·사람 검토로.",
              "값 상태: 확보 / 불명-없음(원문에 계정 없음 → 0으로 봄) / 불명-못찾음(0인지 모름).",
              "비상장 최대주주 지분은 OpenDART API로 얻을 수 없어 불명 — 감사보고서 주석의 주주 현황을 사람이 확인."]
+    if as_of is not None:
+        result["입력"]["as_of"] = as_of.isoformat()
+    if future_windows:
+        notes.append(f"비상장 감사보고서 접수 기간 {', '.join(future_windows)} 중 {as_of} 이후는 접수 전입니다.")
     if low_acc:
         notes.append(UPSTAGE_GUIDE)
     if v10_notes:

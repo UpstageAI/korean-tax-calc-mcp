@@ -1,5 +1,6 @@
 """kr_comparable_candidates — 네트워크 없이 고정본(tests/data/kr_comparables_fixtures: 상장 2·비상장 3건의 API 응답·원문 일부)으로. Claude 작성(2026-11-16).
 재무·매출 구성 값은 tests/data/kr_comparables_gold.json(원문 대조 정답)과 같아야 한다. 실제 API 호출은 금지(transport 모킹)."""
+import datetime
 import io
 import json
 import os
@@ -177,6 +178,55 @@ def test_cache_reuse(env):
     tr2 = Transport()
     r = run(tr2)["결과"]
     assert n > 0 and len(tr2.urls) == 0 and r["호출"]["OpenDART_실호출"] == 0 and r["호출"]["OpenDART_캐시"] > 0
+
+
+def test_unlisted_year_end_cache_resumes_after_cap(env, monkeypatch):
+    class FilingDate(datetime.date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 17)
+
+    monkeypatch.setattr(datetime, "date", FilingDate)
+    args = dict(industry_codes=["46"], years=[2024, 2025], listed="비상장")
+    C.run(**args, build_index_only=True, client=_client(Transport()))
+
+    # 색인 뒤에는 회사마다 목록과 원문을 한 번씩 받는다.
+    companies = {row["corp_code"] for row in API["pool"]["list"]}
+    for completed in range(1, len(companies) + 1):
+        result = C.run(**args, client=_client(Transport(), max_calls=2))["결과"]
+        assert result["후보_수"] == completed
+        assert bool(result["멈춤"]) == (completed < len(companies))
+    replay = C.run(**args, client=_client(Transport(), max_calls=2))["결과"]
+    assert {row["company_id"] for row in replay["후보_행"]} == companies
+    assert replay["호출"]["OpenDART_실호출"] == 0
+
+
+def test_company_filings_refresh_on_explicit_cutoff_today(env):
+    today = datetime.date.today()
+    rows = []
+
+    def transport(url):
+        return json.dumps({"status": "000" if rows else "013", "list": rows}).encode()
+
+    years = [today.year - 1]
+    run = C._Run(_client(transport), None, None, as_of=today)
+    assert run.unlisted_docs("90000001", years) == {}
+    receipt = today.strftime("%Y%m%d") + "000001"
+    rows.append({"report_nm": f"감사보고서 ({years[0]}.12)", "rcept_no": receipt})
+    assert run.unlisted_docs("90000001", years) == {years[0]: receipt}
+
+
+def test_closed_cutoff_ignores_legacy_year_end_snapshot(env):
+    # 연말 전에 저장한 '자료 없음'이 같은 연말을 기준일로 지정한 조회에 섞이지 않아야 한다.
+    receipt = "20251231000001"
+    saved = _client(lambda url: b'{"status":"013"}')
+    assert C._Run(saved, None, None).unlisted_docs("90000001", [2024]) == {}
+    rows = [{"report_nm": "감사보고서 (2024.12)", "rcept_no": receipt}]
+    client = _client(lambda url: json.dumps({"status": "000", "list": rows}).encode())
+    cutoff = C._Run(client, None, None, as_of=datetime.date(2025, 12, 31))
+    assert cutoff.unlisted_docs("90000001", [2024]) == {2024: receipt}
+    assert cutoff.unlisted_docs("90000001", [2024]) == {2024: receipt}
+    assert client.calls == 1
 
 
 # ---------- 키 없음·키 노출·상한 ----------
