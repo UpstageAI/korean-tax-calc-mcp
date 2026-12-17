@@ -440,6 +440,7 @@ Click a group to expand its tools.
 | `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
 | `housing_holding_tax` | Housing comprehensive real estate holding tax and rural surtax for individuals (2023–2026, KRW) |
 | `local_comprehensive_income_tax` | Individual local income tax on comprehensive income, including local relief, prepayments and refunds (2021–2026, KRW) |
+| `local_tax_penalty` | Local tax penalties for nonfiling, underreporting and late payment, including filing relief |
 
 </details>
 <details>
