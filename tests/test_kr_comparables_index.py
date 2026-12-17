@@ -167,3 +167,87 @@ def test_segment_table_loss_still_caught(rc, label, amount):
     assert ov["problems"] == []
     lost = "\n".join(line for line in ov["ctx"].split("\n") if amount not in line)
     assert any("사업부문표 손실" in x for x in C.overview_problems(lost, ov["raw"], "", seg))
+
+
+def test_dated_candidates_use_only_reports_filed_by_cutoff(env, monkeypatch):
+    from korean_tax_calc_mcp import server
+    from tests.test_kr_comparable_candidates import API, Transport, FAKE_KEY
+
+    early, later, missing = API["pool"]["list"]
+    old = dict(early, report_nm="감사보고서 (2022.12)", rcept_no="20231012000001")
+    corrected = dict(old, report_nm="[기재정정]감사보고서 (2022.12)", rcept_no="20250401000001")
+    filings = [old, later, corrected, missing]
+    requested_docs = []
+    periods = []
+
+    def transport(url, timeout=60):
+        parsed = urllib.parse.urlparse(url)
+        params = dict(urllib.parse.parse_qsl(parsed.query))
+        if parsed.path.endswith("list.json"):
+            begin, end = params["bgn_de"], params["end_de"]
+            periods.append((begin, end))
+            if "corp_code" in params:
+                # 회사별 자료에는 기준일 이후 정정분도 섞어 날짜 검사를 검증한다.
+                rows = [row for row in [old, later, corrected] if row["corp_code"] == params["corp_code"]]
+            else:
+                rows = [row for row in filings if begin <= row["rcept_no"][:8] <= end]
+            return json.dumps({"status": "000" if rows else "013", "list": rows}).encode()
+        if parsed.path.endswith("document.xml"):
+            receipt = params["rcept_no"]
+            requested_docs.append(receipt)
+            source = early["rcept_no"] if receipt in (old["rcept_no"], corrected["rcept_no"]) else receipt
+            with open(os.path.join(FX, source + ".xml"), "rb") as f:
+                return _zip(receipt + ".xml", f.read())
+        return Transport()(url)
+
+    monkeypatch.delenv("UPSTAGE_API_KEY", raising=False)
+    monkeypatch.setattr(C, "DartClient", lambda **kw: DartClient(key=FAKE_KEY, transport=transport, interval=0))
+    args = dict(industry_codes=["46"], listed="비상장", years=[2022, 2024])
+    result = server.kr_comparable_candidates(**args, as_of="2025-03-28")["결과"]
+    assert {(r["company_id"], r["year"], r["rcept_no"]) for r in result["후보_행"]} == {
+        (old["corp_code"], 2022, old["rcept_no"]), (later["corp_code"], 2024, later["rcept_no"])}
+    assert {row["company_id"] for row in result["제외_목록"]} == {missing["corp_code"]}
+    assert set(requested_docs) == {old["rcept_no"], later["rcept_no"]}
+    assert all(end <= "20250328" for _, end in periods)
+    result = server.kr_comparable_candidates(**args, as_of="2025-04-01")["결과"]
+    assert corrected["rcept_no"] in {r["rcept_no"] for r in result["후보_행"]}
+    assert old["rcept_no"] not in {r["rcept_no"] for r in result["후보_행"]}
+
+
+def test_unfiled_year_skips_future_search(env):
+    tr = Fake()
+    result = C.run(["4651"], [2025], listed="비상장", client=_client(tr), as_of="2025-12-31")
+    assert result["결과"]["후보_수"] == 0
+    assert any("접수 전" in note for note in result["주의"])
+    assert not any("list.json" in url for url in tr.urls)
+
+
+def test_interrupted_pool_keeps_fetched_candidates_and_retries(env):
+    from datetime import date
+
+    index = CorpIndex()
+    cutoff = date(2025, 3, 2)
+    partial = index.pool(_client(Fake(), max_calls=1), "20250301", "20250310", as_of=cutoff)
+    assert len(partial) == 100 and index.cut and not index.data["days"]
+    complete = index.pool(_client(Fake()), "20250301", "20250310", as_of=cutoff)
+    assert {c["corp_code"] for c in partial} < {c["corp_code"] for c in complete}
+    assert len(complete) == PER_DAY * 2 and index.cut is None
+    assert set(index.data["days"]) == {"20250301", "20250302"}
+
+
+def test_same_day_filing_is_visible_on_next_lookup(env):
+    from datetime import date
+
+    today = date.today()
+    day = today.strftime("%Y%m%d")
+    rows = []
+
+    def transport(url):
+        return json.dumps({"status": "000" if rows else "013", "list": rows}).encode()
+
+    index = CorpIndex()
+    client = _client(transport)
+    assert index.pool(client, day, day, as_of=today) == []
+    rows.append({"corp_code": "90000001", "corp_name": "당일제출", "report_nm": "감사보고서", "rcept_dt": day})
+    assert [c["corp_code"] for c in index.pool(client, day, day, as_of=today)] == ["90000001"]
+    assert day not in index.data["days"]
