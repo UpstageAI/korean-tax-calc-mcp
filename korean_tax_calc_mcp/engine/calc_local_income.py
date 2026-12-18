@@ -1,5 +1,6 @@
 """거주자의 일반 종합소득에 대한 개인지방소득세 확정신고 계산."""
 import json
+from datetime import date
 from pathlib import Path
 
 from .calc_income import income_tax
@@ -10,6 +11,60 @@ from .rounding import PAY_KEY, pay_amount
 _RULES = json.loads(
     (Path(__file__).resolve().parents[1] / "data" / "local_income_rules.json").read_text(encoding="utf-8")
 )
+
+
+def daily_local_withholding(national_tax: int, payment_year: int) -> dict:
+    """거주자 한 사람에게 하루치 일급을 한 번 지급하는 경우."""
+    rule = _RULES["daily_withholding"]
+    first, last = rule["payment_years"]
+    if not first <= payment_year <= last:
+        raise ValueError("해당 지급연도의 특별징수 세율을 확인하세요.")
+    amount = national_tax * rule["percent_of_withheld_income_tax"] // 100
+    return {
+        "개인지방소득세 특별징수세액": amount,
+        "지방세 납부액(1일분 단독 지급)": pay_amount(amount),
+    }
+
+
+def _installments(year: int, payable: int, filing_date: str | None) -> dict:
+    rule = _RULES["installments"]
+    # 일자를 생략하면 일반 정기 확정신고 기간의 첫날을 기준으로 한다.
+    try:
+        filed = date(year + 1, 5, 1) if filing_date is None else date.fromisoformat(filing_date)
+    except (TypeError, ValueError):
+        return {"error": "확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요."}
+    if filing_date is not None and filing_date != filed.isoformat():
+        return {"error": "확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요."}
+    if filed.year < year:
+        return {"error": "귀속연도 이후의 확정신고일을 YYYY-MM-DD로 입력하세요."}
+
+    guidance = {
+        "as_of": filed.isoformat(),
+        "기준일 구분": "정기 확정신고 가정" if filing_date is None else "입력한 확정신고일",
+        "근거": rule["basis"] + ", " + rule["application"],
+        "요건 확인": (
+            "세법 조문 MCP의 law_article에서 as_of를 확정신고일로 지정해 거주자·확정신고 요건을 확인하세요. "
+            "2023년 3월 14일 개정법 부칙 제7조에서 최초 적용 신고일과 수정신고 제외를 함께 확인하세요."
+        ),
+    }
+    minimum = rule["minimum_exclusive"]
+    if filed.isoformat() < rule["first_final_return"]:
+        return {"상태": "지원 밖", "error": "분납 적용 전 확정신고입니다.", **guidance}
+    if payable <= minimum:
+        return {"상태": "분납 대상 아님", "납부할 금액": payable, "분납할 금액": 0,
+                "분납 안내": guidance}
+
+    if payable <= rule["middle_band_maximum"]:
+        deferred = payable - minimum
+    else:
+        deferred = pay_amount(payable * rule["upper_band_max_percent"] // 100)
+    return {
+        "1차 납부액": payable - deferred,
+        "2차 납부액(최대)": deferred,
+        "2차 납부기한": "납부기한이 지난 후 2개월 이내",
+        "끝수 근거": "지방세기본법 제59조, 국고금 관리법 제47조제1항 및 같은 법 시행령 제109조의2제1항",
+        **guidance,
+    }
 
 
 def _won(value: int, name: str) -> int:
@@ -58,6 +113,8 @@ def local_comprehensive_income_tax(
     local_credit: int = 0,
     local_reduction: int = 0,
     prepayments: list[dict] | None = None,
+    request: str = "확정신고",
+    filing_date: str | None = None,
 ) -> dict:
     """거주자의 일반 종합소득분을 표준세율로 계산한다. 금액은 원 단위다.
 
@@ -65,8 +122,10 @@ def local_comprehensive_income_tax(
     args는 국세 호출의 year·base, data는 해당 호출의 응답이다.
     local_credit·local_reduction은 해당 연도 지방세 적용 요건을 확인한 공제·감면액이다.
     prepayments는 같은 귀속연도의 지방세 내역 [{year, kind: 특별징수 또는 수시부과, amount}]이다.
-    조례 가감세율, 분리과세·비교과세 등 특례, 가산세·분할납부는 지원 범위 밖이다.
+    조례 가감세율, 분리과세·비교과세 등 특례, 가산세는 지원 범위 밖이다.
     """
+    if request not in ("확정신고", "분납", "분할납부"):
+        return {"상태": "지원 밖", "error": "종합소득분 확정신고와 분납을 지원합니다. 일용근로 특별징수는 daily_worker_withholding에서 계산하세요."}
     if income_type != "종합소득":
         return {"error": "거주자의 일반 종합소득분만 지원합니다. 소득 유형을 확인하세요."}
     if type(year) is not int or str(year) not in _RULES["years"]:
@@ -88,13 +147,14 @@ def local_comprehensive_income_tax(
     relief = min(gross, local_credit + local_reduction)
     decided = gross - relief
     balance = decided - prepaid
-    return {
+    payable = pay_amount(max(0, balance))
+    response = {
         "결과": {
             "귀속연도": year, "과세표준": base,
             "구간 기준금액": lower, "구간 기본세액": fixed, "한계세율(천분율)": rate,
             "산출세액": gross, "입력 세액공제": local_credit, "입력 세액감면": local_reduction,
             "적용 공제·감면 합계": relief, "결정세액": decided, "기납부세액": prepaid,
-            "차감납부세액": balance, PAY_KEY: pay_amount(max(0, balance)),
+            "차감납부세액": balance, PAY_KEY: payable,
             "환급·충당 대상액": max(0, -balance),
         },
         "계산 범위": "거주자의 일반 종합소득분 표준세율, 가산세 없는 확정신고",
@@ -107,3 +167,11 @@ def local_comprehensive_income_tax(
             "법령 확인 기준일": _RULES["checked_on"],
         },
     }
+    if request in ("분납", "분할납부"):
+        installments = _installments(year, payable, filing_date)
+        if "error" in installments:
+            return installments
+        if "상태" in installments:
+            return {**response, **installments}
+        response["결과"]["분납"] = installments
+    return response

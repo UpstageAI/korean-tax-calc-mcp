@@ -21,6 +21,8 @@ from pydantic import BaseModel, Field
 
 from .tool_catalog import ToolCatalog, request_connection
 from .engine import calc as K, calc_cit as C, calc_income as I, calc_vat as V, calc_capgains as CG
+from .engine.calc_local_income import daily_local_withholding
+from .engine.rounding import LOCAL_ROUNDING_BASIS
 from .engine import calc_nonprofit as NP
 from .engine import calc_merger as MERGER
 from .engine import calc_excess_withdrawal as EXW
@@ -4995,8 +4997,8 @@ def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일�
     일용근로자 원천징수세액((일급 − 근로소득공제) × 6% × (1 − 55%), 1천 원 미만 소액부징수). 언제: 일용근로자에게 일급을 지급할 때 원천징수할 세액을 계산한다.
 입력: 일급(원) → daily_wage, 지급연도(2016~2026) → year, 근로 제공일(선택) → work_date.
 연도: 일용 근로소득공제 1일 10만원(2018.12.31.까지 근로 제공분), 15만원(2019.1.1. 이후 발생 소득분 — 법률 제16104호 부칙 일반적 적용례). 근로 제공일 기준이라 2018.12.에 일하고 2019년에 받으면 10만원 — work_date로 구분.
-결과: 원천징수세액, 근거(소득세법 제134조제3항·제129조제1항제4호·제47조제2항·제86조). Withholding on daily workers' wages."""
-    I.daily_worker_tax(daily_wage, year)   # 지급연도 범위 확인(연도표 밖이면 오류)
+결과: 원천징수세액, 거주자 1일분의 개인지방소득세 특별징수세액과 단독 지급 시 지방세 납부액, 근거(소득세법 제134조제3항·제129조제1항제4호·제47조제2항·제86조). Withholding on daily workers' wages."""
+    national_tax = I.daily_worker_tax(daily_wage, year)   # 지급연도 범위 확인(연도표 밖이면 오류)
     기준연도, 주의 = year, None
     if work_date:
         try:
@@ -5009,8 +5011,15 @@ def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일�
     elif year == 2019:
         주의 = "2018.12.31. 이전에 근로를 제공하고 2019년에 지급했다면 근로소득공제는 1일 10만원(2019.1.1. 이후 발생분부터 15만원) — work_date를 넣어 다시 계산"
     공제 = 100_000 if 기준연도 <= 2018 else 150_000   # 엔진 I.daily_worker_tax와 같은 연도표(제47조②)
-    out = _ok({"원천징수세액": I.daily_worker_tax(daily_wage, 기준연도), "근로소득공제(1일)": 공제},
-              "소득세법 제134조③·제129조①4호·제47조②·제86조",
+    if 기준연도 != year:
+        national_tax = I.daily_worker_tax(daily_wage, 기준연도)
+    out = _ok({"원천징수세액": national_tax, "근로소득공제(1일)": 공제,
+               **daily_local_withholding(national_tax, year)},
+              "소득세법 제134조③·제129조①4호·제47조②·제86조, 지방세법 제103조의13제1항, " + LOCAL_ROUNDING_BASIS,
+              요건확인=("세법 조문 MCP의 law_article에서 소득세법 시행령 제20조는 근로 제공일, "
+                    "지방세법 제103조의13은 지급일을 as_of로 지정해 확인하세요. "
+                    "이 계산은 거주자에게 하루치 일급을 한 번 지급하는 경우입니다."),
+              지방세_산식="소액부징수 반영 후 국세 원천징수세액 × 10%. 국세와 지방세의 납부 끝수는 각각 처리합니다.",
               산식=f"(일급 {daily_wage:,} − {공제 // 10_000}만원) × 6% × (1 − 55%), 1천원 미만 부징수 — 근로소득공제는 {기준연도}년 근로 제공분 기준")
     if 주의:
         out["주의"] = 주의

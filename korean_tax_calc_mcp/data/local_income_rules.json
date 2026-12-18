@@ -8,6 +8,21 @@
     "2025": "2023",
     "2026": "2023"
   },
+  "daily_withholding": {
+    "payment_years": [2016, 2026],
+    "percent_of_withheld_income_tax": 10,
+    "basis": "지방세법 제103조의13제1항",
+    "source": "https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1031176737"
+  },
+  "installments": {
+    "first_final_return": "2023-01-01",
+    "minimum_exclusive": 1000000,
+    "middle_band_maximum": 2000000,
+    "upper_band_max_percent": 50,
+    "basis": "지방세법 제95조제4항, 같은 법 시행령 제92조제3항",
+    "application": "지방세법 법률 제19230호 부칙 제7조(수정신고 제외)",
+    "source": "https://law.go.kr/LSW/lsLinkCommonInfo.do?lspttninfSeq=153271"
+  },
   "bracket_columns": ["초과 기준금액(원)", "기본세액(원)", "초과분 세율(천분율)"],
   "schedules": {
     "2021": {
