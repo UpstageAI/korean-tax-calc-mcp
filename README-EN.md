@@ -439,7 +439,7 @@ Click a group to expand its tools.
 | `official_property_price` | official land/housing price lookup (VWORLD, VWORLD_KEY) |
 | `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
 | `housing_holding_tax` | Housing comprehensive real estate holding tax and rural surtax for individuals (2023–2026, KRW) |
-| `local_comprehensive_income_tax` | Individual local income tax on comprehensive income, including local relief, prepayments and refunds (2021–2026, KRW) |
+| `local_comprehensive_income_tax` | Individual local income tax on comprehensive income, including local relief, prepayments and refunds (2021–2026, KRW). For final returns filed on or after January 1, 2023, set `request` to `분납` or `분할납부` to see each installment when the amount payable exceeds KRW 1,000,000. At or below that amount, the tool returns the full final return calculation with `분납 대상 아님` (ineligible for installments). |
 | `local_tax_penalty` | Local tax penalties for nonfiling, underreporting and late payment, including filing relief |
 | `nonresidential_property_tax` | Property tax on commercial buildings and land (2026), using assessed values, land classifications and the tax burden cap |
 
