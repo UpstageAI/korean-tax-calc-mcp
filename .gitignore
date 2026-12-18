@@ -6,3 +6,4 @@ dist/
 build/
 .pytest-*
 .env
+/xcrun_db
