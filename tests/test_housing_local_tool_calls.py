@@ -123,7 +123,17 @@ def test_local_engine_errors(call, fields):
     assert out["error"] and "결과" not in out
 
 
-@pytest.mark.parametrize("request_type", ["특별징수", "분납", "분할납부"])
-def test_local_unsupported_work(call, request_type):
-    out = call(LOCAL, {"year": 2025, "tax_base": 20_000_000, "request": request_type})
+def test_local_unsupported_work(call):
+    out = call(LOCAL, {"year": 2025, "tax_base": 20_000_000, "request": "특별징수"})
     assert out["상태"] == "지원 밖" and "결과" not in out
+
+
+@pytest.mark.parametrize("request_type", ["분납", "분할납부"])
+def test_local_ineligible_installment_keeps_final_return(call, request_type):
+    args = {"year": 2025, "tax_base": 20_000_000}
+    ordinary = call(LOCAL, args)
+    out = call(LOCAL, {**args, "request": request_type})
+    assert out["상태"] == "분납 대상 아님" and "error" not in out
+    assert out["결과"] == ordinary["결과"]
+    assert out["납부할 금액"] == out["결과"]["납부할 금액(10원 미만 버림)"] == 174_000
+    assert out["분납할 금액"] == 0
