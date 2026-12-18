@@ -145,3 +145,64 @@ def test_vehicle_special_case_requires_review():
     assert result["상태"] == "지원 범위 밖"
     assert result["납부_합계"] is None
     assert any("제18조의3" in ref for ref in result["확인할_조"])
+
+
+@pytest.mark.parametrize(("family", "vehicle_class", "price", "gross", "relief", "net", "pay"), [
+    # 승용(7~10인승 외): 산출세액 140만원 직전·같음·직후.
+    ("2자녀", "그 밖의 승용", 19_999_990, 1_399_999, 699_999, 700_000, 700_000),
+    ("2자녀", "그 밖의 승용", 20_000_000, 1_400_000, 700_000, 700_000, 700_000),
+    ("2자녀", "그 밖의 승용", 20_000_015, 1_400_001, 700_000, 700_001, 700_000),
+    ("3자녀 이상", "그 밖의 승용", 19_999_990, 1_399_999, 1_399_999, 0, 0),
+    ("3자녀 이상", "그 밖의 승용", 20_000_000, 1_400_000, 1_400_000, 0, 0),
+    ("3자녀 이상", "그 밖의 승용", 20_000_015, 1_400_001, 1_400_000, 1, 0),
+    # 7~10인승 승용은 한도 공제와 구별. 200만원 초과 시 전체 산출세액에 최소납부세제.
+    ("2자녀", "7~10인승 승용", 40_000_000, 2_800_000, 1_400_000, 1_400_000, 1_400_000),
+    ("3자녀 이상", "7~10인승 승용", 28_571_428, 1_999_999, 1_999_999, 0, 0),
+    ("3자녀 이상", "7~10인승 승용", 28_571_429, 2_000_000, 2_000_000, 0, 0),
+    ("3자녀 이상", "7~10인승 승용", 28_571_443, 2_000_001, 1_700_000, 300_001, 300_000),
+])
+def test_family_relief_boundaries(family, vehicle_class, price, gross, relief, net, pay):
+    out = _calculate(acquisition_price=price, confirmed_family_relief=family,
+                     relief_vehicle_class=vehicle_class)
+    res = out["결과"]
+    assert (res["감면_전_취득세"], res["감면액"], res["취득세"], res["납부_합계"]) == (gross, relief, net, pay)
+    assert res["감면_후_취득세"] == net
+    assert res["농어촌특별세"]["금액"] == res["지방교육세"]["금액"] == 0
+    assert "제4조제7항제5호" in res["농어촌특별세"]["근거"]
+    lookup = out["감면_요건_확인"]
+    assert (lookup["도구"], lookup["law_name"], lookup["article"], lookup["as_of"]) == (
+        "law_article", "지방세특례제한법", "22의2", "20260615")
+
+
+@pytest.mark.parametrize("vehicle_class", ["15인승 이하 승합", "1톤 이하 화물"])
+def test_confirmed_other_family_vehicle(vehicle_class):
+    result = _calculate(vehicle_type="기타 자동차", acquisition_price=60_000_000,
+                        confirmed_family_relief="2자녀", relief_vehicle_class=vehicle_class)["결과"]
+    assert (result["감면_전_취득세"], result["감면액"], result["취득세"]) == (3_000_000, 1_500_000, 1_500_000)
+
+
+@pytest.mark.parametrize(("family", "vehicle_class", "missing"), [
+    ("미확인", "7~10인승 승용", "confirmed_family_relief"),
+    (None, "그 밖의 승용", "confirmed_family_relief"),
+    ("3자녀 이상", None, "relief_vehicle_class"),
+    ("2자녀", "1톤 이하 화물", "relief_vehicle_class"),
+])
+def test_unconfirmed_or_inconsistent_family_class(family, vehicle_class, missing):
+    result = _calculate(confirmed_family_relief=family, relief_vehicle_class=vehicle_class)["결과"]
+    assert result["필요한_추가_입력"] == [missing]
+    assert result["납부_합계"] is None
+
+
+@pytest.mark.parametrize(("date", "supported"), [
+    ("2025-12-31", False), ("2026-01-01", True), ("2026-12-31", True), ("2027-01-01", False),
+])
+def test_family_relief_uses_verified_acquisition_year(date, supported):
+    out = _calculate(acquired_on=date, confirmed_family_relief="3자녀 이상", relief_vehicle_class="그 밖의 승용")
+    assert out["감면_요건_확인"]["as_of"] == date.replace("-", "")
+    assert out["결과"]["납부_합계"] == (0 if supported else None)
+
+
+def test_family_relief_preserves_review_for_other_special_cases():
+    result = _calculate(standard_case=False, confirmed_family_relief="2자녀", relief_vehicle_class="그 밖의 승용")["결과"]
+    assert result["상태"] == "지원 범위 밖"
+    assert result["납부_합계"] is None

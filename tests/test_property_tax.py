@@ -106,4 +106,4 @@ def test_july_lump_sum_and_installment_limit():
 def test_find_tool_routes_residential_property_tax():
     result = server.find_tool("아파트 주택 재산세 계산")["결과"]
     assert result["후보"][0]["도구"] == "residential_property_tax"
-    assert server.find_tool("토지 재산세")["결과"]["후보"] == []
+    assert server.find_tool("토지 재산세")["결과"]["후보"][0]["도구"] == "nonresidential_property_tax"

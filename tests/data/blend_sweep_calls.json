@@ -140,5 +140,6 @@
  "commercial_rental_income": {"year": 2024, "leases": [{"보증금": 300000000, "건설비": 183000000, "임대일수": 182}]},
  "housing_holding_tax": {"year": 2025, "homes": [{"year": 2025, "home_id": "주택 A", "official_price": 1700000000}], "one_household_one_home": true, "age": 68, "holding_years": 10, "assessment": {"year": 2025, "source": "주택분 계산명세서", "property_tax_credit": 100000, "cap_deduction": 0}},
  "local_comprehensive_income_tax": {"year": 2025, "tax_base": 20000000, "local_credit": 15000, "local_reduction": 5000, "prepayments": [{"year": 2025, "kind": "특별징수", "amount": 40000}]},
- "local_tax_penalty": {"tax": "취득세", "principal": 1000000, "reported_tax": 1000000, "paid_tax": 1000000, "filing_due": "2026-04-30", "filed_on": "2026-04-30", "payment_due": "2026-04-30", "paid_on": "2026-05-05"}
+ "local_tax_penalty": {"tax": "취득세", "principal": 1000000, "reported_tax": 1000000, "paid_tax": 1000000, "filing_due": "2026-04-30", "filed_on": "2026-04-30", "payment_due": "2026-04-30", "paid_on": "2026-05-05"},
+ "nonresidential_property_tax": {"year": 2026, "asset_class": "일반 상가 건축물", "standard_value": 100000000, "prior_tax_equivalent": 150000}
 }

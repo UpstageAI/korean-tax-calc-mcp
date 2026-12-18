@@ -12131,16 +12131,19 @@ def vehicle_acquisition_tax(
         price_basis: Annotated[str | None, Field(description="사실상취득가격 확인 근거. 예를 들어 매매계약서 및 취득비용 명세")] = None,
         standard_value_basis: Annotated[str | None, Field(description="시가표준액의 확인 근거. 예를 들어 관할 지자체의 해당 연도 차량 시가표준액 조회")] = None,
         price_reported: Annotated[bool | None, Field(description="신고할 사실상취득가격을 주면 생략 가능. 신고 또는 신고가액 표시가 실제로 없으면 false")] = None,
-        standard_case: Annotated[bool | None, Field(description="국내 일반 매매이고 연부, 취득가격 특례, 특수관계 거래, 임시운행허가, 시설대여·명의 특례, 비과세·감면, 중과 또는 조례 가감이 없음을 확인하면 true. 해당하면 false")] = None,
+        standard_case: Annotated[bool | None, Field(description="국내 일반 매매이고 연부, 취득가격 특례, 특수관계 거래, 임시운행허가, 시설대여·명의 특례, 비과세·감면(별도 입력한 다자녀 감면 제외), 중과 또는 조례 가감이 없음을 확인하면 true. 해당하면 false")] = None,
+        confirmed_family_relief: Annotated[Literal["2자녀", "3자녀 이상", "미확인"] | None, Field(description="조문 MCP에서 지방세특례제한법 제22조의2제1항·제2항의 적용을 확인한 구분. 감면 미신청은 생략")] = None,
+        relief_vehicle_class: Annotated[Literal["그 밖의 승용", "7~10인승 승용", "15인승 이하 승합", "1톤 이하 화물"] | None, Field(description="감면 신청 시 확인한 법정 차종. 그 밖의 승용은 7~10인승 외 승용차")] = None,
 ) -> dict:
     """Vehicle acquisition tax for a standard sale (2026년 차량·자동차 취득세).
     언제: 자동차 매매로 취득할 때 사실상취득가격과 시가표준액을 비교해 과세표준과 표준세율을 적용한다.
     입력: 취득일, 취득 원인, 차종, 용도, 신고가액·시가표준액과 확인 근거, 일반 매매 요건 확인.
     결과: 채택한 가액과 근거, 취득세, 지방교육세·농어촌특별세 적용 여부, 끝수 처리 후 납부 합계, 적용 시행구간.
-    일반 매매 요건과 시가표준액을 확인하고, 신고가액이 있으면 그 금액과 근거도 입력한다. 다자녀 등 감면은 범위 밖이다."""
+    일반 매매 요건과 시가표준액을 확인하고, 신고가액이 있으면 그 금액과 근거도 입력한다. 다자녀 감면은 조문 MCP에서 요건과 차종을 확인한 뒤 입력하면 감면 전후 세액을 비교한다."""
     return VA.calculate(
         _chk.to_date("acquired_on", acquired_on), cause, vehicle_type, use, acquisition_price,
         standard_value, price_basis, standard_value_basis, price_reported, standard_case,
+        confirmed_family_relief, relief_vehicle_class,
     )
 
 
@@ -12960,6 +12963,7 @@ def capital_gains_unfair_transaction(
 
 _VEHICLE_ACQUISITION_ALIASES = (
     "차량 취득세", "자동차 취득세", "중고차 취득세", "신차 취득세", "승용차 취득세", "경차 취득세",
+    "다자녀 차량 취득세", "다자녀 자동차 취득세", "다자녀 취득세",
     "차량 이전등록 취득세", "자동차 이전등록 취득세", "차량 매매 취득세", "자동차 매매 취득세", "중고차 매매 취득세",
 )
 
@@ -12967,6 +12971,8 @@ _VEHICLE_ACQUISITION_ALIASES = (
 _TOOL_ALIASES: dict[str, list[str]] = {
     **dict.fromkeys(_VEHICLE_ACQUISITION_ALIASES, ["vehicle_acquisition_tax"]),
     "재산세": ["residential_property_tax"], "주택 재산세": ["residential_property_tax"],
+    "상가 재산세": ["nonresidential_property_tax"], "토지 재산세": ["nonresidential_property_tax"],
+    "건축물 재산세": ["nonresidential_property_tax"], "상가 건물 재산세": ["nonresidential_property_tax"],
     "세부담상한": ["residential_property_tax"], "과세표준상한": ["residential_property_tax"],
     "신용카드 소득공제": ["credit_card_deduction"],
     "신용카드 등 사용금액 소득공제": ["credit_card_deduction"],
@@ -13209,8 +13215,6 @@ _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
     (("근로장려금",), "근로장려금(조세특례제한법 제100조의2~)", [("조세특례제한법", "제100조의2"), ("조세특례제한법", "제100조의5")]),
     (("자녀장려금",), "자녀장려금(조세특례제한법 제100조의27~)", [("조세특례제한법", "제100조의27"), ("조세특례제한법", "제100조의29")]),
     (("취득세",), "취득세(지방세법 — 국세 아님)", [("지방세법", "제10조"), ("지방세법", "제11조")]),
-    (("토지 재산세",), "토지 재산세", [("지방세법", "제110조"), ("지방세법", "제111조")]),
-    (("건축물 재산세",), "건축물 재산세", [("지방세법", "제110조"), ("지방세법", "제111조")]),
     # 거주자 판정은 계산이 아니라 사실관계 판정 — korean-tax-mcp residency_check로 보낸다(영어 질의 'tax residency')
     (("residency",), "거주자·비거주자 판정(tax residency)",
      [("소득세법", "제1조의2"), ("소득세법 시행령", "제2조"), ("소득세법 시행령", "제3조")]),
@@ -13309,7 +13313,7 @@ def _find_tool(q: str, n: int) -> dict:
     for words, what, arts in _NOT_SUPPORTED:
         if words == ("취득세",) and (house_purchase or vehicle_acquisition):
             continue
-        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] in ("취득세", "토지 재산세", "건축물 재산세") and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
+        if all(w.replace(" ", "").lower() in qn for w in words) and not (words[0] == "취득세" and any(e in qn for e in _NOT_SUPPORTED_EXEMPT)):
             res = {"후보": [], "없는 계산": what,
                    "근거 조회": [{"도구": "law_article", "law_name": ln, "article": ar} for ln, ar in arts],
                    "근거 서버": _LAW_MCP_HINT,
