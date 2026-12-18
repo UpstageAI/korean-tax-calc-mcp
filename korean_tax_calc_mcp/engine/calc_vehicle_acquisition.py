@@ -1,6 +1,7 @@
 """차량 유상승계취득의 표준세율 계산. 원문은 tests/fixtures/vehicle_acquisition."""
 
 from datetime import date
+from typing import NamedTuple
 
 from .exact import trunc_won
 from .rounding import LOCAL_ROUNDING_BASIS, ROUNDING_BASIS, pay_amount
@@ -32,6 +33,36 @@ _RATES = {
 }
 
 
+class FamilyReliefRule(NamedTuple):
+    two_child_percent: int
+    two_child_cap: int
+    three_child_cap: int
+    full_exemption_threshold: int
+    limited_exemption_percent: int
+
+
+# 법률 제20632호 부칙 제1조·제2조. 두 자녀 경감은 2025년 이후 납세의무 성립분.
+# 제22조의2의 일몰은 2027년 말이나 일반 매매 세율과 함께 검증한 연도만 계산한다.
+_FAMILY_RULES = {2026: FamilyReliefRule(50, 700_000, 1_400_000, 2_000_000, 85)}
+_FAMILY_BASIS = "지방세특례제한법 제22조의2제1항·제2항, 제177조의2제1항, 법률 제20632호 부칙 제1조·제2조"
+_FAMILY_RURAL = "농어촌특별세법 제4조제12호 및 같은 법 시행령 제4조제7항제5호"
+
+
+def _family_reduction(tax: int, family: str, vehicle: str, rule: FamilyReliefRule) -> tuple[int, str]:
+    # 취득세 신고서(지방세법 시행규칙 별지 제3호)는 원 단위 감면세액을 산출세액에서 차감한다.
+    capped = vehicle == "그 밖의 승용"
+    if family == "2자녀":
+        reduction = trunc_won(tax, rule.two_child_percent, div=100)
+        if capped:
+            return min(reduction, rule.two_child_cap), "50% 경감, 70만원 한도"
+        return reduction, "50% 경감"
+    if capped:
+        return min(tax, rule.three_child_cap), "140만원 한도 감면"
+    if tax <= rule.full_exemption_threshold:
+        return tax, "200만원 이하 전액 면제"
+    return trunc_won(tax, rule.limited_exemption_percent, div=100), "최소납부세제 적용, 85% 감면"
+
+
 def calculate(
     acquired_on: date,
     cause: str,
@@ -43,6 +74,8 @@ def calculate(
     standard_value_basis: str | None,
     price_reported: bool | None,
     standard_case: bool | None,
+    confirmed_family_relief: str | None = None,
+    relief_vehicle_class: str | None = None,
 ) -> dict:
     result = {
         "상태": "입력 확인 필요",
@@ -59,6 +92,12 @@ def calculate(
         "적용_규칙_시행구간": None,
     }
     out = {"결과": result, "근거": [], "as_of": acquired_on.isoformat()}
+
+    out["감면_요건_확인"] = {
+        "서버": "korean-tax-mcp", "도구": "law_article", "law_name": "지방세특례제한법",
+        "article": "22의2", "as_of": acquired_on.strftime("%Y%m%d"),
+        "안내": "취득일 기준 자녀 수·양육 목적·등록 명의·기존 감면 차량·차종 및 추징 요건을 확인하세요.",
+    }
 
     review = []
     if not _START <= acquired_on <= _END:
@@ -98,6 +137,14 @@ def calculate(
         required.append("standard_value")
     if not (standard_value_basis or "").strip():
         required.append("standard_value_basis")
+    if confirmed_family_relief or relief_vehicle_class:
+        if confirmed_family_relief not in ("2자녀", "3자녀 이상"):
+            required.append("confirmed_family_relief")
+        passenger = vehicle_type.strip() in ("승용", "경형 승용")
+        eligible_classes = ("그 밖의 승용", "7~10인승 승용") if passenger else ("15인승 이하 승합", "1톤 이하 화물")
+        if relief_vehicle_class not in eligible_classes:
+            required.append("relief_vehicle_class")
+            result["감면_차종_안내"] = list(eligible_classes)
     if required:
         result["필요한_추가_입력"] = list(dict.fromkeys(required))
         return out
@@ -107,6 +154,20 @@ def calculate(
     else:
         tax_base, adopted, evidence = acquisition_price, "사실상취득가격", price_basis
     tax = 0 if tax_base <= _MINIMUM_EXEMPT_WON else trunc_won(tax_base, rate, div=1000)
+    rural_basis = _RURAL_EXEMPT
+    if confirmed_family_relief:
+        before_relief = tax
+        reduction, method = _family_reduction(
+            tax, confirmed_family_relief, relief_vehicle_class, _FAMILY_RULES[acquired_on.year],
+        )
+        tax -= reduction
+        result.update({
+            "감면_전_취득세": before_relief, "감면액": reduction,
+            "감면_후_취득세": tax, "감면_계산": method, "감면_구분": confirmed_family_relief,
+            "감면_차종": relief_vehicle_class,
+        })
+        rural_basis = f"{_RURAL_EXEMPT}, {_FAMILY_RURAL}"
+        out["근거"].extend([_FAMILY_BASIS, _FAMILY_RURAL])
     result.update({
         "상태": "계산 완료",
         "과세표준": tax_base,
@@ -116,7 +177,7 @@ def calculate(
         "취득세": tax,
         "면세점_적용": tax_base <= _MINIMUM_EXEMPT_WON,
         "지방교육세": {"상태": "비적용", "금액": 0, "근거": _EDUCATION},
-        "농어촌특별세": {"상태": "비적용", "금액": 0, "근거": _RURAL_EXEMPT},
+        "농어촌특별세": {"상태": "비적용", "금액": 0, "근거": rural_basis},
         "납부_합계": pay_amount(tax),
     })
     out["끝수"] = f"{LOCAL_ROUNDING_BASIS}, {ROUNDING_BASIS}"

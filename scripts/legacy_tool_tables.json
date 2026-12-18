@@ -610,8 +610,8 @@
         "en": "Non-commercial passenger vehicle ownership tax (2026), including age relief, electric cars, local education tax and prepayment discounts"
       },
       "vehicle_acquisition_tax": {
-        "ko": "자동차 일반 매매 취득세(2026년) — 신고가액·시가표준액 비교, 표준세율·면세점, 지방교육세·농어촌특별세 판정. 다자녀 등 감면은 범위 밖",
-        "en": "Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Relief such as the multiple-child tax reduction is outside scope."
+        "ko": "자동차 일반 매매 취득세(2026년) — 신고가액·시가표준액 비교, 표준세율·면세점, 지방교육세·농어촌특별세 판정. 확인된 다자녀 감면 전후 세액",
+        "en": "Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Shows tax before and after confirmed multiple-child relief."
       },
       "building_standard_price": {
         "ko": "건물 기준시가(국세청 고시 산식)",
