@@ -13,16 +13,17 @@ _RULES = json.loads(
 )
 
 
-def daily_local_withholding(national_tax: int, payment_year: int) -> dict:
-    """거주자 한 사람에게 하루치 일급을 한 번 지급하는 경우."""
+def daily_local_withholding(national_tax: int, payment_year: int, work_days: int = 1) -> dict:
+    """거주자 한 사람에게 한 번에 지급하는 일급의 국세 합계로 특별징수액을 계산한다."""
     rule = _RULES["daily_withholding"]
     first, last = rule["payment_years"]
     if not first <= payment_year <= last:
         raise ValueError("해당 지급연도의 특별징수 세율을 확인하세요.")
     amount = national_tax * rule["percent_of_withheld_income_tax"] // 100
+    pay_label = "지방세 납부액(1일분 단독 지급)" if work_days == 1 else "지방세 납부액(합산 지급)"
     return {
         "개인지방소득세 특별징수세액": amount,
-        "지방세 납부액(1일분 단독 지급)": pay_amount(amount),
+        pay_label: pay_amount(amount),
     }
 
 
