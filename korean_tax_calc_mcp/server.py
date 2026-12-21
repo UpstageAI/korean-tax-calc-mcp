@@ -12094,7 +12094,7 @@ def building_standard_price(year: Annotated[int, Field(description="적용연도
 @_guard
 def registration_license_tax(
     registration_type: Annotated[str, Field(description="등기 종류. 지원 입력은 도구 설명 참조")],
-    as_of: Annotated[str, Field(description="등기 기준일 YYYY-MM-DD. 2026년 지원")],
+    as_of: Annotated[str, Field(description="등기일 YYYY-MM-DD. 2027년은 부동산 저당권·근저당권·전세권 설정, 가등기, 과세 대상 말소만 지원")],
     tax_base: Annotated[int | None, Field(description="건당 과세표준(원). 채권금액, 전세금, 부동산 가액, 납입 자본금 또는 증자액", ge=0)] = None,
     count: Annotated[int, Field(description="같은 종류와 과세표준을 가진 독립 과세 건수. 동일 채권의 공동담보 저당권은 제25조제1항제17호에 따라 한 건", ge=1)] = 1,
     metro_area: Annotated[bool | None, Field(description="법인 등기 소재지가 법령상 대도시인지 확인한 값")] = None,
@@ -12151,7 +12151,7 @@ def vehicle_acquisition_tax(
 @mcp.tool(annotations=CALC)
 @_guard
 def vehicle_ownership_tax(
-        year: Annotated[int, Field(description="과세연도(2026년 지원)")],
+        year: Annotated[int, Field(description="과세연도(2026·2027년 지원, 연납은 2026년)")],
         displacement_cc: Annotated[int | None, Field(description="배기량(cc). 전기 승용차는 생략 또는 0", ge=0)] = None,
         electric: Annotated[bool, Field(description="전기 승용차 여부")] = False,
         age_start_on: Annotated[str | None, Field(description="자동차관리법 시행령 제3조에 따른 차령기산일(YYYY-MM-DD). 배기량 기준 차량에 필수")] = None,
