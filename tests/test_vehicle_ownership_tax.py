@@ -67,4 +67,17 @@ def test_prepayment(month, days, denominator, discount):
 def test_discovery_and_year_boundary():
     found = call("find_tool", {"query": "전기차 자동차세 연납"})["결과"]
     assert found["후보"][0]["도구"] == "vehicle_ownership_tax"
-    assert "error" in call("vehicle_ownership_tax", {"year": 2027, "electric": True})
+    output = call("vehicle_ownership_tax", {"year": 2027, "electric": True})
+    assert output["결과"]["공제_전_합계"] == 130_000
+    assert "제21901호" in output["근거"]
+    assert "error" in call("vehicle_ownership_tax", {"year": 2028, "electric": True})
+
+
+def test_2027_age_and_unverified_prepayment():
+    args = {"year": 2027, "displacement_cc": 1600, "age_start_on": "2025-07-01"}
+    result = call("vehicle_ownership_tax", args)["결과"]
+    assert (result["제1기_경감률(%)"], result["제2기_경감률(%)"]) == (0, 5)
+    assert result["자동차세_연세액"] == 218_400
+    assert result["지방교육세_연세액"] == 65_520
+    output = call("vehicle_ownership_tax", {**args, "prepay_month": 1})
+    assert "공제일수" in output["error"] and "결과" not in output

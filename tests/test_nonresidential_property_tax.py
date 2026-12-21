@@ -33,9 +33,12 @@ def calculate(asset_class, value, **kwargs):
     ("분리과세 골프장·고급오락장", 30_000_000, 21_000_000, "0.04", 840_000),
     ("분리과세 그 밖의 토지", 30_000_000, 21_000_000, "0.002", 42_000),
 ])
-def test_property_tax_base_and_rate(kind, value, base, rate, gross):
-    out = calculate(kind, value)
-    assert out["as_of"] == "2026-06-01"
+@pytest.mark.parametrize("year", [2026, 2027])
+def test_property_tax_base_and_rate(kind, value, base, rate, gross, year):
+    out = calculate(kind, value, year=year)
+    assert out["as_of"] == f"{year}-06-01"
+    if year == 2027:
+        assert any("제36878호" in text for text in out["근거"])
     result = out["결과"]
     assert result["공정시장가액비율"] == "0.70"
     assert (result["과세표준"], result["한계세율"], result["재산세_산출세액"]) == (base, rate, gross)
@@ -43,12 +46,13 @@ def test_property_tax_base_and_rate(kind, value, base, rate, gross):
 
 
 @pytest.mark.parametrize(("prior", "cap", "amount"), [(100_001, 150_001, 150_001), (120_000, 180_000, 175_000)])
-def test_cap_on_building_principal(prior, cap, amount):
-    result = calculate("일반 상가 건축물", 100_000_000, prior_tax_equivalent=prior)["결과"]
+@pytest.mark.parametrize("year", [2026, 2027])
+def test_cap_on_building_principal(prior, cap, amount, year):
+    result = calculate("일반 상가 건축물", 100_000_000, prior_tax_equivalent=prior, year=year)["결과"]
     assert (result["본세_세부담상한액"], result["재산세_본세"]) == (cap, amount)
 
 
-@pytest.mark.parametrize("year", [2025, 2027])
+@pytest.mark.parametrize("year", [2025, 2028])
 def test_property_tax_requires_verified_year(year):
     assert "error" in calculate("종합합산 토지", 100_000_000, year=year)
 
