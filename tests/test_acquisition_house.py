@@ -74,3 +74,11 @@ def test_find_tool_and_registration():
     assert find_tool(query="아파트 매매 취득세")["결과"]["후보"][0]["도구"] == "calc_acquisition_house"
     assert "없는 계산" in find_tool(query="취득세")["결과"]
     assert calculate(registration_date="2026-11-18")["신고기한"] == "2026-11-18"
+
+
+def test_first_supported_acquisition_date():
+    before = calculate(acquisition_date="2024-12-31")
+    assert before["상태"] == "지원하지 않음"
+    assert "납부_합계" not in before
+    for day in ("2025-01-01", "2026-01-01"):
+        assert calculate(acquisition_date=day)["납부_합계"] == 5_500_000

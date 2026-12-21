@@ -2,6 +2,7 @@
 import pytest
 
 from korean_tax_calc_mcp import server
+from tests._helpers import call
 
 
 def calculate(price, *, year=2026, single=True, old=False, prior_price=None, **kwargs):
@@ -107,3 +108,51 @@ def test_find_tool_routes_residential_property_tax():
     result = server.find_tool("아파트 주택 재산세 계산")["결과"]
     assert result["후보"][0]["도구"] == "residential_property_tax"
     assert server.find_tool("토지 재산세")["결과"]["후보"][0]["도구"] == "nonresidential_property_tax"
+
+
+@pytest.mark.parametrize(("year", "ratio", "base", "tax"), [
+    (2021, "0.60", 180_000_000, 180_000),
+    (2022, "0.45", 135_000_000, 105_000),
+    (2023, "0.43", 129_000_000, 99_000),
+    (2024, "0.43", 129_000_000, 99_000),
+])
+def test_public_year_rules(year, ratio, base, tax):
+    out = call("residential_property_tax", {
+        "year": year, "official_price": 300_000_000, "one_household_one_home": True,
+        "taxed_before_2024": True, "prior_official_price": None, "prior_tax_equivalent": 300_000,
+    })
+    result = out["결과"]
+    assert out["근거"]["과세기준일"] == f"{year}-06-01"
+    assert (result["공정시장가액비율"], result["과세표준"], result["재산세_본세"]) == (ratio, base, tax)
+    assert result["연간_합계세액"] == tax + tax // 5
+    assert result["세부담상한_경과조치_대상"] is (year == 2024)
+    assert result["과세표준상한액"] == (135_450_000 if year == 2024 else None)
+    months = 3 if year == 2024 else 2
+    assert any(f"{months}개월" in note for note in out["주의"])
+
+
+@pytest.mark.parametrize(("price", "ratio", "cap_percent"), [
+    (300_000_000, "0.43", 105),
+    (300_000_001, "0.44", 110),
+    (600_000_000, "0.44", 110),
+    (600_000_001, "0.45", 130),
+])
+def test_historical_burden_caps_apply_without_transition_flag(price, ratio, cap_percent):
+    args = dict(year=2023, prior_price=1, urban_area=True, prior_tax_equivalent=50_000)
+    partial = calculate(price, **args)
+    assert "연간_합계세액" not in partial["결과"]
+    assert "도시지역분" in partial["미확인"]
+    result = calculate(price, prior_urban_tax_equivalent=30_000, **args)["결과"]
+    assert result["공정시장가액비율"] == ratio
+    assert result["재산세_본세"] == 500 * cap_percent
+    assert result["도시지역분"] == 300 * cap_percent
+    assert result["과세표준상한액"] is None
+
+
+def test_historical_special_rate_and_general_ratio():
+    # 2021년 개정은 6월 1일 성립분에 소급한다. 9억원은 특례, 9억원 초과는 일반세율.
+    assert calculate(900_000_000, year=2021)["결과"]["재산세_산출세액"] == 1_260_000
+    assert not calculate(900_000_001, year=2021)["결과"]["1세대_1주택_특례세율_적용"]
+    assert calculate(900_000_001, year=2022)["결과"]["공정시장가액비율"] == "0.45"
+    assert calculate(300_000_000, year=2023, single=False)["결과"]["재산세_산출세액"] == 270_000
+    assert "결과" not in calculate(300_000_000, year=2020)

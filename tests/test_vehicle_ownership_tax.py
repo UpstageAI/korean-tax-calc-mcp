@@ -81,3 +81,11 @@ def test_2027_age_and_unverified_prepayment():
     assert result["지방교육세_연세액"] == 65_520
     output = call("vehicle_ownership_tax", {**args, "prepay_month": 1})
     assert "공제일수" in output["error"] and "결과" not in output
+
+
+def test_first_supported_ownership_year():
+    out = call("vehicle_ownership_tax", {"year": 2025, "electric": True})
+    assert "error" in out and "결과" not in out
+    for year in (2026, 2027):
+        result = call("vehicle_ownership_tax", {"year": year, "electric": True})["결과"]
+        assert result["공제_전_합계"] == 130_000
