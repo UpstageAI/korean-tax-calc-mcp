@@ -210,3 +210,67 @@ def test_full_startup_http(monkeypatch):
     monkeypatch.delenv("KTCM_HTTP_TOKEN", raising=False)
     monkeypatch.setattr(sys, "argv", ["korean-tax-calc-mcp", "--http", "--tool-profile", "full"])
     server.main()
+
+
+def test_every_registered_tool_has_a_declared_group():
+    from korean_tax_calc_mcp.tool_groups import LEGACY_GROUPS
+
+    by_name = server._entry_catalog.by_name
+    assert by_name.keys() == {tool.name for tool in asyncio.run(server.mcp.list_tools())}
+    assert set(by_name.values()) == set(LEGACY_GROUPS)
+    assert "other" not in by_name.values()
+
+
+def test_local_tax_and_valuation_membership():
+    local_tax = {
+        "calc_acquisition_house", "vehicle_acquisition_tax", "vehicle_ownership_tax",
+        "vehicle_tax_proration", "registration_license_tax", "residential_property_tax",
+        "nonresidential_property_tax", "local_comprehensive_income_tax", "local_tax_penalty",
+        "housing_holding_tax",
+    }
+    valuation = {
+        "stock_major_shareholder", "stock_capital_gains_tax", "unlisted_stock_valuation",
+        "stock_basis_income_tax", "stock_price_lookup", "official_property_price", "building_standard_price",
+    }
+    by_name = server._entry_catalog.by_name
+    assert {by_name[name] for name in local_tax} == {"local_tax"}
+    assert {by_name[name] for name in valuation} == {"valuation"}
+
+
+def test_initial_groups_then_select_one(monkeypatch):
+    monkeypatch.setenv("KTCM_TOOL_GROUPS", "local_tax, valuation,local_tax")
+    monkeypatch.setenv("KTCM_TOOL_PROFILE", "full")
+    with stdio_peer() as peer:
+        assert peer.call("find_tool")["결과"]["선택"] == ["local_tax", "valuation"]
+        by_name = server._entry_catalog.by_name
+        local = {name for name, key in by_name.items() if key == "local_tax"} | {"find_tool"}
+        valuation = {name for name, key in by_name.items() if key == "valuation"}
+        assert peer.listing().keys() == local | valuation
+        peer.call("find_tool", group="local_tax")
+        assert "notifications/tools/list_changed" in peer.notifications
+        assert peer.listing().keys() == local
+        peer.call("find_tool", group="default")
+        assert peer.listing().keys() == {"find_tool"}
+
+
+def test_profile_environment_and_cli_precedence(monkeypatch):
+    monkeypatch.delenv("KTCM_TOOL_GROUPS", raising=False)
+    monkeypatch.setenv("KTCM_TOOL_PROFILE", "full")
+    with stdio_peer() as peer:
+        check_full_startup(peer)
+    monkeypatch.setenv("KTCM_TOOL_GROUPS", "valuation")
+    with stdio_peer("--tool-profile", "default") as peer:
+        assert peer.listing().keys() == {"find_tool"}
+
+
+@pytest.mark.parametrize(("variable", "value"), [
+    ("KTCM_TOOL_GROUPS", "local_tax,unknown"), ("KTCM_TOOL_PROFILE", "unknown"),
+])
+def test_invalid_startup_selection_exits_with_usage_error(monkeypatch, capsys, variable, value):
+    monkeypatch.delenv("KTCM_TOOL_GROUPS", raising=False)
+    monkeypatch.setenv(variable, value)
+    monkeypatch.setattr(sys, "argv", ["korean-tax-calc-mcp"])
+    with pytest.raises(SystemExit) as exc:
+        server.main()
+    assert exc.value.code == 2
+    assert variable in capsys.readouterr().err

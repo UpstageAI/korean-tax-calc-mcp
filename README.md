@@ -66,7 +66,15 @@ flowchart LR
 | "외국인 직원 2025년 총급여 8천만 원 — 단일세율 19%가 누진세율보다 유리해?" | `foreign_worker_flat_tax` |
 | "미국 모회사에 사용료 10만 달러를 보내면 원천징수 세액은?" | `nonresident_withholding` (조약 제한세율은 korean-tax-mcp `treaty_withholding_rates`) |
 
-어떤 도구를 쓸지 모르면 `find_tool`에 평소 말로 물어보면 됩니다.
+기본 설정에서는 처음에 `find_tool`만 보입니다. `find_tool()`로 묶음 이름을 확인하거나 평소 쓰는 말로 검색하세요. 취득세·자동차세·재산세는 `find_tool(group="local_tax")`, 주식·재산 평가는 `find_tool(group="valuation")`으로 선택한 뒤 도구 목록을 새로 고칩니다. 지방세와 함께 확인하는 주택분 종부세도 `local_tax`에서 찾을 수 있습니다. 이름을 아는 도구는 바로 호출할 수 있습니다.
+
+MCP 설정에서 실행 인자를 지정하기 어려우면 서버의 `env`에 시작할 묶음을 적으세요. 다음 예는 두 묶음과 `find_tool`을 함께 엽니다.
+
+```json
+{"env": {"KTCM_TOOL_GROUPS": "local_tax,valuation"}}
+```
+
+시작 설정은 `--tool-profile` 인자 → `KTCM_TOOL_GROUPS`(쉼표로 구분) → `KTCM_TOOL_PROFILE` 순으로 먼저 지정한 값을 사용합니다. 프로필은 `default`(검색만)와 `full`(전체)입니다. 연결 중에는 `find_tool(group=...)`으로 그 연결의 선택을 바꿀 수 있습니다.
 
 **링크:** [English README](README-EN.md) · [사용 사례](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [소개 페이지](https://upstageai.github.io/korean-tax-mcp/) · [국영문 용어집](docs/glossary_ko_en.md) · [llms.txt](llms.txt) · [변경 이력](CHANGELOG.md) · 짝 서버 [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)(근거) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx)(공문서 HWPX)
 
@@ -244,7 +252,7 @@ flowchart LR
 <details>
 <summary><b>도구 전체</b></summary>
 
-묶음 이름을 누르면 도구 목록이 펼쳐집니다.
+묶음 이름을 누르면 도구 목록이 펼쳐집니다. 저장소에서 `python -m scripts.measure_tool_catalog`를 실행하면 프로필·묶음별 도구 수와 설명·입력 스키마 크기를 오프라인에서 확인할 수 있습니다. `--format json`을 붙이면 같은 표를 JSON으로 받습니다.
 
 <!-- 도구표 시작 -->
 <details>
@@ -426,7 +434,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>주식·재산 평가·지방세</b></summary>
+<summary><b>주식·재산 평가</b> (7)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -434,13 +442,20 @@ flowchart LR
 | `stock_capital_gains_tax` | 주식 양도소득세(과세 대상 여부·세율·예정신고기한) |
 | `unlisted_stock_valuation` | 비상장주식 상속·증여 평가(순손익·순자산 가중평균, 할증) |
 | `stock_basis_income_tax` | 비상장주식 소득세법 기준시가 |
+| `building_standard_price` | 건물 기준시가(국세청 고시 산식) |
+| `stock_price_lookup` | 상장주식 시세 조회(KRX) |
+| `official_property_price` | 부동산 공시가격 조회(브이월드, VWORLD_KEY) |
+
+</details>
+<details>
+<summary><b>지방세</b> (10)</summary>
+
+| 도구 | 하는 일 |
+|---|---|
 | `registration_license_tax` | 부동산·법인 등기의 등록면허세(등록분)와 지방교육세 계산 |
 | `calc_acquisition_house` | 개인 주택 매매의 취득세·지방교육세·농어촌특별세, 감면액과 신고기한 계산 |
 | `vehicle_ownership_tax` | 비영업용 승용 자동차세(2026·2027년) — 배기량·차령 경감·전기차 정액·지방교육세, 2026년 연납 공제 |
 | `vehicle_acquisition_tax` | 자동차 일반 매매 취득세(2026년) — 신고가액·시가표준액 비교, 표준세율·면세점, 지방교육세·농어촌특별세 판정. 확인된 다자녀 감면 전후 세액 |
-| `building_standard_price` | 건물 기준시가(국세청 고시 산식) |
-| `stock_price_lookup` | 상장주식 시세 조회(KRX) |
-| `official_property_price` | 부동산 공시가격 조회(브이월드, VWORLD_KEY) |
 | `residential_property_tax` | 주택 재산세(과세표준·세부담 상한, 도시지역분, 지방교육세) |
 | `housing_holding_tax` | 개인 일반주택의 종부세 산출내역과 농어촌특별세(2023~2026년, 원 단위). 검색어 ‘주택분 보유세’ |
 | `local_comprehensive_income_tax` | 개인지방소득세 종합소득분 확정신고 — 지방세 공제·감면, 기납부액과 납부·환급액(2021~2026년, 원 단위). 2023년 1월 1일 이후 확정신고에서 `request`에 `분납` 또는 `분할납부`를 지정하면 납부액이 100만원을 초과할 때 회차별 납부액을, 100만원 이하일 때 ‘분납 대상 아님’과 확정신고 결과를 함께 표시합니다. |

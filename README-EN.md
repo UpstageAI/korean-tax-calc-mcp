@@ -66,7 +66,15 @@ flowchart LR
 | "Our Korean subsidiary received a dividend from its 30%-owned Singapore company in 2026. Exclusion or foreign tax credit?" | `foreign_subsidiary_dividend` |
 | "I'm a foreign employee with KRW 80 million salary in 2025. Is the 19% flat tax option cheaper than the regular rates?" | `foreign_worker_flat_tax` |
 
-If you do not know which tool to use, ask `find_tool` in plain words.
+By default, the first listing contains only `find_tool`. Call `find_tool()` to see the groups, or search in plain words. For acquisition, vehicle and property taxes, call `find_tool(group="local_tax")` and refresh the tool list. Use `valuation` for shares and property valuation. The local tax group also includes the related national housing holding tax tool. You can call any tool directly by name.
+
+To open several groups at startup, set the server’s `env` in your MCP configuration. This example opens both groups along with `find_tool`.
+
+```json
+{"env": {"KTCM_TOOL_GROUPS": "local_tax,valuation"}}
+```
+
+Startup uses the first setting supplied in this order: the `--tool-profile` argument, `KTCM_TOOL_GROUPS` (comma-separated), then `KTCM_TOOL_PROFILE`. Profiles are `default` (finder only) and `full` (all tools). Calling `find_tool(group=...)` replaces the selection for that connection.
 
 **Links:** [Korean README](README.md) · [Use cases](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [Site](https://upstageai.github.io/korean-tax-mcp/) · [Korean–English glossary](docs/glossary_ko_en.md) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md) · companions [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) (legal basis) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx) (government documents as HWPX)
 
@@ -240,7 +248,7 @@ Form templates were built by checking cell layout against the official form PDFs
 <details>
 <summary><b>All tools</b></summary>
 
-Click a group to expand its tools.
+Click a group to expand its tools. From the repository, run `python -m scripts.measure_tool_catalog` to measure tool counts, descriptions and input schemas for each profile and group offline. Add `--format json` for machine-readable output.
 
 <!-- 도구표 시작 -->
 <details>
@@ -422,7 +430,7 @@ Click a group to expand its tools.
 
 </details>
 <details>
-<summary><b>Shares, property valuation and local taxes</b></summary>
+<summary><b>Shares and property valuation</b> (7)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -430,13 +438,20 @@ Click a group to expand its tools.
 | `stock_capital_gains_tax` | capital gains tax on shares (taxability, rates, filing deadline) |
 | `unlisted_stock_valuation` | unlisted share valuation for inheritance/gift (earnings/net-asset weighting, premium) |
 | `stock_basis_income_tax` | unlisted share standard price under the Income Tax Act |
+| `building_standard_price` | building standard price (NTS formula) |
+| `stock_price_lookup` | listed share price lookup (KRX) |
+| `official_property_price` | official land/housing price lookup (VWORLD, VWORLD_KEY) |
+
+</details>
+<details>
+<summary><b>Local taxes</b> (10)</summary>
+
+| Tool | What it does |
+|---|---|
 | `registration_license_tax` | registration license tax and local education tax for real estate and corporate registrations |
 | `calc_acquisition_house` | Acquisition tax, local education tax, special rural tax, relief and filing deadline for individual home purchases |
 | `vehicle_ownership_tax` | Non-commercial passenger vehicle ownership tax (2026–2027), including age relief, electric cars, local education tax and 2026 prepayment discounts |
 | `vehicle_acquisition_tax` | Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Shows tax before and after confirmed multiple-child relief. |
-| `building_standard_price` | building standard price (NTS formula) |
-| `stock_price_lookup` | listed share price lookup (KRX) |
-| `official_property_price` | official land/housing price lookup (VWORLD, VWORLD_KEY) |
 | `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
 | `housing_holding_tax` | Housing comprehensive real estate holding tax and rural surtax for individuals (2023–2026, KRW) |
 | `local_comprehensive_income_tax` | Individual local income tax on comprehensive income, including local relief, prepayments and refunds (2021–2026, KRW). For final returns filed on or after January 1, 2023, set `request` to `분납` or `분할납부` to see each installment when the amount payable exceeds KRW 1,000,000. At or below that amount, the tool returns the full final return calculation with `분납 대상 아님` (ineligible for installments). |

@@ -1,44 +1,18 @@
 """Connection-local views of the registered calculation tools."""
 
-import re
 from collections import Counter
 from contextvars import ContextVar
-from importlib.metadata import metadata
-from pathlib import Path
 
 from mcp.types import ToolListChangedNotification
 
-
-# Stable selectors for the published Korean table headings.
-_GROUPS = {
-    "법인세": "corporate",
-    "국제조세·해외 거래": "international",
-    "조세범·명의신탁": "tax_crime",
-    "조세특례(세액공제·감면)·최저한세": "incentives",
-    "소득세·원천·양도·상속증여": "income",
-    "부가세·가산세·제척기간·경정청구·환급": "vat",
-    "사실관계·원장 → 세무조정": "adjustments",
-    "주식·재산 평가·지방세": "local_tax",
-    "세무조사 판정": "audit",
-    "PDF 표 추출": "pdf",
-    "국세징수": "collection",
-    "엑셀 내보내기·검산": "excel",
-    "도구 찾기": "finder",
-}
+from .tool_groups import LEGACY_GROUPS
 
 
-def _published_groups():
-    # The same generated README is the wheel's project description.
-    root = Path(__file__).resolve().parents[1]
-    if (root / "scripts" / "legacy_tool_tables.json").is_file():
-        readme = (root / "README.md").read_text(encoding="utf-8")
-    else:
-        readme = metadata("korean-tax-calc-mcp").get_payload()
-    tables = readme.partition("<!-- 도구표 시작 -->")[2].partition("<!-- 도구표 끝 -->")[0]
-    groups = {}
-    for heading, body in re.findall(r"<summary><b>([^<]+)</b>.*?</summary>(.*?)</details>", tables, re.S):
-        for name in re.findall(r"^\| `(\w+)` \|", body, re.M):
-            groups[name] = _GROUPS.get(heading, heading)
+def registered_groups(discovered):
+    """Combine legacy registrations with Tool declarations from discovered modules."""
+    groups = {key: {**group, "rows": dict(group["rows"])} for key, group in LEGACY_GROUPS.items()}
+    for name, tool in sorted(discovered.items()):
+        groups[tool.group]["rows"][name] = {"ko": tool.ko, "en": tool.en}
     return groups
 
 
@@ -54,11 +28,31 @@ class ToolCatalog:
         self.connection = ContextVar("tool_catalog_connection", default=None)
 
     def configure(self, registered, discovered):
-        published = _published_groups()
-        self.by_name = {
-            tool.name: discovered[tool.name].group if tool.name in discovered else published.get(tool.name, "other")
-            for tool in registered
-        }
+        groups = registered_groups(discovered)
+        by_name = {}
+        for key, group in groups.items():
+            for name in group["rows"]:
+                if name in by_name:
+                    raise ValueError(f"Duplicate group declaration for {name}")
+                by_name[name] = key
+        names = {tool.name for tool in registered}
+        if names != by_name.keys():
+            raise ValueError(f"Tool group declarations differ from registrations: {sorted(names ^ by_name.keys())}")
+        self.by_name = by_name
+
+    def startup_selection(self, cli_profile, environ):
+        if cli_profile is not None:
+            return cli_profile
+        groups = environ.get("KTCM_TOOL_GROUPS", "").strip()
+        if groups:
+            keys = tuple(dict.fromkeys(key.strip() for key in groups.split(",")))
+            if any(key not in LEGACY_GROUPS for key in keys):
+                raise ValueError("KTCM_TOOL_GROUPS expects comma-separated group names: " + ", ".join(LEGACY_GROUPS))
+            return keys[0] if len(keys) == 1 else keys
+        profile = environ.get("KTCM_TOOL_PROFILE", "").strip() or "default"
+        if profile not in ("default", "full"):
+            raise ValueError("KTCM_TOOL_PROFILE expects default or full")
+        return profile
 
     def selected(self, connection):
         return getattr(connection, "_ktcm_tool_group", self.initial)
@@ -66,8 +60,8 @@ class ToolCatalog:
     def browse(self, group):
         connection = self.connection.get()
         counts = Counter(self.by_name.values())
-        titles = {code: title for title, code in _GROUPS.items()}
-        menu = {code: {"설명": titles.get(code, code), "도구 수": size} for code, size in counts.items()}
+        menu = {key: {"설명": LEGACY_GROUPS[key]["titles"]["ko"], "도구 수": size}
+                for key, size in counts.items()}
         if group:
             if group not in counts and group not in {"full", "default"}:
                 return {"error": "알 수 없는 묶음입니다.", "묶음": menu}
@@ -89,9 +83,10 @@ class ToolCatalog:
             result = await call_next(ctx)
             group = self.selected(request_connection(ctx))
             if group != "full":
+                selected_groups = (group,) if isinstance(group, str) else group
                 result = {**result, "tools": [
                     tool for tool in result["tools"]
-                    if tool["name"] == "find_tool" or self.by_name.get(tool["name"]) == group
+                    if tool["name"] == "find_tool" or self.by_name[tool["name"]] in selected_groups
                 ]}
             return result
         if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "find_tool":

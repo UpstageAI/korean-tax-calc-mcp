@@ -8,6 +8,8 @@ Registry name: `io.github.UpstageAI/korean-tax-calc-mcp` · PyPI: `korean-tax-ca
 
 Tool names are English, and every tool description starts with an English line followed by the Korean term; `find_tool` accepts English queries. Result keys and enum values are mostly Korean (e.g. income_kind "사용료" = royalties, recipient_type "법인" = corporation) — read each tool's input schema and see the [glossary](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/glossary_ko_en.md). If you do not know which tool fits, call `find_tool` first.
 
+By default, tools/list contains only `find_tool`. Call `find_tool()` to list groups, then `find_tool(group="local_tax")` for local taxes or `find_tool(group="valuation")` for shares and property valuation. Refresh tools/list after selecting a group. Known tools remain callable by name. Startup priority (highest first) is `--tool-profile`, `KTCM_TOOL_GROUPS` (e.g. `local_tax,valuation`), then `KTCM_TOOL_PROFILE` (default or full).
+
 If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_20251119`), it does not match Hangul queries (checked 2026-11-14: Korean words present verbatim in descriptions returned 0 results; English matched). Search with English keywords — every tool description starts with an English line — or use the regex tool search (`tool_search_tool_regex_20251119`), which matches Korean terms. If unsure which tool to use, call `find_tool` first — it accepts Korean and English queries.
 
 ## Which tool for which question
@@ -47,7 +49,10 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Passenger vehicle ownership tax (2026–2027), including electric cars and 2026 prepayment discounts | `vehicle_ownership_tax` |
 | Prorate vehicle tax for one owner after registration, transfer or deregistration, using confirmed dates, principal and payments | `vehicle_tax_proration` |
 | Vehicle acquisition tax on standard sales (2026), including value-basis selection and surtax status | `vehicle_acquisition_tax` |
-| Residential property tax, including statutory caps, urban surcharge and local education tax | `residential_property_tax` |
+| Housing acquisition tax and registration license tax | `calc_acquisition_house`, `registration_license_tax` |
+| Residential property tax, including past years, and tax on commercial buildings and land | `residential_property_tax`, `nonresidential_property_tax` |
+| Local income tax and installment payments, or local tax penalties | `local_comprehensive_income_tax`, `local_tax_penalty` |
+| Related national comprehensive real estate holding tax on housing (in the local tax group) | `housing_holding_tax` |
 | Tax-audit checks (return precheck, tunnelling gift) | `return_precheck`, `tunnelling_gift`, `tunnelling_gift_nts` |
 | Excel / xlsx / spreadsheet / workings or report (엑셀, 계산 근거): build the workbook yourself (layout, sheets and names are yours — only the lines the reader needs), take every amount from a calculation tool call, save it, then check the amount cells | `verify_workbook` with `path`, `checks=[{cell, call}]` — `call` is the `호출_id` (e.g. "c7") on each calculation result; `key` optional |
 | Check every amount cell of a saved workbook against the calls made so far (same-value matches are marked "auto" and counted separately) | `verify_workbook` with `path`, `auto=true` |
