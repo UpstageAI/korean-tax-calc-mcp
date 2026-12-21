@@ -8,35 +8,45 @@ from .inputs import need, to_date
 
 
 @dataclass(frozen=True)
+class CorporateRates:
+    minimum: int
+    surcharge_multiplier: int
+    per_mille: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class RegistrationRates:
     real_estate_other: int
-    corporation_minimum: int
-    surcharge_multiplier: int
     education_percent: int
-    real_estate_rates: tuple[int, ...]
-    corporation_rates: tuple[int, ...]
+    real_estate_rates: dict[str, int | None]
+    corporate: CorporateRates | None = None
 
 
-# 법률 제21308호 부칙 제1조. 2026-07-01 시행 부분은 아래 세율·정액에 영향 없음.
-# 비례세율의 단위는 천분율, 정액과 최저세액의 단위는 원.
-RATES_FROM = {
-    date(2026, 1, 1): RegistrationRates(
-        6_000, 112_500, 3, 20, (8, 20, 15, 8, 2, 2, 2), (4, 2, 1),
-    ),
+# 제28조제1항제1호 다목·라목·마목. None은 정액 등기이다.
+_RIGHTS_RATES = {"저당권 설정": 2, "근저당권 설정": 2, "전세권 설정": 2, "가등기": 2, "말소": None}
+RATES_BY_YEAR = {
+    # 제21308호 부칙 제1조. 2026-07-01 시행 부분은 이 표의 세율·정액에 영향이 없다.
+    2026: RegistrationRates(6_000, 20, {
+        **_RIGHTS_RATES, "소유권 보존": 8, "소유권 이전(유상)": 20,
+        "소유권 이전(무상)": 15, "소유권 이전(상속)": 8, "단순 변경": None,
+    }, CorporateRates(112_500, 3, (4, 2, 1))),
+    # 2026-12-21 대조. 지방세법 2027-01-01 시행본(제21308호, lsiSeq=282559) 및
+    # 2027-09-09 시행본(제21901호, lsiSeq=289387) 제28조제1항·제151조제1항제2호.
+    # 제21308호 부칙 제1조의 1월 별도 시행은 제103조의3제8항에 한정된다.
+    2027: RegistrationRates(6_000, 20, _RIGHTS_RATES),
 }
-VERIFIED_THROUGH = date(2026, 12, 31)
 
 REAL_ESTATE = {
-    "소유권 보존": (0, "가목"),
-    "소유권 이전(유상)": (1, "나목1)"),
-    "소유권 이전(무상)": (2, "나목2)"),
-    "소유권 이전(상속)": (3, "나목2) 단서"),
-    "저당권 설정": (4, "다목2)"),
-    "근저당권 설정": (4, "다목2)"),
-    "전세권 설정": (5, "다목4)"),
-    "가등기": (6, "라목4)"),
-    "말소": (None, "마목"),
-    "단순 변경": (None, "마목"),
+    "소유권 보존": "가목",
+    "소유권 이전(유상)": "나목1)",
+    "소유권 이전(무상)": "나목2)",
+    "소유권 이전(상속)": "나목2) 단서",
+    "저당권 설정": "다목2)",
+    "근저당권 설정": "다목2)",
+    "전세권 설정": "다목4)",
+    "가등기": "라목4)",
+    "말소": "마목",
+    "단순 변경": "마목",
 }
 CORPORATION = {
     "법인 설립": (0, "가목1)"),
@@ -70,14 +80,21 @@ def calculate(
     need(kind in REAL_ESTATE or kind in CORPORATION or kind == "권리금액 변경",
          "registration_type에 도구 설명에 열거된 등기 종류를 입력하세요.")
     day = to_date("as_of", as_of)
-    starts = [start for start in RATES_FROM if start <= day]
-    need(starts and day <= VERIFIED_THROUGH, "as_of는 2026년 등기일을 입력하세요.")
-    start = max(starts)
-    rates = RATES_FROM[start]
+    rates = RATES_BY_YEAR.get(day.year)
+    need(rates is not None, "as_of는 지원 연도(2026·2027년)의 등기일을 입력하세요.")
+    if day.year == 2027:
+        need(kind in rates.real_estate_rates,
+             "2027년은 부동산 저당권·근저당권·전세권 설정, 가등기, 과세 대상 말소만 확인했습니다.")
     need(count > 0, "count는 양의 정수여야 합니다.")
 
     basis = ["지방세법 제23조제1호"]
-    context = {"기준일": day.isoformat(), "세율표 적용 시작일": start.isoformat()}
+    context = {"기준일": day.isoformat(), "세율표 적용 시작일": date(day.year, 1, 1).isoformat()}
+    if day.year == 2027:
+        edition = "법률 제21308호" if day < date(2027, 9, 9) else "법률 제21901호"
+        context["원문 확인일"] = "2026-12-21"
+        context["적용 범위"] = "비과세·감면·중과에 해당하지 않는 부동산 등기의 표준세율"
+        basis.extend([f"지방세법 {edition} 시행본", "지방세기본법 제34조제1항제2호가목",
+                      "법률 제12153호 부칙 제2조 및 법률 제21308호 부칙 제1조"])
     if kind == "권리금액 변경":
         basis.extend(["지방세법 제27조", "지방세법 제28조제1항제1호다목·마목"])
         return {"상태": "판정 필요", "근거": basis, **context,
@@ -86,12 +103,12 @@ def calculate(
     corporate = kind in CORPORATION
     if corporate:
         rate_index, clause = CORPORATION[kind]
-        rate = rates.corporation_rates[rate_index]
-        minimum = rates.corporation_minimum
+        rate = rates.corporate.per_mille[rate_index]
+        minimum = rates.corporate.minimum
         basis.append(f"지방세법 제28조제1항제6호{clause}")
     else:
-        rate_index, clause = REAL_ESTATE[kind]
-        rate = rates.real_estate_rates[rate_index] if rate_index is not None else None
+        clause = REAL_ESTATE[kind]
+        rate = rates.real_estate_rates[kind]
         minimum = rates.real_estate_other
         basis.append(f"지방세법 제28조제1항제1호{clause}")
         if rate is not None:
@@ -117,7 +134,7 @@ def calculate(
             if exempt_industry is None:
                 notes.append("대도시 중과 제외 업종 해당 여부를 확인하세요.")
             if exempt_industry is False:
-                multiplier = rates.surcharge_multiplier
+                multiplier = rates.corporate.surcharge_multiplier
         if metro_area is True and exempt_industry is True:
             context["사후 중과"] = "등기 후 2년 이내 업종 변경·추가 시 제28조제3항 판정 필요"
 

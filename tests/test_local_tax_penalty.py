@@ -2,6 +2,7 @@ import asyncio
 from datetime import date
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from korean_tax_calc_mcp import server
 from korean_tax_calc_mcp.engine import calc_local_penalty
@@ -78,7 +79,7 @@ def test_property_tax_small_notice():
 
 
 def fixed_rate_projection(*, due, until, principal, assessed=False):
-    # 현행 산식의 장기 한도 검증용. 공개 도구는 법령 확인 기준일 이후의 요청을 거절한다.
+    # 마지막 확인 이율이 유지되는 경우의 장기 한도 검증용.
     return calc_local_penalty.calculate(
         tax="재산세" if assessed else "취득세", principal=principal, reported_tax=0 if assessed else principal,
         paid_tax=0 if assessed else principal, filing_due=None if assessed else due, filed_on=None if assessed else due,
@@ -243,7 +244,8 @@ def test_month_cap_for_unpaid_balance():
 
 
 @pytest.mark.parametrize("tax, overrides, message", [
-    ("취득세", {"as_of": "2026-12-18"}, "법령 확인 기준일"),
+    ("취득세", {"as_of": "2026-12-18", "filing_due": "2026-04-30"}, "법령 확인 기준일"),
+    ("취득세", {"as_of": "2026-12-18"}, "법정신고기한"),
     ("부가가치세", {}, "지방세"), ("취득세", {"notice": True}, "신고기한"),
     ("재산세", {"filing_due": "2026-04-30"}, "부과고지"),
     ("취득세", {"filing_due": "2019-12-31"}, "2020-01-01"),
@@ -253,3 +255,93 @@ def test_input_scope(tax, overrides, message):
                 payment_due="2026-04-30", as_of="2026-05-05")
     response = call("local_tax_penalty", args | overrides)
     assert "결과" not in response and message in response["error"]
+
+
+@pytest.mark.parametrize("field", ["paid_on", "as_of"])
+@pytest.mark.parametrize("day, expected, estimated", [
+    (16, 220, 0), (17, 440, 0), (18, 660, 220), (21, 1_320, 880),
+])
+def test_payment_verification_boundary(field, day, expected, estimated):
+    due = date(2026, 12, 15)
+    end = date(2026, 12, day)
+    args = dict(tax="취득세", principal=1_000_000, reported_tax=1_000_000,
+                paid_tax=1_000_000 if field == "paid_on" else 0,
+                filing_due=due, filed_on=due, payment_due=due, paid_on=None, as_of=None,
+                notice=False, notice_on=None, notice_due=None, accrued_on=None, notice_amount=None,
+                fraud=False, fraud_tax=None, amended_on=None, foreknown=None, decision_on=None)
+    args[field] = end
+    result = calc_local_penalty.calculate(**args)
+    payload = {key: value.isoformat() if isinstance(value, date) else value for key, value in args.items()}
+    assert call("local_tax_penalty", payload)["결과"] == result
+    assert result["합계"] == result["가산세별"]["납부지연가산세_일수분"]["금액"] == expected
+    segments = result["기간별_이율"]
+    assert all(s["이율"] == "0.00022" and s["대상세액"] == 1_000_000 for s in segments)
+    assert [(s["시작"], s["끝"], s["일수"]) for s in segments if not s.get("예상액")] == [
+        ("2026-12-16", date(2026, 12, min(17, day)).isoformat(), min(day, 17) - 15)]
+    if estimated:
+        assert [(s["시작"], s["끝"], s["일수"]) for s in segments if s.get("예상액")] == [
+            ("2026-12-18", end.isoformat(), day - 17)]
+        assert result["납부지연가산세_구분"] == {
+            "법령_확인일": "2026-12-17", "확인일까지_금액": 440, "확인일_이후_예상액": estimated}
+        assert "예상액" in result["합계_기준"]
+        assert any(all(word in note for word in ("2026-12-17", "마지막 확인 이율", "조문 MCP",
+                                                  f"as_of={end}", "제55조", "제34조")) for note in result["판정 필요"])
+    else:
+        assert "납부지연가산세_구분" not in result and "예상액" not in str(result)
+
+
+def test_projection_tracks_unpaid_portions_and_rounds_once():
+    facts = dict(principal=333_333, reported_tax=333_333, filing_due="2026-12-15", filed_on="2026-12-15",
+                 payment_due="2026-12-15", paid_on="2026-12-16", as_of="2026-12-21")
+    settled = calculate(**facts, paid_tax=333_333)
+    assert settled["합계"] == 73 and "예상액" not in str(settled)
+    partial = calculate(**facts, paid_tax=99_999)
+    # 확인분 124.66674원 + 이후분 205.33392원. 합산 후 절사한 330원에서 확인분 124원을 빼면 206원.
+    assert partial["합계"] == 330
+    assert partial["납부지연가산세_구분"]["확인일까지_금액"] == 124
+    assert partial["납부지연가산세_구분"]["확인일_이후_예상액"] == 206
+    assert [s["대상세액"] for s in partial["기간별_이율"] if s.get("예상액")] == [233_334]
+
+
+def test_daily_charge_entirely_after_verification():
+    result = calculate(filing_due="2026-12-18", filed_on="2026-12-18", payment_due="2026-12-18",
+                       paid_on="2026-12-21")
+    segment, = result["기간별_이율"]
+    assert (segment["시작"], segment["끝"], segment["일수"], segment["예상액"]) == (
+        "2026-12-19", "2026-12-21", 3, True)
+    assert result["납부지연가산세_구분"]["확인일까지_금액"] == 0
+    assert result["합계"] == result["납부지연가산세_구분"]["확인일_이후_예상액"] == 660
+
+
+@pytest.mark.parametrize("due, confirmed, estimate", [
+    ("2026-11-17", 30_000, 6_600), ("2026-12-17", 0, 30_000),
+])
+def test_post_notice_projection(due, confirmed, estimate):
+    result = calculate(tax="재산세", filed_on=None, filing_due=None, reported_tax=0, paid_tax=0, paid_on=None,
+                       payment_due=due, as_of="2026-12-21", notice=True, accrued_on="2026-01-01",
+                       notice_amount=1_000_000)
+    assert result["합계"] == confirmed + estimate
+    assert result["납부지연가산세_구분"]["확인일까지_금액"] == confirmed
+    assert result["납부지연가산세_구분"]["확인일_이후_예상액"] == estimate
+
+
+@pytest.mark.parametrize("overrides, message", [
+    ({"filed_on": None, "reported_tax": 0}, "법령 확인 기준일"),
+    ({"filed_on": "2026-12-18", "foreknown": False}, "법령 확인 기준일"),
+    ({"reported_tax": 900_000, "amended_on": "2026-12-18"}, "법령 확인 기준일"),
+    ({"paid_on": "2026-12-21", "paid_tax": 1_000_000, "as_of": "2026-12-18"}, "실제 신고·납부"),
+    ({"paid_on": "2026-12-21"}, "실제 납부일"),
+])
+def test_projection_preserves_other_penalties_and_input_errors(overrides, message):
+    args = dict(tax="취득세", principal=1_000_000, reported_tax=1_000_000, paid_tax=0,
+                filing_due="2026-12-15", filed_on="2026-12-15", payment_due="2026-12-15", as_of="2026-12-21")
+    response = call("local_tax_penalty", args | overrides)
+    assert "결과" not in response and message in response["error"]
+
+
+@pytest.mark.parametrize("field", ["as_of", "paid_on"])
+def test_invalid_calendar_date_is_rejected(field):
+    args = dict(tax="취득세", principal=100, reported_tax=100, paid_tax=100 if field == "paid_on" else 0,
+                filing_due="2026-12-15", filed_on="2026-12-15", payment_due="2026-12-15")
+    with pytest.raises(ToolError, match=field):
+        call("local_tax_penalty", args | {field: "2026-12-32"})

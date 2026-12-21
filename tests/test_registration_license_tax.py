@@ -100,3 +100,37 @@ def test_paid_housing_transfer_rate():
     output = calc("소유권 이전(유상)", tax_base=700_000_000, taxable_ownership=True,
                   housing_acquisition_rate_bps=167)
     assert amounts(output) == (5_845_000, 1_169_000, 7_014_000)
+
+
+@pytest.mark.parametrize(("day", "edition"), [
+    ("2027-01-01", "제21308호"), ("2027-09-08", "제21308호"),
+    ("2027-09-09", "제21901호"), ("2027-09-10", "제21901호"), ("2027-12-31", "제21901호"),
+])
+@pytest.mark.parametrize(("kind", "base", "expected"), [
+    ("말소", None, (6_000, 1_200, 7_200)),
+    ("저당권 설정", 2_999_999, (6_000, 1_200, 7_200)),
+    ("근저당권 설정", 100_000_000, (200_000, 40_000, 240_000)),
+    ("전세권 설정", 3_005_000, (6_010, 1_202, 7_212)),
+    ("가등기", 50_000_000, (100_000, 20_000, 120_000)),
+])
+def test_verified_2027_real_estate_registrations(day, edition, kind, base, expected):
+    output = call("registration_license_tax", {
+        "registration_type": kind, "as_of": day, "tax_base": base,
+    })
+    assert amounts(output) == expected
+    assert output["세율표 적용 시작일"] == "2027-01-01"
+    assert output["원문 확인일"] == "2026-12-21"
+    assert any(edition in law for law in output["근거"])
+
+
+@pytest.mark.parametrize("kind", ["법인 설립", "소유권 이전(상속)", "단순 변경", "권리금액 변경"])
+def test_unverified_2027_registrations(kind):
+    output = call("registration_license_tax", {"registration_type": kind, "as_of": "2027-01-01"})
+    assert "2027년" in output["error"]
+    assert "결과" not in output
+
+
+@pytest.mark.parametrize("day", ["2025-12-31", "2028-01-01"])
+def test_registration_outside_year_table(day):
+    output = call("registration_license_tax", {"registration_type": "말소", "as_of": day})
+    assert "error" in output and "결과" not in output

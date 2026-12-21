@@ -1,4 +1,4 @@
-"""2026년 비영업용 승용자동차 소유분 표준세액."""
+""" 비영업용 승용자동차 소유분 표준세액."""
 
 from datetime import date
 from fractions import Fraction
@@ -8,17 +8,18 @@ from .inputs import need
 
 # 지방세법 제127조·제151조 및 시행령 제125조제6항.
 # 제128조제3항·제4항 산식은 법률 제21308호 부칙 제1조·제16조에 따라 2026년분부터 적용.
-_YEAR_TABLE = {
-    2026: {
-        "cc_rates": ((1000, 80), (1600, 140)),
-        "over_rate": 200,
-        "electric_tax": 100_000,
-        "age_rate": 5,
-        "age_max": 12,
-        "education_rate": 30,
-        "prepay_rate": 5,
-    },
+_PASSENGER_RATES = {
+    "cc_rates": ((1000, 80), (1600, 140)),
+    "over_rate": 200,
+    "electric_tax": 100_000,
+    "age_rate": 5,
+    "age_max": 12,
+    "education_rate": 30,
 }
+# 2026-12-21에 2027년 두 시행본의 제127조·제151조와 시행령 제122조·제123조를 대조.
+# 2027년 연납 기한과 공제일수는 확인 전이다.
+_YEAR_TABLE = {2026: _PASSENGER_RATES, 2027: _PASSENGER_RATES}
+_PREPAY_PERCENT = {2026: 5}
 _PREPAY_END_DAYS = {1: 31, 3: 31, 6: 30, 9: 30}
 
 
@@ -26,11 +27,15 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
                 age_start: date | None, prepay_month: int | None) -> dict:
     rates = _YEAR_TABLE.get(year)
     if rates is None:
-        raise NoYearTable("자동차세 연도표는 2026년분만 지원합니다.")
+        raise NoYearTable("자동차세 연도표는 2026·2027년분만 지원합니다.")
     if age_start is not None:
         need(age_start.year <= year, "차령기산일은 과세연도 말 이하여야 합니다.")
 
     basis = ["지방세법 제128조제1항", "지방세법 제150조제7호·제151조제1항제7호"]
+    if year == 2027:
+        basis.extend(["지방세법 2027-01-01·09-09 시행본(법률 제21308호·제21901호), "
+                      "제21308호 부칙 제1조 및 제21901호 부칙 제1조·제6조",
+                      "지방세법 시행령 대통령령 제36878호 시행본 (2026-12-21 확인)"])
     result = {"과세연도": year}
     if electric:
         need(displacement_cc in (None, 0), "전기 승용차는 배기량을 생략하거나 0으로 입력하세요.")
@@ -71,6 +76,9 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
 
     if prepay_month is not None:
         need(prepay_month in _PREPAY_END_DAYS, "연납 신고납부월은 1·3·6·9월 중 하나여야 합니다.")
+        prepay_rate = _PREPAY_PERCENT.get(year)
+        need(prepay_rate is not None,
+             f"{year}년 연납 기한과 공제일수는 미확인입니다. 공제 전 세액은 prepay_month를 생략해 계산하세요.")
         year_end = date(year, 12, 31)
         due = date(year, prepay_month, _PREPAY_END_DAYS[prepay_month])
         days = (year_end - due).days
@@ -82,19 +90,19 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
             denominator = (year_end - date(year, 6, 30)).days
             discount_base = second
             base_name = "제2기분 세액"
-        discount = discount_base * Fraction(days * rates["prepay_rate"], denominator * 100)
+        discount = discount_base * Fraction(days * prepay_rate, denominator * 100)
         annual_after = annual - discount
         result.update({
             "연납_납부기한": due.isoformat(),
             "연납_공제일수": days,
             "연납_기준일수": denominator,
-            "연납_공제율(%)": rates["prepay_rate"],
+            "연납_공제율(%)": prepay_rate,
             "자동차세_연납공제액": int(discount),
             "자동차세_공제_후_연세액": int(annual_after),
             "지방교육세_공제_후_연세액": int(annual_after * education_rate),
             "공제_후_연간_합계": int(annual_after * (1 + education_rate)),
         })
-        calculation.append(f"연납 공제 = {base_name} × {days}/{denominator} × {rates['prepay_rate']}%")
+        calculation.append(f"연납 공제 = {base_name} × {days}/{denominator} × {prepay_rate}%")
         basis.extend(["지방세법 제128조제3항", "지방세법 시행령 제125조제3항·제6항", "법률 제21308호 부칙 제1조·제16조"])
 
     return {"결과": result, "근거": " · ".join(basis), "계산": calculation, "주의": [
