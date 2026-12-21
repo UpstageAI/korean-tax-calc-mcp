@@ -29,7 +29,7 @@ def local_tax_penalty(
     filing_due: Annotated[date | None, Field(description="신고납부 세목의 실제 법정신고기한(YYYY-MM-DD). 부과고지는 생략")] = None,
     filed_on: Annotated[date | None, Field(description="최초 신고일(YYYY-MM-DD). 미신고는 생략")] = None,
     paid_on: Annotated[date | None, Field(description="실제 납부일(YYYY-MM-DD)")] = None,
-    as_of: Annotated[date | None, Field(description="계산 기준일(YYYY-MM-DD). 생략하면 실제 납부일 현재")] = None,
+    as_of: Annotated[date | None, Field(description="계산 기준일 YYYY-MM-DD(기본 실제 납부일, 미납 시 필수)")] = None,
     fraud: Annotated[StrictBool, Field(description="사기나 그 밖의 부정행위 해당 여부")] = False,
     fraud_tax: Annotated[Won | None, Field(description="과소신고 본세 중 부정행위 해당액(원)")] = None,
     amended_on: Annotated[date | None, Field(description="과소신고액 전액을 바로잡은 수정신고일(YYYY-MM-DD)")] = None,
@@ -43,20 +43,8 @@ def local_tax_penalty(
     special_case: Annotated[str | None, Field(description="개별 감면·면제 등 일반 산식을 적용할 수 없는 사유")] = None,
 ) -> dict:
     """Calculate Korean local tax penalties for nonfiling, underreporting and late payment (지방세 가산세).
-    언제: 지방세기본법의 일반 규정이 적용되는 신고납부 및 부과고지 세목의 가산세를 원 단위로 산출합니다.
-    입력: tax는 지방세 세목, principal은 납부할 본세, reported_tax는 최초 신고 본세(미신고·부과고지 0),
-    paid_tax는 한 차례 실제 납부한 본세(미납 0). paid_on은 그 납부일, as_of는 계산 기준일(미납이면 필수)입니다.
-    filing_due와 payment_due는 연장·휴일 특례를 반영한 2020년 이후의 실제 신고·납부기한입니다.
-    납부지연가산세는 법령 확인일(2026-12-17)까지의 금액과 마지막 확인 이율이 유지된다고 가정한 이후 예상액을 구분합니다.
-    무신고·과소신고가산세나 신고 감면이 함께 필요한 계산은 확인일까지 지원합니다.
-    filed_on은 최초 신고일, amended_on은 과소신고액 전부를 바로잡은 수정신고일입니다. fraud는 부정행위 여부,
-    fraud_tax는 부정행위에 해당하는 과소신고액, foreknown은 결정·경정을 미리 알고 신고했는지 여부입니다.
-    동일 세목의 미납 본세 전액을 한 고지서로 고지받으면 notice=true, notice_on(고지일), notice_due(고지서 납부기한), notice_amount(고지서별·세목별 세액),
-    accrued_on(본세 성립일)을 넣으세요. 종전 규정은 decision_on(부과결정일)을 사용합니다.
-    부과고지 세목은 filing_due를 비우고 payment_due에 고지서 납부기한을 넣으세요.
-    면제·개별 특례, 지방자치단체 납세자, 가산할 이자상당액, 초과환급, 복수 납부·부분 수정신고는
-    special_case에 사유를 넣어 별도 판정하세요. 지방소득세 특별징수는 withholding_late_payment_penalty의 tax='local'로 계산합니다.
-    """
+    언제: 지방세 신고납부·부과고지 세목의 무신고·과소신고·납부지연가산세를 계산할 때.
+    입력: 연장·휴일을 반영한 2020년 이후 실제 기한을 넣는다. 부과고지는 filing_due를 비우고 payment_due에 고지서 납부기한을 넣는다. 미납은 as_of가 필수다. 2026.12.17. 이후는 납부지연 예상액만 지원한다. 복수 납부·부분 수정 등 특례는 별도 판정, 지방소득세 특별징수는 withholding_late_payment_penalty(tax='local')."""
     tax = tax.strip()
     if "특별징수" in tax:
         return {"판정 필요": ["지방세기본법 제56조는 withholding_late_payment_penalty(tax='local')로 계산하세요."]}
