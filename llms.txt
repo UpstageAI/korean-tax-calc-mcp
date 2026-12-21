@@ -44,7 +44,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Capital gains on real estate and shares | `capital_gains_income`, `capital_gains_tax`, `stock_capital_gains_tax`, `stock_major_shareholder` |
 | Inheritance and gift tax, valuation | `inheritance_tax`, `gift_tax`, `inheritance_gift_valuation`, `unlisted_stock_valuation` |
 | Penalties, assessment period, refund claim deadline | `underreporting_penalty`, `late_payment_penalty`, `withholding_late_payment_penalty`, `invoice_penalty`, `assessment_limitation`, `refund_claim_deadline`, `national_tax_refund_interest` |
-| Passenger vehicle ownership tax (2026), including electric cars and prepayment discounts | `vehicle_ownership_tax` |
+| Passenger vehicle ownership tax (2026–2027), including electric cars and 2026 prepayment discounts | `vehicle_ownership_tax` |
 | Prorate vehicle tax for one owner after registration, transfer or deregistration, using confirmed dates, principal and payments | `vehicle_tax_proration` |
 | Vehicle acquisition tax on standard sales (2026), including value-basis selection and surtax status | `vehicle_acquisition_tax` |
 | Residential property tax, including statutory caps, urban surcharge and local education tax | `residential_property_tax` |

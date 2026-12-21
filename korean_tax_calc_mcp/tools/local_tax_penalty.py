@@ -6,7 +6,7 @@ from typing import Annotated
 from mcp.types import ToolAnnotations
 from pydantic import Field, StrictBool, StrictInt
 
-from ..engine.calc_local_penalty import VERIFIED_THROUGH, calculate
+from ..engine.calc_local_penalty import calculate
 from ..engine.calc_local_withholding_penalty import ROUNDING
 from . import Tool
 
@@ -46,7 +46,9 @@ def local_tax_penalty(
     언제: 지방세기본법의 일반 규정이 적용되는 신고납부 및 부과고지 세목의 가산세를 원 단위로 산출합니다.
     입력: tax는 지방세 세목, principal은 납부할 본세, reported_tax는 최초 신고 본세(미신고·부과고지 0),
     paid_tax는 한 차례 실제 납부한 본세(미납 0). paid_on은 그 납부일, as_of는 계산 기준일(미납이면 필수)입니다.
-    filing_due와 payment_due는 연장·휴일 특례를 반영해 확인한 실제 신고·납부기한입니다. 2020년 이후 기한과 2026-12-17까지의 계산 기준일을 지원합니다.
+    filing_due와 payment_due는 연장·휴일 특례를 반영한 2020년 이후의 실제 신고·납부기한입니다.
+    납부지연가산세는 법령 확인일(2026-12-17)까지의 금액과 마지막 확인 이율이 유지된다고 가정한 이후 예상액을 구분합니다.
+    무신고·과소신고가산세나 신고 감면이 함께 필요한 계산은 확인일까지 지원합니다.
     filed_on은 최초 신고일, amended_on은 과소신고액 전부를 바로잡은 수정신고일입니다. fraud는 부정행위 여부,
     fraud_tax는 부정행위에 해당하는 과소신고액, foreknown은 결정·경정을 미리 알고 신고했는지 여부입니다.
     동일 세목의 미납 본세 전액을 한 고지서로 고지받으면 notice=true, notice_on(고지일), notice_due(고지서 납부기한), notice_amount(고지서별·세목별 세액),
@@ -58,9 +60,6 @@ def local_tax_penalty(
     tax = tax.strip()
     if "특별징수" in tax:
         return {"판정 필요": ["지방세기본법 제56조는 withholding_late_payment_penalty(tax='local')로 계산하세요."]}
-    end = as_of or paid_on
-    if end and end > VERIFIED_THROUGH:
-        return {"error": f"법령 확인 기준일({VERIFIED_THROUGH}) 이후분은 적용 법령을 확인해야 합니다."}
     if special_case:
         return {"판정 필요": ["개별 특례·별도 판정 대상입니다. 일반 가산세 합계를 산출하지 않습니다."]}
     if tax not in LOCAL_TAXES:

@@ -310,12 +310,15 @@ def sme_youth_reduction(calc_tax, gross, reduced_gross, rate=0.9, cap=2_000_000)
     return min(_floor(calc_tax, reduced_gross, rate, div=gross), cap)
 
 
-def daily_worker_tax(daily_wage, year=2025):
-    """일용근로(제134조③): (일급 − 근로소득공제) × 6%(제129조①4호) × (1 − 55%, 제59조③), 1천원 미만 소액부징수(제86조).
+def daily_worker_tax(daily_wage, year=2025, work_days=1):
+    """같은 일급을 한 번에 지급할 때 일별 국세를 더한 뒤 1천원 미만 소액부징수를 판단한다(제86조·제134조③).
     일용 근로소득공제(제47조②): 1일 10만(~2018) → 15만(2018.12.31. 개정, 2019.1.1. 시행)."""
+    if type(work_days) is not int or work_days < 1:
+        raise ValueError("근로일수(work_days)는 1 이상의 정수여야 합니다.")
     ded = 100_000 if _y(year) <= 2018 else 150_000
-    t = _floor(max(0, daily_wage - ded), 0.06, 0.45)
-    return t if t >= 1_000 else 0
+    daily_tax = _floor(max(0, daily_wage - ded), 0.06, 0.45)
+    payment_tax = daily_tax * work_days
+    return payment_tax if payment_tax >= 1_000 else 0
 
 
 def withholding_late_penalty(unpaid, days, start=None):

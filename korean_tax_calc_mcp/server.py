@@ -4992,13 +4992,14 @@ def foreign_expert_income_reduction(
 @mcp.tool(annotations=CALC)
 @_guard
 def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일급(원)")], year: Annotated[int, Field(description="지급연도(2016~2026)")] = 2025,
-                             work_date: Annotated[str | None, Field(description="근로 제공일(YYYY-MM-DD, 선택) — 일용 근로소득공제(1일 10만→15만원)는 2019.1.1. 이후 발생(근로 제공) 소득분부터라 지급연도와 다르면 이 날짜로 정함")] = None) -> dict:
+                             work_date: Annotated[str | None, Field(description="근로 제공일(YYYY-MM-DD, 선택) — 일용 근로소득공제(1일 10만→15만원)는 2019.1.1. 이후 발생(근로 제공) 소득분부터라 지급연도와 다르면 이 날짜로 정함")] = None,
+                             work_days: Annotated[int, Field(strict=True, gt=0, description="한 사람에게 동일한 일급·공제 기준으로 한 번에 지급하는 근로일수. 매일 지급하면 호출마다 1일")] = 1) -> dict:
     """Daily worker withholding tax on daily wages (6%, 55% credit) (일용근로자 원천징수).
     일용근로자 원천징수세액((일급 − 근로소득공제) × 6% × (1 − 55%), 1천 원 미만 소액부징수). 언제: 일용근로자에게 일급을 지급할 때 원천징수할 세액을 계산한다.
-입력: 일급(원) → daily_wage, 지급연도(2016~2026) → year, 근로 제공일(선택) → work_date.
+입력: 일급(원) → daily_wage, 지급연도(2016~2026) → year, 근로 제공일(선택) → work_date, 한 번에 지급하는 근로일수(기본 1일) → work_days. 모든 날의 일급과 공제 기준이 같을 때 사용한다.
 연도: 일용 근로소득공제 1일 10만원(2018.12.31.까지 근로 제공분), 15만원(2019.1.1. 이후 발생 소득분 — 법률 제16104호 부칙 일반적 적용례). 근로 제공일 기준이라 2018.12.에 일하고 2019년에 받으면 10만원 — work_date로 구분.
-결과: 원천징수세액, 거주자 1일분의 개인지방소득세 특별징수세액과 단독 지급 시 지방세 납부액, 근거(소득세법 제134조제3항·제129조제1항제4호·제47조제2항·제86조). Withholding on daily workers' wages."""
-    national_tax = I.daily_worker_tax(daily_wage, year)   # 지급연도 범위 확인(연도표 밖이면 오류)
+결과: 지급분 원천징수세액, 개인지방소득세 특별징수세액과 10원 미만을 버린 지방세 납부액. 일급 20만원을 7일분 한 번에 지급하면 지방세 납부액은 940원, 하루씩 지급하면 매회 130원이다(2019년 이후 근로 제공분). Withholding on daily workers' wages."""
+    national_tax = I.daily_worker_tax(daily_wage, year, work_days)   # 지급연도 범위 확인(연도표 밖이면 오류)
     기준연도, 주의 = year, None
     if work_date:
         try:
@@ -5012,15 +5013,15 @@ def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일�
         주의 = "2018.12.31. 이전에 근로를 제공하고 2019년에 지급했다면 근로소득공제는 1일 10만원(2019.1.1. 이후 발생분부터 15만원) — work_date를 넣어 다시 계산"
     공제 = 100_000 if 기준연도 <= 2018 else 150_000   # 엔진 I.daily_worker_tax와 같은 연도표(제47조②)
     if 기준연도 != year:
-        national_tax = I.daily_worker_tax(daily_wage, 기준연도)
+        national_tax = I.daily_worker_tax(daily_wage, 기준연도, work_days)
     out = _ok({"원천징수세액": national_tax, "근로소득공제(1일)": 공제,
-               **daily_local_withholding(national_tax, year)},
+               **daily_local_withholding(national_tax, year, work_days)},
               "소득세법 제134조③·제129조①4호·제47조②·제86조, 지방세법 제103조의13제1항, " + LOCAL_ROUNDING_BASIS,
               요건확인=("세법 조문 MCP의 law_article에서 소득세법 시행령 제20조는 근로 제공일, "
                     "지방세법 제103조의13은 지급일을 as_of로 지정해 확인하세요. "
-                    "이 계산은 거주자에게 하루치 일급을 한 번 지급하는 경우입니다."),
+                    f"이 계산은 거주자 한 사람에게 {work_days}일분을 한 번 지급하는 경우입니다."),
               지방세_산식="소액부징수 반영 후 국세 원천징수세액 × 10%. 국세와 지방세의 납부 끝수는 각각 처리합니다.",
-              산식=f"(일급 {daily_wage:,} − {공제 // 10_000}만원) × 6% × (1 − 55%), 1천원 미만 부징수 — 근로소득공제는 {기준연도}년 근로 제공분 기준")
+              산식=f"(일급 {daily_wage:,} − {공제 // 10_000}만원) × 6% × (1 − 55%)로 계산한 일별 세액 × {work_days}일. 지급분 합계가 1천원 미만이면 부징수 — 근로소득공제는 {기준연도}년 근로 제공분 기준")
     if 주의:
         out["주의"] = 주의
     return out
@@ -12093,7 +12094,7 @@ def building_standard_price(year: Annotated[int, Field(description="적용연도
 @_guard
 def registration_license_tax(
     registration_type: Annotated[str, Field(description="등기 종류. 지원 입력은 도구 설명 참조")],
-    as_of: Annotated[str, Field(description="등기 기준일 YYYY-MM-DD. 2026년 지원")],
+    as_of: Annotated[str, Field(description="등기일 YYYY-MM-DD. 2027년은 부동산 저당권·근저당권·전세권 설정, 가등기, 과세 대상 말소만 지원")],
     tax_base: Annotated[int | None, Field(description="건당 과세표준(원). 채권금액, 전세금, 부동산 가액, 납입 자본금 또는 증자액", ge=0)] = None,
     count: Annotated[int, Field(description="같은 종류와 과세표준을 가진 독립 과세 건수. 동일 채권의 공동담보 저당권은 제25조제1항제17호에 따라 한 건", ge=1)] = 1,
     metro_area: Annotated[bool | None, Field(description="법인 등기 소재지가 법령상 대도시인지 확인한 값")] = None,
@@ -12150,7 +12151,7 @@ def vehicle_acquisition_tax(
 @mcp.tool(annotations=CALC)
 @_guard
 def vehicle_ownership_tax(
-        year: Annotated[int, Field(description="과세연도(2026년 지원)")],
+        year: Annotated[int, Field(description="과세연도(2026·2027년 지원, 연납은 2026년)")],
         displacement_cc: Annotated[int | None, Field(description="배기량(cc). 전기 승용차는 생략 또는 0", ge=0)] = None,
         electric: Annotated[bool, Field(description="전기 승용차 여부")] = False,
         age_start_on: Annotated[str | None, Field(description="자동차관리법 시행령 제3조에 따른 차령기산일(YYYY-MM-DD). 배기량 기준 차량에 필수")] = None,

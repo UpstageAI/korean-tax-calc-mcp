@@ -27,6 +27,17 @@ AMENDED_RELIEF = ((1, 90, "가"), (3, 75, "나"), (6, 50, "다"), (12, 30, "라"
 DAY = timedelta(days=1)
 
 
+def _payment_rate_segments(due, until):
+    verified_days = (min(until, VERIFIED_THROUGH) - due).days
+    segments = daily_rate_segments(due, verified_days) if verified_days > 0 else []
+    if until > VERIFIED_THROUGH:
+        start = max(due, VERIFIED_THROUGH) + DAY
+        last_rate, = daily_rate_segments(VERIFIED_THROUGH - DAY, 1)
+        segments.append({**last_rate, "시작": start.isoformat(), "끝": until.isoformat(),
+                         "일수": (until - start).days + 1, "예상액": True})
+    return segments
+
+
 def _relief_band(filing_due, relief_date, table):
     # 민법 제160조: 기산일의 대응일 전날 만료, 대응일이 없는 달은 말일 만료.
     start = filing_due + DAY
@@ -79,11 +90,15 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
     items, pending, segments = {}, [], []
     incomplete = False
     gross_relief = False
-    payment_amounts = []
+    payment_total = Fraction(0)
+    verified_payment = Fraction(0)
+    projected = False
 
-    def add(name, value, formula, basis, capped=False):
+    def add(name, value, formula, basis, capped=False, *, verified=None):
+        nonlocal payment_total, verified_payment
         if name.startswith("납부지연가산세"):
-            payment_amounts.append(value)
+            payment_total += value
+            verified_payment += value if verified is None else verified
         items[name] = {"금액": floor_won(value), "산식": formula, "근거": basis, "한도_적용": capped}
 
     if any(d < FIRST_DATE for d in (payment_due, filing_due) if d is not None):
@@ -122,6 +137,8 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
         if fraud_tax is not None and (late or not fraud or not 0 <= fraud_tax <= base):
             raise ValueError("부정 과소신고 세액은 기한 내 신고의 과소신고액 범위에서 입력하세요")
         if base:
+            if end > VERIFIED_THROUGH:
+                raise ValueError(f"무신고·과소신고가산세와 신고 감면은 법령 확인 기준일({VERIFIED_THROUGH})까지 지원합니다.")
             try:
                 value, formula, basis, relief_note = _filing_penalty(
                     late, base, fraud, fraud_tax, filing_due, filed_on if late else amended_on,
@@ -158,6 +175,7 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
         terms = []
         daily_base = 0
         capped = Fraction(0)
+        verified_capped = Fraction(0)
         for amount, until in portions:
             if not amount or until <= payment_due:
                 continue
@@ -165,21 +183,28 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
                 incomplete = True
                 pending.append("제55조제1항제1호 일수분은 본세 성립일과 적용 규정에 따른 고지일 또는 부과결정일이 필요합니다.")
                 continue
-            days = (min(until, cutoff or until) - payment_due).days
-            if days <= 0:
+            daily_end = min(until, cutoff or until)
+            if daily_end <= payment_due:
                 continue
             daily_base += amount
             portion_daily = Fraction(0)
-            for segment in daily_rate_segments(payment_due, days):
-                portion_daily += amount * segment["일수"] * exact(segment["이율"])
+            verified_daily = Fraction(0)
+            for segment in _payment_rate_segments(payment_due, daily_end):
+                charge = amount * segment["일수"] * exact(segment["이율"])
+                portion_daily += charge
+                if segment.get("예상액"):
+                    projected = True
+                else:
+                    verified_daily += charge
                 terms.append(f"{amount} × {segment['일수']}일 × {segment['이율']}")
                 segments.append({**segment, "대상세액": amount})
             daily += portion_daily
             capped += min(portion_daily, amount * exact(cap_rate))
+            verified_capped += min(verified_daily, amount * exact(cap_rate))
         if terms:
             cap = daily_base * exact(cap_rate)
             add("납부지연가산세_일수분", capped, " + ".join(terms) + f" (미납분별 {cap_rate} 한도, 합계 최대 {floor_won(cap)}원)",
-                "지방세기본법 제55조제1항제1호·시행령 제34조", daily > capped)
+                "지방세기본법 제55조제1항제1호·시행령 제34조", daily > capped, verified=verified_capped)
 
     if notice and notice_due and end > notice_due:
         overdue = [(amount, until) for amount, until in portions
@@ -189,10 +214,13 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
             incomplete = True
         if overdue and post_rate:
             post_base = sum(amount for amount, _ in overdue)
+            if notice_due >= VERIFIED_THROUGH:
+                projected = True
             if notice_amount is not None and notice_amount < post_base:
                 raise ValueError("고지서별·세목별 세액은 해당 고지의 미납 본세 이상이어야 합니다")
             add("납부지연가산세_고지후정률", post_base * exact(post_rate), f"{post_base} × 3%",
-                "지방세기본법 제55조제1항제3호")
+                "지방세기본법 제55조제1항제3호",
+                verified=post_base * exact(post_rate) if notice_due < VERIFIED_THROUGH else 0)
             month_counts = [(amount, _civil_months_elapsed(notice_due + DAY, until - DAY,
                                                            cap=month_cap + 1))
                             for amount, until in overdue]
@@ -201,10 +229,16 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
                 incomplete = True
             if notice_amount is not None and notice_amount >= small_notice:
                 amount_months = sum(amount * min(months, month_cap) for amount, months in month_counts)
+                verified_amount_months = amount_months
+                if any(until > VERIFIED_THROUGH for _, until in overdue):
+                    verified_months = _civil_months_elapsed(notice_due + DAY, VERIFIED_THROUGH - DAY, cap=month_cap)
+                    verified_amount_months = sum(amount * min(months, verified_months) for amount, months in month_counts)
+                    if amount_months > verified_amount_months:
+                        projected = True
                 add("납부지연가산세_고지후월분", amount_months * exact(monthly_rate),
                     " + ".join(f"{amount} × {min(months, month_cap)}개월 × 0.66%" for amount, months in month_counts),
                     "지방세기본법 제55조제1항제4호·제4항, 시행령 제34조제2항",
-                    any(months > month_cap for _, months in month_counts))
+                    any(months > month_cap for _, months in month_counts), verified=verified_amount_months * exact(monthly_rate))
             elif notice_amount is not None:
                 add("납부지연가산세_고지후월분", 0, f"고지서별·세목별 세액 {notice_amount}원 < {small_notice}원",
                     "지방세기본법 제55조제4항")
@@ -216,12 +250,22 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
     if notice and post_rate and any("고지후" in name for name in items):
         pending.append("제55조제5항 지방자치단체·지방자치단체조합 여부와 지방세관계법상 가산할 이자상당액은 별도 확인이 필요합니다.")
     # 제55조제1항: 각 호를 합산한 뒤 원 미만을 버린다. 제53조·제54조는 별도 가산세다.
-    subtotal = floor_won(sum(payment_amounts)) + sum(
+    subtotal = floor_won(payment_total) + sum(
         items[name]["금액"] for name in ("무신고가산세", "과소신고가산세") if name in items
     )
-    if end > VERIFIED_THROUGH:
-        pending.append("법령 확인 기준일 이후 기간은 확인된 마지막 이율을 유지한 예상액입니다.")
-    return {"세목": tax, "계산기준일": end.isoformat(), "가산세별": items,
+    result = {"세목": tax, "계산기준일": end.isoformat(), "가산세별": items,
             "합계": None if incomplete else subtotal, "합계_기준": "감면 전" if gross_relief else "입력한 일반 요건", "계산된_소계": subtotal,
             "한도_적용": any(item["한도_적용"] for item in items.values()),
             "기간별_이율": segments, "판정 필요": list(dict.fromkeys(pending))}
+    if projected:
+        confirmed = floor_won(verified_payment)
+        result["납부지연가산세_구분"] = {
+            "법령_확인일": VERIFIED_THROUGH.isoformat(), "확인일까지_금액": confirmed,
+            "확인일_이후_예상액": floor_won(payment_total) - confirmed,
+        }
+        result["합계_기준"] = "확인일 이후 예상액 포함"
+        result["판정 필요"].append(
+            f"법령 확인일({VERIFIED_THROUGH}) 이후분은 마지막 확인 이율과 한도가 유지된다는 가정의 예상액입니다. "
+            f"조문 MCP에서 기준일(as_of={end.isoformat()})의 지방세기본법 제55조·시행령 제34조와 부칙을 확인하세요."
+        )
+    return result
