@@ -12041,20 +12041,21 @@ def official_property_price(address: Annotated[str, Field(description="지번 �
 @mcp.tool(annotations=CALC)
 @_guard
 def residential_property_tax(
-    year: Annotated[int, Field(description="재산세 과세연도(6월 1일 기준, 지원 2024~2029년)")],
+    year: Annotated[int, Field(description="재산세 과세연도(6월 1일 기준, 지원 2021~2029년)")],
     official_price: Annotated[int, Field(description="해당 주택 전체 공시가격(원), official_property_price로 조회 가능", gt=0)],
     one_household_one_home: Annotated[bool, Field(description="과세기준일 현재 시행령 제110조의2에 따른 1세대 1주택 여부(9억원 초과도 포함)")],
     taxed_before_2024: Annotated[bool, Field(description="이 주택에 2024년 1월 1일 전에 주택 재산세가 과세된 적이 있는지")],
     prior_official_price: Annotated[int | None, Field(description="직전 연도 공시가격(원). 직전 연도 공시가격이 없는 주택은 null", gt=0)],
     urban_area: Annotated[bool, Field(description="조례상 재산세 도시지역분 적용 대상이면 true(표준 0.14%)")] = False,
-    prior_tax_equivalent: Annotated[int | None, Field(description="경과조치 대상의 직전 연도 본세 상당액(원, 시행령 제118조)", ge=0)] = None,
-    prior_urban_tax_equivalent: Annotated[int | None, Field(description="경과조치 대상의 직전 연도 도시지역분 상당액(원, 시행령 제118조)", ge=0)] = None,
+    prior_tax_equivalent: Annotated[int | None, Field(description="세부담상한에 쓸 직전 연도 본세 상당액(원, 시행령 제118조)", ge=0)] = None,
+    prior_urban_tax_equivalent: Annotated[int | None, Field(description="세부담상한에 쓸 직전 연도 도시지역분 상당액(원, 시행령 제118조)", ge=0)] = None,
     july_lump_sum: Annotated[bool, Field(description="조례에 따라 20만원 이하 재산세를 7월에 한꺼번에 부과하면 true")] = False,
 ) -> dict:
     """Residential property tax for one ordinary home (주택 재산세).
     언제: 공시가격으로 주택 재산세 본세, 도시지역분과 지방교육세를 계산할 때.
     입력: year, official_price, one_household_one_home, taxed_before_2024, prior_official_price.
-    부가 입력: urban_area, 경과조치 대상의 prior_tax_equivalent·prior_urban_tax_equivalent, 조례상 july_lump_sum.
+    2021~2023년에는 과세표준상한이 없습니다. 본세 확정에는 prior_tax_equivalent가 필요하며
+    도시지역분도 계산하면 prior_urban_tax_equivalent를 함께 입력합니다. 2024년부터는 경과조치 대상에 이 입력을 사용합니다.
     결과: 공정시장가액비율, 과세표준상한, 특례세율, 종전 세부담상한, 연간 세액과 7·9월 안분·분할납부, 근거 조문.
     2027~2029년은 법령 확인 기준일까지 공포된 규정 기준입니다."""
     return PT.residential_property_tax(
