@@ -31,6 +31,59 @@ def test_local_uses_national_tax_after_work_date_deduction(call, work_date, loca
     assert result["개인지방소득세 특별징수세액"] == local
 
 
+def test_daily_withholding_one_payment_or_seven(call):
+    args = {"year": 2023, "daily_wage": 200_000}
+    separate = [call(DAILY, args)["결과"] for _ in range(7)]
+    assert call(DAILY, {**args, "work_days": 1})["결과"] == separate[0]
+    assert sum(day["지방세 납부액(1일분 단독 지급)"] for day in separate) == 910
+
+    # 일용근로소득 지급명세서 작성 예시: 1일 1,350원 × 7일, 지급분 지방세 945원.
+    combined = call(DAILY, {**args, "work_days": 7})["결과"]
+    assert combined["원천징수세액"] == combined[PAY] == 9_450
+    assert combined["개인지방소득세 특별징수세액"] == 945
+    assert combined["지방세 납부액(합산 지급)"] == 940
+    assert "지방세 납부액(1일분 단독 지급)" not in combined
+
+
+@pytest.mark.parametrize(("daily_wage", "national", "local"), [
+    (168_500, 0, 0),          # 일별 499원 × 2일 < 1천원
+    (168_520, 1_000, 100),    # 일별 500원 × 2일 = 1천원
+    (170_000, 1_080, 108),    # 일별 540원 × 2일 > 1천원
+])
+def test_small_withholding_threshold_per_payment(call, daily_wage, national, local):
+    result = call(DAILY, {"daily_wage": daily_wage, "work_days": 2})["결과"]
+    assert result["원천징수세액"] == national
+    assert result["개인지방소득세 특별징수세액"] == local
+    assert result["지방세 납부액(합산 지급)"] == local // 10 * 10
+
+
+@pytest.mark.parametrize("days", [0, -1, 1.5, "7", True])
+def test_daily_withholding_invalid_work_days(call, days):
+    from mcp.server.mcpserver.exceptions import ToolError
+    from korean_tax_calc_mcp.server import daily_worker_withholding
+
+    direct = daily_worker_withholding(200_000, work_days=days)
+    assert "work_days" in direct["error"] and "결과" not in direct
+    with pytest.raises(ToolError, match="work_days"):
+        call(DAILY, {"daily_wage": 200_000, "work_days": days})
+
+
+def test_daily_combined_work_date_before_deduction_change(call):
+    args = {"year": 2019, "daily_wage": 150_000, "work_date": "2018-12-31", "work_days": 7}
+    result = call(DAILY, args)["결과"]
+    assert result["원천징수세액"] == 9_450
+    assert result["지방세 납부액(합산 지급)"] == 940
+
+
+def test_daily_combined_keeps_national_units_until_payment(call):
+    # 하루 국세 1,053원을 먼저 1,050원으로 절사하면 7일분 국세와 지방세가 모두 줄어든다.
+    result = call(DAILY, {"daily_wage": 189_000, "work_days": 7})["결과"]
+    assert result["원천징수세액"] == 7_371
+    assert result[PAY] == 7_370
+    assert result["개인지방소득세 특별징수세액"] == 737
+    assert result["지방세 납부액(합산 지급)"] == 730
+
+
 @pytest.mark.parametrize(("balance", "payable", "first", "second"), [
     (-1, 0, 0, 0),
     (0, 0, 0, 0),
@@ -88,6 +141,9 @@ def test_stdio_withholding_and_linked_installments():
         assert wage["원천징수세액"] == 1_350
         assert wage["개인지방소득세 특별징수세액"] == 135
         assert wage["지방세 납부액(1일분 단독 지급)"] == 130
+        week = peer.call(DAILY, year=2025, daily_wage=200_000, work_days=7)["결과"]
+        assert week["원천징수세액"] == 9_450
+        assert week["지방세 납부액(합산 지급)"] == 940
 
         args = {"year": 2025, "base": 150_000_000}
         record = {"tool": "income_tax", "args": args, "data": peer.call("income_tax", **args)}
