@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from korean_tax_calc_mcp import server
+from korean_tax_calc_mcp.tool_catalog import registered_groups
 
 ROOT = Path(__file__).resolve().parents[1]
 START = "<!-- 도구표 시작 -->"
@@ -21,8 +22,7 @@ def _render_tables(groups, language, header):
     for group in groups.values():
         rows = group["rows"]
         title = group["titles"][language]
-        count = f" ({len(rows)})" if group["count"] else ""
-        lines = ["<details>", f"<summary><b>{title}</b>{count}</summary>", "",
+        lines = ["<details>", f"<summary><b>{title}</b> ({len(rows)})</summary>", "",
                  header, "|---|---|"]
         lines.extend(f"| `{name}` | {descriptions[language]} |"
                      for name, descriptions in rows.items())
@@ -43,11 +43,10 @@ def _replace_region(text, tables):
 
 def generate(root=ROOT):
     """Return all generated files without writing them or calling the tools."""
-    groups = json.loads((ROOT / "scripts/legacy_tool_tables.json").read_text(encoding="utf-8"))
+    groups = registered_groups(server._DISCOVERED_TOOLS)
     samples = json.loads((ROOT / "scripts/legacy_blend_samples.json").read_text(encoding="utf-8"))
     names = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
     for name, tool in sorted(server._DISCOVERED_TOOLS.items()):
-        groups[tool.group]["rows"][name] = {"ko": tool.ko, "en": tool.en}
         samples[name] = tool.sample
 
     rows = [name for group in groups.values() for name in group["rows"]]

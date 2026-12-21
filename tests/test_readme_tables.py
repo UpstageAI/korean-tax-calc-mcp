@@ -31,3 +31,17 @@ def test_documented_tools_match_registration(path):
             assert int(count) == len(rows), title
         documented.extend(rows)
     assert sorted(documented) == sorted(registered)
+
+
+@pytest.mark.parametrize("language", READMES)
+def test_readme_group_members_match_server(language):
+    from korean_tax_calc_mcp.tool_groups import LEGACY_GROUPS
+
+    path, _ = READMES[language]
+    tables = GROUP.findall((ROOT / path).read_text(encoding="utf-8"))
+    shown = {title: set(ROW.findall(table)) for title, _, table in tables}
+    by_name = server._entry_catalog.by_name
+    assert shown == {
+        group["titles"][language]: {name for name in by_name if by_name[name] == key}
+        for key, group in LEGACY_GROUPS.items()
+    }

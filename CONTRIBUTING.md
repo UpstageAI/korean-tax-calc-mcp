@@ -72,5 +72,5 @@ These tools are not tax advice. Results are reference material that shows the st
 ## 계산 도구 추가
 
 `korean_tax_calc_mcp/tools/`에 도구 함수와 `TOOLS = (Tool(...),)` 선언을 담은 모듈 하나를 추가합니다.
-`Tool`에 함수, 분류 키(`scripts/legacy_tool_tables.json` 참조), 한·영 표 문구, 오프라인 통합 문서용 호출 인자를 지정합니다.
+`Tool`에 함수, 분류 키(`korean_tax_calc_mcp/tool_groups.py` 참조), 한·영 표 문구, 오프라인 통합 문서용 호출 인자를 지정합니다.
 `python -m scripts.generate_tool_catalog`를 실행하고 생성된 파일을 변경에 포함합니다. 공용 도구 목록과 생성본은 손으로 편집하지 않습니다.

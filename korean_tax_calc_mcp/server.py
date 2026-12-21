@@ -9041,10 +9041,13 @@ def main():
     p = argparse.ArgumentParser(prog="korean-tax-calc-mcp", description="한국 세금 계산 MCP 서버")
     p.add_argument("--http", action="store_true"); p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8001)))
-    p.add_argument("--tool-profile", choices=("default", "full"), default="default",
+    p.add_argument("--tool-profile", choices=("default", "full"),
                    help="시작할 때 표시할 도구 목록 (default: 검색·묶음 안내, full: 전체)")
     a = p.parse_args()
-    _entry_catalog.initial = a.tool_profile
+    try:
+        _entry_catalog.initial = _entry_catalog.startup_selection(a.tool_profile, os.environ)
+    except ValueError as e:
+        p.error(str(e))
     if a.http:
         import uvicorn
         from .security import http_app
