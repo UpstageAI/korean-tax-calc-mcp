@@ -11459,13 +11459,13 @@ def export_workbook(
     key_figures: Annotated[list | str | None, Field(description="요약 표 [{label, call, row, highlight?, note?}] 또는 [{label, sheet, cell, highlight?, note?}]. 호출의 결과 줄 또는 extra_sheets의 셀을 지정. 생략하면 시나리오 권고 열(없으면 첫 열) 사용")] = None,
 ) -> dict:
     """Builds Korean statutory return forms (법정서식 · 별지 서식) as an Excel (.xlsx) file — the filing forms with fixed box numbers and wording, amounts as live formulas — saved in output_dir with its absolute path in result '파일'. Not needed for a general workings workbook: build that yourself and run verify_workbook on the saved file.
-    한국 법정서식(별지 서식) 엑셀을 만든다 — 칸 번호·문구가 정해진 신고 서식. 일반 계산 근거 통합 문서에는 쓰지 않아도 된다.
-    언제: 법정 신고서·세무조정 서식에 계산 결과를 채울 때.
-    입력: title, calls([{label, tool, args}]), output_dir·filename, layout, company·period·biz_no, review_notes.
-    lang — 'en' gives an English view for foreign readers. With lang='en', write review_notes in English. 미번역 라벨은 번역_없음에 표시한다.
-    선택: 표준 틀의 계산 근거가 필요할 때 scenarios·sources·issues·actions·key_figures·extra_sheets·labels(표기 치환)·detail을 쓴다.
-    자산별 같은 서식의 두 번째 시트는 (2), 신고서 한 부의 이전 호출 시트는 (호출 N)으로 구분한다.
-    Re-saving the file with openpyxl drops stored values. 파일을 다시 저장하면 계산값이 지워지므로 입력을 고쳐 재호출하거나 verify_workbook으로 채운다."""
+한국 법정서식(별지 서식) 엑셀을 만든다 — 칸 번호·문구가 정해진 신고 서식. 일반 계산 근거 통합 문서에는 쓰지 않아도 된다.
+언제: 법정 신고서·세무조정 서식에 계산 결과를 채울 때.
+입력: title, calls([{label, tool, args}]), output_dir·filename, layout, company·period·biz_no, review_notes.
+lang — 'en' gives an English view for foreign readers. With lang='en', write review_notes in English. 미번역 라벨은 번역_없음에 표시한다.
+선택: 표준 틀의 계산 근거가 필요할 때 scenarios·sources·issues·actions·key_figures·extra_sheets·labels(표기 치환)·detail을 쓴다.
+자산별 같은 서식의 두 번째 시트는 (2), 신고서 한 부의 이전 호출 시트는 (호출 N)으로 구분한다.
+Re-saving the file with openpyxl drops stored values. 파일을 다시 저장하면 계산값이 지워지므로 입력을 고쳐 재호출하거나 verify_workbook으로 채운다."""
     out = _export_workbook_impl(title, calls, output_dir, filename, layout, company, period, biz_no, review_notes, lang,
                                 scenarios, sources, issues, detail, labels, extra_sheets, actions, key_figures)
     return _english_result(out) if lang == "en" else out     # 0.59.1: lang='en'이면 결과 키·고정 문구도 영어
