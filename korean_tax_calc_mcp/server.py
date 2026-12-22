@@ -1084,7 +1084,7 @@ def deemed_interest(movements: Annotated[list[Movement], Field(description="가�
                     foreign_related: Annotated[bool, Field(description="대여 상대가 국외특수관계인(해외 자회사 등)인지 — True면 법인세법 제52조가 아니라 국제조세조정에 관한 법률 제7조 정상가격 조정으로 계산(3억·5% 기준 없이 정상이자와의 차액 전부 익금산입). 2020년까지 개시한 사업연도는 구 국조법 제4조·구 시행령 제6조제7항으로 계산")] = False) -> dict:
     """Deemed interest on provisional payments to related parties and wrongful calculation check (가지급금 인정이자).
     언제: 특수관계인 가지급금의 적수로 인정이자와 부당행위계산 여부를 구할 때.
-    입력: 동일인 가수금과 실제 수입이자를 구분한다. 국외특수관계인 대여는 3억·5% 기준 없이 정상이자를 적용한다. 2017.2.7. 전 대여는 rate_mode='입력', 2020년까지 개시분은 구법 기준이다. 현행 당좌선택은 선순위 방법으로 산출할 수 없을 때만 쓴다."""
+    입력: 동일인 가수금과 실제 수입이자를 구분한다. 국내 대여는 rate_mode='당좌선택'도 고를 수 있다. 국외특수관계인 대여(foreign_related=True)는 3억·5% 기준 없이 정상이자를 적용하고 '가중평균' 대신 '당좌선택' 또는 '입력'을 쓴다 — 2017.2.7. 전 대여는 '입력', 2020년까지 개시분은 구법 기준, 현행 당좌선택은 선순위 방법으로 산출할 수 없을 때만."""
     from datetime import date as _date, timedelta
     from fractions import Fraction
     if received_interest is not None and charged_rate != 0.0:
