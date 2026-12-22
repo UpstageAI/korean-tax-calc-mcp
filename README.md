@@ -61,7 +61,7 @@ flowchart LR
 | "가지급금 3월 1일 2억 대여, 9월 30일 1억 회수 — 인정이자 계산해줘" | `deemed_interest` |
 | "과소신고 1천만 원을 10월 7일에 납부하면 가산세는?" | `underreporting_penalty` · `late_payment_penalty` |
 | "결산자료 폴더 보고 2025 사업연도 법인세 세무조정해서 법정서식 엑셀로 줘. 해외법인 거래도 같이 봐줘" | 세무조정 도구 → `income_adjustment_total` → `export_workbook` |
-| "2기 부가세 확정신고도 검토해서 신고서 서식으로 줘" | 부가세 부품 도구 → `vat_return_general` |
+| "2기 부가세 확정신고도 검토해서 신고서 서식으로 줘" | 부가세 부품 도구 → `vat_return_general` → `export_workbook` |
 | "이번 달 원천징수 내역으로 원천징수이행상황신고서 만들어줘" | `withholding_tax` 등 → `withholding_return` |
 | "외국인 직원 2025년 총급여 8천만 원 — 단일세율 19%가 누진세율보다 유리해?" | `foreign_worker_flat_tax` |
 | "미국 모회사에 사용료 10만 달러를 보내면 원천징수 세액은?" | `nonresident_withholding` (조약 제한세율은 korean-tax-mcp `treaty_withholding_rates`) |
@@ -71,7 +71,7 @@ flowchart LR
 - 기본 설정에서는 도구 목록에 `find_tool` 하나만 보입니다. 이름을 아는 도구는 목록에 없어도 바로 호출할 수 있습니다.
 - `find_tool("평소 쓰는 말")` — 맞는 도구를 찾아 줍니다. 영어 검색어도 받습니다.
 - `find_tool()` — 묶음 이름과 묶음별 도구 수를 보여 줍니다.
-- `find_tool(group="local_tax")` — 그 묶음을 켭니다. 도구 목록을 새로 고치면 그 묶음의 도구가 나타납니다. `group="full"`은 전체, `group="default"`는 처음 상태입니다. 선택은 그 연결에만 적용됩니다.
+- `find_tool(group="local_tax")` — 그 묶음을 켭니다. 도구 목록을 새로 고치면 그 묶음의 도구가 나타납니다. `group="full"`은 전체, `group="default"`는 `find_tool`만 보이는 상태입니다. 시작할 때 `KTCM_TOOL_GROUPS`나 `--tool-profile full`로 켠 목록으로 돌아가지는 않습니다. 선택은 그 연결에만 적용됩니다.
 
 | 묶음 이름 | 들어 있는 도구 |
 |---|---|
@@ -114,13 +114,13 @@ flowchart LR
 <details>
 <summary><b>설치 자세히 — 짝 서버, 새 버전, 선택 키</b></summary>
 
-[korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)는 조문·부칙·해석·판례를 찾는 짝 서버입니다. 같이 두면 **근거 찾기 → 계산 → 서식**이 한 대화에서 이어지고, 이 서버의 `find_tool`도 계산 도구가 없는 질문(연금계좌 세액공제, 근로장려금·자녀장려금, 거주자 판정 등)에 바로 부를 조문 호출값을 돌려줍니다.
+[korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)는 조문·부칙·해석·판례를 찾는 짝 서버입니다. 같이 두면 **근거 찾기 → 계산 → 서식**이 한 대화에서 이어지고, 이 서버의 `find_tool`도 계산 도구가 없는 질문(연금계좌 세액공제, 근로장려금, 자녀장려금 등)에 바로 부를 조문 호출값을 돌려줍니다. 거주자 판정은 영어 검색어 `tax residency`로 찾으면 짝 서버의 판정 도구 `residency_check`와 조문 호출값을 함께 돌려줍니다.
 
 - **새 버전**: 바로 바꾸려면 `uvx --refresh korean-tax-calc-mcp`(uvx는 받은 버전을 캐시합니다). 특정 버전 고정은 `uvx korean-tax-calc-mcp@<버전>`.
 - **선택 키**: `LAW_OC`(세무조사 판정 도구의 법제처 조문 조회), `UPSTAGE_API_KEY`(PDF 표 추출·공시 매출 행 분류), `VWORLD_KEY`(부동산 공시가격 조회), `DART_API_KEY`(국내 비교기업 후보 — [OpenDART](https://opendart.fss.or.kr)에서 본인 키를 무료 발급, 약관상 본인만 사용. 없으면 그 도구만 꺼짐). 키 값은 서버 설정의 `env`에 넣습니다.
 - **파일 경로**: 파일을 읽거나 쓰는 도구(`export_workbook`·`verify_workbook`, PDF 도구, `tp_comparable_screen`의 후보 목록 파일)는 작업 폴더 안의 경로만 받습니다. 작업 폴더는 `KTCM_WORK_DIR`로 정하고, 없으면 서버를 실행한 폴더입니다(그 폴더가 디스크 최상위이면 홈 아래 `korean-tax-calc-mcp`).
-- **원격 실행(HTTP)**: `korean-tax-calc-mcp --http`로 시작하면 `http://127.0.0.1:8001/mcp`에서 받습니다(`--host`·`--port` 또는 `PORT`로 변경). 127.0.0.1·localhost 밖의 주소로 열려면 `KTCM_HTTP_TOKEN`(Bearer 토큰)과 `KTCM_HTTP_HOSTS`(허용 호스트, 쉼표로 구분)가 필요하고, 허용할 Origin은 `KTCM_HTTP_ORIGINS`에 적습니다. HTTP로 연결하면 서버의 파일 경로를 받는 입력은 쓸 수 없습니다.
-- **PDF 읽기 제한 시간**: `KTCM_PDF_PARSE_TIMEOUT`(초, 기본 15). 넘으면 그 PDF 읽기를 멈춥니다.
+- **원격 실행(HTTP)**: `korean-tax-calc-mcp --http`로 시작하면 `http://127.0.0.1:8001/mcp`에서 받습니다(`--host`·`--port` 또는 `PORT`로 변경). 127.0.0.1·localhost·::1 밖의 주소로 열려면 `KTCM_HTTP_TOKEN`(Bearer 토큰)과 `KTCM_HTTP_HOSTS`(허용 호스트, 쉼표로 구분)가 필요하고, 허용할 Origin은 `KTCM_HTTP_ORIGINS`에 적습니다. HTTP로 연결하면 서버의 파일 경로를 받는 입력은 쓸 수 없습니다.
+- **PDF 읽기 제한 시간**: `KTCM_PDF_PARSE_TIMEOUT`(초, 기본 15). 이 컴퓨터에서 PDF를 읽는 단계(키 없이 하는 텍스트 추출, Document Parse로 보내기 전 점검)에 적용되며, 넘으면 그 PDF 읽기를 멈춥니다. Document Parse 원격 추출 요청에는 이 값이 적용되지 않습니다.
 
 </details>
 
@@ -669,14 +669,14 @@ Anthropic의 BM25 도구 검색(`tool_search_tool_bm25_20251119`)으로 에이�
 | `tp_comparable_screen` | `screens` | `{"independence_pct": 25, "independence_bvd_reject": ["C", "D", "U"], "loss_years": 2, "loss_action": "exclude", "require_all_years": true, "rnd_max": 0.03, "adv_max": 0.05, "segment_min": 0.75, "special_flags": ["start_up", "bankruptcy", "restructuring", "merger", "delisted"], "outlier_k": 1.5}`, `quartile_method: "excel_inc"` |
 | `kr_comparable_profile_compare` | `rules` | `{"mix_max_diff": 0.2, "coverage_min": 0.8, "coverage_max": 1.2, "ratio_low": 0.5, "ratio_high": 2.0, "ppe_abs_tol": 0.05, "rnd_abs_tol": 0.01, "advert_mult": 2.0, "advert_abs_tol": 0.01, "unknown_review_count": 3, "mix_unverified_review": 0.1}` — 값만 같고, 재고·유형자산 조합(하나만 다르면 사람 확인)은 0.61.0 규칙 |
 
-특수관계 매출·매입 비중 상한(`related_max`·`related_purchase_max`)과 검토선(`related_review`)은 법령·판례상 비교대상의 특수관계 거래 비중 숫자 기준이 없어 0.72.0부터 예시에서도 뺐습니다. 두 도구는 비중을 후보마다 숫자로 보여 주고(`탈락_매트릭스`·`최종_비교대상`의 `특수관계_매출%`·`특수관계_매입%`, 비교표의 `특수관계_거래_비중`), 50% 이상 의존은 법정 준용 신호 `[C2]`로 사람 확인에 올립니다. 상한·검토선은 사용자가 직접 넣을 때만 적용합니다.
+특수관계 매출·매입 비중 상한(`related_max`·`related_purchase_max`)과 검토선(`related_review`)은 법령·판례상 비교대상의 특수관계 거래 비중 숫자 기준이 없어 0.72.0부터 예시에서도 뺐습니다. 두 도구는 비중을 후보마다 숫자로 보여 줍니다(`탈락_매트릭스`·`최종_비교대상`의 `특수관계_매출%`·`특수관계_매입%`, 비교표의 `특수관계_거래_비중`). 50% 이상 의존을 법정 준용 신호 `[C2]`로 사람 확인에 올리는 것은 `kr_comparable_profile_compare`이고, `tp_comparable_screen`은 상한을 넣지 않으면 비중만 보여 주고 거르지 않습니다. 상한·검토선은 사용자가 직접 넣을 때만 적용합니다.
 
 </details>
 
 ## 개발
 
 - 위 '도구 전체'의 도구 표는 손으로 고치지 않습니다. 도구를 더하거나 설명을 바꾸면 `python -m scripts.generate_tool_catalog`로 README 두 파일의 도구 표를 다시 만듭니다. `tests/test_readme_tables.py`가 표와 등록된 도구가 같은지 확인합니다.
-- 오프라인 시험: `python -m pytest -q -k "not live and not real_network"`.
+- 시험: `python -m pytest -q tests`(CI와 같은 명령).
 - 엑셀 재계산 대조 시험은 `KTCM_RECALC=1`로 켭니다(맥은 Excel, 없으면 LibreOffice).
 
 ## 라이선스

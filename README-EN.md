@@ -61,7 +61,7 @@ flowchart LR
 | "Shareholder loan of 200M on Mar 1, 100M repaid Sep 30 — deemed interest?" | `deemed_interest` |
 | "Under-reported 10M KRW of tax, paying on Oct 7 — what are the penalties?" | `underreporting_penalty` · `late_payment_penalty` |
 | "Here is our closing folder — do the FY2025 corporate tax adjustments as statutory-form Excel, including transactions with our overseas subsidiary" | adjustment tools → `income_adjustment_total` → `export_workbook` |
-| "Review our second-period VAT final return and give it to me in the statutory return form" | VAT part tools → `vat_return_general` |
+| "Review our second-period VAT final return and give it to me in the statutory return form" | VAT part tools → `vat_return_general` → `export_workbook` |
 | "Make this month's withholding tax return from these withholding records" | `withholding_tax` etc. → `withholding_return` |
 | "I'm a foreign employee with KRW 80 million salary in 2025. Is the 19% flat tax option cheaper than the regular rates?" | `foreign_worker_flat_tax` |
 | "How much Korean withholding tax applies to a USD 100,000 royalty paid to our US parent?" | `nonresident_withholding` (treaty cap: korean-tax-mcp `treaty_withholding_rates`) |
@@ -71,7 +71,7 @@ flowchart LR
 - By default the tool list shows only `find_tool`. You can still call any tool directly by name.
 - `find_tool("plain words")` finds the right tool. English queries work too.
 - `find_tool()` shows the group names and the number of tools in each.
-- `find_tool(group="local_tax")` turns that group on. Refresh the tool list and its tools appear. `group="full"` shows everything and `group="default"` goes back to the starting list. The choice applies to that connection only.
+- `find_tool(group="local_tax")` turns that group on. Refresh the tool list and its tools appear. `group="full"` shows everything and `group="default"` shows only `find_tool`. It does not go back to a list you turned on at startup with `KTCM_TOOL_GROUPS` or `--tool-profile full`. The choice applies to that connection only.
 
 | Group name | Tools in it |
 |---|---|
@@ -114,13 +114,13 @@ To list every tool from the start, add `--tool-profile full` to the arguments.
 <details>
 <summary><b>Install in detail — companion server, new releases, optional keys</b></summary>
 
-[korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) is the companion server for statutes, addenda, rulings and cases. With both installed, "find the basis → compute → fill the form" runs in one conversation, and this server's `find_tool` returns ready-to-call statute lookups for questions it has no calculator for (pension-account credit, earned income and child tax credits, tax residency …).
+[korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) is the companion server for statutes, addenda, rulings and cases. With both installed, "find the basis → compute → fill the form" runs in one conversation, and this server's `find_tool` returns ready-to-call statute lookups for questions it has no calculator for. For the pension-account credit, the earned income incentive and the child incentive, search with the Korean terms 연금계좌 세액공제, 근로장려금 and 자녀장려금 (the child tax credit is a different item and has its own calculator, `child_tax_credit`). For tax residency, the English query `tax residency` returns the companion server's `residency_check` along with the statute lookups.
 
 - **New releases**: to pick one up right away, run `uvx --refresh korean-tax-calc-mcp` (uvx caches the downloaded version). Pin with `uvx korean-tax-calc-mcp@<version>`.
 - **Optional keys**: `LAW_OC` (law.go.kr lookups in the tax audit tools), `UPSTAGE_API_KEY` (PDF table extraction, filing revenue-row classification), `VWORLD_KEY` (official property price lookup), `DART_API_KEY` (Korean comparable candidates — your own free key from [OpenDART](https://opendart.fss.or.kr); the terms allow only the key holder to use it; without it only that tool is off). Put key values in the server's `env`.
 - **File paths**: tools that read or write files (`export_workbook`, `verify_workbook`, the PDF tools, the candidate list file of `tp_comparable_screen`) accept only paths inside the work folder. Set it with `KTCM_WORK_DIR`; otherwise it is the folder the server was started in (or `korean-tax-calc-mcp` under your home folder if that is the disk root).
-- **Remote (HTTP)**: `korean-tax-calc-mcp --http` serves at `http://127.0.0.1:8001/mcp` (change with `--host`, `--port` or `PORT`). To bind to an address other than 127.0.0.1 or localhost you need `KTCM_HTTP_TOKEN` (Bearer token) and `KTCM_HTTP_HOSTS` (allowed hosts, comma-separated); list allowed origins in `KTCM_HTTP_ORIGINS`. Over HTTP, inputs that take a server file path are not available.
-- **PDF read time limit**: `KTCM_PDF_PARSE_TIMEOUT` (seconds, default 15). Reading that PDF stops when it is exceeded.
+- **Remote (HTTP)**: `korean-tax-calc-mcp --http` serves at `http://127.0.0.1:8001/mcp` (change with `--host`, `--port` or `PORT`). To bind to an address other than 127.0.0.1, localhost or ::1 you need `KTCM_HTTP_TOKEN` (Bearer token) and `KTCM_HTTP_HOSTS` (allowed hosts, comma-separated); list allowed origins in `KTCM_HTTP_ORIGINS`. Over HTTP, inputs that take a server file path are not available.
+- **PDF read time limit**: `KTCM_PDF_PARSE_TIMEOUT` (seconds, default 15). It applies while the PDF is read on this computer (text extraction without a key, and the check before a file is sent to Document Parse); reading that PDF stops when it is exceeded. It does not apply to the remote Document Parse extraction request.
 
 </details>
 
@@ -667,14 +667,14 @@ From 0.61.0, `tp_comparable_screen` and `kr_comparable_profile_compare` carry no
 | `tp_comparable_screen` | `screens` | `{"independence_pct": 25, "independence_bvd_reject": ["C", "D", "U"], "loss_years": 2, "loss_action": "exclude", "require_all_years": true, "rnd_max": 0.03, "adv_max": 0.05, "segment_min": 0.75, "special_flags": ["start_up", "bankruptcy", "restructuring", "merger", "delisted"], "outlier_k": 1.5}`, `quartile_method: "excel_inc"` |
 | `kr_comparable_profile_compare` | `rules` | `{"mix_max_diff": 0.2, "coverage_min": 0.8, "coverage_max": 1.2, "ratio_low": 0.5, "ratio_high": 2.0, "ppe_abs_tol": 0.05, "rnd_abs_tol": 0.01, "advert_mult": 2.0, "advert_abs_tol": 0.01, "unknown_review_count": 3, "mix_unverified_review": 0.1}` — same values; the inventory and fixed-asset combination (one differing goes to human review) is the 0.61.0 rule |
 
-The caps on related-party sales and purchase shares (`related_max`, `related_purchase_max`) and the review line (`related_review`) were dropped even from the examples in 0.72.0, because statutes and case law set no numeric related-party share threshold for comparables. Both tools show the share for each candidate as a number (`특수관계_매출%` and `특수관계_매입%` in `탈락_매트릭스` and `최종_비교대상`, `특수관계_거래_비중` in the comparison table), and dependence of 50% or more is sent to human review as the statute-analogous signal `[C2]`. Caps and review lines apply only when you enter them.
+The caps on related-party sales and purchase shares (`related_max`, `related_purchase_max`) and the review line (`related_review`) were dropped even from the examples in 0.72.0, because statutes and case law set no numeric related-party share threshold for comparables. Both tools show the share for each candidate as a number (`특수관계_매출%` and `특수관계_매입%` in `탈락_매트릭스` and `최종_비교대상`, `특수관계_거래_비중` in the comparison table). `kr_comparable_profile_compare` sends dependence of 50% or more to human review as the statute-analogous signal `[C2]`; `tp_comparable_screen` only shows the share and does not screen on it unless you enter a cap. Caps and review lines apply only when you enter them.
 
 </details>
 
 ## Development
 
 - Do not edit the tool tables under "All tools" by hand. After adding a tool or changing a description, run `python -m scripts.generate_tool_catalog` to rebuild the tool tables in both READMEs. `tests/test_readme_tables.py` checks that the tables match the registered tools.
-- Offline tests: `python -m pytest -q -k "not live and not real_network"`.
+- Tests: `python -m pytest -q tests` (the same command CI runs).
 - Spreadsheet recalculation tests are opt-in with `KTCM_RECALC=1` (Excel on macOS, otherwise LibreOffice).
 
 ## License
