@@ -39,7 +39,7 @@ flowchart LR
   D["Closing files<br/>ledgers, registers, contracts"] --> M
   F --> M["AI<br/>maps the facts to tool inputs"]
   M --> V["Check input<br/>reject unknown or missing fields"]
-  V --> T["Values for that year<br/>rates, limits, credit rates 2016-2026"]
+  V --> T["Values for that year<br/>rates, limits, credit rates 2016–2026"]
   T --> E["Calculation and adjustment tools<br/>corporate, income, VAT, withholding<br/>cross-border, inheritance and gift"]
   T --> P["Foreign workers and foreign companies<br/>flat tax, foreign expert reduction<br/>non-resident withholding, inheritance and gift<br/>branch profits tax, exit tax"]
   E --> R["Result<br/>amounts, steps<br/>statute citations, limits"]
@@ -61,20 +61,51 @@ flowchart LR
 | "Shareholder loan of 200M on Mar 1, 100M repaid Sep 30 — deemed interest?" | `deemed_interest` |
 | "Under-reported 10M KRW of tax, paying on Oct 7 — what are the penalties?" | `underreporting_penalty` · `late_payment_penalty` |
 | "Here is our closing folder — do the FY2025 corporate tax adjustments as statutory-form Excel, including transactions with our overseas subsidiary" | adjustment tools → `income_adjustment_total` → `export_workbook` |
-| "Our Korean subsidiary pays a USD 100,000 royalty to its US parent. How much Korean withholding tax applies, and what does the treaty change?" | `nonresident_withholding` (treaty cap: korean-tax-mcp `treaty_withholding_rates`) |
-| "We seconded an engineer to our Vietnam subsidiary for 2026. How much should we recharge with a 5% markup, and how much of the salary is deductible in Korea?" | `expat_cost_recharge` |
-| "Our Korean subsidiary received a dividend from its 30%-owned Singapore company in 2026. Exclusion or foreign tax credit?" | `foreign_subsidiary_dividend` |
+| "Review our second-period VAT final return and give it to me in the statutory return form" | VAT part tools → `vat_return_general` |
+| "Make this month's withholding tax return from these withholding records" | `withholding_tax` etc. → `withholding_return` |
 | "I'm a foreign employee with KRW 80 million salary in 2025. Is the 19% flat tax option cheaper than the regular rates?" | `foreign_worker_flat_tax` |
+| "How much Korean withholding tax applies to a USD 100,000 royalty paid to our US parent?" | `nonresident_withholding` (treaty cap: korean-tax-mcp `treaty_withholding_rates`) |
 
-By default, the first listing contains only `find_tool`. Call `find_tool()` to see the groups, or search in plain words. For acquisition, vehicle and property taxes, call `find_tool(group="local_tax")` and refresh the tool list. Use `valuation` for shares and property valuation. The local tax group also includes the related national housing holding tax tool. You can call any tool directly by name.
+## Tool groups — only `find_tool` is listed at first
 
-To open several groups at startup, set the server’s `env` in your MCP configuration. This example opens both groups along with `find_tool`.
+- By default the tool list shows only `find_tool`. You can still call any tool directly by name.
+- `find_tool("plain words")` finds the right tool. English queries work too.
+- `find_tool()` shows the group names and the number of tools in each.
+- `find_tool(group="local_tax")` turns that group on. Refresh the tool list and its tools appear. `group="full"` shows everything and `group="default"` goes back to the starting list. The choice applies to that connection only.
+
+| Group name | Tools in it |
+|---|---|
+| `corporate` | Corporate tax |
+| `international` | International tax and cross-border |
+| `tax_crime` | Tax crimes and nominee property |
+| `incentives` | Tax incentives (credits, reductions) and minimum tax |
+| `income` | Income, withholding, transfer, inheritance |
+| `vat` | VAT, penalties, limitation, refund claims and interest |
+| `adjustments` | Facts and ledgers → tax adjustments |
+| `valuation` | Shares and property valuation |
+| `local_tax` | Local taxes (acquisition, registration, vehicle, property, individual local income tax on global income, local tax penalties) and the housing comprehensive real estate holding tax |
+| `audit` | Tax audit checks |
+| `pdf` | PDF table extraction |
+| `collection` | Tax collection |
+| `excel` | Excel export and checking |
+| `finder` | Tool finder (`find_tool`, always listed) |
+
+Tool names and counts per group are under "All tools" below.
+
+To turn groups on at startup, set them in the server's `env`. This example opens two groups along with `find_tool`.
 
 ```json
 {"env": {"KTCM_TOOL_GROUPS": "local_tax,valuation"}}
 ```
 
-Startup uses the first setting supplied in this order: the `--tool-profile` argument, `KTCM_TOOL_GROUPS` (comma-separated), then `KTCM_TOOL_PROFILE`. Profiles are `default` (finder only) and `full` (all tools). Calling `find_tool(group=...)` replaces the selection for that connection.
+To list every tool from the start, add `--tool-profile full` to the arguments.
+
+```json
+{"command": "uvx", "args": ["korean-tax-calc-mcp", "--tool-profile", "full"]}
+```
+
+- Startup uses the first setting supplied in this order: the `--tool-profile` argument, `KTCM_TOOL_GROUPS` (comma-separated), then `KTCM_TOOL_PROFILE`.
+- The two profiles are `default` (finder only) and `full` (all tools).
 
 **Links:** [Korean README](README.md) · [Use cases](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [Site](https://upstageai.github.io/korean-tax-mcp/) · [Korean–English glossary](docs/glossary_ko_en.md) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md) · companions [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) (legal basis) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx) (government documents as HWPX)
 
@@ -83,11 +114,13 @@ Startup uses the first setting supplied in this order: the `--tool-profile` argu
 <details>
 <summary><b>Install in detail — companion server, new releases, optional keys</b></summary>
 
-[korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) is the companion server for statutes, addenda, rulings and cases. With both installed, "find the basis → compute → fill the form" runs in one conversation, and this server's `find_tool` returns ready-to-call statute lookups for questions it has no calculator for (rent tax credit, pension-account credit, stock gains …).
+[korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) is the companion server for statutes, addenda, rulings and cases. With both installed, "find the basis → compute → fill the form" runs in one conversation, and this server's `find_tool` returns ready-to-call statute lookups for questions it has no calculator for (pension-account credit, earned income and child tax credits, tax residency …).
 
-To pick up a new release right away: `uvx --refresh korean-tax-calc-mcp` (uvx caches the downloaded version). Pin with `uvx korean-tax-calc-mcp@0.61.0`.
-
-Optional keys: `LAW_OC` (law.go.kr lookups in two audit tools), `UPSTAGE_API_KEY` (PDF table extraction, filing revenue-row classification), `VWORLD_KEY` (official property price lookup), `DART_API_KEY` (Korean comparable candidates — your own free key from [OpenDART](https://opendart.fss.or.kr); the terms allow only the key holder to use it; without it only that tool is off).
+- **New releases**: to pick one up right away, run `uvx --refresh korean-tax-calc-mcp` (uvx caches the downloaded version). Pin with `uvx korean-tax-calc-mcp@<version>`.
+- **Optional keys**: `LAW_OC` (law.go.kr lookups in the tax audit tools), `UPSTAGE_API_KEY` (PDF table extraction, filing revenue-row classification), `VWORLD_KEY` (official property price lookup), `DART_API_KEY` (Korean comparable candidates — your own free key from [OpenDART](https://opendart.fss.or.kr); the terms allow only the key holder to use it; without it only that tool is off). Put key values in the server's `env`.
+- **File paths**: tools that read or write files (`export_workbook`, `verify_workbook`, the PDF tools, the candidate list file of `tp_comparable_screen`) accept only paths inside the work folder. Set it with `KTCM_WORK_DIR`; otherwise it is the folder the server was started in (or `korean-tax-calc-mcp` under your home folder if that is the disk root).
+- **Remote (HTTP)**: `korean-tax-calc-mcp --http` serves at `http://127.0.0.1:8001/mcp` (change with `--host`, `--port` or `PORT`). To bind to an address other than 127.0.0.1 or localhost you need `KTCM_HTTP_TOKEN` (Bearer token) and `KTCM_HTTP_HOSTS` (allowed hosts, comma-separated); list allowed origins in `KTCM_HTTP_ORIGINS`. Over HTTP, inputs that take a server file path are not available.
+- **PDF read time limit**: `KTCM_PDF_PARSE_TIMEOUT` (seconds, default 15). Reading that PDF stops when it is exceeded.
 
 </details>
 
@@ -96,9 +129,8 @@ Optional keys: `LAW_OC` (law.go.kr lookups in two audit tools), `UPSTAGE_API_KEY
 
 - "Retirement income tax on 100M KRW after 15 years of service"
 - "Here are five entertainment-expense ledger lines — give me the FY2025 adjustments"
-- "Review our second-half VAT return and give it to me in the statutory return form"
-- "Make this month's withholding tax return from these payroll and payment records"
 - "Our US sales subsidiary has a 7.5% operating margin; here are the margins of 8 comparables — is it within the arm's length range?"
+- For foreign companies and expats, see "For foreign companies, expats and Korean subsidiaries" below
 
 </details>
 
@@ -186,7 +218,12 @@ Ask in English, get Korean statute-backed answers. Every tool description starts
 | Statutory-form workbook or check sheet in English for a head-office tax team or a foreign accountant — labels as "English (Korean)" | `export_workbook` / `verify_workbook` with `lang="en"` |
 | Check the amount cells of a workings or report workbook you built yourself against the calculation tools, and list the amounts not checked | `verify_workbook` |
 
-The example questions in "Try asking" above (royalty to a US parent, secondee recharge, Singapore dividend, flat tax) all use these tools.
+Example questions:
+
+- "Our Korean subsidiary pays a USD 100,000 royalty to its US parent. How much Korean withholding tax applies, and what does the treaty change?"
+- "We seconded an engineer to our Vietnam subsidiary for 2026. How much should we recharge with a 5% markup, and how much of the salary is deductible in Korea?"
+- "Our Korean subsidiary received a dividend from its 30%-owned Singapore company in 2026. Exclusion or foreign tax credit?"
+- "I'm a foreign employee with KRW 80 million salary in 2025. Is the 19% flat tax option cheaper than the regular rates?"
 
 </details>
 
@@ -522,12 +559,14 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 <details>
 <summary><b>Supported years and what it does not handle</b></summary>
 
-- **Years**: corporate tax FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2; penalties and limitation periods follow current law. Other years stop with an error. Local income tax is separate.
+- **Years**: corporate tax FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2; penalties and limitation periods follow current law. Other years stop with an error.
+- **Local taxes and the housing comprehensive real estate holding tax**: supported years differ by tool. See [local tax years](docs/local-tax-years.md) (in Korean) for acquisition dates and tax years, and `local_comprehensive_income_tax` (2021–2026) for individual local income tax on global income.
 
 When a case is out of scope, the tool stops with "input needed" or an error, or flags "확인 필요 (check needed)" in `판단`. Check this list before relying on a result.
 
 **General**
-- Years outside the supported range (corporate FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2) and local income tax
+- Years outside the supported range (corporate FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2; for local taxes, outside each tool's years)
+- Local income tax returns are computed only for individual global income (`local_comprehensive_income_tax`). There is no tool for the corporate local income tax return (penalties: `local_tax_penalty`; late payment of specially collected local income tax: `withholding_late_payment_penalty` with `tax="local"`)
 - Facts that need judgment first (number of houses, related parties, business relevance) are taken as you enter them; the tool does not decide them
 - Mergers and splits: only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`). No tool for the qualifying tests, merger gain or loss on purchase, or split adjustments
 
@@ -617,6 +656,26 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 - **Data transmission:** Document content is sent to the Upstage API (api.upstage.ai) only when UPSTAGE_API_KEY is set and the PDF tools are used. The price lookups send only a ticker and date to KRX (`stock_price_lookup`) or an address, parcel number and year to VWORLD (`official_property_price`, needs VWORLD_KEY). The Korean comparable candidates tool (`kr_comparable_candidates`, needs DART_API_KEY) sends company codes, years and filing numbers to OpenDART, and, when UPSTAGE_API_KEY is set, revenue-row names (no amounts) and the filed business overview (up to 4,000 characters) to Upstage. Without a key (pypdf local extraction), no data is transmitted externally. Do not submit documents containing personal or sensitive information when using the API-based flow.
 
 </details>
+
+<details>
+<summary><b>Comparable screening criteria — example values used to reproduce 0.60.x results</b></summary>
+
+From 0.61.0, `tp_comparable_screen` and `kr_comparable_profile_compare` carry no practice-based default criteria. The values below are only **examples** of what was entered to reproduce earlier results, not a standard; take the actual values and their sources from `transfer_pricing_guide` (comparable selection criteria) in the companion korean-tax-mcp.
+
+| Tool | Input | 0.60.x value |
+|---|---|---|
+| `tp_comparable_screen` | `screens` | `{"independence_pct": 25, "independence_bvd_reject": ["C", "D", "U"], "loss_years": 2, "loss_action": "exclude", "require_all_years": true, "rnd_max": 0.03, "adv_max": 0.05, "segment_min": 0.75, "special_flags": ["start_up", "bankruptcy", "restructuring", "merger", "delisted"], "outlier_k": 1.5}`, `quartile_method: "excel_inc"` |
+| `kr_comparable_profile_compare` | `rules` | `{"mix_max_diff": 0.2, "coverage_min": 0.8, "coverage_max": 1.2, "ratio_low": 0.5, "ratio_high": 2.0, "ppe_abs_tol": 0.05, "rnd_abs_tol": 0.01, "advert_mult": 2.0, "advert_abs_tol": 0.01, "unknown_review_count": 3, "mix_unverified_review": 0.1}` — same values; the inventory and fixed-asset combination (one differing goes to human review) is the 0.61.0 rule |
+
+The caps on related-party sales and purchase shares (`related_max`, `related_purchase_max`) and the review line (`related_review`) were dropped even from the examples in 0.72.0, because statutes and case law set no numeric related-party share threshold for comparables. Both tools show the share for each candidate as a number (`특수관계_매출%` and `특수관계_매입%` in `탈락_매트릭스` and `최종_비교대상`, `특수관계_거래_비중` in the comparison table), and dependence of 50% or more is sent to human review as the statute-analogous signal `[C2]`. Caps and review lines apply only when you enter them.
+
+</details>
+
+## Development
+
+- Do not edit the tool tables under "All tools" by hand. After adding a tool or changing a description, run `python -m scripts.generate_tool_catalog` to rebuild the tool tables in both READMEs. `tests/test_readme_tables.py` checks that the tables match the registered tools.
+- Offline tests: `python -m pytest -q -k "not live and not real_network"`.
+- Spreadsheet recalculation tests are opt-in with `KTCM_RECALC=1` (Excel on macOS, otherwise LibreOffice).
 
 ## License
 
