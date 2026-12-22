@@ -15,6 +15,35 @@ from starlette.testclient import TestClient
 from korean_tax_calc_mcp import security, server
 
 
+@pytest.mark.parametrize(("query", "expected", "max_rank"), [
+    ("아파트 매매 취득세", "calc_acquisition_house", 1),
+    ("전기차 연납 자동차세", "vehicle_ownership_tax", 1),
+    ("자동차 매매 취득세", "vehicle_acquisition_tax", 1),
+    ("근저당권 설정 등록면허세", "registration_license_tax", 2),
+    ("상가 건물분 재산세", "nonresidential_property_tax", 2),
+    ("자동차세 일할 정산", "vehicle_tax_proration", 1),
+    ("주택 재산세 도시지역분", "residential_property_tax", 1),
+    ("종합소득 개인지방소득세", "local_comprehensive_income_tax", 1),
+    ("법인세 최저한세 조정", "minimum_tax_adjustment", 1),
+    ("감가상각 시부인", "depreciation_adjustment", 1),
+    ("증여재산공제", "gift_tax", 1),
+    ("비거주자 사용료 원천징수", "nonresident_withholding", 1),
+    ("비상장주식 상속 평가", "unlisted_stock_valuation", 1),
+    ("간이과세자 확정신고", "simplified_vat_return", 1),
+    ("일반과세자 부가가치세 신고서", "vat_return_general", 1),
+    ("외국인 근로자 단일세율", "foreign_worker_flat_tax", 1),
+    ("이전가격 정상가격 범위", "arm_length_range", 1),
+    ("부동산 양도 장기보유특별공제", "capital_gains_income", 1),
+    ("국외지배주주 과소자본", "thin_capitalization", 1),
+    ("해외현지법인 명세서 제출", "overseas_subsidiary_statement", 1),
+])
+def test_find_tool_ranks_tax_questions(query, expected, max_rank):
+    candidates = server.find_tool(query=query)["결과"]["후보"]
+    top = {item["도구"]: item for item in candidates[:max_rank]}
+    assert expected in top
+    assert top[expected]["국문 설명"]
+
+
 @pytest.mark.parametrize("group", ["full", "default", "vat"])
 def test_direct_find_tool_previews_group(group):
     guide = server.find_tool()["결과"]

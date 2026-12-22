@@ -234,7 +234,7 @@ mcp = _TaxCalculatorServer(
                  "귀속·공급시기·성립시기 판단은 korean-tax-mcp의 timing_rules를 먼저 본다. "
                  "세액공제·세액감면처럼 요건과 과세연도에 따라 적용 여부가 갈리는 제도는 계산하기 전에 korean-tax-mcp로 그 과세연도의 요건을 먼저 확인한다"
                  "(연구·인력개발비는 rnd_credit_requirements_guide, 고용증대·통합고용은 employment_credit_requirements_guide, 중소기업 조세지원은 sme_tax_incentives_guide, 그 밖은 law_article에 as_of=과세연도 말). 계산 도구는 요건을 갖춘 금액을 받아 계산만 하고 요건은 판정하지 않는다 — 사용자에게도 이 점을 알린다. "
-                 "도구 결과의 단계별 값을 그대로 인용하고, 결과의 근거 조문을 함께 제시한다. "
+                 "금액은 계산 기준일에 맞는 세율로 구한다. 계산 결과는 세무 자문이 아니며 답에는 결과의 단계별 금액과 근거 조문을 함께 제시한다. "
                  "도구 결과가 직접 계산이나 기억과 다르면 바로 어느 쪽을 고르지 않는다. 입력을 다시 확인하고, 두 값을 가르는 조문을 korean-tax-mcp의 law_article로 열어 요건을 사실관계에 하나씩 대조한다. "
                  "입력 오류나 도구가 틀렸다는 조문 근거를 찾지 못하면 도구 값을 최종 답으로 쓴다. 도구 값과 다른 값을 쓸 때는 그 이유(입력 오류 내용 또는 조문 번호)를 한 줄 밝힌다. "
                  "같은 항목에 값이 둘 나오면(안분 전후, 전체와 과세분 등) 질문이 묻는 금액 하나만 최종 답으로 쓰고 다른 값은 과정에만 둔다. "
@@ -939,15 +939,8 @@ def branch_profits_tax(
     pe_closed: Annotated[bool, Field(description="국내사업장을 가지지 않게 된 의제사업연도면 true — 종료일 자본금상당액을 0으로 봄")] = False,
 ) -> dict:
     """Branch profits tax on a foreign corporation's Korean permanent establishment (지점세, 법인세법 제96조).
-외국법인 국내사업장의 지점세 — 과세대상소득금액(각 사업연도 소득금액 − 법인세 등 − 법인지방소득세 − 재투자 인정액 − 과소자본 손금불산입액 + 자본금상당액감소액)에 조약 세율을 곱한다.
-언제: 외국법인 지점이 법인세를 낸 뒤 본점 송금 이윤에 추가로 내는 세금을 구할 때. 조약이 지점세를 허용하지 않으면 0.
-입력: year(사업연도 2016~2026), pe_income(각 사업연도 소득금액), corporate_tax(제95조 법인세), treaty_allows_branch_tax(조약 허용 여부),
-  credits_reductions·penalties_additional(제96조제2항제1호 가목·나목), local_income_tax, thin_cap_disallowed, capital_begin·capital_end(자본금상당액),
-  untaxed_retained_prior(직전 사업연도 말 미과세누적유보소득), treaty_branch_rate(조약 세율, 생략 시 100분의 20), residence_country_taxes_korean_branches(제96조제1항 단서),
-  treaty_basis·remitted_profit·prior_year_taxable(송금액 기준 조약), pe_closed(의제사업연도).
-결과: 지점세, 과세대상 금액, 세율·근거, 계산 내역(재투자 공제·자본금상당액 증감), 연도별 인용 조문, 한계.
-  재투자 인정액은 시행령 제134조제1항(자본금상당액증가액 + 음수 미과세누적유보소득, 한도 있음), 결손 사업연도는 같은 조 제4항, 송금액 기준은 제5항.
-  조약의 지점세 허용·세율은 조문 MCP tax_treaty로 확인한다. 과세표준 1원 미만·세액 원 미만을 버리고, 납부할 때 10원 미만 끝수를 버린다(국고금 관리법 제47조)."""
+    언제: 조약이 허용한 국내사업장에 대해 외국법인의 지점세를 계산할 때.
+    입력: 2016~2026년 사업연도. 조약의 과세 기준(소득금액·송금액), 제한세율, 거주지국 상호과세 여부를 확인해 입력한다."""
     r = BX.branch_profits_tax(year, pe_income, corporate_tax, credits_reductions, penalties_additional, local_income_tax, thin_cap_disallowed,
                                  capital_begin, capital_end, untaxed_retained_prior, treaty_allows_branch_tax, treaty_branch_rate,
                               residence_country_taxes_korean_branches, treaty_basis, remitted_profit, prior_year_taxable, pe_closed)
@@ -984,10 +977,9 @@ def emigration_exit_tax(
 # ── 기업업무추진비 기준일(지출분·신고분) ─────────────────────────────────────────────
 # 전통시장등 추가한도는 신고일(법률 19936 부칙§35·21223 부칙§31), 온누리상품권은 2026.5.12.이 속하는 사업연도 지출분(21612 부칙§4),
 # 2020 수입금액 특례는 2020년 지출분(조특법 제136조④⑤ — 2020년이 두 사업연도에 걸치면 일할), 적격증빙 1만→3만 원은 2021.1.1. 이후 지출분(영 31443 부칙§9).
-_FY_START_DESC = "사업연도 개시일 YYYY-MM-DD(선택, year 안의 날짜) — 사업연도가 역년과 다를 때. fy_end만 주면 1년 사업연도로 봄"
-_FY_END_DESC = "사업연도 종료일 YYYY-MM-DD(선택) — 신고기한(종료일이 속하는 달의 말일부터 3개월) 추정과 지출분 부칙 판정에 씀"
-_FILING_DESC = ("과세표준 신고일 YYYY-MM-DD(선택) — '과세표준을 신고하는 경우부터' 적용하는 부칙 판정. 없으면 fy_end 기준 신고기한에 신고한 것으로 봄. "
-                "기한후·수정신고일을 넣으면 그 날짜로 고르되, 법정신고기한과 신고일이 서로 다른 부칙 구간에 걸치면 신고기한 기준 결과를 '신고기한기준_결과'에 함께 보여줌(어느 쪽인지 정한 해석이 없음 — 주의에 검색 기록)")
+_FY_START_DESC = "사업연도 개시일 YYYY-MM-DD(year 안). fy_end만 주면 1년 사업연도로 계산"
+_FY_END_DESC = "사업연도 종료일 YYYY-MM-DD. 신고기한(종료월 말일부터 3개월)·지출분 부칙 기준"
+_FILING_DESC = "실제 신고일 YYYY-MM-DD(기본 fy_end 기준 법정기한). 기한후·수정신고일과 기한의 부칙 구간이 다르면 해석 미확정으로 두 결과를 표시"
 _LATE_NOTE = ("근거 없음 — 신고일 {filed}이 법정신고기한 {due} 뒤(기한후·수정신고)이고 두 날짜가 부칙의 다른 구간에 걸침. 쟁점: 부칙의 '과세표준을 신고하는 경우'에 "
               "기한후과세표준신고서·과세표준수정신고서가 드는지(국세기본법 제45조·제45조의3은 세 신고서를 따로 부름). "
               "검색: 국세법령정보시스템 해석·판례·심판(검색어 '시행 이후 과세표준을 신고하는 경우 기한후신고 포함', '신고하는 분부터 수정신고 경정청구 개정규정 적용', "
@@ -1091,14 +1083,8 @@ def deemed_interest(movements: Annotated[list[Movement], Field(description="가�
                     borrowings: Annotated[list[Borrowing] | None, Field(description="차입금 [{borrowed_on, amount, rate, repaid_on?, related?, unclear_creditor?}] (rate_mode='가중평균'일 때)")] = None,
                     foreign_related: Annotated[bool, Field(description="대여 상대가 국외특수관계인(해외 자회사 등)인지 — True면 법인세법 제52조가 아니라 국제조세조정에 관한 법률 제7조 정상가격 조정으로 계산(3억·5% 기준 없이 정상이자와의 차액 전부 익금산입). 2020년까지 개시한 사업연도는 구 국조법 제4조·구 시행령 제6조제7항으로 계산")] = False) -> dict:
     """Deemed interest on provisional payments to related parties and wrongful calculation check (가지급금 인정이자).
-    가지급금 인정이자(적수 × 시가 이자율)와 부당행위계산 여부. 언제: 특수관계인 가지급금 이자와 부당행위 3억·5% 판정을 함께 구할 때.
-    입력: 가지급금 증감 [{date, amount(원, 대여 +, 회수 -)}] → movements, 사업연도 종료일(YYYY-MM-DD) → year_end, 시가 이자율(소수) → market_rate(rate_mode='입력'일 때), 실제 이자율(소수) → charged_rate, 실제 받은 이자 금액(원) → received_interest, 사업연도 개시일(YYYY-MM-DD, 생략 시 year_end 기준 자동 계산) → fiscal_start, 동일인 가수금 [{date, amount(원, 입금 +, 반환 -), offset_blocked(상계 불가 여부), 이름?}] → deposits, 이자율 계산 방식('입력'|'가중평균'|'당좌선택') → rate_mode, 차입금 [{borrowed_on, amount, rate, repaid_on?, related?, unclear_creditor?}] → borrowings(rate_mode='가중평균'일 때).
-    결과: 적수(가수금 상계 후)·가지급금적수(상계 전)·가수금적수·시가이자·수령이자·차액·익금산입액·부당행위 여부·계산(대여건별, rate_mode='가중평균'일 때), 근거(법인세법 제52조, 시행령 제88조제3항·제89조제3항, 시행규칙 제43조).
-    국외특수관계인 대여(foreign_related=True): 국제거래에는 법인세법 제52조를 적용하지 않고(국조법 제4조제2항) 정상이자율과의 차액을 익금산입(국조법 제7조) — 3억·5% 기준 없음.
-      원칙은 채무액·만기·보증·신용을 고려해 산출한 정상이자율(rate_mode='입력', 시행령 제11조제1항). rate_mode='당좌선택'은 시행규칙 제3조제1호의 간주 정상이자율(당좌대출이자율)로,
-      법 제8조제1항제6호의 방법이라 제1호~제5호로 산출할 수 없는 경우에만 쓴다(법 제8조제1항 단서). 입력한 이자율이 정상이자율인지는 판정하지 않음. '가중평균'은 쓰지 않음.
-      2020년까지 개시한 사업연도: 구 국조법 제3조제2항·제4조, 구 시행령 제6조제7항. 간주 정상이자율(당좌대출이자율, 구 시행규칙 제2조의2)은 2017.2.7. 이후 자금거래분부터(대통령령 제27837호 부칙 제2조)라
-      그 전에 대여한 금액이 있으면 '당좌선택'을 받지 않고 '입력'으로 계산. 구법에서는 간주 이자율이 제1호 이자율과 나란한 선택지(구 시행령 제6조제7항 각 호의 어느 하나)."""
+    언제: 특수관계인 가지급금의 적수로 인정이자와 부당행위계산 여부를 구할 때.
+    입력: 동일인 가수금과 실제 수입이자를 구분한다. 국내 대여는 rate_mode='당좌선택'도 고를 수 있다. 국외특수관계인 대여(foreign_related=True)는 3억·5% 기준 없이 정상이자를 적용하고 '가중평균' 대신 '당좌선택' 또는 '입력'을 쓴다 — 2017.2.7. 전 대여는 '입력', 2020년까지 개시분은 구법 기준, 현행 당좌선택은 선순위 방법으로 산출할 수 없을 때만."""
     from datetime import date as _date, timedelta
     from fractions import Fraction
     if received_interest is not None and charged_rate != 0.0:
@@ -1310,18 +1296,13 @@ def arm_length_range(comparables: Annotated[list, Field(description="비교대�
                      range_type: Annotated[Literal["사분위", "전체"], Field(description="정상가격 범위 — '사분위'(제1사분위~제3사분위, 기본) 또는 '전체'(최솟값~최댓값)")] = "사분위",
                      point: Annotated[Literal["중위값", "평균값", "직접입력"], Field(description="범위를 벗어났을 때 조정 기준점 — 중위값(기본)·평균값·직접입력(point_value)")] = "중위값",
                      point_value: Annotated[float | None, Field(description="point='직접입력'일 때 기준점 값(범위 안의 값)")] = None,
-                     tested_is_resident: Annotated[bool | None, Field(description="필수 — 분석대상 당사자가 국내 법인(거주자)이면 True, 국외특수관계인(해외 자회사·모회사 등)이면 False. 조정 방향이 반대가 되므로 비우면 계산하지 않음. 회사 이름으로 추측하지 말고 소재지 자료로 정할 것")] = None,
+                     tested_is_resident: Annotated[bool | None, Field(description="소재지 자료 기준 분석대상 거주자 여부. 국내 법인은 true, 국외는 false. 조정 방향을 정하므로 필수")] = None,
                      higher_is_more_income: Annotated[bool, Field(description="지표가 높을수록 분석대상 당사자의 소득이 큰 지표인지(이익률은 True). 분석대상이 지급하는 가격·수수료율처럼 높을수록 소득이 줄면 False")] = True,
-                     quartile_method: Annotated[Literal["nts", "nts_rule_8_15", "excel_inc", "inclusive", "exclusive", "us"], Field(description="사분위 계산법 — nts(기본, nts_rule_8_15도 같음, 국조법 기본통칙 8-15…1: 아래 사분위 위치 (n+2)/4·위 사분위 위치 (3n+2)/4, 소수 위치면 인접 두 값 평균) / excel_inc(엑셀 QUARTILE.INC — 0.60.x까지 기본, 이전 결과 재현용, inclusive도 같음) / exclusive(엑셀 QUARTILE.EXC, 비교대상 셋 이상) / us(미국 26 CFR §1.482-1(e)(2)(iii)(C), 보간 없음). 결과 사분위_민감도에 nts·excel_inc·us를 함께")] = "nts",
-                     year: Annotated[int | None, Field(description="사업연도 개시연도(2016~2026, 선택 — 종료연도가 아님). 생략하면 현행 조문. 2021.1.1. 이후 개시분은 시행령 제15조(대통령령 제31448호 부칙 제3조), 2020년까지 개시분(예: 2020.7.1.~2021.6.30.)은 구 시행령 제6조제4항·제5항으로 근거를 냄")] = None) -> dict:
+                     quartile_method: Annotated[Literal["nts", "nts_rule_8_15", "excel_inc", "inclusive", "exclusive", "us"], Field(description="nts(기본, nts_rule_8_15) 국세청 통칙 8-15…1, excel_inc(inclusive) 종전 기본 QUARTILE.INC, exclusive는 QUARTILE.EXC(셋 이상), us는 미국식 무보간")] = "nts",
+                     year: Annotated[int | None, Field(description="사업연도 개시연도(2016~2026). 생략 시 현행, 2021년부터 시행령 제15조, 2020년까지 구 제6조제4·5항 적용")] = None) -> dict:
     """Transfer pricing arm's length range: interquartile range, median and adjustment amount (정상가격 범위).
-    정상가격 범위와 조정액 — 비교대상 이익률 등으로 사분위·전체 범위, 중위값·평균값을 구하고 분석대상 당사자의 값이 범위 안인지, 벗어나면 기준점까지의 차이와 조정액(국제조세조정에 관한 법률 시행령 제15조제5항·제6항). 언제: 국외특수관계인 거래의 이익률이 정상가격 범위 안인지 확인하고 범위를 벗어난 경우 조정액을 구할 때.
-    입력: 비교대상 값 → comparables, 분석대상 값 → tested_value, 지표 분모 금액 → base_amount, 범위 종류 → range_type, 기준점 → point·point_value, 분석대상이 거주자인지 → tested_is_resident, 지표 방향 → higher_is_more_income, 사분위 계산법 → quartile_method, 사업연도 → year.
-    계산: 범위 안이면 조정 없음. 벗어나면 기준점(중위값·평균값·직접입력)과의 차이 × base_amount = 조정액(원 미만 절사). 분석대상이 거주자가 아니면 방향을 뒤집어 거주자 소득이 과소인지 과다인지 표시하고, '방향'에 한 문장으로 적음. tested_is_resident를 비우면 계산하지 않고 되물음.
-    결과: 비교대상 수·최솟값·제1사분위·중위값·제3사분위·최댓값·평균값, 범위, 사분위_방식(방식·n·근거), 사분위_민감도(통칙·엑셀 INC·미국식), 범위 안 여부, 조정 필요 여부, 기준점, 차이, 거주자 소득(과소·과다), 방향, 조정액, 판단·근거·주의.
-    결과의 '비교대상_확인'은 비교가능 거래의 뜻(시행령 제14조제1항제1호), 분석요소(시행규칙 제6조제1항), 내부 비교가능 거래를 먼저 볼 것(시행규칙 제7조제1항제4호), 이익률 자료만으로는 타당성을 확인할 수 없다는 점을 알려 줌.
-    2016~2020년 개시 사업연도는 구 시행령 제6조제4항·제5항, 구 법 제4조(2020년 개시분부터 제4조의2)와 구 법 제9조·구 시행령 제15조의 임시유보로 근거를 냄.
-    범위 밖: 비교대상이 적절한지(비교가능성·차이 조정·손실 기업 처리)는 판단하지 않음. 사분위 계산법은 기본이 국세청 기본통칙 8-15…1(결과 사분위_방식에 방식·n·근거, 다른 두 방식은 사분위_민감도), 기준점 선택은 국조법령이 특정하지 않음(조문에는 없고, 2022.3.18. 시행규칙부터 거래가격 조정신고서 작성방법이 정상사분위범위 기재를 전제 — OECD 이전가격지침 3.57의 통계적 도구) — 선택 이유는 보고서에 밝혀야 함. 데이터베이스 후보 목록을 거르는 일은 tp_comparable_screen."""
+    언제: 국외특수관계인 이전가격이 비교대상의 정상가격 범위 안인지 확인하고 조정액과 방향을 구할 때.
+    입력: 비교대상 지표와 같은 단위의 분석대상 값, 분모 금액, 분석대상의 거주자 여부가 필요하다. 사분위 기본은 국세청 통칙. year는 개시연도(2016~2026, 2020년까지 구법)이며 생략하면 현행 조문이다."""
     r = ALR.arm_length_range(comparables, tested_value, base_amount, range_type, point, point_value, tested_is_resident, higher_is_more_income, quartile_method, year)
     if "error" in r:
         return r
@@ -1347,7 +1328,7 @@ def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석
                          pli: Annotated[Literal["OM", "ROA", "NCP", "BERRY"], Field(description="지표 — OM 매출액 대비 거래순이익(기본, 시행령 제8조제1항1호)·ROA 자산 대비(2호)·NCP 원가·영업비용 대비(3호)·BERRY 영업비용 대비 매출총이익(4호)")] = "OM",
                          averaging: Annotated[Literal["weighted", "simple"], Field(description="다년 평균 — weighted(Σ분자/Σ분모, 기본)·simple(연도별 지표의 산술평균)")] = "weighted",
                          tested_years: Annotated[list[int] | None, Field(description="분석대상 기간(생략하면 analysis_years와 같음) — 다르면 경고")] = None,
-                         screens: Annotated[dict | None, Field(description="선정 기준값(조문 MCP transfer_pricing_guide의 값을 그대로, 없는 키는 그 기준 끔 — 이 도구에 관행 기본값 없음): independence_pct(최대주주 % 상한, 50 이하), independence_bvd_reject(독립성 등급 목록), industry_codes, size_min·size_max(평균 매출), loss_years(손실 연도 수)·loss_action(review 사람 확인 기본 / exclude 탈락), require_all_years(기본 false), crisis_exception(시행령 제15조제7항), rnd_max·adv_max(소수), wc_band, related_max·related_purchase_max(특수관계 매출/매출·매입/매출원가 상한, 소수 — 준 경우에만 탈락, 기본 없음. 법령·판례상 숫자 기준이 없어 조문 MCP는 0.30.0부터 넘기지 않음), segment_min(소수), special_flags(목록), outlier_k(IQR 배수, 표시만), sample_min·spread_ratio(표본·편차 경고), op_tolerance(영업이익 대사 허용 오차, 기본 0.005). screens가 없으면 법정 기준(최대주주 50% 이상 탈락, 비교대상 둘 이상)만 적용하고 결과 '안내'에 표시")] = None,
+                         screens: Annotated[dict | None, Field(description="선정 기준. independence_pct(최대주주 %, 50 이하), independence_bvd_reject(등급 목록), industry_codes, size_min·size_max(평균 매출), loss_years·loss_action(review 또는 exclude), require_all_years, crisis_exception, rnd_max·adv_max·segment_min(소수), wc_band, related_max(특수관계 매출/매출)·related_purchase_max(특수관계 매입/매출원가), special_flags(목록), outlier_k(IQR 배수, 표시), sample_min·spread_ratio(경고), op_tolerance(영업이익 대사 오차, 기본 0.005). 관행 기준은 지정한 값만 적용")] = None,
                          manual_decisions: Annotated[list[dict] | None, Field(description="사람의 판단 [{company_id, decision: accept|reject, reason(필수), evidence, reviewer}] — accept는 관행 기준 탈락을 뒤집을 수 있고 법정 50%는 못 뒤집음")] = None,
                          search_log: Annotated[dict | None, Field(description="데이터베이스 이름·추출일·검색 단계별 조건과 남은 수 — 보고서 부록에 그대로 실음")] = None,
                          quartile_method: Annotated[Literal["nts", "nts_rule_8_15", "excel_inc", "inclusive", "exclusive", "us"], Field(description="사분위 계산법(arm_length_range와 같음) — nts(기본, nts_rule_8_15도 같음, 국조법 기본통칙 8-15…1)·excel_inc(엑셀 QUARTILE.INC, 0.60.x까지 기본)·exclusive·us(26 CFR §1.482-1(e)(2)(iii)(C))")] = "nts",
@@ -1357,11 +1338,8 @@ def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석
                          fx: Annotated[dict | None, Field(description="통화별 환율 {'USD': 1, 'EUR': 1.08} — 통화가 섞였을 때 규모 기준용(size_min·size_max와 같은 통화로 환산, 기준 통화도 1로 넣음). 환율이 없는 통화의 회사는 규모 기준을 건너뜀")] = None,
                          sensitivity: Annotated[bool, Field(description="민감도 시나리오(독립성·손실기업·단년·운전자본·사분위 계산법·이상치) 계산")] = True) -> dict:
     """Transfer pricing comparable company screening: rejection matrix, weighted average, sensitivity (비교대상 기업 선정).
-    비교대상 기업 선정(스크리닝) — 유료 데이터베이스에서 내보낸 후보 목록에 선정 기준을 적용해 회사별 탈락 사유표, 최종 비교대상, 다년 가중평균 지표, 사분위 범위, 기준을 바꿨을 때의 민감도를 냄. 언제: 이전가격 거래순이익률방법에서 비교대상을 거르고 탐색 과정·탈락 사유를 개별기업보고서(Ⅱ-11·12·13·15)에 남길 때.
-    입력: 후보 목록 → file_path 또는 rows, 분석대상 → tested_party, 분석 연도 → analysis_years, 사업연도 → tested_year, 기준 → screens, 사람 판단 → manual_decisions(사유 필수), 검색 기록 → search_log.
-    기준: S1a 독립성 법정 하한(최대주주 50% 이상, 끌 수 없음) / S1b 독립성(관행 — screens로 줄 때) / S2 자료 충분성 / S3 업종 코드 / S4 규모 / S5 지속 손실(screens.loss_years를 줄 때 — 기본은 사람 확인, 탈락은 loss_action=exclude, 경제위기 예외 시행령 제15조제7항) / S6 연구개발 / S7 광고 / S8 운전자본(표시) / S9 특수관계 매출 / S9b 특수관계 매입(÷ 매출원가 — 둘 다 상한을 준 경우에만 탈락, 비중은 탈락_매트릭스·최종_비교대상에 늘 숫자로) / S10 부문 / S11 특수 상황 / S12 사람 판단 / S13 이상치(표시만). S1a·둘 이상만 법정, 나머지는 screens로 받은 값만 적용([관행] 표시).
-    결과: 결과(후보·최종 수, 주_결과(단년이 기본 — 다년은 multi_year_reason이 있을 때, 서식 Ⅱ-11), 단년_범위, 다년 범위(계산법·n·조정점 중위값), 사분위_민감도(INC·국세청 통칙·미국식), 연도별_범위(연도마다 자료 있는 비교대상으로), 사람_확인(지속 손실 등), 운전자본 조정(wca, 선택)을 켜면 조정_전_범위도, 분석대상 값, 범위 안 여부), 탈락_매트릭스(모든 회사×모든 기준), 최종_비교대상(연도별 재무·지표), 민감도, arm_length_range_입력(그대로 넘기면 같은 사분위), 보고서_부록, 경고, 판단·근거·주의.
-    범위 밖: 데이터베이스 검색 자체, 회사별 기능·거래단계 비교, 비교대상이 적절하다는 결론. 최종 비교대상이 둘 미만이면 범위를 내지 않음(시행령 제15조제5항)."""
+    언제: 이전가격 거래순이익률방법의 비교기업 후보를 걸러 탈락 사유·사분위 범위를 구할 때.
+    입력: 2016~2026년 사업연도. 후보는 file_path 또는 rows. 최대주주 50% 기준과 비교대상 둘 이상은 필수이며 관행 기준은 screens로 지정한다. 지속 손실은 기본적으로 사람이 확인하고, 다년 결과를 주 결과로 쓰려면 사유를 넣는다."""
     r = TPS.comparable_screen(rows=rows, file_path=file_path, column_map=column_map, tested_party=tested_party, analysis_years=analysis_years,
                               tested_year=tested_year, pli=pli, averaging=averaging, tested_years=tested_years, screens=screens,
                               manual_decisions=manual_decisions, search_log=search_log, quartile_method=quartile_method, wca=wca,
@@ -1373,31 +1351,12 @@ def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석
 
 
 @mcp.tool(annotations=CALC_OPEN, description="""Korean comparable company candidates from DART filings: financials, revenue mix and profile (국내 비교기업 후보·프로필).
-국내 비교기업 후보 만들기 — 금융감독원 전자공시(OpenDART)에서 업종 코드(KSIC 앞자리)로 상장·비상장 외감법인 후보를 모아 연도별 재무(매출·매출원가·판관비·영업이익·자산총계·재고·매출채권·매입채무)와
-후보 프로필(매출 구성 6갈래·재고/매출·원재료 재고·유형/무형자산 비중·연구개발·광고·매출채권·운전자본·특수관계 매출·최대주주 지분)을 근거(접수번호·계정)와 함께 낸다.
-언제: 이전가격 거래순이익률방법의 비교대상 후보를 국내 공시로 직접 찾고, 후보마다 기능·자산·위험 숫자를 붙여 분석대상과 비교하려 할 때.
-입력: 업종 코드 앞자리 → industry_codes, 분석 연도 → years, 상장 구분 → listed, 매출 범위(마지막 연도, 원) → revenue_min·revenue_max, 후보 수 → limit(상한 100),
-  재무제표 기준 → fs_pref(별도 우선), 비상장 탐색 기간 → unlisted_window, 비상장 감사보고서 접수 기준일 → as_of(그날 포함), 이번 실행 호출 상한 → max_calls, 색인만 쌓기 → build_index_only,
-  짧은 업종 코드 후보 가르기 → short_code_subclass(기본 '표시만': 등록 코드가 입력보다 짧은 후보에 분류표의 형제 항목 중 어디에 드는지 판정만 붙이고 후보는 그대로 | '거름': 다른 세분류는 뺌 | '끔'),
-  낱말로 거르기 → short_code_keywords(주면 세분류 판정 대신 사업 설명 낱말로만 거름, 예 ['화장품']).
-결과: 후보_행(tp_comparable_screen 입력 열 그대로 + 접수번호·연결/별도·바꾼 칸), 후보_프로필(값마다 상태: 확보 / 불명-없음(계정 없음 → 0) / 불명-못찾음),
-  매출_분류_방법(원문 매출유형·Solar·규칙 — 규칙이면 정확도_낮음), 업종_짧은코드_포함(등록 코드가 입력보다 짧아 들어온 회사 — 판정·판정_세분류·근거_문장), 업종_짧은코드_다른세분류(주된 사업이 입력 밖 세분류로 판정된 회사 — 기본은 후보에 그대로 두고 표시만, '거름'이면 후보에서 뺌),
-  업종_짧은코드_확인필요(가르지 못해 빼지 않고 남긴 회사와 사유), 호출 수, 멈춤 사유와 남은_회사_수(같은 입력으로 다시 부르면 이어서 계속),
-  AI 생성 표시(Solar가 낸 매출 행 분류·세분류 판정이 있을 때 — 맨 위와 그 항목(mix_coverage 근거·짧은 코드 후보)에 붙음).
-처리: 재무는 상장 = 단일회사 재무 API(별도 우선, 없으면 연결), 비상장 = 감사보고서 원문 표(그 해 보고서, 없으면 다음 해 보고서의 전기 열). 매출 구성 금액은 원문 표 숫자만 쓰고,
-  원문 매출유형 칸(제품·상품·용역)이 있으면 그것을 먼저 쓰고, 없으면 Solar(UPSTAGE_API_KEY 있을 때, 행 이름 + 사업보고서 '사업의 개요' 최대 4,000자) 또는 이름 규칙으로 재화·용역·SW·플랫폼·기타까지만 나누고,
-  재화의 제품/상품 배분은 원문 매출원가(상품:제품, 없으면 재고 구성) 비율로 함 — 회계 신호가 없거나 분류와 회계가 엇갈리면 불명(사람 확인). 매출 구성 합계가 매출의 80~120%일 때만 비중을 확보로 둠.
-짧은 코드 세분류: 등록 코드 아래 한국표준산업분류 항목(입력과 같은 자릿수)을 선택지로, 이미 뽑은 사업 설명(앞 1,500자)과 매출 행 이름·비중만 Solar에 보내 주된 사업의 항목 하나와 근거 인용을 받음(UPSTAGE_API_KEY 필요, temperature 0·캐시).
-  인용이 보낸 글에 글자 그대로 없으면 판정을 버리고 '확인 필요'. 키 없음·설명 없음·모델이 못 가름도 '확인 필요'로 남김. 판정은 참고용 — 업종에 따라 정확도가 크게 달라(공정 단계로 나뉘거나 '기타' 항목이 큰 분류는 자주 틀림) 기본은 후보를 빼지 않음.
-키: 환경변수 DART_API_KEY(본인 발급, 무료 — opendart.fss.or.kr, 약관상 본인만 사용). 없으면 이 도구만 꺼지고 발급 안내를 돌려줌.
-안전: 순차 호출·0.35초 간격·하루 상한(KR_COMPARABLES_DAILY_CAP, 기본 2,000)·실행 상한(max_calls, Solar는 max_solar_calls)·한도 초과(020)·연속 오류 시 멈춤, 결과·오류에 키를 남기지 않음,
-  캐시(KR_COMPARABLES_CACHE_DIR, 기본 ~/.cache/korean-tax-calc-mcp/opendart)로 같은 요청은 다시 부르지 않음 — 처음 실행은 회사 수만큼 호출이 들고, 상한에 닿으면 다시 실행해 이어감.
-색인: 기업개황(업종코드·결산월·법인구분)을 캐시 폴더의 회사 색인 파일에 쌓고, 다음 실행부터는 색인으로 업종을 먼저 걸러 업종이 맞는 회사만 재무를 부름. 비상장 모집단은 기간을 나눠 공시 목록의 모든 쪽을 받음. 결과의 색인(모집단_색인 n/N)이 완료가 아니면 같은 입력으로 다시 부르면 이어감.
-한계(범위 밖): 비교대상이 적절한지 판단(프로필 비교·사람 검토 몫), 비상장 최대주주 지분(API 없음 → 불명), 12월 결산 외 회사·영업부문별 재무, 비상장 탐색은 기간 안 감사보고서를 낸 회사만.""")
+언제: 국내 공시에서 이전가격 비교기업 후보와 기능·자산·위험 프로필을 찾을 때.
+입력: 본인 발급 DART_API_KEY 필요. 12월 결산 기준 industry_codes·years, listed·revenue_min·revenue_max·limit으로 범위를 정한다. fs_pref는 재무제표 기준, unlisted_window·as_of는 비상장 감사보고서 접수 기준이다. build_index_only·max_calls로 탐색량을 정한다. short_code_keywords는 short_code_subclass보다 우선한다. Solar 분류는 선택이며 사업 설명·매출 행을 전송한다(max_solar_calls).""")
 @_guard
 def kr_comparable_candidates(
-        industry_codes: Annotated[list[str], Field(description="업종 코드 앞자리 목록(KSIC, 예 ['4651', '4652']) — 공시 회사의 등록 코드가 2~5자리로 섞여 있어 앞자리로 맞춤")],
-        years: Annotated[list[int], Field(description="분석 연도 목록(사업연도, 예 [2022, 2023, 2024])")],
+        industry_codes: Annotated[list[str], Field(description="KSIC 업종 코드 앞자리 목록(등록 코드 2~5자리)")],
+        years: Annotated[list[int], Field(description="분석할 사업연도 목록")],
         listed: Annotated[Literal["상장", "비상장", "둘 다"], Field(description="상장 구분 — 상장(코스피·코스닥·코넥스)|비상장(외부감사 대상)|둘 다")] = "둘 다",
         revenue_min: Annotated[int | None, Field(description="마지막 연도 매출 하한(원, 선택)", ge=0)] = None,
         revenue_max: Annotated[int | None, Field(description="마지막 연도 매출 상한(원, 선택)", ge=0)] = None,
@@ -1406,9 +1365,9 @@ def kr_comparable_candidates(
         unlisted_window: Annotated[list[str] | None, Field(description="비상장 탐색 기간 [시작 YYYYMMDD, 끝 YYYYMMDD](기준일 생략 시 92일 이내, 기본은 마지막 연도 다음 해 3월 — 12월 결산 감사보고서가 몰리는 달)")] = None,
         max_calls: Annotated[int, Field(description="이번 실행 OpenDART 호출 상한(기본 300) — 닿으면 멈추고 다시 실행하면 캐시로 이어감", ge=1, le=5000)] = 300,
         build_index_only: Annotated[bool, Field(description="true면 재무는 부르지 않고 회사 색인(기업개황 → 업종코드·결산월·법인구분)만 쌓음 — 비상장 모집단이 클 때 먼저 며칠에 나눠 색인을 채우는 용도")] = False,
-        short_code_keywords: Annotated[list[str] | None, Field(description="등록 업종 코드가 입력보다 짧은 후보(예: 입력 '2042'에 등록 '204')만 거르는 품목 낱말(예 ['화장품']) — 사업 설명에 하나도 없으면 후보에서 빼고 업종_짧은코드_설명불일치에 적음. 주면 세분류 판정(short_code_subclass)은 하지 않음")] = None,
-        short_code_subclass: Annotated[Literal["거름", "표시만", "끔"], Field(description="등록 업종 코드가 입력보다 짧은 후보를 한국표준산업분류의 형제 항목으로 가르기 — 표시만(기본: 후보는 그대로 두고 판정·판정_세분류·근거_문장만 붙임)|거름(주된 사업이 입력 밖 세분류면 후보에서 빼고 업종_짧은코드_다른세분류에 적음 — 정확도가 업종마다 달라 목록을 사람이 확인)|끔(가르지 않음). 가르지 못한 후보는 어느 쪽이든 빼지 않음. short_code_keywords를 주면 적용 안 함")] = "표시만",
-        max_solar_calls: Annotated[int, Field(description="이번 실행 Solar 호출 상한(기본 60, 매출 분류와 세분류 판정이 함께 씀, 캐시에서 읽는 것은 세지 않음) — 닿으면 멈추지 않고 그 뒤 후보의 매출 분류는 규칙으로만, 세분류 판정은 '확인 필요'로 남김. 다시 실행하면 캐시로 이어감", ge=0, le=500)] = 60,
+        short_code_keywords: Annotated[list[str] | None, Field(description="짧은 등록 업종 코드 후보의 사업 설명에서 찾을 품목 낱말. 하나도 없으면 제외. short_code_subclass보다 우선")] = None,
+        short_code_subclass: Annotated[Literal["거름", "표시만", "끔"], Field(description="짧은 업종 코드 후보의 세분류 처리. 표시만·거름·끔 중 선택. 거름도 판정 불가 후보는 유지하며 제외 목록은 사람 확인")] = "표시만",
+        max_solar_calls: Annotated[int, Field(description="캐시 외 매출·세분류 Solar 호출 합산 상한. 도달 후 매출은 규칙 분류, 세분류는 확인 필요. 재실행 시 캐시 사용", ge=0, le=500)] = 60,
         as_of: Annotated[str | None, Field(description="비상장 감사보고서 접수 기준일 YYYY-MM-DD(당일 포함). 지정하면 각 분석 연도의 다음 해를 조회하며, unlisted_window를 주면 그 기간을 사용합니다.")] = None) -> dict:
     from .engine.kr_comparables import candidates as KRC
     win = tuple(unlisted_window) if unlisted_window else None
@@ -1450,27 +1409,13 @@ def ksic_lookup(
 
 
 @mcp.tool(annotations=CALC, description="""Korean comparable profile comparison against the tested party: functions, assets and risks item by item (국내 비교기업 프로필 비교).
-국내 비교기업 프로필 비교 — 분석대상 당사자의 숫자 프로필(매출 구성·재고·유형자산·연구개발·광고)과 후보 프로필을 항목별로 나란히 놓고 가까움/다름/불명을 판정해
-포함 후보·사람 확인·제외 후보로 나누고, 사람 확인 목록(사유·근거 접수번호·매출 행)과 tp_comparable_screen의 manual_decisions 초안을 낸다.
-언제: kr_comparable_candidates로 만든 국내 후보를 분석대상과 기능·자산·위험 면에서 비교해 거르기 전에, 숫자로 갈리는 후보와 사람이 볼 후보를 나눌 때.
-입력: 분석대상 프로필(비율) → tested {main_category: product|merchandise|service|sw_license|platform_fee|other, main_share, inventory_basis: ratio|raw_material,
-  inv_to_sales, raw_material_inv, ppe_ratio, rnd_ratio, advert_ratio}, 후보 → candidates(kr_comparable_candidates 결과 그대로 또는 후보_프로필 목록), 기준 바꾸기 → rules(일부 키만).
-기준값: 이 도구에는 관행 기준값이 없음 — rules로 받은 값만 씀(값·출처는 조문 MCP transfer_pricing_guide '비교대상 선정 기준'에서 받아 그대로 넣음). rules가 없으면 법정 기준만:
-  최대주주 50% 이상 → 제외 후보(I1, 국조법 시행령 제2조제2항 준용), 특수관계 매출 또는 매입 50% 이상 → 사람 확인(C2, 실질 지배 거래 의존), 결과 첫 줄 '안내'에 "관행 기준 미적용". 숫자(비중 차이·배수·차이)는 늘 냄.
-rules 키(단위, 없으면 그 기준 끔): mix_max_diff(비중 차이, 소수 예 0.2), coverage_min·coverage_max(커버리지 배, 예 0.8·1.2), ratio_low·ratio_high(재고/매출·유형자산/자산·연구개발/매출 배수, 예 0.5·2),
-  ppe_abs_tol·rnd_abs_tol(비율 차이, 예 0.05·0.01), advert_mult·sga_mult(배수 x → 1/x~x, 예 3·2), advert_abs_tol·sga_abs_tol(비율 차이, 예 0.03·0.05), related_review(특수관계 매출·매입 비중 사용자 검토선 — 기본값 없음, 법령·판례상 숫자 기준 없음), related_purchase_review(특수관계 매입 비중을 따로 줄 때 — 안 주면 매입에도 related_review), 법정 control_dependence(특수관계 매출·매입 의존 50% 이상 → [C2] 사람 확인, 항상 적용). 특수관계 매출·매입 비중은 비교표 '특수관계_거래_비중'에 늘 숫자로,
-  loss_review_years(분석 연도 중 손실 연도 수, 예 2), unknown_review_count(불명 항목 수, 예 3), mix_unverified_review(분류로 정한 매출 행 비중, 예 0.1). 예는 형식 예시일 뿐 기준이 아님.
-종합(준 기준만): 제외 후보 = M1 매출 구성 다름·K3 재고·유형자산 둘 다 다름·K4 원재료 재고 유무까지 다름·I1 /
-  사람 확인 = M0 매출 구성 불명·K1·K2·K5 하나만 다름·A1 광고판촉·A2 판관비율(분석대상 sga_ratio를 줄 때)·P1 품목 키워드(product_keywords) 겹침 없음·I2 특수관계 매출·매입·C2·I3 비상장 최대주주·지배기업 지분 50% 이상(지분만으로 제외 안 함)·L2 지속 손실·R1 매출 행 분류·U1 불명 다수 / 나머지 → 포함 후보.
-  표시만 = C1 실질 지배 신호 문장(임원 겸직·지배기업·유의적 영향력·자금 대여·보증·기업집단·사용료 — 참고), W3 연구개발, L1 손실 연도.
-  I2·I3·C1·C2는 법정 특수관계 판정이 아님 — 판단은 조문 MCP. 결과(후보별 숫자·차이·근거 문장·접수번호)를 그대로 조문 MCP 판단 도구에 넘김.
-결과: 비교표(사유 코드·표시), 종합 수, 사람_확인_목록(근거·품목 대조 원문·실질 지배 근거 문장), manual_decisions_초안(제외 후보의 reject 초안 — 사람이 사유 확인 후 reviewer를 채워 확정), 포함_후보_id, 사용_기준(값마다 법정·법정 준용·관행·우리 규칙 구분, 입력 여부).
-범위 밖: 거래 단계·시장·계약 조건처럼 숫자로 안 잡히는 비교가능성, 비교대상이 적절하다는 결론. 대분류 꼬리표는 설명용.""")
+언제: 국내 이전가격 비교기업 후보를 분석대상과 기능·자산·위험 지표로 대조해 검토할 후보를 추릴 때.
+입력: tested에 분석대상 비율, candidates에 kr_comparable_candidates 결과를 넣는다. 관행 기준은 rules로 받은 값만 적용한다. 제외 후보는 사람이 근거를 확인한 뒤 확정한다.""")
 @_guard
 def kr_comparable_profile_compare(
         tested: Annotated[dict, Field(description="분석대상 프로필(비율) {main_category, main_share, inventory_basis(ratio|raw_material), inv_to_sales, raw_material_inv, ppe_ratio, rnd_ratio, advert_ratio, sga_ratio(선택, 판관비/매출), product_keywords(선택, 품목 키워드 목록), own_marketing·bears_inventory_risk(선택, 자체 마케팅·재고위험 부담 true|false — 사람 확인 목록에 기능 질문으로)}")],
         candidates: Annotated[dict | list, Field(description="kr_comparable_candidates 결과 그대로(결과.후보_프로필을 읽음) 또는 후보 프로필 목록")],
-        rules: Annotated[dict | None, Field(description="판정 기준값(조문 MCP transfer_pricing_guide의 값을 그대로): mix_max_diff·coverage_min·coverage_max·ratio_low·ratio_high·ppe_abs_tol·rnd_abs_tol·advert_mult·advert_abs_tol·sga_mult·sga_abs_tol·related_review(예전 이름 related_sales_review)·related_purchase_review·loss_review_years·unknown_review_count·mix_unverified_review, 법정 independence_legal_pct·control_dependence(더 엄격하게만) — 단위는 도구 설명. 없으면 법정 기준만")] = None) -> dict:
+        rules: Annotated[dict | None, Field(description="관행 기준은 지정 시 적용. 비중 차이 mix_max_diff·ppe_abs_tol·rnd_abs_tol·advert_abs_tol·sga_abs_tol, 배수 coverage_min·coverage_max·ratio_low·ratio_high·advert_mult·sga_mult, 특수관계 비중 related_review(related_sales_review)·related_purchase_review, 손실 연수 loss_review_years·불명 개수 unknown_review_count·미확인 비중 mix_unverified_review. 법정 independence_legal_pct·control_dependence는 강화만 가능")] = None) -> dict:
     from .engine.kr_comparables import profile_compare as _krc_compare
     r = _krc_compare(tested, candidates, rules)
     extra = {k: v for k, v in r.items() if k not in ("결과", "근거")}
@@ -1494,19 +1439,8 @@ def international_transaction_statement(
         third_party: Annotated[dict | None, Field(description="국외특수관계 없는 자와의 국제거래 금액(선택, 원) {goods(재화거래), services(용역거래), intangibles(무형자산거래 — 2023년 이후 개시 과세연도만 씀)} — "
                                                               "정상가격 산출방법 신고서 면제 가목(국제거래 전체 재화 50억·용역 10억·무형자산 10억)에만 더함. 생략하면 국외특수관계인 거래만으로 판정")] = None) -> dict:
     """Transfer pricing statement of international transactions with foreign related parties and filing duty (국제거래명세서).
-    국제거래명세서 칸 집계와 제출 의무 — 국외특수관계인별 거래를 국조칙 별지 제16호서식(갑) 칸 번호대로 모아 매출·매입 계, 대여금·차입금 적수(금액×일수 합계), 평균 대여금·차입금(적수 ÷ 사업연도 일수)을 내고,
-    국제거래명세서·요약손익계산서·정상가격 산출방법 신고서 제출 의무(국조법 제16조제2항, 시행령 제36조 — corporate_filing_obligations와 같은 연도표)와 제출기한, 함께 낼 서식(별지 제16호서식(을)·제17호·제18호·제19호·제20호)을 판정.
-    언제: 국외특수관계인(해외 자회사·모회사 등)과 거래가 있는 법인이 국제거래명세서를 작성하거나 제출 대상인지, 어떤 서식을 함께 내야 하는지 확인할 때.
-    엑셀: export_workbook(layout='forms')에 넣으면 별지 제16호서식(갑)과 정상가격 산출방법 신고서(별지 제20호) 시트를 채움. 2016~2020 사업연도는 그 해 서식 판 — 구 별지 제8호서식(갑)(2016·2017·2018판)·별지 제16호서식(갑) 2021판을
-      국외특수관계인별 한 장씩(5명까지), 정상가격 산출방법 신고서는 구 별지 제1호의3서식(2015·2020판)·별지 제20호서식 2021판. 그 해 서식에 없는 칸에 금액이 있거나 2022.3.18. 이후에 내는 분이면 구 서식 시트 대신 목록에 사유.
-    입력: 사업연도 → year(·fy_start·fy_end), 국외특수관계인별 매출·매입 거래 → parties[].sales·purchases(재화는 inventory·other_tangible, 무형자산은 royalty·intangible_sale, 용역은 guarantee·other_services·tangible_rental, 금전대차는 loans 건별 금액·일수와 interest, 가상자산·기타는 virtual_assets·other), 정상가격 산출방법 → parties[].transfer_pricing, 매출액 → revenue, 국외특수관계 없는 자와의 국제거래 금액 → third_party(선택).
-    계산(서식 작성방법 5·9·10): 매출 계 = 재고자산~가상자산 외 칸 합계(대여금 적수 칸 제외, 평균 대여금·수입이자 포함), 매입 계도 같은 방식. 적수 = 합계(금액 × 일수) — 서식 예시 100원×60일 + 200원×180일 = 42,000원.
-      평균 = 적수 ÷ 사업연도 일수(365·366), 원 미만 절사 — 서식 예시 42,000 ÷ 365 = 115원.
-    판정: 2023.1.1. 이후 개시 사업연도는 재화 5억·용역 1억·무형자산 1억 모두 이하면 국제거래명세서 면제, 2022년까지는 국외특수관계인과 거래가 있으면 제출. 기한은 사업연도 종료일이 속하는 달의 말일부터 6개월(2020 사업연도분부터).
-      면제 금액은 매출·매입 합계로 재화(재고자산·기타 유형자산), 용역(지급보증·기타 용역·유형자산 사용료), 무형자산(사용료·매매 등)만 셈.
-      정상가격 산출방법 신고서 면제 가목(국제거래 전체 재화 50억·용역 10억, 2023년부터 무형자산 10억)에는 third_party 금액을 더함(사전-2022-법규국조-0527) — 넣지 않으면 국외특수관계인 거래만으로 판정.
-    결과: 매출·매입 계·적수·평균·이자 합계, 거래 유형별 합계와 국외특수관계인별 최대, 서식별 제출 여부·제출기한, 함께_낼_서식, 계산(국외특수관계인별 칸 값), 서식_표·계산식_입력(엑셀 서식 틀용), 판단·근거·주의·한계.
-    범위 밖: 정상가격 자체의 산출(arm_length_range·tp_comparable_screen), 주식 등 취득·양도와 가상자산 거래 명세(서식 제2쪽), 지급보증 정상가격(별지 제16호서식(을) 칸 계산)."""
+    언제: 법인의 국외특수관계인 거래를 국제거래명세서와 부속 서식에 집계하고 제출 여부를 판정할 때.
+    입력: 2016~2026년 개시 사업연도. 2023년부터 무형자산 거래를 구분한다. 상대방별 거래와 비특수관계인 거래(third_party)를 나눠 넣는다. 이전 서식 적용은 사업연도와 제출 시점 기준이다."""
     from .engine import calc_intl_statement as ITS
     r = ITS.statement({"year": year, "parties": parties, "fy_start": fy_start, "fy_end": fy_end, "revenue": revenue, "filer": filer,
                        "third_party": third_party})
@@ -1966,38 +1900,8 @@ def minimum_tax_adjustment(
     filing_date: Annotated[str | None, Field(description=_FILING_DESC)] = None,
 ) -> dict:
     """Corporate minimum tax adjustment: credits and reductions excluded and carried forward (최저한세 조정).
-    법인세 최저한세 조정(조세특례제한법 제132조제1항, 시행령 제126조제5항, 미공제 이월 제144조). 언제: 세액감면·공제 후 세액이 최저한세 미달일 때 배제 내역을 구한다.
-입력:
-  year — 사업연도(2016~2026, 필수).
-  sme — 중소기업 여부(기본 True).
-  grace_year — 중소기업 졸업 후 경과 연차 0~5(127). sme=True면 0이어야 함(기본 0).
-  months — 사업연도 월수 1~12(기본 12).
-  net_income — 101 결산서상 당기순이익(음수 가능, 필수).
-  income_add — 102 익금산입(≥0, 필수).
-  income_deduct — 103 손금산입(익금불산입 포함, ≥0, 필수).
-  reserve — 105 최저한세 적용대상 준비금(103에 포함된 금액, 기본 0).
-  special_depreciation — 106 특별상각 및 특례자산 감가상각비(103에 포함, 기본 0).
-  donation_excess — 108 기부금 한도초과액(기본 0).
-  donation_carryover — 109 기부금 한도초과 이월액 손금산입(기본 0).
-  loss_carryforward — 111 이월결손금(기본 0).
-  nontaxable — 112 비과세소득(기본 0).
-  nontaxable_mt — 113 그중 최저한세 적용대상(기본 0).
-  exclusion_mt — 114 최저한세 적용대상 익금불산입·손금불산입(103에 포함, 기본 0).
-  income_deduction — 116 소득공제(기본 0).
-  income_deduction_mt — 117 그중 최저한세 적용대상(기본 0).
-  reductions — 세액감면 [{code, amount}] 목록(기본 []).
-  credits — 세액공제 [{code, current(당기발생, 기본 0), carryforward([{year, amount, period?}], 기본 [])}] 목록(기본 []).
-    이월공제기간(제144조제1항): 2019 사업연도까지는 발생 다음 사업연도부터 5년(창업 중소기업 제5조 7년·제10조 10년, 제10조제1항제1호 10년 — carryforward의 period에 5·7·10), 2020 사업연도부터 10년.
-    다만 종전 기간이 2021.1.1. 전에 지난 세액(12월 결산 5년 기준 2014 사업연도 이전 발생분)은 10년으로 늘어나지 않음(법률 제17759호 부칙 제35조·제51조, 서면-2022-법인-1779). 기간이 지난 이월분은 입력 오류로 거절.
-    10년 기간은 2021.1.1. 이후 과세표준을 신고하는 경우부터(부칙 제35조) — fy_start·fy_end·filing_date를 주면 신고일(없으면 신고기한)로, 없으면 사업연도 2020부터로 봄.
-  exclusion_order — 신고 때 납세의무자가 고른 배제 순서(코드 또는 "105"·"106"·"114"·"113"·"117"). 빈 목록이면 시행령 제126조제5항 순서(기본 []).
-결과: 별지 제4호서식 감면후·최저한세·조정감·조정후 란과 별지 제8호서식(갑) 공제감면세액, 배제_내역·이월_미공제·최저한세_적용제외·별지8 등.
-  감면전_산출세액 — 감면 등을 모두 배제했을 때의 산출세액. 이 값이 최저한세보다 적으면(예: 2023~2025 사업연도 일반법인 2억원 이하 9% < 최저한세율 10%) 판단 "최저한세가 산출세액보다 큼" — 납부할 세액은 그 산출세액.
-  배제 순서 근거: exclusion_order가 있으면 납세의무자 선택 순서, 없으면 시행령 제126조제5항(경정 때 순서 — 신고 때는 납세의무자가 고를 수 있음).
-  소득 항목(105·106·114·113·117) 배제 시 세무조정: 손금불산입(유보)·익금산입 등.
-근거: 조세특례제한법 제132조제1항·제144조, 시행령 제126조제5항, 법인세법 시행규칙 별지 제4호·제8호서식(갑).
-  최저한세 적용제외 공제 가운데 조세특례제한법 제144조제1항에 적힌 공제(연구·인력개발비 16A·10D·16B, 10A·10B·10C)는 차감세액에서 적용제외 감면을 뺀 금액까지만 공제하고 넘는 금액은 이월_미공제로 돌려줌(이월분 먼저, 먼저 발생한 것부터).
-한계: 선박표준이익(119), 외국납부세액공제·재해손실세액공제·동업기업 배분액의 한도와 이월, 적용제외 감면이 차감세액을 넘는 경우, 기부금 한도 재계산, 공제감면세액계산서(부표)·추가납부세액(을)은 다루지 않음."""
+    언제: 법인세 감면·공제 후 세액이 최저한세에 미달할 때 배제 순서와 이월액을 구한다.
+    입력: 2016~2026년 사업연도. 감면·공제별 코드와 발생연도를 구분한다. 10년 이월은 2021.1.1. 이후 신고분부터이며 이미 만료된 금액은 제외한다. 비역년·기한후 신고는 사업연도 개시일·종료일과 실제 신고일을 넣는다."""
     reductions = reductions or []
     credits = credits or []
     exclusion_order = exclusion_order or []
@@ -2304,24 +2208,8 @@ def withholding_late_payment_penalty(unpaid_tax: WON,
                                      accrued_on: Annotated[str | None, Field(description="납세의무 성립일 = 소득을 지급한 날(YYYY-MM-DD, 선택). 2020.1.1. 전이면 종전 규정(3% + 고지일까지 일수분, 10% 한도). 생략하면 법정납부기한이 2020.1.10. 이전인 경우 2019년 성립분으로 봄")] = None,
                                      tax: Annotated[Literal["national", "local"], Field(description="세목 — 'national'(기본, 원천징수한 소득세·법인세: 국세기본법 제47조의5) 또는 'local'(함께 특별징수한 지방소득세: 지방세기본법 제56조). 'local'이면 unpaid_tax에 미납 지방소득세액을 넣고, accrued_on(원천징수한 날)은 2024.1.1. 전후 규정을 가름")] = "national") -> dict:
     """Withholding tax late payment penalty tax: 3% plus daily portion, 50% cap (원천징수 납부지연가산세).
-    원천징수 등 납부지연가산세(국세기본법 제47조의5제1항) — 미납세액 3% + 일수분(고지 전 10% 한도) + 납부고지 후분, 전체 50% 한도. 언제: 원천징수의무자(납세조합·부가가치세 대리납부자 포함)가 원천징수세액을 법정납부기한까지 내지 않았거나 적게 냈을 때.
-입력: 미납·과소납부 세액(원) → unpaid_tax, 법정납부기한(YYYY-MM-DD) → due, 고지 전 납부일 또는 납부고지일(YYYY-MM-DD) → until,
-  납부고지가 있었으면 지정납부기한(납부고지서에 따른 납부기한) → notice_due, 실제 납부일 → paid_on, 독촉비용(원) → dunning_fee, 납부고지서별·세목별 세액(원, 생략 가능) → notice_amount, 세목(국세 national·지방소득세 특별징수분 local) → tax.
-계산: 1호 미납세액 × 3% + 2호 미납세액 × 일수 × 1일 이율(시행령 제27조의4: 1만분의 3 → 2019.2.12.부터 10만분의 25 → 2022.2.15.부터 10만분의 22, 기간 안분), 1호 + 2호(고지 전)는 미납세액의 10% 한도.
-  2호 일수: until이 2026.7.1. 이후면 개정(법률 제21212호) — 법정납부기한 다음 날부터 납부고지일(고지 전 납부면 납부일)의 전날까지. 그 전이면 종전 — 납부일까지, 고지가 있으면 '납부고지일부터 납부고지서에 따른 납부기한까지' 제외라 고지일 전날까지.
-  고지 후(지정납부기한 다음 날부터 납부일): 지정납부기한이 2026.6.30. 이전에 지났으면 종전 규정(법률 제21212호 부칙 제4조) — 2호 일수분(납부일까지, 제4항 5년 한도),
-  아니면 개정 3호 — 미납세액 × 지정납부기한 다음 날부터 납부일 전날까지 경과 개월 수(제4항 5년 = 60개월 한도) × 월 1만분의 67(영 제27조의4제2항) + 4호 독촉비용.
-  제5항: 납부고지서별·세목별 세액 150만원 미만이면 고지 후분(개정 3호·4호, 종전 지정납부기한 후 2호 일수분) 없음. 전체는 미납세액의 50% 한도.
-  연도: 2020.1.1. 전 납세의무 성립분(지급일 기준, 법률 제16841호 부칙 제21조)은 종전 규정 — 3% + 납부기한 다음 날부터 자진납부일 또는 납세고지일까지 일수분, 10% 한도. 고지 후분은 구 국세징수법 가산금 대상이라 계산하지 않음.
-  제5항 소액 기준: 2021.12.31.까지의 날은 100만원 미만, 2022.1.1.부터의 날은 150만원 미만 — 지정납부기한이 2021년 이전이고 고지세액이 100만원 이상 150만원 미만이면 2021.12.31.까지의 날만 고지 후분을 계산(법률 제18586호 부칙 제7조).
-  일반 납부지연가산세(제47조의4, 3% 없음·한도 없음)는 late_payment_penalty.
-지방소득세 특별징수분(tax='local', 지방세기본법 제56조 — 국세 가산세의 10%로 어림하지 않고 따로 계산): 미납 지방소득세 × 3% + 일수분(법정납부기한 다음 날부터 자진납부일 또는 납세고지일까지, 끝날 포함), 합계 10% 한도.
-  1일 이율(지방세기본법 시행령 제34조): 1만분의 3 → 2019.1.1.부터 10만분의 25(그 전에 납부기한이 지난 분은 종전 이율 — 대통령령 제29436호 부칙 제2조) → 2022.6.7.부터 10만분의 22(기간 안분 — 대통령령 제32665호 부칙 제2조). 국세와 바뀐 날·경과조치가 다르다.
-  2024.1.1. 이후 원천징수분(법률 제17768호 부칙 제6조)은 납세고지서에 따른 납부기한 뒤 2호의2(세액 × 1만분의 66, 그 납부기한이 2025.1.1. 이후) + 3호(1개월이 지날 때마다 월 1만분의 66, 60개월 한도, 납세고지서별·세목별 45만원 미만 제외)를 더하고 전체 50% 한도.
-  그 전 원천징수분의 고지 후분은 지방세징수법 가산금·중가산금이라 계산하지 않음. dunning_fee는 쓰지 않음. 결과에 기간별 이율·끝수 근거(지방세기본법 제59조)를 적는다.
-지원 안 함: 제3항 적용 제외(주한미군·국가·지방자치단체 등) 판단, 고지 후 일부 납부(분할 납부) — 미납세액 전부를 paid_on에 낸 것으로 계산.
-until이 due와 같은 날(기한 당일 납부)이면 가산세 0. due가 토·일·공휴일이면 주의(국세기본법 제5조제1항 기한 연장은 자동 반영 안 함 — 다음 영업일을 due로).
-결과: 가산세·3%분·일수분·10% 한도·일수·고지후분(종전 일수분 또는 개정 3호)·경과 개월·독촉비용·50% 한도·적용 규정, 근거(국세기본법 제47조의5, 시행령 제27조의4, 법률 제21212호 부칙). Withholding late-payment penalty (3% + daily, 10% cap before notice; after notice daily (old) or monthly 0.67% (from 2026-07-01); 50% overall cap). Set tax='local' for the local income tax collected together with the withholding (Framework Act on Local Taxes Art. 56)."""
+    언제: 원천징수 국세 또는 특별징수 지방소득세의 미납·과소납부 가산세를 계산할 때.
+    입력: 국세 national·지방세 local → tax. 지방세는 미납 지방세액을 넣는다. 성립일·법정기한·고지일·지정납부기한·납부일은 실제 날짜 그대로 입력한다. 국세는 2020.1.1. 전 성립분과 2026.7.1. 개정 전후, 지방세는 2024.1.1. 전후 원천징수분을 구분한다."""
     if tax == "local":
         return _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunning_fee, notice_amount, accrued_on)
     if tax != "national":
@@ -3117,17 +3005,9 @@ def nonresident_withholding(income_kind: Annotated[Literal["이자", "배당", "
                             net_of_tax: Annotated[bool, Field(description="순액(세금부담) 약정 — true면 amount를 '국내 세법에 의한 제세를 공제한 금액'으로 약정한 순액으로 보고 과세표준 = 약정액 ÷ (1 − 원천징수세율)로 역산(법인세법 기본통칙 98-0…2)")] = False,
                             payer_bears_local_tax: Annotated[bool, Field(description="순액 약정에서 지급자가 지방소득세까지 부담 — true면 세율에 지방소득세분(국세분의 10%)을 더해 역산(유추 — 국이22601-403 요지에서 추론). true면 net_of_tax도 true로 봄")] = False,
                             treaty_covered_taxes_article: Annotated[str | None, Field(description="근거 문구에 쓸 조약 대상조세 조문 번호(예: '제2조') — 조문 MCP tax_treaty로 확인한 값. 생략하면 확인된 나라(미국 제1조)만 번호를 쓰고 그 밖은 번호 없이 표기")] = None) -> dict:
-    """Nonresident withholding tax on Korean-source income of nonresidents and foreign corporations, with net-of-tax gross-up; amounts only, so check characterization and treaty eligibility first with korean-tax-mcp royalty_withholding_guide, treaty_withholding_rates and tax_treaty (비거주자 원천징수).
-    비거주자·외국법인 국내원천소득 원천징수(소득세법 제156조 / 법인세법 제98조). 요건·소득구분·조약 적용 판단은 korean-tax-mcp royalty_withholding_guide(사용료)·treaty_withholding_rates·tax_treaty로 먼저 확인 — 이 도구는 주어진 세율·사실로 금액만 계산. 언제: 비거주자·외국법인에 이자·배당·사용료·인적용역·기타 소득을 지급할 때 원천징수세액을 구할 때, 세금 공제 후 금액을 지급하는 순액 약정의 과세표준을 역산할 때.
-입력: 소득 종류(이자·배당·사용료·인적용역·기타) → income_kind, 지급액(원) → amount, 수취인 구분(개인/법인) → recipient_type, 거주지국(ISO 2자 또는 국명) → residence_country, 조세조약 제한세율(소수) → treaty_rate, 채권 이자 여부 → bond_interest, 국외지배주주 가능성 → related_party, 조약 대상조세의 지방소득세 포함 여부 → treaty_includes_local_tax, 인적용역 제공 장소 → service_location, 지급 연도 → year, 순액 약정 여부 → net_of_tax, 지방소득세까지 지급자 부담 → payer_bears_local_tax, 조약 대상조세 조문 번호 → treaty_covered_taxes_article.
-순액 약정: net_of_tax=true면 과세표준 = 약정 순액 ÷ (1 − 원천징수세율)(법인세법 기본통칙 98-0…2). 예: 순액 1억 원·15% → 과세표준 117,647,058원. payer_bears_local_tax=true면 세율에 지방소득세분을 더함(15% → 16.5%, 과세표준 119,760,479원 — 유추). 과세표준은 원 미만 버림, 세액은 마지막에만 절사.
-쟁점: 첫 줄은 조문 MCP 안내, 이어서 금액을 바꾸는 사실을 한 줄씩(사용료: 국내 미등록 특허, 소득 구분·세율, 조약 적용 절차, 납부·신고 기한, 정상가격, 다른 세목, 순액 약정). treaty_rate가 없으면 국내세율로 계산하고 제한세율 상한은 korean-tax-mcp treaty_withholding_rates로 확인하라고 안내.
-연도: 국내세율(20%, 채권이자 14%)은 2016~2026 같음. 근거 호는 2018.12.31. 개정(2019.1.1. 시행)으로 바뀜 — 2018년까지 제1항제3호(이자·배당·사용료·기타)·제2호(인적용역), 2019년부터 제1호·제2호·제6호·제4호·제8호.
-결과: 원천징수세액·지방소득세·적용 세율·국내세율, 근거(개인 소득세법 제156조 / 법인 법인세법 제98조). 적용세율 = min(국내세율, 조약 제한세율), 지방소득세는 원천징수세액의 10% 별도.
-  수취인_송금액 = 수취인 부담이면 지급액 − 합계, 순액 약정이면 약정 순액(지방소득세를 수취인이 부담하면 약정 순액 − 지방소득세). 순액 약정에서 과세표준 − 합계는 끝수(과세표준 원 미만·세액 10원 미만 버림) 때문에 약정 순액과 몇 원 다름 — 그 차이는 끝수_차이·끝수_설명에 따로 내며, 송금액으로 쓰는 값은 수취인_송금액.
-  인적용역 service_location='국외' → 국내원천소득 아님(소득세법 제119조6호·법인세법 제93조6호), 적용세율 0.
-  인적용역 service_location='국내' → 현행 20%. None이면 현행(20%+쟁점 표시).
-  service_location은 인적용역 소득에서만 의미, 그 외 소득에는 무시. Non-resident/foreign corporation withholding tax on Korean-source income."""
+    """Nonresident withholding on Korean-source income and net-of-tax gross-up; royalty eligibility: royalty_withholding_guide (비거주자 원천징수).
+    언제: 비거주자·외국법인의 국내원천 이자·배당·사용료·인적용역·기타소득의 원천징수와 세후 약정액 역산이 필요할 때.
+    입력: 2016~2026년. 소득 구분과 조약 제한세율을 확인한다. 세후 순액(net_of_tax)은 지급자의 지방세 부담(payer_bears_local_tax), 조약 대상조세 조항(treaty_covered_taxes_article)과 지방세 포함 여부를 구분한다."""
     _e = _range_err(("year", year))
     if _e: return _e
     if treaty_rate is not None and not (0 <= treaty_rate <= 1):
@@ -3161,12 +3041,8 @@ def nonresident_capital_gains_withholding(
         treaty_exempt: Annotated[bool, Field(description="조세조약상 양도소득 비과세·면제를 받고 비과세·면제신청서를 낸 경우 true(입력값 — 조약 요건은 조문 MCP tax_treaty·treaty_withholding_rates로 확인)")] = False,
         residence_country: Annotated[str | None, Field(description="거주지국(ISO 2자 코드 또는 국명) — treaty_exempt와 함께 기록용")] = None) -> dict:
     """Nonresident/foreign corporation capital gains withholding on Korean real estate and securities (비거주자·외국법인 양도소득 원천징수).
-비거주자·외국법인이 국내 부동산등·주식·기타 유가증권을 양도하고 대가를 받을 때 지급자가 원천징수할 소득세·법인세와 지방소득세(10%).
-언제: 비거주자·외국법인에게 국내 부동산·주식 양도대금을 지급하면서 원천징수세액을 구할 때, 상장주식 25% 미만·조약 면제·개인 지급자 같은 제외 사유를 함께 볼 때.
-입력: 양도자 구분 → seller_type, 자산 구분 → asset_kind, 지급 연도 → year, 지급금액 → gross_price, 확인된 취득가액·양도비용 → acquisition_cost·transfer_expenses, 정상가격 → normal_price, 지급자가 개인 → payer_is_individual, 국내사업장 귀속 → attributable_to_pe, 국내사업장 유무 → has_domestic_pe, 증권시장 양도·최대 지분율 → listed_via_exchange·max_ownership_ratio, 조약 면제 → treaty_exempt·residence_country.
-산식: 원천징수세액 = 지급금액 × 10%, 취득가액·양도비용이 확인되면 min(지급금액 × 10%, 양도차익 × 20%) — 소득세법 제156조제1항제5호(부동산등)·제7호(유가증권), 법인세법 제98조제1항제5호·제7호(2018년까지 각 제4호·제5호). 2016~2026 세율 같음.
-제외: 국내사업장 귀속소득, 부동산등을 개인이 지급(제156조제1항·제98조제1항 괄호), 증권시장 상장주식 양도로 양도자+특수관계인 지분이 계속 25% 미만(소득세법 시행령 제179조제11항제1호 단서 — 외국법인은 국내사업장이 없을 때만, 법인세법 시행령 제132조제8항제2호 단서), 조약 면제(소득세법 제156조의2·법인세법 제98조의4 신청서 제출 전제).
-결과: 원천징수세액·지방소득세·합계·적용 산식, 계산(지급금액 10%·양도차익 20%), 판단, 신고안내(개인 부동산등은 제121조제2항 분류과세로 별도 신고 필요 여부 확인, 외국법인 부동산등은 법인세법 제97조제1항 신고), 근거, 한계. 원 미만은 최종 세액만 버림."""
+    언제: 비거주자·외국법인의 국내 부동산·주식 양도대금에 대한 원천징수세액을 구할 때.
+    입력: 2016~2026년. 지급자 유형, 국내사업장 귀속, 조약 면제 및 상장주식 지분 요건을 확인하고 취득가액·양도비용 확인 여부를 구분한다."""
     from .engine import calc_nonresident_transfer as NRT
     r = NRT.capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquisition_cost, transfer_expenses, normal_price,
                                       payer_is_individual, attributable_to_pe, has_domestic_pe, listed_via_exchange, max_ownership_ratio,
@@ -3205,12 +3081,8 @@ def nonresident_inheritance_gift(
         other_credits: WON = 0,
         filed: Annotated[bool, Field(description="법정신고기한 안 신고(신고세액공제)")] = True) -> dict:
     """Nonresident inheritance and gift tax (비거주자 상속세·증여세).
-비거주자 피상속인의 상속세(국내 재산만 과세, 기초공제 2억원만)와 비거주자 수증자의 증여세(증여재산공제 없음, 증여자 연대납부)를 계산하고 신고기한을 구한다.
-언제: 피상속인이 비거주자인 상속, 수증자가 비거주자인 증여의 세액과 신고기한(상속 9개월·증여 3개월)을 구할 때. 거주자는 inheritance_tax·gift_tax.
-입력: 상속·증여 구분 → kind, 상속개시일·증여일 → event_date, 국내 상속재산·증여재산가액 → value, 상속은 공과금·담보채무 → public_charges·debts, 국내 사전증여 → prior_gifts_heirs·prior_gifts_others, 외국 주소 → foreign_address, 증여는 관계 → relation, 합산 사전증여 → prior_gifts_same_donor, 인수채무 → assumed_debt, 세대생략 → generation_skip, 기납부 증여세 → prior_gift_tax_paid.
-상속(비거주자 피상속인): 과세대상은 국내에 있는 모든 상속재산(상증법 제3조제2호), 사전증여는 국내 재산만 가산(제13조제2항), 차감은 해당 재산 공과금·담보채무·국내사업장 장부 채무만이고 장례비용 없음(제14조제2항), 공제는 기초공제 2억원(제18조)만 — 배우자·그 밖의 인적·일괄·금융재산·재해손실·동거주택·가업·영농상속공제는 '거주자의 사망' 요건(제18조의2·제18조의3·제19조~제23조의2, 2022년까지 제18조제2항). 신고기한은 상속개시일이 속하는 달의 말일부터 6개월, 피상속인이나 상속인이 외국에 주소를 두면 9개월(제67조제1항·제4항).
-증여(비거주자 수증자): 과세대상은 국내에 있는 모든 증여재산(제4조의2제1항제2호, 2016년 증여는 거주자로부터 받은 국외 예금·적금 등도 포함), 증여재산공제·혼인출산공제 없음(제53조·제53조의2 '거주자가'), 증여자 연대납부(제4조의2제6항제3호, 2018년까지 제5항제3호), 신고기한 증여일이 속하는 달의 말일부터 3개월(제68조).
-결과: 과세가액·공제·과세표준·산출세액·신고세액공제·납부할세액·신고기한, 판단(비거주자 제한·연대납부·과세대상), 근거, 한계."""
+    언제: 비거주자 피상속인 또는 비거주자 수증자의 국내재산 상속세·증여세와 신고기한을 구할 때.
+    입력: 상속개시일·증여일(2016~2026)과 국내 과세재산을 입력한다. 2016년 증여는 거주자가 준 일부 국외재산도 포함한다. 상속은 외국 주소 여부에 따라 신고기한 6·9개월, 증여는 3개월이다."""
     from .engine import calc_nonresident_transfer as NRT
     _e = _range_err(("event_date", event_date))
     if _e: return _e
@@ -3537,13 +3409,10 @@ def nonbusiness_interest_disallowance(loans: Annotated[list[Loan], Field(descrip
                                       fiscal_start: Annotated[str | None, Field(description="사업연도 개시일(YYYY-MM-DD). 생략 시 year-01-01")] = None,
                                       fiscal_end: Annotated[str | None, Field(description="사업연도 종료일(YYYY-MM-DD). 생략 시 개시일 1년 뒤 전날")] = None,
                                       company: Annotated[str | None, Field(description="가지급금을 지급한 법인 이름(relations 안의 법인). advances[].상대방으로 특수관계인 판정할 때 필요")] = None,
-                                      relations: Annotated[dict | None, Field(description='특수관계 판정 자료 — related_judge와 같은 형식 {people, family, stakes, officers?, employees?, livelihood?, livelihood_shared?, influence?, group?, group_exempt?}. 예: {"people": {"㈜가람": {"구분": "법인"}, "김대표": {"구분": "개인"}}, "family": [], "stakes": [["김대표", "㈜가람", 0.6]], "officers": {"㈜가람": ["김대표"]}}')] = None) -> dict:
+                                      relations: Annotated[dict | None, Field(description="related_judge 형식의 관계 자료 {people, family, stakes, officers?, employees?, livelihood?, livelihood_shared?, influence?, group?, group_exempt?}")] = None) -> dict:
     """Non-deductible interest on non-business assets and related party loans (provisional payments) (업무무관 지급이자 손금불산입).
-    업무무관자산·가지급금 관련 지급이자 손금불산입 — 가지급금 제외 판정·적수·가수금 상계·지급이자 손금불산입 순위까지. 언제: 업무무관자산이나 특수관계인 가지급금이 있을 때 지급이자 중 얼마를 손금불산입하는지, 어떤 대여금이 가지급금에서 빠지는지(시행규칙 제44조 각 호) 판정한다.
-입력: 차입금별 [{interest, jeoksu | principal·days | rate, kind?, withholding?}] → loans, 업무무관자산 적수(원·일) → nonbusiness_jeoksu, 가지급금 [{대상 | 상대방, 사유, 금액, 지급일, 회수일? | movements, 기준일?, 관련 정보}] → advances, 법인 이름 → company, 관계 자료(related_judge 형식) → relations, 가수금 [{이름, 금액, 일자, 반환일?, 상계불가?}] → deposits, 사업연도(2016~2026) → year, 개시일·종료일 → fiscal_start·fiscal_end.
-판정: (0)특수관계인 — 가지급금에 상대방을 주면 company↔상대방을 법인세법 특수관계인(법 제2조12호, 영 제2조제8항 — 2019.2.12. 전 영 제87조제1항, 2019.2.12.~2023.12.31. 영 제2조제5항) 각 호로 판정해(기준일: 기준일 또는 사업연도 종료일) 대상을 정한다 — 해당 없으면 비특수관계인, 법인이면 특수관계법인, 개인이면 officers·employees·stakes로 임원·직원·주주, 그 밖은 기타특수관계인. 임원·직원의 배우자 등이 지분 없이 상대방이면 relations.livelihood_shared의 생계 사실관계로 제8항제3호(생계를 함께하는 친족)를 판정 — 사실이 모자라 입력 확인 필요가 나오면 비특수관계인으로 넘기지 않고 확인할 항목·필요 자료를 돌려준다. 대상도 주면 대조만 하고 특수관계 여부(또는 규칙 제44조 6·7·7의2호에서 직원 여부)가 다르면 입력 확인 필요. (1)차입금 구분 — 채권자불분명(영 제51조제1항)·비실명(영 제51조제2항)·건설자금(영 제52조)은 영 제55조 순위로 먼저 손금불산입하고, 기업구매자금대출·금융회사 등 제외 차입금(영 제53조제4항)과 함께 업무무관 산식의 지급이자·차입금에서 뺀다. (2)가지급금 — 비특수관계인 대여는 제외, 규칙 제44조 각 호(미지급소득 소득세 대납은 총결정세액×미지급소득÷종합소득금액 한도, 직원 급료 가불은 월정급여 범위, 우리사주는 해당 회사 주식만, 중소기업 직원 주택자금 7의2호는 2020.1.1. 이후 개시 사업연도부터) 제외. (3)적수 — 대여일 산입·회수일 불산입·말일 산입, 동일인 가수금 적수 상계(영 제53조제3항, 약정으로 상계 불가면 안 함 — 규칙 제28조제2항). (4)업무무관 = 지급이자 × min(자산 적수, 차입금 적수) ÷ 차입금 적수(원 미만 절사).
-결과: 순위별 손금불산입·소득처분(채권자불분명·비실명 대표자 상여·원천세 기타사외유출, 건설자금 유보, 업무무관 기타사외유출), 가지급금별 제외 판단, 동일인별 적수, 인정이자는 deemed_interest로 이어 계산할 movements 안내. 지원 2016~2026 사업연도.
-지원 안 함: 일반차입금 건설자금이자 자본화 선택(법 제28조제2항), 업무무관자산 취득가액·적수 산정(영 제49조, 직접 적수 입력), 상대방 없이 대상만 준 가지급금의 특수관계 여부(입력 그대로 씀), 비소액주주등의 직원과 생계를 함께하는 친족(영 제2조제8항제3호가목 중 주주의 직원)·대표이사 구분(officers에 대표 표시 없음 — 임원으로 봄), 금융회사 주된 수익사업 판단 — 해당하면 입력 확인 필요 또는 직접 적수 입력. 근거(법인세법 제28조, 시행령 제51조~제53조·제55조·제106조, 시행규칙 제28조·제44조)."""
+    언제: 법인의 업무무관자산·특수관계인 가지급금에 대한 지급이자 손금불산입 순위와 금액을 구할 때.
+    입력: 2016~2026년 사업연도. 자산은 적수(원·일), 가지급금은 상대방과 기준일(기본 사업연도 말) 또는 확인한 대상을 넣는다. 생계 공유 사실이 불명확하면 보완한다. 중소기업 직원 주택자금 제외는 2020년 이후 개시분부터다."""
     loans = [l if isinstance(l, Loan) else Loan.model_validate(l) for l in loans]   # 파이썬에서 dict로 바로 불러도 같게
     simple = not (advances or deposits or year or fiscal_start or fiscal_end) and all(
         l.jeoksu is not None and l.kind is None and l.rate is None and l.principal is None and l.withholding is None for l in loans)
@@ -3809,15 +3678,11 @@ def thin_capitalization(equity: WON,
                         interest_treaty_rate: Annotated[float | None, Field(description="이자 조세조약 제한세율(소수, 예: 0.12 = 12%). 생략 시 국내세율 적용")] = None,
                         dividend_treaty_rate: Annotated[float | None, Field(description="배당 조세조약 제한세율(소수, 예: 0.15 = 15%). 생략 시 국내세율 적용")] = None,
                         recipient_type: Annotated[Literal['개인', '법인'], Field(description="수취인 구분 — 개인(비거주자) / 법인(외국법인)")] = '개인',
-                        loans: Annotated[list[ThinCapLoan] | None, Field(description="차입금별 목록(선택) [{name?, kind: '직접'(국외지배주주 차입)|'특수관계인'(국외지배주주의 특수관계인 차입)|'보증'(국외지배주주 지급보증 제3자 차입), rate: 연 이자율(소수), jeoksu(차입금 적수, 원·일) | average_balance(적수 ÷ 연중 일수) | balance(잔액 — 변동 없다고 보고 계산) 중 하나, borrowed_on?: 차입일 YYYY-MM-DD(같은 이자율이면 필수), interest?: 지급이자(대조용)}]. 넣으면 이자율 높은 차입금부터 초과분에 배정하고 직접분 배당·나머지 기타사외유출로 나눔")] = None,
+                        loans: Annotated[list[ThinCapLoan] | None, Field(description="직접·특수관계인·보증별 차입 목록. 이자율은 연 소수, jeoksu(원·일)·average_balance·balance 중 하나. 동률이면 borrowed_on이 필요하고 interest는 대조용. 합계 입력과 택일")] = None,
                         days_in_year: Annotated[int | None, Field(description="연중 일수(선택, loans 계산용). 생략 시 역년 사업연도로 보고 365일(윤년 366일)", ge=1, le=366)] = None) -> dict:
     """Thin capitalization: non-deductible interest on excess debt from foreign controlling shareholders (과소자본).
-    과소자본 손금불산입(국제조세조정에 관한 법률 제22조, 2020 사업연도까지 제14조). 언제: 국외지배주주로부터 차입한 금액이 출자금액의 기준 배수(기본 2배, 금융업 6배)를 초과할 때 초과분 지급이자를 손금불산입한다. 직접 차입·지급보증 차입이 섞여 있거나 이자율이 다른 차입금이 여럿이면 loans로 차입금별로 넣는다.
-입력: 국외지배주주 출자금액(원) → equity, 차입금액(원) → borrowings, 지급이자 총액(원) → total_interest, 적용 배수(기본 2) → ratio, 사업연도(2016~2026) → year, 수취인 거주지국 → recipient_residence_country, 이자 조세조약 제한세율(소수) → interest_treaty_rate, 배당 조세조약 제한세율(소수) → dividend_treaty_rate, 수취인 구분(개인/법인) → recipient_type, 차입금별 목록 → loans(이때 borrowings·total_interest 생략), 연중 일수 → days_in_year.
-출자금액(equity): 사업연도 종료일 현재 max(자산 − 부채(충당금 포함, 미지급 법인세 제외), 납입자본금) × 국외지배주주 납입자본금비율(시행령 제47조, 2020년까지 구 시행령 제25조제3항). 사업연도 중 자본이 변동했으면 나누어 계산한 적수 ÷ 연중 일수를 넣는다.
-loans 없이: 손금불산입 이자 = 지급이자 × 초과차입금 ÷ 총차입금(평균 이자율), 처분은 전부 배당으로 봄(종전 계산).
-loans로: 초과차입금적수 = 차입금 적수 합계 − 출자금액 적수 × 배수를 이자율 높은 차입금부터(같은 이자율이면 차입일이 늦은 것부터, 2021년부터는 이자율·차입일이 모두 같으면 적수 비율 안분) 채우고 차입금별 손금불산입 이자 = 배정 적수 × 이자율 ÷ 연중 일수(시행령 제48조, 시행규칙 별지 제24호서식(갑); 2020년까지 구 시행령 제25조제1항). 처분은 직접 차입분 배당, 특수관계인·지급보증 차입분 기타사외유출(시행령 제49조, 2020년까지 구 시행령 제25조제6항). 세무조정 항목을 함께 돌려줌(income_adjustment_total에 그대로).
-결과: 초과차입금·손금불산입 이자·처분(배당/기타사외유출), loans를 넣으면 차입금별 배정·배당/기타사외유출 처분액·세무조정, recipient_residence_country 지정 시 배당 처분액의 원천징수 재계산(수취인 법인이면 '법인세 차액', 개인이면 '소득세 차액'), 근거(그해 조문 — 2021년부터 국제조세조정에 관한 법률 제22조·시행령 제46조~제50조, 2020년까지 전부개정 전 제14조·시행령 제24조~제26조). 다루지 않음: 소득 대비 과다이자(제24조) 금액, 정상 차입조건 증명(제22조제4항)에 따른 제외. Thin capitalization disallowance."""
+    언제: 국외지배주주 차입금의 과소자본 손금불산입 이자와 소득처분을 계산할 때.
+    입력: 사업연도(2016~2026) 중 자본이 바뀌면 출자금액은 적수의 일평균이다. 직접·보증 차입이 섞이거나 이자율이 다르면 합계 대신 loans에 차입별 이율·기간을 넣는다. 같은 이율·차입일의 적수 안분은 2021년부터다."""
     법조, 영조 = C.thin_cap_basis(year)
     from .engine.calc_income import _load_issues
     if loans:
@@ -4014,19 +3879,10 @@ _USAGE_ERROR_FORMAT = (
 def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기간('YYYY-1' 또는 'YYYY-2')")],
                             industry: Annotated[Literal["음식점", "유흥", "제조", "제조_떡방앗간등", "기타"], Field(description="업종")],
                             purchase: Annotated[int, Field(description=(
-                                "공제대상 매입가액(원) = 과세사업에 사용했거나 사용할 면세농산물 등의 매입가액. "
-                                "다른 사업자에게 그대로 판매한 분은 제외, 기말 재고분은 포함. "
-                                "수입분은 관세의 과세가격 + 운반비 포함 구입액이면 purchase_total·freight_included 사용. "
-                                "품목별로 따로 부르지 말고 합산해서 1회 호출. "
-                                "used_taxable·used_exempt·ending_inventory_common이 모두 0이면 purchase(또는 purchase_total−freight_included)가 공제대상 매입가액이 됨. "
-                                "items와 purchase/purchase_total을 동시에 주면 문제로 거부됨"
+                                "과세사업용 면세농산물 등 매입가액(원). 그대로 판매한 분 제외, 기말 재고 포함. 수입분은 관세의 과세가격. 운임 포함액은 purchase_total·freight_included 사용. 품목을 합산해 1회 입력하며 items와 택일"
                             ))] = 0,
                             items: Annotated[list | None, Field(description=(
-                                "품목별 면세농산물 등 목록. 각 항목: {name, purchase_price, imported?, customs_value?, customs_duty?, freight_included?, taxable_goods?, usage: {구분: 비율%}}. "
-                                "usage 허용 형태 3가지 — (1) {'제조': 60, '재판매': 30, '재고': 10} (2) [{'구분': '제조', '비율': 60}, {'구분': '재판매', '비율': 30}] (3) {'구분': '제조', '비율': 60}(단일). 전부 {'제조': 60, ...} 형태로 자동 정규화됨. "
-                                "usage 구분 허용값: 제조, 재판매, 재고, 종업원제공, 면세사업. 같은 name이고 purchase_price·수입·관세·운임이 같으면 여러 행을 한 품목으로 합쳐 usage를 더함. 비율 합이 100이 아니면 문제로 거부. "
-                                "문항에 품목별 표가 있으면 items에 그대로 넣고(수입품은 관세의 과세가격·관세, 운임 포함액, 사용 비율), 합산·제외는 도구가 함. "
-                                "items와 purchase/purchase_total을 동시에 주면 문제로 거부"
+                                "품목별 [{name, purchase_price, imported?, customs_value?, customs_duty?, freight_included?, taxable_goods?, usage}]. usage는 {제조:60, 재판매:30, 재고:10}, {구분, 비율} 또는 그 목록. 구분은 제조·재판매·재고·종업원제공·면세사업, 합계 100%. 같은 품목·가격·수입·관세·운임은 합산. purchase·purchase_total과 택일"
                             ))] = None,
                             base: Annotated[int, Field(description="해당 과세기간 과세표준(원). 없으면 taxable_supply 사용")] = 0,
                             individual: Annotated[bool, Field(description="개인사업자 여부")] = True, sme: Annotated[bool, Field(description="중소기업 여부(제조 법인)")] = True,
@@ -4041,9 +3897,8 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
                                 "신고 구분(기본 '확정'). '예정'이면 공제 한도(과세표준 × 한도율)를 적용하지 않음 — "
                                 "한도는 확정신고 때 과세기간 전체로 정산(부가가치세법 시행령 제84조제2항)"))] = "확정") -> dict:
     """VAT deemed input tax credit on tax-exempt agricultural products purchased (의제매입세액공제).
-    의제매입세액공제(면세농산물 등 매입가액 × 공제율, 연장·운반비율 제외·공통분 안분). 언제: 음식점·제조업 등에서 면세농산물 등을 매입할 때 의제매입세액공제를 계산한다.
-입력: 과세기간('YYYY-1' 또는 'YYYY-2') → period, 업종 → industry, 면세농산물 등 매입가액(원) → purchase, 해당 과세기간 과세표준(원) → base, 개인사업자 여부 → individual, 중소기업 여부(제조 법인) → sme, 면세농산물 등 총 구입액(원) → purchase_total, 구입액에 포함된 운반비(원) → freight_included, 과세사업 사용·소비액(원) → used_taxable, 면세사업 사용·판매액(원) → used_exempt, 실지귀속 불분명 기말재고(원) → ending_inventory_common, 해당 기간 과세 공급가액(원) → taxable_supply, 해당 기간 면세 공급가액(원) → exempt_supply.
-결과: 공제대상 매입가액·의제매입세액·공제율·한도율·한도액(과세표준 × 한도율, 한도 없으면 null)·한도 적용 매입가액·과세비율·단계별 계산(입력한 단계만), 근거(부가가치세법 제42조, 시행령 제81조·제84조 — 공제율은 2017년까지 시행령 제84조제1항 표, 2018년부터 법 제42조제1항 표, 한도는 시행령 제84조제2항)."""
+    언제: 음식점·제조업 등의 면세농산물 매입에 대한 부가가치세 의제매입세액공제를 계산할 때.
+    입력: 과세기간은 YYYY-1 또는 YYYY-2. 운임 등 제외 금액과 과세·면세 사용분을 구분한다. 업종·사업자 구분과 과세기간에 따라 공제율·한도가 달라진다."""
     from .engine.calc_vat import deemed_input, deemed_input_rate, deemed_input_limit_ratio
 
     _e = _neg_err(("purchase", purchase, "공제대상 매입가액"), ("base", base, "과세표준"), ("purchase_total", purchase_total, "면세농산물 등 총 구입액"),
@@ -4339,16 +4194,8 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
                             e_invoice_count: Annotated[int, Field(ge=0, description="공제 요건을 충족한 전자세금계산서 발급 건수: 영수증 발급 대상 간이과세자 제외, 2023.7.1. 이후 공급분 중 2027.12.31.까지 발급·기한 내 전송하고 공제신고서 제출")] = 0,
                             e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0) -> dict:
     """VAT simplified taxpayer VAT payable step by step, incl. exemption from payment (간이과세자 납부세액).
-    간이과세자 납부세액 전 과정(과세표준·납부세액·매입공제·카드 발행세액공제·가산세·납부의무 면제 판정·차가감 납부세액). 언제: 간이과세자 부가가치세 신고 시 납부세액을 단계별로 계산한다.
-입력: 공급대가(부가세 포함, 원) → supply_incl_vat, 업종별 부가가치율(소수, 예: 0.15 = 15%) → value_added_rate, 세금계산서 등 수취 매입 공급대가(원) → invoice_purchase_incl_vat, 자기적립마일리지 등 결제분 공급대가(원) → mileage_supply_incl_vat, 신용카드매출전표·현금영수증 등 발급분 공급대가(원) → card_cash_receipt_supply_incl_vat, 세금계산서 미수취 매입 공급대가(원) → no_invoice_purchase_incl_vat, 직전 연도 공급대가(원) → prior_year_supply_incl_vat, 예정부과 고지·수시부과세액(원) → prepaid_tax, 적용 연도(2016~2026) → year.
-  business_start(사업 개시일, YYYY-MM-DD, 선택): 제69조3항 — 해당 과세기간 중 개업했으면 개시일~12.31 공급대가를 12개월로 환산해 면제 판정.
-  closed_on(휴업·폐업·유형전환일, YYYY-MM-DD, 선택): 제69조3항 — 해당 과세기간 중 휴업·폐업·유형전환이 있으면 1.1~closed_on 공급대가를 12개월로 환산해 면제 판정.
-  industries(겸영 업종 목록, 선택): [{value_added_rate, supply_incl_vat}] — 제63조2항 후문, 공급대가·부가가치율 대신 업종별 납부세액 = Σ(공급대가 × 부가가치율 × 10%). supply_incl_vat와 industries를 같이 주면 error.
-  연도(2020.12.22. 개정, 2021.7.1. 시행 — 부칙 제8조·제10조·제12조): 2021.6.30.까지 공급받은 매입분 공제는 매입세액(공급대가 × 10/110) × 부가가치율, 2021.7.1.부터 공급대가 × 0.5%.
-    세금계산서 미수취 가산세 0.5%는 2021.7.1. 이후 공급받은 분만. 카드 발행세액공제는 2021.6.30.까지 음식점업·숙박업 2.6%(food_lodging), 그 밖 1.3%. 연 한도 2017년까지 500만원, 2018년부터 1,000만원.
-    year=2021은 상·하반기가 섞이므로 매입·카드·미수취 금액이 있으면 2021.6.30.까지분을 *_before_202107에 넣어야 한다. 업종별 부가가치율도 2021.7.1.에 바뀌었으므로 2021년은 industries로 상·하반기를 나눠 넣는다.
-전자 공제: 직접 전자 확정신고 → e_filing, 실제 신고일 → filed_on, 공제 요건을 충족한 발급 건수 → e_invoice_count, 같은 해 기공제액 → e_invoice_credit_used.
-결과: 과세표준·납부세액·매입공제·카드공제·가산세·공제합계·예정부과세액 공제·차가감 납부세액(음수면 환급세액)·환급세액·납부의무 면제 여부·면제_판정_공급대가·환산_개월수·단계별 계산, 근거(부가가치세법 제46조·제63조·제68조의2·제69조)."""
+    언제: 간이과세자의 업종별 공급대가·부가가치율에서 납부세액과 납부의무 면제를 계산할 때.
+    입력: 2016~2026년. 공급대가는 부가세 포함, 겸영은 industries와 공급대가 합계 중 하나만 넣는다. 2021년은 7.1. 전후 업종과 매입·카드 발급분을 나누고 개업·휴폐업일을 명시한다."""
     _e = _neg_err(("supply_incl_vat", supply_incl_vat, "공급대가"), ("invoice_purchase_incl_vat", invoice_purchase_incl_vat, "세금계산서 등 수취 매입 공급대가"),
                   ("mileage_supply_incl_vat", mileage_supply_incl_vat, "마일리지 결제분 공급대가"),
                   ("card_cash_receipt_supply_incl_vat", card_cash_receipt_supply_incl_vat, "카드·현금영수증 발급분 공급대가"),
@@ -4841,15 +4688,8 @@ def foreign_worker_flat_tax(
     monthly_pay: Annotated[int | None, Field(description="원천징수 비교용 월 지급 근로소득(원, 선택)", ge=0)] = None,
 ) -> dict:
     """Foreign worker flat-rate income tax option vs progressive tax (외국인근로자 단일세율 과세특례).
-외국인 임원·사용인의 근로소득을 단일세율(2016 귀속 17%, 2017 귀속부터 19%)로 과세하는 경우와 일반 누진세율(근로소득공제·세액공제 적용)로 과세하는 경우를 같은 귀속연도로 계산해 어느 쪽이 적은지 보여 준다(조세특례제한법 제18조의2).
-언제: 외국인 근로자의 연말정산이나 종합소득 신고에서 단일세율 특례를 신청할지 정할 때, 또는 원천징수를 단일세율로 할지 정할 때.
-입력: 귀속연도(2016~2026) → year, 국내 최초 근로일 → first_work_date, 총급여(비과세 제외) → taxable_pay, 비과세 근로소득 → nontaxable_pay, 그중 사택 제공 이익 → housing_benefit_nontaxable, 누진세율 비교용 과세표준·세액공제(선택) → tax_base·other_credits, 지역본부·특수관계기업·외국인투자기업 예외·일용·국적 → regional_hq·related_party_employer·fie_excepted·daily_worker·korean_national, 재입국일(선택) → reentry_date, 월 지급액(선택) → monthly_pay.
-규칙(연말 시행본 문언과 부칙): 단일세율은 비과세·공제·감면·세액공제를 모두 적용하지 않고 종합소득과세표준에 합산하지 않음(제18조의2제3항) — 비과세 급여도 과세대상에 들어감, 2024.1.1. 이후 지급분부터 사택 제공 이익 비과세는 유지(법률 제19936호 부칙 제6조).
-  적용기간: 최초 근로일부터 5년 이내에 끝나는 과세기간(2022 귀속까지), 20년(2023 귀속부터, 법률 제19199호 부칙 제10조로 시행 당시 20년이 지나지 않은 사람에게도 적용).
-  최초 근로 시작 기한: 2017~2018 시행본 2018.12.31., 2019~2021 2021.12.31., 2022~2023 2023.12.31., 2024~2026 2026.12.31.(지역본부는 기한 없음). 2016 시행본은 2016년 과세기간까지만.
-  2014.1.1. 전 근무 시작자: 2018.12.31.까지만 19%(법률 제14390호 부칙 제10조제1항), 2023 귀속부터는 기산일 2014.1.1.(기획재정부 소득세제과-135).
-  특수관계기업에 근로를 제공하면 제외(외국인투자기업 예외). 단일세율을 고르면 외국인기술자 감면(제18조) 등 감면을 함께 받을 수 없음(같은 조 제3항).
-결과: 적용 가능 여부와 사유, 단일세율(과세대상·소득세·지방소득세), 누진세율(wage_income_tax와 같은 계산), 차이와 더 적은 쪽, 월 원천징수 비교, 근거·한계."""
+    언제: 2016~2026년 외국인 근로자의 단일세율 선택과 일반 누진세액을 비교할 때.
+    입력: 국내 최초 근로일, 특수관계 여부와 과세·비과세 급여를 구분한다. 사택 제공이익은 2024년 이후 지급분의 비과세 여부를 따로 입력한다."""
     D = _ymd("first_work_date", first_work_date)
     if D is None:
         raise ValueError("first_work_date 필요")
@@ -4924,14 +4764,8 @@ def foreign_expert_income_reduction(
     other_credits: Annotated[int | None, Field(description="근로소득세액공제 외 세액공제 합계(원, 선택). 생략하면 과세표준·산출세액을 모두 생략한 경우에만 표준세액공제 13만 원", ge=0)] = None,
 ) -> dict:
     """Foreign engineer/researcher income tax reduction by first-work-start date (외국인기술자 소득세 감면).
-외국인기술자가 국내에서 받는 근로소득에 대해 최초 근로일부터 정해진 기간 동안 소득세를 50%(소재·부품·장비 단서는 3년 70% 뒤 2년 50%) 감면하는 금액을 귀속연도별로 계산한다(조세특례제한법 제18조).
-언제: 외국인 기술자·연구원의 연말정산이나 종합소득 신고에서 감면 기간과 감면세액을 정할 때, 단일세율 특례와 어느 쪽이 나은지 비교할 때.
-입력: 귀속연도(2016~2026) → year, 국내 최초 근로일 → first_work_date, 총급여(비과세 제외) → gross_pay, 시행령 제16조제1항 해당 호와 요건 충족 → category·category_requirements_met, 소재·부품·장비 → sobujang, 국적·특수관계·단일세율 신청 → korean_national·related_party_employer·flat_rate_elected, 산출세액(선택) → computed_tax 또는 과세표준 → tax_base, 다른 종합소득금액 → other_income_amount, 감면율별 총급여(선택) → eligible_wage_70·eligible_wage_50, 그 밖의 세액공제 → other_credits.
-규칙(연말 시행본 문언과 부칙): 최초 근로일 2018.12.31. 이전 — 2년이 되는 날이 속하는 달까지 50%(법률 제16009호 부칙 제40조), 2019.1.1. 이후 — 5년(부칙 제7조), 2023 귀속부터 10년(법률 제19199호, 부칙 제9조: 시행 당시 5년이 지나지 않은 사람에게도 적용).
-  최초 근로 기한: 2018.12.31.(2016~2018 시행본), 2021.12.31.(2019~2021), 2023.12.31.(2022~2023), 2026.12.31.(2024~2026). 소재·부품·장비 단서는 최초 근로일 2020.1.1.~2022.12.31.(법률 제16835호 부칙 제11조).
-  감면세액 = 산출세액 × 감면대상 근로소득금액 / 종합소득금액 × 감면율(소득세법 제59조의5 준용). 근로소득세액공제는 감면 비율만큼 줄임. 단일세율(제18조의2)을 고르면 감면을 적용하지 않음(같은 조 제3항).
-  원천징수: 2016~2019 시행본은 징수할 소득세의 50%, 2020 시행본부터는 징수할 소득세에서 감면세액을 뺀 금액(제18조제3항).
-결과: 감면 구간(시작·끝 달·율), 그해 감면율별 달 수와 총급여, 산출세액·감면세액·근로소득세액공제·결정세액, 근거·한계."""
+    언제: 2016~2026년 외국인 기술자·연구원의 소득세 감면 기간·세액을 구하거나 단일세율과 비교할 때.
+    입력: 최초 국내 근로일과 확인된 자격 요건을 넣는다. 소재·부품·장비 특례는 2020~2022년 최초 근로분이며, 감면율이 바뀌는 해에는 해당 급여를 나누어 입력한다."""
     D = _ymd("first_work_date", first_work_date)
     if D is None:
         raise ValueError("first_work_date 필요")
@@ -5074,23 +4908,21 @@ def earned_income_gross_pay(year: YEAR,
 
 # ───────── 세무조사 판정 도구 10개 ─────────
 @mcp.tool(annotations=CALC_OPEN, description="""Related party test between two persons under national tax, corporate tax and gift tax acts (특수관계 판정).
-두 당사자의 특수관계 여부·호수를 국세기본법·법인세법·상증법 기준으로 판정한다. 언제: 세무조사·증여의제 검토에서 두 사람·법인 간 특수관계와 적용 호수를 확인할 때.
-입력: 당사자 a(이름) → a, 당사자 b(이름) → b, 사실관계 시점(YYYY-MM-DD, 필수) → on, people={이름: {구분: "개인"|"법인"}} → people, family=[[a, b, "부모자녀"|"배우자"]] → family, stakes=[[보유자, 법인, 지분율(0~1)]] → stakes, officers={법인: [이름]} → officers, employees={법인: [이름]} → employees, livelihood=[[부양자, 피부양자]] → livelihood, 생계를 함께하는 친족 사실관계 [{친족, 상대방, 주민등록_동일세대, 동거_사실, 생활비_공동부담, 독립생계_소득, 경제적_지원, 별거_사유, 별도_임대차, 별거_증빙_유형, 연말정산_부양가족_등록, 수입_상대방계좌_입금, 혼인_독립가구}] → livelihood_shared, influence=[[사실상 영향력자, 법인]] → influence, group={기업집단: [계열회사]} → group, group_exempt={법인: 공정위 통지 내용} → group_exempt, 법령 인용 포함 여부 → with_citation.
-생계를 함께하는 친족(국기령 제1조의2제2항제3호, 법인령 제2조제8항제3호 — 2019.2.12.~2023.12.31. 제2조제5항제3호, 그 전 제87조제1항제3호): 전제는 상대방이 다른 당사자 본인의 임원·사용인(같은 법인 동료는 아님) 또는 생계유지자, 친족이 기준일 친족 범위(2023.3.1.부터 4촌 혈족·3촌 인척) 안. 1차 기준은 동거 불요·생활비 공동 부담: 생활비 공동부담, 무소득+정기송금, 수입이 상대방 계좌로 입금이면 생계 공동 / 안정 소득+따로 거주 또는 별도 세대+생활비 각자+지원 없음, 제3자 지원(금융자료), 혼인 독립 가구+주소 다름(소득 없으면 제외)이면 생계 별도 / 주민등록 동일세대는 객관 자료(진술서만은 안 됨)로 반증해야 하고, 동일세대+소득만·동거만·부양가족 공제 이력이면 생계 공동 추정(인정되는 증빙 안내) / 그 밖은 입력 확인 필요(확인할 항목·필요 자료). 상증법에는 이 항목 없음.
-결과: 특수관계 여부·적용 호수와 근거 조문(기준일 시행 법령 위치), 근거, 생계를_함께하는_친족(결론·사유·결정·해석 번호). 특수관계 조문의 기준일 위치·원문만 필요하면 조문 MCP(korean-tax-mcp) find_article(keyword='특수관계인의 범위', law_name=시행령, as_of=기준일)·law_article(as_of). 두 당사자의 특수관계 여부와 적용 호수를 국세기본법·법인세법·상증법 기준으로 판정한다(두 사람·법인 간 특수관계와 적용 호수 확인).""")
+언제: 두 당사자의 특수관계와 적용 호수를 국세기본법·법인세법·상증법별로 확인할 때.
+입력: 2016~2026년 사실관계 기준일, 친족·지분·임직원 관계를 입력한다. 생계를 함께하는 친족은 livelihood_shared에 동거·생활비·독립생계 자료를 넣는다. 친족 범위는 2023.3.1. 전후가 다르다.""")
 @_guard
 def related_judge(a: Annotated[str, Field(description='당사자 a(이름)')], b: Annotated[str, Field(description='당사자 b(이름)')],
                   on: Annotated[str, Field(description='사실관계 시점 YYYY-MM-DD(필수, 친족 범위·조문 위치가 시점마다 다름)')],
-                  people: Annotated[dict, Field(description='사람·법인 목록 {이름: {"구분": "개인"|"법인"}. 예: {"김갑": {"구분": "개인"}, "㈜대한": {"구분": "법인"}}')],
-                  family: Annotated[list, Field(description='친족 관계 목록 [[a, b, "부모자녀"|"배우자"]]. 예: [["김갑", "김을", "부모자녀"]] — 부모자녀는 [부모, 자녀] 순서')],
-                  stakes: Annotated[list, Field(description='직접보유비율 목록 [[보유자, 법인, 지분율(0~1)]]. 예: [["김갑", "㈜대한", 0.30]]')],
-                  officers: Annotated[dict | None, Field(description='임원 목록 {법인: [이름]}. 예: {"㈜대한": ["김갑"]}')] = None,
-                  employees: Annotated[dict | None, Field(description='직원 목록 {법인: [이름]}. 예: {"㈜대한": ["김을"]}')] = None,
-                  livelihood: Annotated[list | None, Field(description='부양 관계 [[부양자, 피부양자]]. 예: [["김갑", "김이쁜"]]')] = None,
-                  livelihood_shared: Annotated[list | None, Field(description='생계를 함께하는 친족 사실관계 [{친족, 상대방(임원·사용인·생계유지자), 주민등록_동일세대: true|false|모름, 동거_사실: 같은집_공유구조|같은집_독립구조|따로거주|모름, 생활비_공동부담: 공동|각자분담_증빙있음|각자분담_증빙없음|일방지원|모름, 독립생계_소득: 안정소득_있음|소액_일시|없음|모름, 경제적_지원: 정기송금_있음|차입후상환|용돈수준|제3자_지원|없음|모름, 별거_사유: 취학|질병요양|근무|사업|혼인파탄|독립|해당없음, 별도_임대차: bool, 별거_증빙_유형: [공과금·관리비_명의|금융_송금|출입국|전화·인터넷_가입|임대차_중개확인|진술서만|없음], 연말정산_부양가족_등록: bool, 수입_상대방계좌_입금: bool, 혼인_독립가구: bool, 친족관계?: 배우자|혈족|인척, 촌수?}]. 예: [{"친족": "이배우", "상대방": "김대표", "생활비_공동부담": "공동"}]')] = None,
-                  influence: Annotated[list | None, Field(description='사실상 영향력 [[사실상 영향력자, 법인]]. 예: [["김갑", "㈜대한"]]')] = None,
-                  group: Annotated[dict | None, Field(description='기업집단 {기업집단: [계열회사]}. 예: {"XX그룹": ["㈜대한", "㈜민국"]}')] = None,
-                  group_exempt: Annotated[dict | None, Field(description='공정위 계열편입 유예·제외 통지 {법인: 통지 내용}. 예: {"㈜대한": "유예 통지"}')] = None,
+                  people: Annotated[dict, Field(description="사람·법인 목록 {이름: {\"구분\": \"개인\"|\"법인\"}")],
+                  family: Annotated[list, Field(description="친족 관계 목록 [[a, b, \"부모자녀\"|\"배우자\"]] — [부모, 자녀] 순서")],
+                  stakes: Annotated[list, Field(description="직접보유비율 목록 [[보유자, 법인, 지분율(0~1)]]")],
+                  officers: Annotated[dict | None, Field(description="임원 목록 {법인: [이름]}")] = None,
+                  employees: Annotated[dict | None, Field(description="직원 목록 {법인: [이름]}")] = None,
+                  livelihood: Annotated[list | None, Field(description="부양 관계 [[부양자, 피부양자]]")] = None,
+                  livelihood_shared: Annotated[list | None, Field(description="생계를 함께하는 친족 사실관계 [{친족, 상대방(임원·사용인·생계유지자), 주민등록_동일세대: true|false|모름, 동거_사실: 같은집_공유구조|같은집_독립구조|따로거주|모름, 생활비_공동부담: 공동|각자분담_증빙있음|각자분담_증빙없음|일방지원|모름, 독립생계_소득: 안정소득_있음|소액_일시|없음|모름, 경제적_지원: 정기송금_있음|차입후상환|용돈수준|제3자_지원|없음|모름, 별거_사유: 취학|질병요양|근무|사업|혼인파탄|독립|해당없음, 별도_임대차: bool, 별거_증빙_유형: [공과금·관리비_명의|금융_송금|출입국|전화·인터넷_가입|임대차_중개확인|진술서만|없음], 연말정산_부양가족_등록: bool, 수입_상대방계좌_입금: bool, 혼인_독립가구: bool, 친족관계?: 배우자|혈족|인척, 촌수?}]")] = None,
+                  influence: Annotated[list | None, Field(description="사실상 영향력 [[사실상 영향력자, 법인]]")] = None,
+                  group: Annotated[dict | None, Field(description="기업집단 {기업집단: [계열회사]}")] = None,
+                  group_exempt: Annotated[dict | None, Field(description="공정위 계열편입 유예·제외 통지 {법인: 통지 내용}")] = None,
                   with_citation: Annotated[bool, Field(description='법령 인용 포함 여부(기본 True)')] = True) -> dict:
     from .audit.agents.related_intake import normalize, to_case
     _chk.supported_year("on", on)   # 2016~2026 밖 기준일은 판정하지 않음(그 전 시행령의 친족 범위·호 구조를 대조하지 않음)
@@ -5244,10 +5076,8 @@ def tunnelling_gift(beneficiary: Annotated[str, Field(description='수혜자(이
 
 
 @mcp.tool(annotations=CALC, description="""Gift tax: deemed gift profit from intra-group business transfer, NTS 2026 filing guide formula (일감몰아주기 증여의제이익).
-일감몰아주기 증여의제이익 — 국세청 2026 신고안내 산식(세후영업이익 제12항, 출자관계별 추가 과세제외 제14항제1호·제3호, 한계보유 제13항, 배당공제 제15항). 언제: 국세청 신고안내 공식에 따라 일감몰아주기 증여의제이익을 정확히 계산할 때.
-입력: 기업 규모(중소|중견|일반) → size, 수혜법인(이름, 고정) → '수혜법인', 세후영업이익 제12항(원) → op_income, 과세표준(원) → taxable_income, 법인세 산출세액(원) → tax, 총 매출액(원) → sales_total, sales_by_corp={거래처 법인: 매출액(원)} → sales_by_corp, relations={관계명: 보유비율(소수)}(예: {'직접':0.2,'A경유':0.18}) → relations, 기본 과세제외매출액(제10항, 원) → base_excluded, holdings_in_related={특관법인: 지배주주등 보유비율(소수)} → holdings_in_related, indirect_corp_of={관계명: 그 경로 간접출자법인} → indirect_corp_of, excluded_by_corp={특관법인: 제10항 과세제외액(원)} → excluded_by_corp, dividends={관계명: [배당소득(원), 분모]}(제15항) → dividends, 토지등 양도소득 법인세(차감, 원) → land_tax, 공제·감면세액(차감, 원) → credits, 미환류소득 법인세(원, tax에 포함이 맞음) → unreturned_tax.
-사업연도: 수혜법인 사업연도 종료일 → fiscal_year_end(개시일 → fiscal_year_start). 2017.12.31. 이전 종료분은 종전 비율·계산식(일반 15% 초과 × 3% 초과, 중소·중견 정상거래비율 초과 × 10% 초과, 중견 정상거래비율 2016년 개시분까지 50%), 2018.1.1. 이후 종료분은 현행식. 제12항·제14항·제15항 산식은 2026 신고안내 기준 그대로라 과거 사업연도는 당시 서식과 대조 필요. 2016~2026 종료 사업연도만 지원.
-결과: 증여의제이익·단계별 계산·적용 비율, 근거(상증법 제45조의3, 시행령 제34조의3 — 2020.2.10.까지는 제34조의2, 국세청 2026 신고안내). 일감몰아주기 증여의제이익 — 국세청 2026 신고안내 산식.""")
+언제: 일감몰아주기 증여의제이익을 국세청 신고안내 산식으로 구할 때.
+입력: 수혜법인 사업연도 종료일(2016~2026)과 개시일, 출자관계별 매출·배당을 넣는다. 2017년까지 종료분은 종전 산식이다. 종료일 생략 시 2018년 이후 규정이 적용된다.""")
 @_guard
 def tunnelling_gift_nts(size: Annotated[str, Field(description="기업 규모('중소'|'중견'|'일반')")],
                         op_income: Annotated[float, Field(description="세후영업이익 제12항(원)")],
@@ -5390,26 +5220,17 @@ _BD_GUARANTEE_TEL = ("2018-02-13", "영 2018.2.13. 개정 부칙 제5조(시행 
 _BD_RECIPIENT = {"법인": "기타사외유출", "사업자": "기타사외유출", "임원": "상여", "직원": "상여", "주주": "배당", "기타": "기타소득"}   # 영 제106조①1호 가~라목
 
 _BAD_DEBT_WRITEOFFS_DESC = (
-    "대손금 목록 [{kind, amount, arose_in:'전기'|'당기'(대손 사유가 생긴 사업연도), instrument?:'외상매출금'|'받을어음'|'미수금'|'기타', "
-    "months_since_default?(부도6개월: 부도발생일부터 사업연도 종료일까지 개월), mortgage?, "
-    "date?(화해·확정판결: 재판상 화해 등이 확정된 날 YYYY-MM-DD — 영 제19조의2제1항제10호는 2019.2.12. 이후 확정분부터라 2019 사업연도는 필수, 2018 개시 사업연도도 확정일이 2019.2.12. 이후면 10호 적용), "
-    "months_since_due?(회수기일2년경과: 회수기일부터 사업연도 종료일까지 개월), related_party?(회수기일2년경과: 특수관계인 거래분이면 true), "
-    "date?, account?, detail?, booked?:'상계'|'손비'|'전기부인', memo_excluded?:bool}]. "
-    "kind 허용값: 소멸시효완성(영 제19조의2제1항제1호~제4호, 신고조정) · 화해·확정판결(제1항제10호) · 부도6개월(제1항제9호, instrument·months_since_default 필수) · "
-    "회수불능(제1항제8호, 별칭 파산·강제집행·형의집행·사업폐지·사망·실종 — 입력한 이름 그대로 표시) · "
-    "회수기일2년경과(제1항제9호의2, 중소기업의 외상매출금·미수금, 특수관계인 거래분 제외, months_since_due·related_party 필수). "
-    "booked: '상계'(대손충당금과 상계)·'손비'(당기 비용)·'전기부인'(전기 이전에 장부에서 대손 처리했으나 세무상 부인되어 유보로 남은 채권, 당기 장부 처리 없음 → "
-    "당기에 요건을 갖추면 손금산입·△유보, 세법상 전기말 채권에 더함). booked를 모두 생략하면 장부 상계액(offset)을 순서대로 나눠 붙이고, "
-    "일부만 생략하면 생략한 항목은 손비로 봄. "
-    "법 제19조의2제2항 채권이면 excluded_reason:'채무보증구상채권'(제2항제1호)|'특수관계인업무무관가지급금'(제2항제2호, 법 제28조제1항제4호나목) → "
-    "대손금·대손충당금 설정대상에서 빼고 손금불산입. 소득처분은 대손사유가 확정됐으면 채무자(귀속자) recipient:'법인'|'사업자'|'임원'|'직원'|'주주'|'기타'에 따라 "
-    "기타사외유출·상여·배당·기타소득(영 제106조제1항제1호 — 국내 소득이 되지 않는 외국법인은 '기타', 생략하면 '법인'으로 봄), 대손 요건 전이면 유보. "
-    "가지급금은 lent_on(대여일 YYYY-MM-DD)·related_at_lending(대여 당시 특수관계, 기본 true)·related_at_event(대손사유 발생 당시 특수관계, 기본 true): "
-    "2021.1.1. 이후 대여분은 대여시점 기준(제2항제2호 후단, 법률 제17652호 부칙 제5조), 그 전 대여분은 대손사유 발생 당시 기준(대법원 2012두6247). "
-    "채무보증 구상채권이 영 제19조의2제6항 각 호의 채무보증이면 guarantee_item: 1~8(호 번호 — 1 공정거래법 제24조, 2 금융회사 등, 3 신용보증사업 법인, 4 상생협력법 수탁기업, "
-    "5 건설업·전기 통신업 건설사업(guarantor_business:'건설업'|'전기통신업', 생략하면 건설업), 6 해외자원개발, 7 해외건설, 8 핵심자원) → 대손일(date, 생략하면 사업연도 말) 현재 "
-    "그 호가 시행 중이면 제외하지 않고 일반 대손 요건으로 판단(5호 2017.2.3.·전기 통신업 2018.2.13., 6·7호 2023.2.28., 8호 2026.2.27. 시행). "
-    "booked:'전기부인'인 법 제19조의2제2항 채권은 당기에 대손사유가 확정되면 유보 정리 — 손금산입(△유보) + 같은 금액 손금불산입(귀속자 처분)")
+    "대손금 [{kind, amount, arose_in(전기·당기), date?, account?, detail?, booked?, "
+    "memo_excluded?, ...}]. kind는 소멸시효완성, 화해·확정판결(2019.2.12. 이후 확정분, 2019년은 date 필수), "
+    "부도6개월(instrument=외상매출금·받을어음·미수금·기타, months_since_default, mortgage?), "
+    "회수불능(파산·강제집행·형의집행·사업폐지·사망·실종), 회수기일2년경과(중소기업의 비특수관계인 외상매출금·미수금, "
+    "months_since_due·related_party). 경과 개월은 사업연도 말 기준. booked는 상계·손비·전기부인. 전부 생략하면 "
+    "offset을 순서대로 배분, 일부 생략은 손비. excluded_reason은 채무보증구상채권·특수관계인업무무관가지급금, recipient는 "
+    "법인(기본)·사업자·임원·직원·주주·기타(국내소득 없는 외국법인 포함). lent_on이 2021.1.1. 이후면 related_at_lending, "
+    "이전이면 related_at_event 적용(둘 다 기본 true). 보증 예외는 guarantee_item=1~8과 대손일 date(생략 시 연도 "
+    "말), 5호는 guarantor_business=건설업(기본)·전기통신업. 5호 2017.2.3., 전기통신업 2018.2.13., 6·7호 "
+    "2023.2.28., 8호 2026.2.27.부터"
+)
 
 
 @mcp.tool(annotations=CALC)
@@ -5426,22 +5247,8 @@ def bad_debt_adjustment(year: YEAR, sme: Annotated[bool, Field(description="중�
                         fy_start: Annotated[str | None, Field(description=_FY_START_DESC + " — 화해·확정판결 확정일이 이 사업연도 안인지 판정")] = None,
                         fy_end: Annotated[str | None, Field(description="사업연도 종료일 YYYY-MM-DD(선택, 생략하면 역년) — 화해·확정판결 확정일이 이 사업연도 안인지 판정")] = None) -> dict:
     """Corporate bad debt tax adjustment for bad debts and bad debt allowance (대손금 세무조정).
-    대손금·대손충당금 세무조정(법인세법 제19조의2·제34조, 시행령 제19조의2·제61조).
-    언제: 법인세 세무조정에서 대손금 인정 여부와 대손충당금 한도·한도초과를 함께 계산할 때.
-    입력: 사업연도(2016~2026) → year, 중소기업 여부 → sme, 전기 대손충당금 한도초과액(원) → prior_excess,
-    장부상 대손충당금 {opening, offset, provision, closing, reversal?}(원) → book,
-    장부상 설정대상 채권 전기말·당기말(원) → receivables_prev_end_book·receivables_end_book,
-    대손금 목록 [{kind, amount, arose_in, instrument?, months_since_default?, mortgage?, months_since_due?, related_party?, date?, account?, detail?, booked?, memo_excluded?,
-      excluded_reason?, recipient?, lent_on?, related_at_lending?, related_at_event?}] → writeoffs,
-      kind: 소멸시효완성·화해·확정판결·부도6개월·회수불능(파산·강제집행·형의집행·사업폐지·사망·실종)·회수기일2년경과,
-      booked: '상계'|'손비'|'전기부인'(전기 장부 대손·세무 부인 유보 채권 — 당기 요건 충족 시 손금산입 △유보),
-      excluded_reason: '채무보증구상채권'|'특수관계인업무무관가지급금'(법 제19조의2제2항) — 대손금·설정대상 채권에서 빼고 손금불산입, 소득처분은 recipient(귀속자, 영 제106조제1항제1호),
-      guarantee_item: 1~8(영 제19조의2제6항 호 — 손금 인정 채무보증이면 구상채권을 제외하지 않음, 호별 시행일 대조)·guarantor_business('건설업'|'전기통신업', 5호),
-      booked='전기부인' + excluded_reason: 당기 대손사유 확정 시 전기 유보 정리(손금산입 △유보 + 손금불산입 귀속자 처분),
-    대손실적률 소수 자릿수(기본 3) → loss_rate_digits, 사업연도 개시일·종료일 → fy_start·fy_end(선택, 역년이 아닐 때),
-    장부 채권 중 법 제19조의2제2항 채권 잔액(전기말·당기말, 원) → excluded_receivables_prev_end_book·excluded_receivables_end_book.
-    결과: 판단(항목별·근거)·계산(세법상 당기 대손금·전기말·당기말 채권·실적률)·결과(한도·한도초과)·세무조정({구분, 조정, 금액, 소득처분})·서식_표·계산식_입력.
-    지원 안 함: 영 제19조의2제6항 각 호의 사실 요건(업종·직접 관련성·특수관계 등) 판단 — guarantee_item 입력을 그대로 믿음. 대손금·대손충당금 세무조정."""
+    언제: 법인세 신고에서 대손금 인정액과 대손충당금 한도초과액을 함께 조정할 때.
+    입력: 2016~2026년 사업연도. 장부상 채권과 설정 제외 채권을 전기말·당기말로 구분하고, 대손 사유와 발생·확정 시점을 넣는다. 보증채무의 예외 요건은 확인한 값만 입력한다."""
 
     원래_종류 = [(w or {}).get("kind") if isinstance(w, dict) else None for w in (writeoffs or [])]   # 별칭(파산 등)을 표시용으로 보관
     화해_주의: list[str] = []
@@ -5849,29 +5656,8 @@ def entertainment_adjustment(year: YEAR, sme: Annotated[bool, Field(description=
                              fy_end: Annotated[str | None, Field(description=_FY_END_DESC)] = None,
                              filing_date: Annotated[str | None, Field(description=_FILING_DESC)] = None) -> dict:
     """Entertainment expense tax adjustment for corporate tax, incl. pre-2024 years (기업업무추진비 세무조정).
-    기업업무추진비 세무조정 — 2023년 이전 사업연도의 "접대비"와 같은 항목(2024.1.1. 명칭 변경, 법률 19193). 접대비 문제·장부도 이 도구로 계산한다(법인세법 제25조, 시행령 제40조·제41조·제42조).
-    언제: 법인세 신고에서 기업업무추진비 손금불산입을 항목별로 계산할 때.
-    입력:
-      · 사업연도(2016~2026) → year, 중소기업 여부 → sme, 사업연도 월수(1~12, 기본 12) → months, 현물 평가 시 부가가치세 포함 여부(기본 True) → include_vat.
-      · 사업연도 개시일·종료일 → fy_start·fy_end, 과세표준 신고일 → filing_date(선택 — 사업연도가 역년과 다르거나 신고일 기준 부칙을 정확히 고를 때).
-      · 원장: ledger=[{항목, 금액, 증빙:'없음'|'영수증 등'|'적격'(기본 '적격'), 성격?:'교제목적'|'직원단체_법인'|'직원단체_비법인'|'임직원부담'|'현물'|'경조금'|'문화', 시가?, 장부가액?, 건당기준초과?:(기본 true), 지출일?:YYYY-MM-DD}],
-        지출일을 주면 적격증빙 기준금액(영 제41조제1항)을 그날로 고름(2021.1.1. 이후 지출분부터 상향, 대통령령 제31443호 부칙 제9조).
-        revenue={매출액, 특수관계매출?(기본 0), 매출할인등:{일반?, 특수관계?}(기본 0)}.
-      증빙 허용값(어휘 기반):
-        · 없음 — 지출 증빙이 전혀 없는 건(손금불산입·상여, 귀속 대표자)
-        · 영수증 등 — 영수증 등은 있으나 적격증명서류가 아닌 건(건당 기준 초과 시 손금불산입·기타사외유출)
-        · 적격 — 적격증명서류(세금계산서·계산서·신용카드·현금영수증) 수취 건(한도 시부인 대상)
-      성격 판단(어휘 기업업무추진비_포함항목.판단.성격별):
-        · 없음·교제목적 → 포함(법 제25조제1항) / 직원단체_법인 → 포함(영 제40조제2항) / 직원단체_비법인 → 제외(복리후생비)
-        · 임직원부담 → 제외(영 제40조제1항) / 현물 → 포함(max(시가, 장부가액) + 부가세, include_vat 기본 True, 영 제42조제6항·법 제36조제1항제3호) / 경조금·문화·전통시장 → 기존과 동일
-        · 사적사용 → 시부인 대상 제외, 직접 손금불산입(상여, 법인세법 제19조제2항·시행령 제40조제1항)
-        · 전통시장 → 포함(「전통시장 및 상점가 육성을 위한 특별법」상 전통시장에서 쓴 적격 기업업무추진비, 조특법 제136조제6항, 전통시장등 추가한도 대상)
-        · 지역사랑상품권 → 포함(지역사랑상품권으로 지급한 적격 기업업무추진비, 조특법 제136조제6항, 2026.1.1. 이후 신고분부터 전통시장등 추가한도 대상 — 법률 제21223호 부칙 제31조). 현금으로 구입한 상품권이고 판매대행점 증명자료(영수증·입금확인증)가 있으면 증빙='영수증 등'과 현금구입증명=true(조특령 제130조제7항, 2026.2.27. 신설)
-        · 온누리상품권 → 포함(온누리상품권으로 지급한 적격 기업업무추진비, 조특법 제136조제6항, 2026.5.12.이 속하는 사업연도 지출분부터 전통시장등 추가한도 대상 — 법률 제21612호 부칙 제4조)
-      기준일: 전통시장등 비율은 신고일로 고름 — 2024.1.1. 이후 신고분 10%(전통시장), 2026.1.1. 이후 신고분 20%(+지역사랑상품권). 날짜를 주지 않으면 사업연도 표(역년 가정)로 고르고
-        경계 연도면 주의를 붙임. 2020 수입금액 특례는 2020년이 두 사업연도에 걸치면 일할(조특법 제136조제5항).
-      · 원장 합계: ledger_total(원장·계정 합계)을 주면 ledger 금액 합계와 대조. ledger는 원장 행을 직접 더해 한 줄로 합치지 말고 행마다 넣는다.
-    결과: 판단(항목별·근거)·결과(한도·한도초과)·세무조정(구분·금액·소득처분)·소득처분별_합계·손금불산입_합계·계산(원장 합계 대조 포함). 기업업무추진비 세액공제."""
+    언제: 법인세 신고에서 접대비(2024년부터 기업업무추진비)의 증빙과 한도초과액을 원장별로 조정할 때.
+    입력: year(2016~2026)·sme·months, ledger·revenue와 장부 합계 ledger_total, 부가세 포함 여부 include_vat. fy_start·fy_end와 filing_date는 부칙 적용 기준이다. 증빙은 지출일, 전통시장 등 추가한도는 실제 신고일과 해당 지출 사업연도로 구분한다."""
 
     _용어 = C.ent_term(year)   # 2024.1.1. 이후 개시 사업연도부터 '기업업무추진비'(법률 제19193호), 그 전은 '접대비'
 
@@ -7513,15 +7299,8 @@ def religious_income(year: YEAR,
                      withheld: Annotated[bool | None, Field(description="종교단체가 원천징수(간이세액표·연말정산)를 했는지 — 선택적 분리과세·신고의무 판단용, 모르면 생략")] = None,
                      route: Annotated[Literal["기타소득", "근로소득"], Field(description="기타소득(기본) | 근로소득(근로소득으로 원천징수·신고를 선택한 경우 — 이 도구는 계산하지 않고 안내)")] = "기타소득") -> dict:
     """Religious worker income as other income: exemptions, expenses, withholding (종교인소득).
-    종교인소득(소득세법 제21조제1항제26호, 2018.1.1. 시행) 기타소득 계산 — 비과세(제12조5호아목) → 필요경비 표(시행령 제87조3호) → 기타소득금액 → 선택적 분리과세 가능 여부·원천징수·신고 안내.
-    언제: 목사·신부·승려 등 종교관련종사자가 종교단체로부터 받은 사례비 등의 종교인소득금액을 기타소득으로 계산할 때(2018~2026 귀속).
-    입력: 귀속연도(2018~2026, 2016·2017은 과세 전이라 오류) → year, 받은 금액 총액 → amount,
-      비과세 항목 → scholarship(학자금)·meals_in_kind(현물 식사)·meal_allowance+meal_months+meal_provided(식사대 월 10만원, 2023~ 20만원)·
-      vehicle_allowance+vehicle_months+vehicle(자가운전보조금 월 20만원, 본인명의임차는 2025~)·expense_reimbursement(일직·숙직료·실비 여비·재해 지급액)·
-      religious_activity_fund(종교활동비)·childcare_allowance+childcare_months+childcare_children(출산·보육 월 10만원, 2024~ 20만원, 2026~ 자녀 1명당 20만원)·housing_benefit(사택),
-      실제 필요경비 → actual_expense, 원천징수 여부 → withheld, 계산 경로 → route(기타소득|근로소득).
-    결과: 비과세 항목별·과세대상 받은 금액·필요경비(표 금액 vs 실제)·기타소득금액·선택적 분리과세 가능 여부(제14조제3항제8호가목 — 26호 열거, 300만원 이하·원천징수된 소득)·원천징수·신고 안내·근거·연도표.
-    지원하지 않음: 근로소득 선택 경로 계산(earned_income_gross_pay + wage_income_tax로 계산), 간이세액표 월별 원천징수세액·연말정산 세액, 비과세 요건(학자금 대상 학교, 사택 요건) 자체의 판정, 퇴직소득 해당 여부(시행령 제42조의2제4항제4호), 다른 기타소득과의 300만원 합산 판정."""
+    언제: 2018~2026년 목사·신부·승려 등 종교인의 사례비를 기타소득으로 계산할 때.
+    입력: 비과세 항목은 지급액과 지급 개월 수, 실제 필요경비는 별도로 넣는다. 식사대(2023년), 보육(2024·2026년), 본인 명의 임차차량(2025년)부터 기준이 달라진다. 근로소득 선택·월별 간이세액 계산은 지원하지 않음."""
     # 금액 칸은 strict int — bool(True=1원)·문자열은 검증 단계에서 거부
     문제: list[str] = []
     if year < 2018:
@@ -7727,25 +7506,8 @@ def simplified_vat_return(year: YEAR,
                          e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0,
                          e_filing_source: Annotated[str | None, Field(description="직접 전자신고 여부의 출처 위치(접수증·신고자료 쪽 등). 출처만 주면 여부는 미확인")] = None) -> dict:
     """VAT simplified taxpayer final VAT return net tax payable (간이과세자 확정신고).
-    간이과세자 부가가치세 확정신고 차가감납부세액 계산(부가가치세법 제63조·제68조의2·제69조·제46조).
-    언제: 간이과세자의 과세기간(1.1~12.31) 부가가치세 확정신고 시 차가감납부세액을 원래 사실관계에서 계산한다.
-    입력:
-      · 과세연도(2016~2026) → year, 업종(부가가치세법 시행령 제111조제2항 표의 업종 — 소매업·음식점업·제조업·숙박업·건설업·운수 및 창고업·정보통신업·
-        금융 및 보험 관련 서비스업·전문·과학 및 기술서비스업·부동산임대업·그 밖의 서비스업 등, 띄어쓰기·'및' 표기 차이는 같은 업종으로 봄) → business_type.
-      · 원장: ledger={공급:[{항목, 금액}], 매입:[{항목, 금액}]}.
-        항목명 → 역할 매핑은 어휘 간이과세자_원장항목.판단.공급/매입에서 읽음(항목명에 키워드가 포함되면 해당 역할).
-        공급 금액 전부 합(total), 공제 대상 합(카드발급), 마일리지 합(자기마일리지)으로 변환.
-        매입도 같은 식으로 변환.
-      대손 확정액(기본 0) → bad_debt_confirmed, 직전연도 합계 → prior_year_supplies,
-      예정부과 고지세액 → prepaid_assessed,
-      사업 개시일 → business_start, 휴업·폐업·유형전환일 → closed_on(있으면 그 기간 공급대가를 12개월로 환산해 면제 판정, 제69조제3항).
-      · 2016~2020 과세기간과 2021 과세기간 상반기(2021.6.30.까지 공급하거나 공급받은 분)는 종전 산식: 업종별 부가가치율 5·10·20·30%(전기·가스·증기 및 수도 사업,
-        소매업·재생용 재료수집 및 판매업·음식점업, 제조업·농업·임업 및 어업·숙박업·운수 및 통신업, 건설업·부동산임대업·그 밖의 서비스업), 매입세액 × 부가가치율 공제,
-        음식점업·제조업의 면세농산물등 의제매입세액 공제(과세유흥장소면 entertainment_venue=true), 카드 발행세액공제 음식점업·숙박업 2.6%.
-        year=2021은 ledger 항목마다 기간('상반기'·'하반기') 또는 공급일을 넣고, 종전 표의 업종명이 다르면 business_type_before_202107에 넣는다(법률 제17653호 부칙 제8조·제10조~제13조).
-    전자 공제: 직접 전자 확정신고 → e_filing, 실제 신고일 → filed_on, 공제 요건을 충족한 발급 건수 → e_invoice_count, 같은 해 기공제액 → e_invoice_credit_used.
-    e_filing을 명시하면 전자신고_인계에 조건값·출처(e_filing_source)·법적 근거·공제액을 담는다. null이면 접수증 확인 질문을 반환하고 세액 확정을 보류한다.
-    결과: 판단(항목·결론·근거)·계산(과세표준·부가가치율·납부세액·공제·가산세)·결과(납부의무면제·예정부과세액_공제·차가감납부세액(음수면 환급세액, 제67조제2항)·환급세액)·산식·근거."""
+    언제: 간이과세자 확정신고의 차가감 납부세액을 매출·매입 원장에서 구할 때.
+    입력: year(2016~2026), business_type, ledger, prior_year_supplies, bad_debt_confirmed, prepaid_assessed. 개업·휴폐업은 business_start·closed_on. 2021년 원장 각 행에 반기 또는 공급일을 적고 종전 업종은 business_type_before_202107, 과세유흥장소는 entertainment_venue에 넣는다. 전자 공제는 e_filing·e_filing_source·filed_on·e_invoice_count·e_invoice_credit_used로 구분한다."""
 
     from .engine.calc_vat import (
         SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, default_filed_on, simplified_electronic_credits,
@@ -8137,17 +7899,8 @@ def vat_return_general(
     ledger: Annotated[dict | None, Field(description="원장형 입력 {공급:[{항목,금액}], 매입:[{항목,금액}], 세액:[{항목,금액}]}. 항목명은 어휘 원장 허용값(세금계산서 발급분·신용카드·현금영수증 발행분·간주공급·세금계산서 수취분 일반매입 등)")] = None,
 ) -> dict:
     """General taxpayer VAT return aggregation up to net payable or refundable tax (일반과세자 부가가치세 신고서).
-    일반과세자 부가가치세 신고서(별지 제21호서식) 집계 — 부품 도구 결과를 받아 (30) 차감ㆍ가감 납부(환급)세액까지 합산. 새 세법 판단은 하지 않음.
-    언제: 부가가치세 확정·예정신고 시 부품 도구(vat_input_tax_deduction·common_input_tax·vat_bad_debt_credit·vat_card_sales_credit·invoice_penalty_bundle·late_payment_penalty)의 계산 결과를 받아 별지 제21호서식 제1쪽 신고내용 순서로 합산해 (30) 차감ㆍ가감하여 납부할 세액(환급액)을 낸다.
-    입력:
-      · 매출: sales_invoice(세금계산서 발급분), sales_buyer_invoice(매입자발행 세금계산서), sales_card_cash(신용카드ㆍ현금영수증 발행분), sales_other(기타 매출)·deemed_supply(간주공급, vat_deemed_supply_items 결과), sales_zero_invoice·sales_zero_other(영세율), prelim_omitted_sales(예정신고 누락 매출).
-      · 매입: purchase_invoice(세금계산서 수취분 일반매입, common_input_tax 포함 전부), import_vat_deferred(수출기업 수입분 납부유예), purchase_invoice_fixed(고정자산매입), prelim_omitted_purchase(예정신고 누락 매입), purchase_buyer_invoice(매입자발행 세금계산서 수취), purchase_card_cash(신용카드ㆍ현금영수증 수취분, 그 밖의 공제매입세액 계산용), purchase_deemed(의제매입세액, vat_deemed_input_credit 결과), purchase_other_credit(그 밖의 공제매입세액), recovered_input(변제대손세액).
-      · 공제받지 못할 매입세액: nondeductible(vat_input_tax_deduction 결과), common_nondeductible(common_input_tax 결과).
-      · 경감·공제: other_credit(그 밖의 경감·공제세액), card_sales_credit(vat_card_sales_credit 결과), e_filing(전자신고 여부)·filed_on(신고일, 생략하면 확정신고 기한) → 전자신고세액공제는 조세특례제한법 시행령 제104조의5 제3항·제4항 연도표로 계산(예정신고 0).
-      · 그 밖: small_biz_reduction(소규모 감면), prepaid_refund_pending(예정신고 미환급세액), prepaid_assessed(예정부과 고지세액), occasional_assessed(수시부과세액), prepaid_by_transferee·prepaid_buyer_special·prepaid_by_card_company(대리납부 등 기납부세액), penalties(가산세 목록 — invoice_penalty_bundle·late_payment_penalty 결과).
-      · ledger(선택): 원장형 입력. 공급·매입·세액 항목명은 어휘 원장 허용값(공급: 세금계산서 발급분·매입자발행 세금계산서·신용카드·현금영수증 발행분·기타 매출·간주공급·영세율 세금계산서 발급분·영세율 기타·예정신고 누락 매출; 매입: 세금계산서 수취분 일반매입·고정자산·예정신고 누락 매입·매입자발행 세금계산서 수취·신용카드·현금영수증 수취분; 세액: 의제매입세액·그 밖의 공제매입세액·변제대손세액·공제받지 못할 매입세액·공통매입세액 면세사업분·대손세액·수입분 납부유예). ledger를 주면서 같은 항목의 scalar 입력을 0이 아닌 값으로 주면 error.
-    서식 엑셀: export_workbook에 이 call을 넣으면 '부가 별지21 신고서' 시트(제1쪽 신고내용 (1)~(30), 금액 칸은 입력 이름, 세액·합계는 수식, 도구 값 대조)가 나옴 — 2016~2024년 과세기간과 2025년 제1기 예정신고는 그 해 신고서 판(칸 번호 (26)·(27)까지)의 '부가 별지21 신고서 YYYY판' 시트로 나옴.
-    결과: {결과: {과세표준·영세율_과세표준·매출세액·대손세액_가감·매출세액_합계·매입세액·공제받지못할_매입세액·매입세액_차감계·납부환급세액·경감공제세액·소규모감면세액·예정신고미환급세액·예정고지세액·수시부과세액·기납부세액_기타·가산세액계·차가감_납부세액·납부세액·환급세액}, 서식: {(1)~(30) 서식 원문 칸 이름}, 단계별_계산, 근거, 주의?, 원장대조?}."""
+    언제: 일반과세자 부가가치세 예정·확정신고에서 별지 제21호서식의 납부·환급세액을 집계할 때.
+    입력: 2016~2026년 기별 매출·매입과 공제·가산세를 입력한다. ledger에 넣은 금액을 개별 칸에 중복 입력하지 않는다. 전자신고 공제는 실제 신고일 기준이며 예정신고는 0이다."""
     from .engine.calc_vat import vat_return_general as _eng, validate_ledger_entries, e_filing_credit_amount, default_filed_on  # 엔진이 ledger를 집계하므로 서버는 검사만
 
     # ledger 검사(먼저) + scalar 중복 검사
@@ -8785,7 +8538,7 @@ def depreciation_adjustment(
     booked_depreciation: Annotated[int, Field(description="당기 손익계산서 감가상각비(회사계상, 원)", ge=0)],
     useful_life: Annotated[int | None, Field(description="신고내용연수(무신고면 기준내용연수, 2~60년) — 시행규칙 별표4 상각률을 고름. 기타무형자산은 연 단위로 신고한 기업회계기준 내용연수(별표4 미적용)")] = None,
     rate: Annotated[float | None, Field(description="상각률을 직접 줄 때(소수, 예: 0.259). useful_life와 함께 주면 별표4와 같아야 함", gt=0, lt=1)] = None,
-    asset_class: Annotated[Literal["건축물", "건축물외_유형자산", "무형자산", "기타무형자산", "광업권", "폐기물매립시설", "광업용_유형자산"] | None, Field(description="자산 구분 — 무신고 법정 방법(영 제26조제4항)과 정률법 허용 여부 판단. '기타무형자산'은 영 제24조제1항제2호차목(그 밖에 가목~자목과 유사한 무형자산, 2025.2.28.이 속하는 사업연도부터): method='정액법'+useful_life면 신고 내용연수 경과월수 비례(영 제26조제1항제9호), '무신고'면 5년 균등(제26조제4항제6호)")] = None,
+    asset_class: Annotated[Literal["건축물", "건축물외_유형자산", "무형자산", "기타무형자산", "광업권", "폐기물매립시설", "광업용_유형자산"] | None, Field(description="무신고 상각방법·정률법 허용 여부를 정하는 자산 구분. 기타무형자산은 2025.2.28. 포함 사업연도부터 신고 시 정액법·기업회계 내용연수, 무신고 시 5년 균등")] = None,
     accumulated_dep_begin: Annotated[int | None, Field(description="기초(전기말) 재무상태표상 감가상각누계액(원)", ge=0)] = None,
     accumulated_dep_end: Annotated[int | None, Field(description="기말 재무상태표상 감가상각누계액(원, 당기 감가상각비 포함)", ge=0)] = None,
     expensed_capex: Annotated[int, Field(description="당기 수선비 등 비용으로 처리한 자본적 지출(원)", ge=0)] = 0,
@@ -8805,28 +8558,8 @@ def depreciation_adjustment(
     tax_action_date: Annotated[str | None, Field(description="광구에 영 제26조제2항제3호가목 적용 시 필수. 과세표준·세액 신고·결정·경정일(YYYY-MM-DD), 2026-02-27부터 개정 산식")] = None,
 ) -> dict:
     """Corporate tax depreciation adjustment: depreciation limit vs book depreciation per asset (감가상각 시부인).
-    법인세 감가상각 시부인 — 개별 자산별 상각범위액과 회사계상액 비교(법인세법 제23조, 시행령 제26조·제28조·제30조·제31조·제32조).
-언제: 감가상각비 세무조정(상각부인액·시인부족액·전기 부인액 추인·감면법인 의제상각)과 세무상 미상각잔액을 구할 때.
-입력:
-  year — 사업연도(2016~2026), method — 정액법|정률법|생산량비례법|무신고(asset_class 필요).
-  useful_life 또는 rate — 내용연수(별표4 상각률) 또는 상각률. 생산량비례법은 asset_class(광업권·폐기물매립시설·광업용_유형자산)와 production_units를 입력.
-  acquisition_cost·booked_depreciation — 기말 취득가액·당기 감가상각비.
-  accumulated_dep_begin 또는 accumulated_dep_end — 기초 또는 기말 감가상각누계액.
-  expensed_capex·repair_total·periodic_repair·prior_book_value — 비용 처리한 자본적 지출과 즉시상각의제 예외 판단(600만원·2019년까지 300만원 미만, 직전 장부가액 5% 미만, 3년 미만 주기 수선).
-  prior_deemed_capex — 전기 이전 즉시상각의제 누계(정액법).
-  prior_disallowed — 전기말 상각부인누계액(△유보면 음수).
-  in_service_date — 기중 취득·사용개시일(월할, 1개월 미만은 1개월).
-  fy_start·fy_end — 사업연도(12개월만 지원).
-  tax_exempt — 법인세 면제·감면 여부.
-  method_change·useful_life_change — 변경 전 방법·연수와 승인 여부. method·useful_life에는 변경 후 값 입력.
-  tax_action_date — 광구의 영 제26조제2항제3호가목 적용일(신고·결정·경정일).
-  observed_disallowed — 수선비 역산. 한 자산의 당기 수선비 전액을 손비로 계상하고 예외 적용 전 자본적 성격인 경우,
-    순방향 시부인과 일치하는 수선비의 원 단위 범위를 반환한다. prior_book_value 필수, expensed_capex·repair_total 생략.
-    유일한 금액 또는 가능한 범위(주기적 수선으로 상한이 없으면 가능_최대=null)를 반환하며, 일치하는 금액이 없으면 해 없음을 표시한다.
-기타 무형자산(영 제24조제1항제2호차목, 대통령령 제35350호 부칙 제6조: 2025.2.28.이 속하는 사업연도에 감가상각하는 경우부터): asset_class='기타무형자산'.
-  신고(method='정액법', useful_life=기업회계기준 내용연수 n년) → 취득가액 × 경과월수 ÷ (n×12). 무신고 → 취득가액 ÷ 5(5년 균등).
-  그 전 사업연도, 무신고분의 사업연도 중 사용개시(월할 방법 미확정)는 범위 밖으로 돌려줌.
-결과: 세무조정(상각부인액 유보, 추인·감가상각의제 △유보)·상각범위액·회사계상액·기말 상각부인누계액·세무상 미상각잔액·판단·근거. 사실이 빠지거나 맞지 않으면 error와 필요 입력을 돌려주고 계산하지 않음."""
+    언제: 법인 자산별 감가상각 시부인·부인액 추인·의제상각을 계산하거나 수선비를 역산할 때.
+    입력: 2016~2026년 12개월 사업연도 기준. 방법·내용연수 변경은 승인 여부와 변경 후 값을 입력한다. 기타무형자산은 2025.2.28.이 속하는 사업연도부터, 무신고 기중 취득 월할은 제외한다. 수선비 역산은 직전 장부가액이 필요하다."""
     if observed_disallowed is not None:
         if (
             method == "생산량비례법"
@@ -9014,20 +8747,8 @@ def retirement_allowance_adjustment(
     pension: Annotated[dict | None, Field(description="확정급여형 퇴직연금(원) {asset_closing: 퇴직연금운용자산 기말잔액, asset_opening?: 퇴직연금운용자산 기초잔액(있으면 운용자산기초·운용자산납입 도출에 사용), deposited?: 당기 납입액(있으면 운용자산납입에 사용, asset_opening과 함께 있으면 둘 다 사용), prior_deducted: 세무상 퇴직연금충당금 기초잔액(이미 손금산입한 부담금 누계, △유보), book_provision?: 결산에 계상한 퇴직연금충당금(신고조정이면 0), book_paid?: 당기 퇴직연금운용자산에서 지급하고 장부 퇴직연금충당금과 상계한 금액(퇴직급여충당금과 상계한 몫은 allowance.paid_pension), dc_transferred_allowance?: 확정기여형 전환자의 설정 전 기계상 퇴직급여충당금} — 없으면 퇴직연금 조정 생략")] = None,
 ) -> dict:
     """Retirement allowance reserve and defined benefit pension tax adjustment (퇴직급여충당금).
-    퇴직급여충당금·확정급여형 퇴직연금충당금 세무조정(법인세법 제33조, 시행령 제44조의2·제60조, 시행규칙 제24조).
-    언제: 법인세 세무조정에서 퇴직급여충당금 한도초과, 퇴직금 지급 시 상계·부인액 추인, 퇴직연금 부담금 손금산입 한도를 함께 계산할 때.
-    입력:
-      year — 사업연도(2016~2026), 추계액 적립비율은 연도표(2016년 이후 0%).
-      allowance — 장부상 퇴직급여충당금 {opening, closing, provision?, paid_cash?, paid_pension?, other_increase?}.
-      prior_disallowed — 기초 부인누계(유보). succeeded_disallowed — 합병 등으로 승계한 부인누계.
-      estimate — 기말 추계액 {lump_sum, actuarial?}, 큰 금액을 씀.
-      salary — 총급여 {total, dc_members?, not_eligible?}: 확정기여형 설정자·지급대상 아닌 자 제외.
-      conversion_fund — 퇴직금전환금 기말잔액.
-      pension — 확정급여형 {asset_closing, asset_opening?(운용자산 기초잔액, 있으면 운용자산기초·운용자산납입 도출), deposited?(당기 납입액, 있으면 운용자산납입에 사용), prior_deducted, book_provision?, book_paid?(운용자산 지급 중 장부 퇴직연금충당금 상계분), dc_transferred_allowance?}.
-      운용자산에서 퇴직금을 지급한 해에는 장부 퇴직연금충당금 상계분(book_paid)과 퇴직급여충당금 상계분(paid_pension)을 나눠 넣어야 세무상 연금충당금 잔액이 맞는다.
-    결과: 세무조정(구분·조정 손금불산입/손금산입·금액·소득처분 유보/△유보), 소득금액_순영향, 계산(세무상 잔액·한도). 입력이 모자라거나 장부 증감이 맞지 않으면 error.
-    확정기여형 전환: 설정 전 계상 퇴직급여충당금(시행규칙 제31조제2항)은 allowance.dc_conversion={prior_estimate_total: 직전 사업연도말 재직자 전원 추계액, prior_estimate_dc: 그중 해당 사업연도 확정기여형 설정자 추계액}으로 계산하거나 {amount}로 직접 입력(확정급여형 퇴직연금이 없어도 됨), related_disallowed(그 몫과 관련된 부인액)는 기초 부인누계에서 제외(별지 제32호서식 작성방법 2·3).
-    설정 전 근무기간분 부담금으로 지출해 충당금과 상계한 금액은 dc_conversion.paid(paid_cash에 포함)로 넣으면 설정 전 충당금에서 먼저 지출한 것으로 봄(법인세과-1032, 2009.9.21.). 한계: 그 몫과 관련된 부인액의 추인 시기는 계산하지 않음."""
+    언제: 법인의 퇴직급여충당금과 확정급여형 퇴직연금 부담금 손금산입 한도를 조정할 때.
+    입력: 2016~2026년. 연금운용자산 지급분은 book_paid와 paid_pension으로 나눈다. 확정기여형 전환(시행규칙 제31조제2항)은 allowance.dc_conversion에 전환자·전체 추계액과 상계액을 넣는다."""
     _e = _neg_err(*[(f"pension.{_k}", pension.get(_k), "퇴직연금 금액") for _k in ("asset_closing", "asset_opening", "deposited", "prior_deducted",
                                                                               "book_paid", "book_provision", "dc_transferred_allowance")]
                   if isinstance(pension, dict) else [])
@@ -9492,33 +9213,18 @@ def capital_gains_income(
         residence_years: Annotated[int | None, Field(description="one_house=True일 때: 보유기간 중 거주기간(만 년수, 1년 미만 버림)", ge=0)] = None,
         residence_start: Annotated[str | None, Field(description="거주 시작일 YYYY-MM-DD — residence_end와 함께 입력하면 거주기간(만 년수)을 도구가 계산함. residence_years와 다르면 문제로 거부")] = None,
         residence_end: Annotated[str | None, Field(description="거주 종료일 YYYY-MM-DD — 생략 시 transfer_date를 사용")] = None,
-        heavy_multi_home: Annotated[bool | None, Field(description="one_house=False인 주택: 다주택 중과(제104조제7항) 대상 여부(이전 입력). False=중과 대상 아님. True만으로는 계산하지 않음 — houses_count·adjusted_area로 입력")] = None,
-        houses_count: Annotated[int | None, Field(description="one_house=False인 주택: 양도일 현재 1세대 주택 수(조합원입주권·분양권 포함, 분양권은 2021.1.1. 이후 취득분부터). 영 제167조의3제1항·제167조의10제1항 각 호 외의 부분 괄호(지방 기준시가 3억원 이하 주택 등)로 주택 수에서 빼는 주택은 사용자가 판단해 뺀 수. 2=1세대 2주택(제104조제7항제1호·제2호), 3 이상=3주택 이상(3호·4호)", ge=1)] = None,
+        heavy_multi_home: Annotated[bool | None, Field(description="1주택이 아닌 주택의 중과 여부. false는 대상 아님, true면 houses_count·adjusted_area 필요")] = None,
+        houses_count: Annotated[int | None, Field(description="양도일 현재 세대 주택 수. 입주권 및 2021.1.1. 이후 취득 분양권 포함. 지방 저가주택 등 영 제167조의3·제167조의10의 제외 주택은 빼고 입력", ge=1)] = None,
         adjusted_area: Annotated[bool | None, Field(description="one_house=False인 주택: 양도일 현재 조정대상지역 소재 여부. 2018~2020년 양도 분양권에도 필수")] = None,
         exclusion_reason: Annotated[str | None, Field(description="중과 배제 사유(사용자 주장, 요건 충족은 사용자 확인): '지방저가주택'|'장기임대주택'|'감면대상장기임대주택'|'장기사원용주택'|'조특법감면주택'|'문화재주택'|'상속주택'|'저당권실행취득주택'|'어린이집주택'|'취학근무요양'(2주택만)|'수도권밖주택'(2주택만)|'소송주택'(2주택만)|'기준시가1억이하'(2주택만)|'일반주택'|'조정지역공고전계약'|'1세대1주택특례주택'|'한시배제_경과'(2026.5.10.~11.9. 양도, 영 12호의2 나·다목)|'기타'(exclusion_basis 필수). 한시 배제(2019.12.17.~2020.6.30. 보유 10년 이상, 2022.5.10.~2026.5.9. 보유 2년 이상)는 도구가 날짜로 판정")] = None,
         exclusion_basis: Annotated[str | None, Field(description="exclusion_reason='기타'일 때 근거 조문·호와 요건 충족 사실")] = None,
         designated_area: Annotated[bool, Field(description="non_business_land=True인 토지: 지정지역(제104조의2제2항) 소재 여부. True면 2018.1.1. 이후 양도분 기본세율+20%p(제104조제4항제3호). apply_basic_deduction=True일 때 산출세액에 반영")] = False,
         apply_basic_deduction: Annotated[bool, Field(description="True면 양도소득 기본공제(연 250만원)와 과세표준까지 계산(같은 해 같은 그룹에서 이미 공제받았으면 False)")] = False,
-        burdened_gift: Annotated[dict | None, Field(description="부담부증여(소득세법 시행령 제159조) — {증여가액, 채무액, 평가:'시가'|'기준시가', 취득_기준시가?(평가='기준시가'면 필수), 취득가액_실지?(평가='시가'면 필수)}. 증여가액·채무액으로 양도가액과 취득가액을 자동 계산. transfer_price나 acquisition_price와 함께 입력 불가")] = None,
+        burdened_gift: Annotated[dict | None, Field(description="부담부증여 {증여가액, 채무액, 평가, 취득_기준시가?, 취득가액_실지?}. 평가='기준시가'는 취득_기준시가, '시가'는 취득가액_실지 필수. transfer_price·acquisition_price와 택일")] = None,
         presale_flat_rate_excluded: Annotated[bool, Field(description="2018~2020년 조정대상지역 분양권: 종전 제104조제1항제4호 단서에 따른 50% 제외 요건을 충족하면 True(법정 무주택세대 또는 해당 연도 공고 전 양도계약·계약금 수령 요건).")] = False) -> dict:
     """Real estate capital gains income amount: one-house exemption, long-term holding deduction (양도소득금액).
-    토지·건물·주택·분양권의 양도차익 → 1세대1주택 비과세·고가주택 안분 → 장기보유특별공제(표1·표2) → 양도소득금액(소득세법 제89조·제92조·제95조·제97조·제103조, 시행령 제154조·제156조·제159조의4(2021.2.17. 전 제159조의3)·제160조·제176조의2·제163조).
-    언제: 부동산 양도소득금액·장기보유특별공제를 양도일 기준 공제율·고가주택 기준(2021.12.8. 전 9억원, 이후 12억원)으로 계산할 때.
-    입력:
-      자산 종류 → asset_type, 취득일·양도일 → acquisition_date·transfer_date,
-      양도가액·취득가액(실지거래가액) → transfer_price·acquisition_price,
-      자본적지출·양도비 → capital_expenditure·transfer_expenses, 등기 여부 → registered,
-      (환산취득가액) acquisition_price=0이고 취득·양도 당시 기준시가 둘 다 있으면 환산취득가액 자동 계산(소득세법 시행령 제176조의2제2항제2호, 제163조제6항).
-      (부담부증여) burdened_gift={증여가액, 채무액, 평가:'시가'|'기준시가', 취득_기준시가?, 취득가액_실지?} — 비율=채무액÷증여가액, 양도가액=증여가액×비율(=채무액), 취득가액: 평가='기준시가'면 취득_기준시가×비율+개산공제(토지·건물 3%, 미등기 0.3%), '시가'면 취득가액_실지×비율. transfer_price·acquisition_price와 함께 입력 불가.
-      (주택) 1세대1주택 여부 → one_house, 비과세 요건 충족 → exempt_met, 거주기간(년) → residence_years,
-      (주택, 1주택 아님) 다주택 중과(제104조제7항) → houses_count(1세대 주택 수)·adjusted_area(양도일 현재 조정대상지역)·exclusion_reason(배제 사유, 선택). 중과 대상 아님이 확실하면 heavy_multi_home=False.
-        중과: 2018.4.1.~2021.5.31. 양도 2주택 +10%p·3주택 이상 +20%p, 2021.6.1.~ +20%p·+30%p, 장기보유특별공제 배제(제95조제2항), 단기 보유는 제104조제1항제2호·제3호 세액과 비교해 큰 세액.
-        한시 배제: 2019.12.17.~2020.6.30. 보유 10년 이상(영 12호), 2022.5.10.~2026.5.9. 보유 2년 이상(영 12호의2) — 날짜로 도구가 판정. 2026.5.10. 이후 나·다목 경과 요건은 exclusion_reason='한시배제_경과'(사용자 주장).
-      기본공제·과세표준·산출세액까지 → apply_basic_deduction(True면 제104조 세율로 산출세액·지방소득세도 계산: 보유 1년 미만·2년 미만 단기세율, 미등기 70%, 비사업용 토지 → non_business_land, 지정지역 비사업용 토지 → designated_area).
-      (주택 분양권) 실지거래가액 기준, 장기보유특별공제 제외. 2018~2020년 양도는 adjusted_area와 presale_flat_rate_excluded로 종전 50% 특례를 적용하고, 2021.6.1. 이후에는 보유 1년 미만 70%, 1년 이상 60%.
-      지원하지 않음(error): 분양권 지원 기간(2018~2020년, 2021.6.1.~2026.12.31.) 밖의 양도, 분양권 환산취득가액·부담부증여, 조합원입주권·주식, 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 비과세 보유기간 예외, 주거용 전환, 고가주택 일부 양도.
-      토지는 one_house=False, exempt_met=False 입력해도 오류 아님(주택 요건 무관).
-    결과: 판단(비과세·고가주택·적용 표, 환산취득가액 사용 시 필요경비 선택 근거)·결과(양도차익·과세대상 양도차익·보유·거주기간·공제율·장기보유특별공제액·양도소득금액, 선택 시 기본공제·과세표준·산출세액·지방소득세·적용 세율)·산식·근거."""
+    언제: 토지·건물·주택·분양권의 양도소득금액과 장기보유특별공제를 양도일 기준으로 구할 때.
+    입력: 양도일(2017~2026) 기준. 1세대1주택은 비과세 요건·거주기간(영 제159조의4), 다주택은 주택 수·지역을 확인한다. 고가주택 기준은 2021.12.8. 전 9억원, 이후 12억원. 2026.5.10. 이후 중과 경과 배제는 근거가 필요하다. 분양권은 2018~2020년 또는 2021.6.1.~2026.12.31. 실지거래만 지원한다."""
     양도일_dt = date.fromisoformat(transfer_date)
     양도일_int = 양도일_dt.year * 10_000 + 양도일_dt.month * 100 + 양도일_dt.day
 
@@ -9877,12 +9583,8 @@ def inheritance_tax(
     late_filed_on: Annotated[str | None, Field(description="기한후신고일(YYYY-MM-DD, filed=false일 때만). 2020.1.1. 이후 기한후신고면 인적공제 합계와 일괄공제 5억원 중 큰 금액(법률 제16846호 부칙 제5조), 비우면 무신고로 보고 5억원")] = None,
 ) -> dict:
     """Inheritance tax: taxable value, deductions, tax base, calculated tax and tax payable (상속세).
-    거주자 피상속인 상속세 과세가액·상속공제·과세표준·산출세액·납부할세액. 언제: 상속세 신고·계산 시.
-입력: 본래 상속재산가액 → estate_value, 상속개시연도 → year, 간주상속재산 → deemed_estate, 추정상속재산 목록 → presumed_items,
-비과세·불산입·공과금·장례비용·봉안비용·채무·사전증여·특별공제 등.
-spouse.legal_share는 '3/5' 같은 분수 문자열 또는 0.6 같은 0 초과 1 이하 소수.
-신고: 법정신고기한 안 신고 → filed=true(신고세액공제). 기한 뒤 신고 → filed=false, late_filed_on=기한후신고일 — 2020.1.1. 이후 기한후신고면 인적공제 합계와 일괄공제 5억원 중 큰 금액(제21조제1항, 법률 제16846호 부칙 제5조 — 상속개시일이 아니라 신고일 기준), 신고세액공제 없음. 무신고(late_filed_on 비움)면 일괄공제 5억원.
-결과: 과세가액·상속공제합계·과세표준·산출세액·신고세액공제·납부할세액, 공제 내역, 근거. 상속세 과세가액·공제·세액 계산."""
+    언제: 거주자 피상속인의 상속공제와 납부할 상속세를 계산할 때.
+    입력: 상속개시연도(2016~2026)를 넣는다. 기한 내 신고는 filed=true, 기한후 신고는 false와 late_filed_on을 함께 넣는다. 2020.1.1. 이후 기한후신고 공제는 실제 신고일 기준이다."""
     return IG.inheritance_tax(
         year=year, estate_value=estate_value, deemed_estate=deemed_estate,
         presumed_items=presumed_items, nontaxable=nontaxable, excluded=excluded,
@@ -9929,18 +9631,8 @@ def gift_tax(
     prior_surcharge_before_2016: Annotated[int, Field(ge=0, description="그 2016.1.1. 전 증여에 대해 종전에 납부한 할증과세액(원)")] = 0,
 ) -> dict:
     """Gift tax: taxable value, gift deduction, tax base, calculated tax and tax payable (증여세).
-    거주자 수증자 증여세 과세가액·증여재산공제·과세표준·산출세액·납부할세액. 언제: 증여세 신고·계산 시.
-입력: 증여일 → gift_date, 증여재산가액 → gift_value, 증여자 관계 → relation, 10년 내 동일 증여자 증여(합산, 직계존속은 그 배우자 포함) → prior_gifts_same_donor,
-부담부증여 인수채무 → assumed_debt, 혼인·출산 공제 → marriage_birth, 합산분 기납부 증여세(그때 산출세액) → prior_gift_tax_paid, 합산분 과세표준 → prior_tax_base_same_donor.
-사전 공제 입력(상증법 제47조제2항·제53조) — 같은 증여자 사전증여를 합산하면 증여재산공제는 합산 과세가액에서 한도까지 한 번 다시 계산한다:
-  합산하는 같은 증여자분에서 받은 공제 → prior_deduction_same_donor(빼지 않음), 합산하지 않는 다른 증여자(같은 공제 구분, 예: 조부모)분에서 받은 공제 → prior_deduction_used(한도에서 뺌).
-  합산하면서 prior_deduction_used만 주면 어느 쪽인지 몰라 '입력 확인 필요'. 나눠 준 증여가 한 번에 준 같은 합계보다 산출세액이 커지지 않는다.
-납부세액공제(제58조): 합산한 사전증여에 대해 낸 증여세(prior_gift_tax_paid)를 공제하되, 한도(제2항) = 산출세액(제56조) × 가산한 증여재산의 과세표준
-  ÷ 합친 금액의 과세표준. 가산분 과세표준은 prior_tax_base_same_donor, 생략하면 prior_gifts_same_donor − prior_deduction_same_donor. 합산할 사전증여 없이 넣으면 '입력 확인 필요'.
-  제1항 단서(가산분 증여세가 부과제척기간 만료로 부과되지 않은 경우 공제 없음)는 판단하지 않음 — 그때는 prior_gift_tax_paid=0.
-기타친족(제53조제4호): 2025.3.14. 이후 증여는 4촌 이내 혈족·3촌 이내 인척, 그 전 증여는 6촌 이내 혈족·4촌 이내 인척(법률 제20777호 부칙 제4조). 범위 밖이면 공제 0 — kin_type·kin_degree, 평소 말 관계는 촌수 자동.
-세대생략 할증(제57조): 미성년자가 20억원 초과로 40%일 때 합산한 사전증여 중 2016.1.1. 전 증여분 → prior_gifts_before_2016·prior_surcharge_before_2016(상증령 부칙 제9조: 그 재산분은 산출세액 × 비율 × 30% − 종전 납부 할증세액).
-결과: 과세가액·증여재산공제·과세표준·산출세액·할증세액·기납부세액공제(한도 적용 후)·신고세액공제·납부할세액, 계산의 납부세액공제_한도, 근거."""
+    언제: 거주자 수증자의 증여재산공제·세대생략 할증과 납부할 증여세를 구할 때.
+    입력: 증여일(2016~2026) 기준 10년 내 동일 증여자(직계존속의 배우자 포함)의 합산분과 다른 증여자의 기사용 공제를 구분한다. 친족 범위는 2025.3.14. 전후가 다르며 세대생략 할증 시 2016년 전 증여분을 나눈다. 제척기간 만료로 부과되지 않은 사전증여세는 공제액 0."""
     rel_in = relation
     relation = _GIFT_RELATION_ALIAS.get(relation.replace(" ", ""), relation)
     if relation not in ("배우자", "직계존속", "직계비속", "기타친족", "기타"):
@@ -11755,48 +11447,25 @@ def export_workbook(
     company: Annotated[str, Field(description="법인명 또는 상호·성명(개인 세목) — 서식 머리에 표시, 기본 빈 문자열")] = "",
     period: Annotated[str, Field(description="사업연도 표기(예 '2025.01.01 ~ 2025.12.31', 기본 빈 문자열)")] = "",
     biz_no: Annotated[str, Field(description="사업자등록번호(서식 머리에 표시, 기본 빈 문자열)")] = "",
-    review_notes: Annotated[list | str | None, Field(description="검토·확인 필요 사항 [{항목, 내용}] 또는 문장 목록(선택) — 자료 불일치, 가정, 확인할 서류, 판단이 갈리는 쟁점을 적으면 맨 앞 '요약' 시트에 실림. lang='en'이면 영문으로 적는다")] = None,
-    lang: Annotated[Literal["ko", "en"], Field(description="표기 언어 — 'ko'(기본, 기존과 같음) 또는 'en'(English labels with the Korean original in parentheses and the statutory basis as English citations, for foreign readers)")] = "ko",
-    scenarios: Annotated[list | str | None, Field(description="시나리오 시트(선택) — [{sheet, title, subtitle, heading, columns: [{call, heading}], notes: {줄 이름: 메모}, summary_note}]. columns의 call(label 또는 1부터 세는 순번)을 열로 나란히 놓고 오른쪽에 '근거 · 메모' 열을 둔다. 한 블록의 call은 같은 도구, sheet 이름이 같은 블록은 한 시트에 차례로. 주면 맨 앞에 요약(Summary)·입력·출처(Inputs) 시트가 함께 생김")] = None,
-    sources: Annotated[list | str | None, Field(description="입력값 출처(선택) — [{call, arg, source, assumption, from_call, from_row, less}]. arg는 그 call의 입력 이름(예: amount), source는 문서명·조문, assumption=true면 가정으로 노랑 표시. 입력이 다른 call의 결과에서 온 값이면 from_call(그 call)·from_row(결과 줄 이름, 예: 원천징수세액)·less(차감할 금액, 선택)를 적어 수식으로 잇는다(값이 맞을 때만). '입력·출처(Inputs)' 시트의 출처 열에 실림")] = None,
-    issues: Annotated[list | str | None, Field(description="쟁점 목록(선택) — [{no, issue, finding, risk, action}](국문 키 번호·쟁점·발견·위험도·조치도 됨). 적은 글을 그대로 '쟁점 목록(Issues Log)' 시트에 표로 싣는다 — 도구는 쟁점을 판단하지 않음")] = None,
-    detail: Annotated[Literal["compact", "forms", "full"] | None, Field(description="뒤에 붙는 시트(선택, scenarios·sources·issues를 줄 때만 적용) — 'compact'(기본): 앞 시트 + '계산 상세(Calc detail)' 한 장, 'forms': compact + 신고 서식 시트, 'full': 서식·call별 '계산 N'·입력·가정·판단·근거 전부")] = None,
-    labels: Annotated[dict | str | None, Field(description="라벨 치환 표(선택) — {시트에 찍힌 원래 키·라벨: 표시할 글}(JSON 문자열도 됨). 예: {\"약정_순액\": \"Agreed net amount\"}. lang='en'이면 '표시할 글 (원래 국문)'으로, 'ko'이면 표시할 글로 찍는다. 결과의 번역_없음에 나온 라벨에 영문을 붙일 때 쓴다 — 저장된 파일을 열어 고치지 않는다")] = None,
-    extra_sheets: Annotated[list | str | None, Field(description="자유 형식 시트(선택) — 계산 도구 결과가 아닌 표(자체 재검산·추정·세금 밖 계산)를 그대로 시트로 붙인다: [{sheet, title, note, headers: [머리글…], rows: [[칸…]…], total, formats, source}]. 칸은 숫자·글·날짜(YYYY-MM-DD)·'='로 시작하는 수식·{from_call, from_row}(계산 도구 결과 링크). 틀은 고정 — 머리 행 4행, 첫 행 5행, 첫 열 A — 이라 수식은 같은 시트의 표 안 칸만 A1 꼴로 가리킨다(예: 둘째 행 셋째 열 = C6. 사칙·비교와 SUM·SUMIF·ROUND·ROUNDDOWN·ROUNDUP·IF·MIN·MAX·DATEDIF 같은 기본 함수 — 다른 시트·이름 참조나 계산되지 않는 수식은 입력 오류). total(합계 행)·formats(amount·number·percent·date·text·source)·source(표 아래 출처)는 선택. 시트 머리와 요약 범례에 '계산 도구의 검증을 거치지 않음'이 찍힌다")] = None,
-    actions: Annotated[list | str | None, Field(description="조치·기한 목록(선택) — [{action, due, owner, basis}](국문 키 조치·기한·담당·근거도 됨). 적은 글을 그대로 요약(Summary) 시트의 '조치·기한' 표에 싣는다 — 도구는 조치나 기한을 만들지 않음")] = None,
-    key_figures: Annotated[list | str | None, Field(description="요약(Summary) 시트 핵심 숫자 표의 줄(선택) — [{label, call, row, highlight, note}] 또는 [{label, sheet, cell, highlight, note}]. call(label 또는 순번)·row(결과 줄 이름, 예: 합계)는 계산 도구 결과, sheet·cell은 extra_sheets의 칸(예: B12). highlight=true면 굵게 + 노랑. 안 주면 시나리오 블록마다 권고 열(columns의 recommended=true, 없으면 첫 열)의 결과 줄을 한 줄씩 올린다")] = None,
+    review_notes: Annotated[list | str | None, Field(description="요약 시트의 검토·확인 사항. [{항목, 내용}] 또는 문장 목록. lang='en'이면 영문으로 작성")] = None,
+    lang: Annotated[Literal["ko", "en"], Field(description="표기 언어. en은 영문 라벨에 국문 병기, 근거 조문은 영문 인용")] = "ko",
+    scenarios: Annotated[list | str | None, Field(description="시나리오 [{sheet, title, subtitle, heading, columns:[{call, heading}], notes:{줄 이름:메모}, summary_note}]. 한 블록은 같은 도구 호출을 열로 비교. call은 label 또는 1부터 세는 순번")] = None,
+    sources: Annotated[list | str | None, Field(description="출처 [{call, arg, source, assumption, from_call, from_row, less}]. arg는 입력명, source는 문서·조문. 다른 호출 결과에서 온 값은 from_call·from_row와 선택 차감액 less로 연결")] = None,
+    issues: Annotated[list | str | None, Field(description="쟁점 표 [{no, issue, finding, risk, action}]. 국문 키 번호·쟁점·발견·위험도·조치도 허용")] = None,
+    detail: Annotated[Literal["compact", "forms", "full"] | None, Field(description="scenarios·sources·issues 사용 시 뒤 시트 구성. compact는 계산 상세, forms는 신고서 추가, full은 호출별 계산·입력·근거 전부")] = None,
+    labels: Annotated[dict | str | None, Field(description="{원래 키·라벨: 표시할 글} 또는 같은 JSON 문자열. en은 국문을 병기하며 번역_없음의 라벨도 지정 가능")] = None,
+    extra_sheets: Annotated[list | str | None, Field(description="별도 표 [{sheet, title, note, headers, rows, total?, formats?, source?}]. 칸은 숫자·글·날짜·수식·{from_call, from_row}. 머리글 A4, 데이터 A5부터. 수식은 같은 표의 A1 참조·기본 함수만. formats는 amount·number·percent·date·text·source")] = None,
+    actions: Annotated[list | str | None, Field(description="요약 시트 조치·기한 [{action, due, owner, basis}]. 국문 키 조치·기한·담당·근거도 허용")] = None,
+    key_figures: Annotated[list | str | None, Field(description="요약 표 [{label, call, row, highlight?, note?}] 또는 [{label, sheet, cell, highlight?, note?}]. 호출의 결과 줄 또는 extra_sheets의 셀을 지정. 생략하면 시나리오 권고 열(없으면 첫 열) 사용")] = None,
 ) -> dict:
     """Builds Korean statutory return forms (법정서식 · 별지 서식) as an Excel (.xlsx) file — the filing forms with fixed box numbers and wording, amounts as live formulas — saved in output_dir with its absolute path in result '파일'. Not needed for a general workings workbook: build that yourself and run verify_workbook on the saved file.
-    한국 법정서식(별지 서식) 엑셀을 만든다 — 칸 번호·문구가 정해진 신고 서식. 일반 계산 근거 통합 문서에는 쓰지 않아도 된다(계산 근거·보고용 Excel은 직접 짜고, 저장한 뒤 verify_workbook으로 금액 칸을 대조). 계산 도구 호출을 calls로 넘기면 서식 틀 시트(금액 칸은 수식)와 계산·입력·판단 근거 시트가 든 .xlsx를 output_dir에 저장하고 절대경로(결과.파일)를 돌려준다.
-언제: 법인세·소득세·부가가치세·원천징수·상속세 및 증여세 신고 서식(별지 서식) 틀에 계산 결과를 채운 엑셀이 필요할 때, 세무조정 결과를 서식 칸 번호로 검토할 때. 계산 근거·보고용 통합 문서는 직접 짠 뒤 verify_workbook.
-입력:
-  title — 문서 제목(파일명 기본값). calls — [{label, tool, args}] 목록(1~30개). tool 이름이 없거나 'export_workbook'이면 오류(재귀 금지).
-  output_dir — 저장할 폴더(기본: '.'). 없으면 오류. filename — 파일명(기본: title, .xlsx 자동). '/ \\ : * ? " < > |'는 '_'로 대체.
-  layout — 'forms'(기본: 서식 틀 시트 + 계산 N + 입력·가정 + 판단·근거) 또는 'steps'(요약 + 계산 N + 입력·가정 + 판단·근거).
-  company·period·biz_no — 서식 머리에 적는 법인명(상호·성명)·사업연도 표기·사업자등록번호(기본 '').
-  review_notes — 검토·확인 필요 사항 [{항목, 내용}](선택). 맨 앞 '요약' 시트에 실림.
-  lang — 'ko'(기본) 또는 'en'(English view for foreign readers): 시트 이름·요약 시트 라벨·표 머리글·결과 키를 'English (국문)'으로(예: 'Tax base (과세표준)'), 근거 조문은 영문 인용으로 적는다.
-    번역표는 docs/glossary_ko_en.md이고 없는 국문 라벨은 그대로 두어 결과.번역_없음에 모은다(번역을 지어내지 않음 — 영문을 붙이려면 labels에 넣어 다시 호출). 법정서식 틀 시트는 한국어 신고 서식 그대로이고
-    요약 시트에 시트마다 한 줄 영문 안내가 붙는다. 도구가 돌려준 문장은 번역하지 않는다. With lang='en', write review_notes and other texts you pass in English.
-  '요약' 시트(layout='forms'): 세액 요약(소득금액 집계·산출세액 call이 있을 때), 세무조정 항목별 근거와 계산 시트, call별 주요 값, 검토·확인 필요 사항.
-  시트 규칙: '계산 N'은 N번째 call(오류 call 포함, call마다 한 장). 같은 도구를 여러 번 부르면 신고서 한 부에 한 장인
-    서식(별지3·15·34, 부가 별지19 등)은 마지막 call이 본 시트, 앞선 call은 '<시트> (호출 N)' 시트. 자산·거래·소득자마다 한 장인
-    서식(별지20·별지84·증여 별지10·원천 별지23 등)은 첫 call이 본 시트, 다음 call은 '<시트> (2)'·'(3)'. 여러 call을 한 장의 행·합계로
-    모으는 줄(부가 신고서 (4) 간주공급·(8) 대손세액 가감·(29) 가산세액, 별지25 부동산임대)은 한 장. 서식 칸은 그 값을 만든 call에서 채운다.
-  선택: 표준 틀의 계산 근거가 필요할 때 — scenarios(call을 열로 나란히 놓는 시나리오 시트)·sources(입력 출처, from_call·from_row·less로 호출 사이 부족분·차액을 수식으로 연결)·issues(쟁점 목록)·
-    actions(조치·기한)·key_figures(요약 시트 핵심 숫자)·extra_sheets(도구 계산이 아닌 표 — 틀 고정: 4행 머리글, 5행부터, 첫 열 A, 수식은 같은 시트의 표 안 칸만, '계산 도구의 검증을 거치지 않음' 표시)·
-    labels({원래 키·라벨: 표시할 글})·detail(뒤 시트 — compact 기본: '계산 상세' 한 장 / forms: + 신고 서식 / full: 전부). 하나라도 주면 맨 앞에 요약·입력·출처·시나리오 시트가 생기고(다 없으면 기존 출력 그대로),
-    꼴은 각 입력의 설명에 있다. 맞지 않는 입력은 오류나 warnings로 알려 준다. 이런 통합 문서는 직접 짜는 쪽이 기본이다 — 읽는 사람에게 필요한 줄만 고를 수 있다.
-
-결과:
-  결과.파일 — 저장한 .xlsx 파일의 절대경로(output_dir 안, 같은 이름이 있으면 ' (2)'를 붙임). 수식 칸에 계산 값도 함께 저장해 휴대폰·미리보기에서도 값이 보임(Excel은 열 때 수식으로 다시 계산).
-    Re-saving the file with openpyxl or similar drops those stored values — 파일을 다시 저장하면 그 값이 지워지므로 고칠 것은 입력으로 넘겨 다시 호출하거나 verify_workbook으로 값을 다시 채운다(결과.파일_안내).
-  결과.시트 — 시트 이름 목록. 결과.call_수 — calls 길이. 결과.오류_call — 오류 발생한 call의 label 목록. 계산 값을 쓰지 못한 칸이 있으면 warnings.
-  선택 입력을 줬을 때만: 결과.통합_시트·결과.detail·결과.시트_안내(뒤 시트 구성)·결과.서식_안내(compact에서 서식이 있을 때 — 이 두 안내는 시트에 찍지 않고 결과로만),
-    결과.자유_시트·결과.자유_시트_안내(extra_sheets), 결과.labels_적용(labels).
-  lang='en'일 때만: 결과.lang, 결과.번역_라벨_수, 결과.번역_없음(국문 그대로 찍힌 라벨·근거 구절·법령명), 결과.번역_없음_안내.
-  lang='en'이면 결과 JSON의 키도 영어 — result.file·result.sheets·result.call_count·result.failed_calls·result.untranslated·result.file_note, basis(위 결과.* 이름과 같은 뜻).
-  근거 — '계산 도구 결과 정리(세무 자문 아님)'."""
+한국 법정서식(별지 서식) 엑셀을 만든다 — 칸 번호·문구가 정해진 신고 서식. 일반 계산 근거 통합 문서에는 쓰지 않아도 된다.
+언제: 법정 신고서·세무조정 서식에 계산 결과를 채울 때.
+입력: title, calls([{label, tool, args}]), output_dir·filename, layout, company·period·biz_no, review_notes.
+lang — 'en' gives an English view for foreign readers. With lang='en', write review_notes in English. 미번역 라벨은 번역_없음에 표시한다.
+선택: 표준 틀의 계산 근거가 필요할 때 scenarios·sources·issues·actions·key_figures·extra_sheets·labels(표기 치환)·detail을 쓴다.
+자산별 같은 서식의 두 번째 시트는 (2), 신고서 한 부의 이전 호출 시트는 (호출 N)으로 구분한다.
+Re-saving the file with openpyxl drops stored values. 파일을 다시 저장하면 계산값이 지워지므로 입력을 고쳐 재호출하거나 verify_workbook으로 채운다."""
     out = _export_workbook_impl(title, calls, output_dir, filename, layout, company, period, biz_no, review_notes, lang,
                                 scenarios, sources, issues, detail, labels, extra_sheets, actions, key_figures)
     return _english_result(out) if lang == "en" else out     # 0.59.1: lang='en'이면 결과 키·고정 문구도 영어
@@ -11807,40 +11476,19 @@ def export_workbook(
 @_guard
 def verify_workbook(
     path: Annotated[str, Field(description="대조할 통합 문서(.xlsx)의 절대 경로 — 원본은 고치지 않음")],
-    checks: Annotated[list | str | None, Field(description="대조 목록 [{cell, call, key, tolerance, label}] 0~200개(JSON 문자열도 됨). cell은 \"시트!칸\"(예: \"Q3!B9\", \"'Tax calc'!C12\") 또는 정의된 이름. call은 그 금액을 낸 계산 도구 결과의 호출_id(예: \"c7\") — 호출_id 대신 tool·args(계산 도구 이름과 입력)를 적어도 됨. key는 결과에서 대조할 키(예: 원천징수세액, 점 경로 역산.과세표준) — 생략하면 그 결과의 숫자 값 가운데 칸 값과 같은 키를 찾음. call·tool을 다 빼고 칸만 적으면 보관된 모든 호출 결과에서 같은 값을 찾음(자동). tolerance는 허용 차이(원, 기본 0), label은 표에 적을 항목 이름(없으면 칸 왼쪽 글)")] = None,
+    checks: Annotated[list | str | None, Field(description="대조 목록 0~200개 또는 JSON 문자열. {cell, call?, tool?, args?, key?, tolerance?, label?}. cell은 시트!칸 또는 정의된 이름. call은 호출_id, 대신 tool·args 가능. key 생략 시 호출의 숫자 중 일치값, cell만 주면 모든 기록에서 찾음. tolerance는 허용 차이(원, 기본 0)")] = None,
     annotate: Annotated[bool, Field(description="true(기본)면 대조 결과 시트('검산', lang='en'이면 'Tool check') 한 장을 붙인 사본을 저장. false면 대조 결과만 돌려줌")] = True,
     output_dir: Annotated[str | None, Field(description="사본을 저장할 폴더(기본: path와 같은 폴더)")] = None,
     filename: Annotated[str | None, Field(description="사본 파일명(기본: 원본 이름 + '_verified', 확장자 .xlsx 자동). 같은 이름이 있으면 ' (2)'를 붙임")] = None,
-    lang: Annotated[Literal["ko", "en"], Field(description="대조 결과 시트의 표기 언어 — 'ko'(기본) 또는 'en'. 'en'이면 결과 키는 용어집으로 'Tax base (과세표준)', 근거 조문은 영문 인용('Corporate Tax Act (법인세법) Art. 98(1)6')으로 적고, 용어집에 없는 키·구절은 국문 그대로 두고 결과.번역_없음에 올림")] = "ko",
-    labels: Annotated[dict | str | None, Field(description="대조 결과 시트의 결과 키·근거 구절 표기를 바꾸는 표 {원래 키 또는 근거 구절: 표시할 글}(JSON 문자열도 됨). lang='en'에서 결과.번역_없음에 나온 것을 영문으로 넣어 다시 호출. 도구는 글을 지어내지 않고 표에 있는 글만 씀")] = None,
-    auto: Annotated[bool, Field(description="true면 통합 문서의 금액 칸 전체(checks에 적은 칸 제외)를 보관된 계산 도구 호출 결과의 값과 맞춰 봄 — 값이 같은 칸을 '자동(값 일치)'으로 따로 표시하고 셈(같은 숫자가 우연히 일치할 수 있음). checks 없이 auto만 줘도 됨. 기본 false")] = False,
+    lang: Annotated[Literal["ko", "en"], Field(description="검산 시트 언어. en은 국문을 병기하고 조문을 영문 인용. 미번역 키는 국문 유지")] = "ko",
+    labels: Annotated[dict | str | None, Field(description="결과 키·근거 표기 {원래 글: 표시할 글} 또는 JSON 문자열. 번역_없음 항목도 지정 가능")] = None,
+    auto: Annotated[bool, Field(description="checks 외 금액 칸을 호출 기록의 값과 자동 대조. 같은 숫자가 우연히 일치할 수 있음")] = False,
 ) -> dict:
-    """After saving an Excel workbook (.xlsx file or spreadsheet — workings or a report) you built yourself, call this tool (직접 만든 엑셀 검산): it checks the amount cells against calculation tool results and adds one check sheet named 'Tool check'. Point each cell at a call by the call id that every calculation result carries, 호출_id (checks=[{cell, call}]) — no need to repeat tool and args — or pass auto=true to match every amount cell against the calls made so far.
-    직접 만든 Excel을 저장한 뒤 이 도구를 부른다 — 금액 칸을 계산 도구 결과와 대조해 검산 시트 한 장을 붙인다. 계산 도구 결과마다 붙는 호출_id를 checks의 call에 적으면 되고(tool·args를 다시 적지 않음), 일치·불일치(두 값과 차이)와 '대조 안 한 금액'(어떤 대조에도 걸리지 않고 대조된 칸과 수식으로 이어지지도 않는 금액 칸)을 돌려준다. 원인을 판단하지 않는다.
-언제: 계산 근거·보고용 통합 문서를 직접 만들어 저장한 뒤 반드시, export_workbook이 만든 파일을 다른 프로그램으로 다시 저장해 계산값이 지워졌을 때, 받은 엑셀의 세액이 계산 도구 결과와 맞는지 볼 때.
-입력:
-  path — 통합 문서(.xlsx) 절대 경로. 원본은 고치지 않는다.
-  checks — [{cell, call, key, tolerance, label}]. 금액 칸마다 하나씩 — 시나리오마다 그 시나리오를 계산한 호출의 호출_id로.
-    예(지어낸 값): {cell: "배당!C9", call: "c7"} — c7 결과의 숫자 값 가운데 칸 값과 같은 키를 찾아 대조(같은 값의 키가 여럿이면 모두 적고, 없으면 불일치로 가장 가까운 키와 차이).
-    {cell: "배당!C9", call: "c7", key: "원천징수세액"} — 키를 정해 대조. 호출_id 기록이 없으면(서버를 다시 시작함, 오래된 호출) 그 줄만 '도구 호출 기록 없음 — tool+args로 다시'.
-    {cell: "배당!C9", tool: "nonresident_withholding", args: {…}, key: "원천징수세액"} — 호출_id 없이: 도구를 지금 호출해 대조(같은 tool + args는 한 번만 계산).
-    {cell: "배당!C9"} — 칸만: 보관된 모든 호출 결과에서 같은 값을 찾음(자동). 값이 같은 호출이 여럿이면 후보로 나열.
-  auto — true면 금액 칸 전체(값 1,000 이상, 날짜·비율·다른 칸을 그대로 가리키는 링크 제외)를 보관된 호출 결과와 맞춰 본다. 자동으로 맞춘 줄은 방식이 '자동(값 일치)'이고
-    요약의 자동_일치로 따로 센다 — 같은 숫자가 우연히 일치할 수 있으므로 중요한 칸은 call로 명시한다. 입력을 그대로 되돌려준 값은 자동 대조에서 뺀다.
-  annotate — true(기본): 사본에 '검산'(Tool check) 시트 한 장 — 한 줄 요약, 대조 표(칸·항목·통합 문서 값·도구 값·판정·근거 번호, 차이 열은 불일치가 있을 때만), 근거(번호마다 한 번),
-    대조 안 한 금액(시트마다 한 줄과 대표 칸 — 전체 목록은 결과.대조_안_한_금액), 부가 점검(문제가 있을 때만). 원래 시트는 그대로이고 사본의 모든 수식 칸에 값을 채운다 — 휴대폰·미리보기에서도 보인다.
-  output_dir·filename — 사본 위치(기본: 원본 폴더, '<원본 이름>_verified.xlsx'). lang — 'ko'(기본)·'en'(결과 키는 용어집으로 'Tax base (과세표준)', 근거는 영문 인용. 용어집에 없는 것은 국문 그대로).
-  labels — {원래 키 또는 근거 구절: 표시할 글}. 결과.번역_없음에 나온 것을 영문으로 넣어 다시 호출하면 그 글로 적는다.
-결과:
-  결과.요약 — {대조, 일치, 불일치, 읽지_못함, 도구_오류, 자동_일치, 자동_불일치, 대조_안_한_금액}. 대조~도구_오류는 명시 대조(call·tool을 적은 줄), 자동_*은 값으로 찾은 줄.
-  결과.대조 — 전체 대조 줄 [{칸, 항목, 방식('명시'·'자동(값 일치)'), 도구, 호출, 키, 통합_문서_값, 도구_값, 차이, 판정, 근거, 후보}]. 결과.불일치 — 그 가운데 불일치 줄.
-  결과.대조_안_한_금액 — [{시트, 칸, 항목, 값}]: 계산 도구 대조를 거치지 않은 금액(사용자에게 밝힐 것). 결과.대조_안_한_금액_시트별 — {시트: 칸 수}. 대조를 거친 것으로 보는 칸은 일치한 칸,
-    그 칸의 수식이 가리키는 칸, 입력 숫자, 그런 칸들의 링크·합·차. 그 밖의 수식 칸 가운데 값이 1,000 이상인 칸(날짜·비율 서식 제외)이 여기에 온다.
-  결과.부가_점검 — 저장된 값이 없는 수식 칸 수, 저장된 값과 다시 계산한 값이 다른 칸, 원 미만 소수가 남은 금액 칸, 오류 칸, 수식 열에 직접 적은 숫자, 값을 계산하지 못한 수식 칸.
-  결과.사본 — 대조 결과 시트를 붙인 사본의 절대경로(annotate=true). 결과.다음 — 다음에 할 일 한 줄. 한계 — 금액 판정 기준, 수식 모양으로 정하는 범위, 호출_id 보관 범위, 자동 대조의 우연 일치.
-  lang='en'일 때만(사본을 만들었을 때): 결과.lang, 결과.번역_없음, 결과.번역_없음_안내. labels를 줬을 때: 결과.labels_적용, 시트에 없는 키는 warnings.
-  lang='en'이면 결과 JSON의 키도 영어 — result.summary{checked, matched, mismatched, unreadable, tool_errors, auto_matched, auto_mismatched, unchecked_amounts}·result.checks[{cell, item, method, tool, call, key, workbook_value, tool_value, difference, verdict, basis}]·result.mismatches·result.unchecked_amounts·result.copy·result.next_step, basis·limits.
-  근거 — '통합 문서의 칸 값과 계산 도구 결과 대조(세무 자문 아님)'."""
+    """After saving an Excel workbook (.xlsx file or spreadsheet — workings or a report) you built yourself, call this tool (직접 만든 엑셀 검산).
+    직접 만든 Excel을 저장한 뒤 이 도구를 부른다 — 금액 칸을 계산 도구 결과와 대조해 검산 시트 한 장을 붙인다.
+    언제: 직접 만든 계산 근거 엑셀의 금액을 검산하거나 다시 저장한 법정서식의 계산값을 채울 때.
+    입력: path와 checks에 {cell, call: 호출_id} 또는 {cell, tool, args}를 넣는다. auto는 값 일치만 찾으므로 중요한 칸은 call로 지정한다.
+    annotate로 사본 작성, output_dir·filename으로 위치, lang·labels로 표기를 정한다. 대조하지 않은 금액은 사용자에게 밝힌다."""
     from .workbook_verify import verify_workbook_impl
     out = verify_workbook_impl(path, checks, annotate, output_dir, filename, lang, labels, auto, log=(call_record, call_records))
     return _english_result(out) if lang == "en" else out     # 0.59.1: lang='en'이면 결과 키·고정 문구도 영어
@@ -11900,10 +11548,8 @@ def stock_major_shareholder(transfer_date: Annotated[str, Field(description="양
                             lent_shares: Annotated[int, Field(description="명부: 본인이 대여 중인 주식 수(반환받는 조건) — 대여자 소유로 봄(영 제157조제7항)", ge=0)] = 0,
                             pef_shares: Annotated[int, Field(description="명부: 사모집합투자기구를 통해 보유한 주식 중 본인 투자비율로 안분한 주식 수(영 제157조제8항)", ge=0)] = 0) -> dict:
     """Major shareholder test for stock capital gains tax by holding ratio and market value (대주주 판정).
-    주식 양도소득세 대주주 판정 — 양도일·시장·직전 사업연도 종료일 현재 지분율·시가총액으로 대주주 여부(소득세법 시행령 제157조·제167조의8, 2016~2026 구간별 기준: 코스피 1%/25억→15억→10억→50억 등)와 특수관계인 합산 방식을 판정한다. 주주 명부(total_shares·own_shares·holders·price)를 주면 지분율·시가총액과 주주별 합산 여부("처남은 2023년부터 인척 2촌이라 최대주주군일 때만 합산" 등)까지 도구가 계산한다.
-    언제: "나 대주주야?", 주식 양도세 세율·과세 여부를 정하기 전에. 결과의 판정(대주주/아님/확인 필요)을 stock_capital_gains_tax의 major_shareholder에 넣는다.
-    입력: 양도일 → transfer_date, 시장 → market, 본인 지분율·시가총액 → own_ratio·own_mcap, 특수관계인 합계 → related_ratio·related_mcap, 최대주주군 여부 → is_max_group, 벤처 → venture.
-    결과: 판정·이유·적용 기준(지분율·시가총액)·합산 방식, 판단(기준일·시가 산정·확인 필요), 근거(시행령 조항·개정령·시행일). 시가총액은 사용자가 계산해 넣는다(도구가 시세를 조회하지 않음)."""
+    언제: 2016~2026년 주식 양도 시 지분율·시가총액·특수관계인 합산으로 대주주 여부를 확인할 때.
+    입력: 양도일, 시장과 직전 사업연도 말 지분을 넣고 기중 추가 취득을 구분한다. 주주 명부 입력 시 최대주주군·친족 범위는 해당 시점 기준이다."""
     return ST.major_shareholder(transfer_date, market, own_ratio=own_ratio, own_mcap=own_mcap, related_ratio=related_ratio, related_mcap=related_mcap,
                                 is_max_group=is_max_group, venture=venture, is_corporation=is_corporation, post_acquisition_ratio=post_acquisition_ratio,
                                 total_shares=total_shares, own_shares=own_shares, holders=holders, price=price, lent_shares=lent_shares, pef_shares=pef_shares)
@@ -11972,14 +11618,8 @@ def unlisted_stock_valuation(valuation_date: Annotated[str, Field(description="�
                              assets: Annotated[list | None, Field(description="자산별 평가로 평가차액을 만들려면 [{종류(토지|건물|주택|상장주식|비상장주식|예금|채권|매출채권|기타), 명칭?, 장부가액, 시가?|기준시가?|평가액?, 하한 예외?}] — 평가액>시가>기준시가>장부가액 순으로 고르고, 장부가액보다 낮으면 장부가액(영 제55조제1항), 합계를 자산_평가차액에 더함")] = None,
                              kind: Annotated[Literal["상속", "증여"], Field(description="상속·증여 구분(추정이익 요건 4호 연도 판정용)")] = "증여") -> dict:
     """Unlisted stock valuation for inheritance and gift tax: net income and net asset value (비상장주식 평가).
-    비상장주식 상속·증여 평가(상증법 보충적 평가) — 순손익가치(3년 가중평균 3:2:1 ÷ 10%)와 순자산가치((순자산+영업권) ÷ 주식수)를 3:2(부동산 과다 2:3)로 가중평균, 하한 순자산가치×80%(2017.4~2018.3 70%), 순자산가치만 평가하는 사유(청산·개시 3년 미만·휴폐업·부동산 80%·주식 80%·존속 3년, 구간별), 최대주주 할증(2019까지 20/30%·중소 0, 2020~ 20%·중소 제외, 2023~ 중견 제외)까지 2016~2026 구간별로 계산한다.
-    언제: 비상장주식을 상속·증여받았을 때 1주당 평가액, 또는 비상장법인 지분의 상증법 가액이 필요할 때. 양도세 대주주 시가총액·기준시가는 산식이 달라 stock_basis_income_tax를 쓴다.
-    입력: 평가기준일 → valuation_date, 발행주식총수 → shares, 3년 순손익 → incomes, 순자산가액 → net_asset, 부동산 비율 → real_estate_ratio, 최대주주·중소기업 → is_max_shareholder·sme.
-    재무제표 입력: incomes에 각사업연도소득+가산·차감 항목, net_asset에 자산·부채 장부가액+평가차액+가감 항목을 주면 순손익액·순자산가액을 도구가 만들고 줄별 근거를 보여준다.
-    세무조정 연결: incomes 항목에 calls=[{tool, args}]를 주면 서버가 세무조정 계산기(income_adjustment_total·corporate_tax·entertainment_adjustment·donation_limit·dividend_received_deduction·business_car_expense·nonbusiness_interest_disallowance·depreciation_adjustment)를 실행해 각사업연도소득·가산·차감에 자동으로 넣는다(영 제56조제4항 항목만).
-    증감자(capital_changes)·추정이익(estimated_profit, 요건 판정)·자산별 평가(assets: 시가→기준시가→장부가액 선택, 장부가액 하한)까지 받는다.
-    지원하지 않음: 평가심의위원회, 자산별 시가의 평가기간(상속 전후 6개월·증여 전 6개월~후 3개월) 판정(사용자가 기간 안 가액만 넣음), 국외 비상장.
-    결과: 1주당 평가액(할증 후·전), 순손익가치·순자산가치·가중평균(1주당 값은 원 단위 — 원 미만 반올림, 값이 없으면 키 생략), 평가방법, 할증률, 판단(사유·하한·확인 필요), 근거."""
+    언제: 국내 비상장주식 상속·증여 평가에서 순손익·순자산가치와 최대주주 할증을 반영한 1주당 가액을 구할 때.
+    입력: 평가기준일(2016~2026), 발행주식 수, 3년 순손익과 순자산을 넣는다. 자산별 시가는 평가기간(상속 전후 6개월, 증여 전 6개월~후 3개월) 안의 값만 넣는다. 양도세 기준시가는 stock_basis_income_tax를 쓴다."""
     _chk.supported_year("valuation_date", valuation_date)
     연결 = []
     if incomes:
@@ -12044,23 +11684,19 @@ def official_property_price(address: Annotated[str, Field(description="지번 �
 @mcp.tool(annotations=CALC)
 @_guard
 def residential_property_tax(
-    year: Annotated[int, Field(description="재산세 과세연도(6월 1일 기준, 지원 2021~2029년)")],
+    year: Annotated[int, Field(description="6월 1일 기준 과세연도(2021~2029)")],
     official_price: Annotated[int, Field(description="해당 주택 전체 공시가격(원), official_property_price로 조회 가능", gt=0)],
     one_household_one_home: Annotated[bool, Field(description="과세기준일 현재 시행령 제110조의2에 따른 1세대 1주택 여부(9억원 초과도 포함)")],
-    taxed_before_2024: Annotated[bool, Field(description="이 주택에 2024년 1월 1일 전에 주택 재산세가 과세된 적이 있는지")],
-    prior_official_price: Annotated[int | None, Field(description="직전 연도 공시가격(원). 직전 연도 공시가격이 없는 주택은 null", gt=0)],
+    taxed_before_2024: Annotated[bool, Field(description="해당 주택에 2024년 전 주택 재산세 과세 이력이 있는지")],
+    prior_official_price: Annotated[int | None, Field(description="직전 연도 공시가격(원), 없으면 null", gt=0)],
     urban_area: Annotated[bool, Field(description="조례상 재산세 도시지역분 적용 대상이면 true(표준 0.14%)")] = False,
     prior_tax_equivalent: Annotated[int | None, Field(description="세부담상한에 쓸 직전 연도 본세 상당액(원, 시행령 제118조)", ge=0)] = None,
     prior_urban_tax_equivalent: Annotated[int | None, Field(description="세부담상한에 쓸 직전 연도 도시지역분 상당액(원, 시행령 제118조)", ge=0)] = None,
     july_lump_sum: Annotated[bool, Field(description="조례에 따라 20만원 이하 재산세를 7월에 한꺼번에 부과하면 true")] = False,
 ) -> dict:
     """Residential property tax for one ordinary home (주택 재산세).
-    언제: 공시가격으로 주택 재산세 본세, 도시지역분과 지방교육세를 계산할 때.
-    입력: year, official_price, one_household_one_home, taxed_before_2024, prior_official_price.
-    2021~2023년에는 과세표준상한이 없습니다. 본세 확정에는 prior_tax_equivalent가 필요하며
-    도시지역분도 계산하면 prior_urban_tax_equivalent를 함께 입력합니다. 2024년부터는 경과조치 대상에 이 입력을 사용합니다.
-    결과: 공정시장가액비율, 과세표준상한, 특례세율, 종전 세부담상한, 연간 세액과 7·9월 안분·분할납부, 근거 조문.
-    2027~2029년은 법령 확인 기준일까지 공포된 규정 기준입니다."""
+    언제: 6월 1일 공시가격으로 일반 주택 재산세·도시지역분·지방교육세를 구할 때.
+    입력: 2021~2023년과 2024년 이후 경과조치 대상은 직전 연도 본세·도시지역분 상당액이 필요하다. 2027~2029년은 확인일까지 공포된 규정 기준이다."""
     return PT.residential_property_tax(
         year, official_price, one_household_one_home, taxed_before_2024, prior_official_price,
         urban_area=urban_area, prior_tax_equivalent=prior_tax_equivalent,
@@ -12097,27 +11733,19 @@ def building_standard_price(year: Annotated[int, Field(description="적용연도
 @mcp.tool(annotations=CALC)
 @_guard
 def registration_license_tax(
-    registration_type: Annotated[str, Field(description="등기 종류. 지원 입력은 도구 설명 참조")],
+    registration_type: Annotated[str, Field(description="소유권 보존, 소유권 이전(유상), 소유권 이전(무상), 소유권 이전(상속), 저당권 설정, 근저당권 설정, 전세권 설정, 가등기, 말소, 단순 변경, 권리금액 변경, 법인 설립, 법인 증자, 비영리법인 설립, 비영리법인 출자·재산 증가, 자산재평가적립금 증자, 면허분, 주민세")],
     as_of: Annotated[str, Field(description="등기일 YYYY-MM-DD. 2027년은 부동산 저당권·근저당권·전세권 설정, 가등기, 과세 대상 말소만 지원")],
     tax_base: Annotated[int | None, Field(description="건당 과세표준(원). 채권금액, 전세금, 부동산 가액, 납입 자본금 또는 증자액", ge=0)] = None,
-    count: Annotated[int, Field(description="같은 종류와 과세표준을 가진 독립 과세 건수. 동일 채권의 공동담보 저당권은 제25조제1항제17호에 따라 한 건", ge=1)] = 1,
+    count: Annotated[int, Field(description="종류·과표가 같은 독립 과세 건수. 같은 채권의 공동담보 저당권은 1건", ge=1)] = 1,
     metro_area: Annotated[bool | None, Field(description="법인 등기 소재지가 법령상 대도시인지 확인한 값")] = None,
     exempt_industry: Annotated[bool | None, Field(description="지방세법 시행령 제44조의 중과 제외 업종 여부를 확인한 값")] = None,
     within_metro_five_years: Annotated[bool | None, Field(description="설립·휴면법인 인수·대도시 전입 후 5년 이내 증자 여부를 확인한 값")] = None,
-    taxable_ownership: Annotated[bool | None, Field(description="소유권 등기가 지방세법 제23조제1호의 등록면허세 과세대상인지 확인한 값")] = None,
-    housing_acquisition_rate_bps: Annotated[int | None, Field(description="유상 이전 시 제11조제1항제8호에 따른 확인된 주택 취득세율(1%는 100). 해당 없으면 0", ge=0, le=300)] = None,
+    taxable_ownership: Annotated[bool | None, Field(description="소유권 등기의 등록면허세 과세대상 여부(지방세법 제23조제1호)")] = None,
+    housing_acquisition_rate_bps: Annotated[int | None, Field(description="유상 이전 주택의 확인된 취득세율(제11조제1항제8호, 1%=100, 해당 없음=0)", ge=0, le=300)] = None,
 ) -> dict:
     """Registration license tax and local education tax for real estate and corporations (등록면허세 등록분·지방교육세).
-    언제: 근저당권 설정·말소, 부동산 등기, 법인 설립·증자의 건당 표준세액과 합계를 구할 때.
-    입력: registration_type은 소유권 보존, 소유권 이전(유상), 소유권 이전(무상), 소유권 이전(상속),
-    저당권 설정, 근저당권 설정, 전세권 설정, 가등기, 말소, 단순 변경, 권리금액 변경,
-    법인 설립, 법인 증자, 비영리법인 설립, 비영리법인 출자·재산 증가, 자산재평가적립금 증자, 면허분, 주민세.
-    말소·단순 변경은 부동산 등기이며, 권리금액 변경은 과세 구분 판정이 필요하다.
-    as_of는 등기일, tax_base는 건당 과세표준, count는 독립 과세 건수다. 근저당권은 등록되는 채권최고액을 입력한다.
-    법인 등기의 법정 요건은 metro_area, exempt_industry, within_metro_five_years에, 소유권 등기 요건은
-    taxable_ownership과 housing_acquisition_rate_bps에 확인된 값을 넣는다.
-    결과: 세목별 원 단위 세액 합계, 최저세액 적용 여부, 중과 배수와 근거 조문. 미확정 요건은 판정 필요.
-    표준세율 기준이며 별도 감면·시행령 제45조 특례·사후 추징·조례 가감 및 납부 단계 끝수는 적용 범위 밖이다."""
+    언제: 부동산 등기(근저당권 설정·말소 등)와 법인 설립·증자의 등록면허세 등록분·지방교육세를 계산할 때.
+    입력: 2026·2027년 등기일 기준 건당 과세표준과 독립 과세 건수를 넣는다. 근저당권은 채권최고액 기준. 2027년은 일부 부동산 등기만 지원한다. 감면·조례 가감·시행령 제45조 특례·추징은 별도다."""
     return RL.calculate(
         registration_type, as_of, tax_base, count, metro_area, exempt_industry,
         within_metro_five_years, taxable_ownership, housing_acquisition_rate_bps,
@@ -12127,24 +11755,22 @@ def registration_license_tax(
 @mcp.tool(annotations=CALC)
 @_guard
 def vehicle_acquisition_tax(
-        acquired_on: Annotated[str, Field(description="법정 취득일(YYYY-MM-DD, 2026년 지원). 지방세법 시행령 제20조 기준")],
+        acquired_on: Annotated[str, Field(description="법정 취득일 YYYY-MM-DD(2026년, 지방세법 시행령 제20조)")],
         cause: Annotated[str, Field(description="취득 원인. 표준 계산 지원 값은 '매매'")],
         vehicle_type: Annotated[str, Field(description="자동차관리법에 따라 등록하는 차량의 종류. '승용', '경형 승용', '기타 자동차', '경형 기타 자동차'. 기타 자동차에서 이륜·건설기계는 제외")],
-        use: Annotated[str, Field(description="지방세법 시행령 제23조에 따라 확인한 '비영업용' 또는 '영업용'. 영업용은 운수사업 면허·등록을 받아 일반 수요에 제공하는 용도")],
-        acquisition_price: Annotated[int | None, Field(description="신고할 사실상취득가격(원). 취득 전 직접비용과 해당 간접비용을 포함하고 부가가치세 등 제외 비용은 뺀 금액", ge=0, strict=True)] = None,
+        use: Annotated[str, Field(description="비영업용·영업용. 영업용은 운수사업 면허·등록을 받아 일반 수요에 제공하는 용도")],
+        acquisition_price: Annotated[int | None, Field(description="사실상취득가격(원). 취득 전 직접·해당 간접비용 포함, 부가세 등 제외", ge=0, strict=True)] = None,
         standard_value: Annotated[int | None, Field(description="취득 당시 해당 차량의 시가표준액(원)", ge=0, strict=True)] = None,
-        price_basis: Annotated[str | None, Field(description="사실상취득가격 확인 근거. 예를 들어 매매계약서 및 취득비용 명세")] = None,
-        standard_value_basis: Annotated[str | None, Field(description="시가표준액의 확인 근거. 예를 들어 관할 지자체의 해당 연도 차량 시가표준액 조회")] = None,
-        price_reported: Annotated[bool | None, Field(description="신고할 사실상취득가격을 주면 생략 가능. 신고 또는 신고가액 표시가 실제로 없으면 false")] = None,
-        standard_case: Annotated[bool | None, Field(description="국내 일반 매매이고 연부, 취득가격 특례, 특수관계 거래, 임시운행허가, 시설대여·명의 특례, 비과세·감면(별도 입력한 다자녀 감면 제외), 중과 또는 조례 가감이 없음을 확인하면 true. 해당하면 false")] = None,
-        confirmed_family_relief: Annotated[Literal["2자녀", "3자녀 이상", "미확인"] | None, Field(description="조문 MCP에서 지방세특례제한법 제22조의2제1항·제2항의 적용을 확인한 구분. 감면 미신청은 생략")] = None,
+        price_basis: Annotated[str | None, Field(description="신고 취득가격의 확인 근거(계약서·취득비용 명세 등)")] = None,
+        standard_value_basis: Annotated[str | None, Field(description="취득연도 차량 시가표준액의 확인 근거")] = None,
+        price_reported: Annotated[bool | None, Field(description="신고 또는 신고가액 표시가 없으면 false. 사실상취득가격 입력 시 생략 가능")] = None,
+        standard_case: Annotated[bool | None, Field(description="국내 일반 매매로 연부·취득가 특례·특수관계·임시운행·시설대여·명의 특례·비과세·감면·중과·조례 가감이 없으면 true(별도 입력한 다자녀 감면 제외)")] = None,
+        confirmed_family_relief: Annotated[Literal["2자녀", "3자녀 이상", "미확인"] | None, Field(description="취득일 기준 지방세특례제한법 제22조의2제1·2항상 확인된 다자녀 감면 구분. 미신청 시 생략")] = None,
         relief_vehicle_class: Annotated[Literal["그 밖의 승용", "7~10인승 승용", "15인승 이하 승합", "1톤 이하 화물"] | None, Field(description="감면 신청 시 확인한 법정 차종. 그 밖의 승용은 7~10인승 외 승용차")] = None,
 ) -> dict:
     """Vehicle acquisition tax for a standard sale (2026년 차량·자동차 취득세).
-    언제: 자동차 매매로 취득할 때 사실상취득가격과 시가표준액을 비교해 과세표준과 표준세율을 적용한다.
-    입력: 취득일, 취득 원인, 차종, 용도, 신고가액·시가표준액과 확인 근거, 일반 매매 요건 확인.
-    결과: 채택한 가액과 근거, 취득세, 지방교육세·농어촌특별세 적용 여부, 끝수 처리 후 납부 합계, 적용 시행구간.
-    일반 매매 요건과 시가표준액을 확인하고, 신고가액이 있으면 그 금액과 근거도 입력한다. 다자녀 감면은 조문 MCP에서 요건과 차종을 확인한 뒤 입력하면 감면 전후 세액을 비교한다."""
+    언제: 2026년 자동차 일반 매매 취득세와 확인된 다자녀 감면 전후 세액을 구할 때.
+    입력: 시가표준액과 근거는 필수이며 신고가액이 있으면 실제 취득가격과 근거도 넣는다. 감면은 확인한 법정 차종과 요건을 입력한다."""
     return VA.calculate(
         _chk.to_date("acquired_on", acquired_on), cause, vehicle_type, use, acquisition_price,
         standard_value, price_basis, standard_value_basis, price_reported, standard_case,
@@ -12158,14 +11784,12 @@ def vehicle_ownership_tax(
         year: Annotated[int, Field(description="과세연도(2026·2027년 지원, 연납은 2026년)")],
         displacement_cc: Annotated[int | None, Field(description="배기량(cc). 전기 승용차는 생략 또는 0", ge=0)] = None,
         electric: Annotated[bool, Field(description="전기 승용차 여부")] = False,
-        age_start_on: Annotated[str | None, Field(description="자동차관리법 시행령 제3조에 따른 차령기산일(YYYY-MM-DD). 배기량 기준 차량에 필수")] = None,
-        prepay_month: Annotated[Literal[1, 3, 6, 9] | None, Field(description="연납 신고납부월(1·3·6·9월). 생략하면 공제 전 세액 계산")] = None,
+        age_start_on: Annotated[str | None, Field(description="배기량 차량의 법정 차령기산일 YYYY-MM-DD(자동차관리법 시행령 제3조)")] = None,
+        prepay_month: Annotated[Literal[1, 3, 6, 9] | None, Field(description="연납 신고납부월. 생략 시 공제 전 세액")] = None,
 ) -> dict:
     """Annual vehicle ownership tax for non-commercial passenger cars (비영업용 승용 자동차세).
-    언제: 배기량 기준 차량 또는 전기 승용차의 자동차세, 지방교육세, 연납 공제액을 계산할 때.
-    입력: 과세연도 → year, 배기량 → displacement_cc, 차령기산일 → age_start_on, 전기차 → electric, 연납월 → prepay_month.
-    결과: 기분별 경감률·세액, 지방교육세와 공제 전후 연간 합계, 계산식, 근거 조문.
-    연중 계속 소유 기준이며 신규·이전·말소 일할 부과·환급은 적용 범위 밖이다."""
+    언제: 2026·2027년 연중 보유한 비영업용 승용차의 자동차세·지방교육세를 계산할 때.
+    입력: 배기량 차량은 cc·차령기산일, 전기차는 electric을 넣는다. 연납 공제는 2026년만, 신규·이전·말소는 vehicle_tax_proration을 쓴다."""
     age_start = _chk.to_date("age_start_on", age_start_on) if age_start_on is not None else None
     return VT.vehicle_tax(year, electric, displacement_cc, age_start, prepay_month)
 
@@ -12417,26 +12041,8 @@ def corporate_filing_obligations(
     third_party_intangibles: Annotated[int, Field(description="국외특수관계 없는 자와의 국제거래 중 무형자산거래 금액(원, 기본 0) — 2023년 이후 개시 과세연도의 같은 가목(전체 10억)에만 더함", ge=0)] = 0,
 ) -> dict:
     """External audit and external tax adjustment obligations plus transfer pricing filing duties (외부감사·외부세무조정 의무).
-    외부감사(외감법 제4조)·외부세무조정(법인세법 제60조제9항)·국제거래 자료 제출 의무(국조법 제16조·제34조·제36조·제58조) 판정.
-    언제: 법인 사업연도 종료 후 외부감사 대상 여부, 외부세무조정(세무대리인 조정) 의무, 국제거래명세서·요약손익계산서·
-    정상가격산출방법신고서·국제거래정보통합보고서·해외직접투자명세서 제출 의무를 한 번에 판정할 때.
-    입력: year — 사업연도(2016~2026, 개시일이 속하는 해). corp_type — '주식회사'|'유한회사'(기본 주식회사).
-      사업연도 개시일·종료일 → fy_start·fy_end(선택, 사업연도가 역년과 다를 때).
-      수익·자산·부채·종업원 → revenue·revenue_prev·assets·liabilities·employees.
-      유한회사 사원 수 → members(선택). 설립일 → established_on(선택).
-      외국자회사·국외사업장·특례·준비금·결정경정·합병분할·해외직접투자 → 각 bool.
-      국외특수관계인 거래 합계·상대방별 최대 → related_goods/services/intangibles, party_max_goods/services/intangibles.
-      국외특수관계 없는 자와의 국제거래 금액 → third_party_goods/services/intangibles(선택 — 정상가격 산출방법 신고서 면제 가목의 전체 금액에만 더함, 사전-2022-법규국조-0527).
-    결과: 외부감사는 대상 여부·충족조건, 외부세무조정은 대상 여부·사유(제1~7호) 목록,
-      국제거래명세서·요약손익계산서·정상가격산출방법신고서·국제거래정보통합보고서 각각 대상 여부,
-      해외직접투자명세는 대상 여부·기한. 판단·근거.
-    연도별 기준:
-      외부감사 — 2019.10.31. 이전 개시 사업연도(fy_start, 없으면 역년) 구 기준: 자산 120억 / 상장 / 부채 70억+자산 70억 / 종업원 300명+자산 70억, 주식회사만.
-        2020년부터 자산 또는 매출 500억, 4개(자산 120억·부채 70억·매출 100억·종업원 100명) 중 2개(유한회사 5개 중 3개). 값은 모두 직전 사업연도 기준.
-      국제거래명세서 — 2022년까지 국외특수관계인 거래가 있으면 제출, 2023년부터 재화 5억·용역 1억·무형 1억 모두 이하면 면제.
-      요약손익계산서·정상가격 산출방법 신고서 — 2022년까지 재화·용역 금액만, 2023년부터 무형자산 금액 포함.
-      해외현지법인 명세서등·국제거래명세서 기한 — 사업연도 종료일이 속하는 달의 말일부터 6개월. 2021.1.1. 전 개시 사업연도는 종전 기한(법인세 신고기한)이
-        2021.1.1. 현재 지나지 않았을 때만 6개월, 지났으면 종전 기한(법률 제17651호 부칙 제5조·제17조·제23조·제28조). 12월 결산이면 2019 사업연도까지 3.31., 2020 사업연도부터 6.30."""
+    언제: 법인의 외부감사·외부세무조정·국제거래 및 해외투자 자료 제출 의무를 함께 확인할 때.
+    입력: 2016~2026년 개시 사업연도. 외부감사 규모는 직전 연도 기준이며 2019.10.31. 전 개시분은 구 기준이다. 비역년은 개시·종료일을 넣고 국제거래는 2023년부터 무형자산을 별도 구분한다."""
     r = C.corporate_filing_obligations({
         "year": year, "corp_type": corp_type,
         "revenue": revenue, "revenue_prev": revenue_prev,
@@ -12479,32 +12085,8 @@ def foreign_exchange_reporting(
     largest_shareholder: Annotated[bool | None, Field(description="유보금증자에서 거주자가 그 외국법인의 최대주주인지 — 2019.5.2.까지는 최대주주가 아닌 경우만 사후보고")] = None,
 ) -> dict:
     """Overseas direct investment foreign exchange reporting, post-reporting and liquidation (해외직접투자 외국환 신고).
-    해외직접투자 외국환 신고·사후보고·청산 판정. 해외법인 설립·대여·증자·청산 시 외국환거래법 의무와 세무(국조법 §58, 법인세 손금) 연결을 함께 본다.
-
-    언제: 해외법인 신설출자·증자·지분양수·금전대여·임원파견·지점설치·지분매각·청산·내용변경 이벤트의 해외직접투자 해당 여부,
-    신고(사전신고/사후보고) 구분·기한·기관·첨부서류, 사후관리 보고서 일정(외화증권취득·송금·연간사업실적·청산·지분매각 등),
-    국조법 제58조 해외직접투자명세 제출 기한을 한 번에 판정할 때.
-
-    입력: event — 반드시 허용값 중 하나. ownership_ratio_after — 출자 후 소유 비율(소수, 지분 10%↑면 해외직접투자).
-      loan_term_months — 금전대여 기간(개월, 기투자 법인 + 12개월↑면 해외직접투자).
-      amount_usd — 이번 건 금액(USD). cumulative_usd — 누적 투자금액 합계(USD, 기본 amount_usd).
-      main_bank_type — 신고기관(주채권은행/여신최다은행/지정은행, 기본 지정은행).
-      financial_business — 금융·보험업 여부(기본 False, 해당 시 제9-10조 별도 안내).
-      event_date — 이벤트 날짜(YYYY-MM-DD, 필수). fiscal_year_end — 사업연도 종료일(YYYY-MM-DD, 선택 시 event_date 연도 12-31).
-      counterparty_resident — 지분양수·지분매각 상대가 거주자면 사후보고/지분매각보고 3개월 적용.
-      paid_in — 납입·대여 실행 여부(기본 True, False면 외화증권취득보고서 미생성).
-      recovered_usd — 청산 시 회수액(USD, 선택).
-
-    날짜별 규정(외국환거래규정 제9-5조·제9-9조, event_date 2016~2026만 지원):
-      유보금증자 사후보고 — 2019.5.2.까지 최대주주 아닌 경우만(largest_shareholder), 2023.7.3.까지 기한 규정 없음, 2023.7.4.부터 3개월.
-      거주자로부터 지분양수 — 2023.7.3.까지 사전신고, 2023.7.4.부터 3개월 사후보고.
-      누적 50만불 이내 — 2023.7.3.까지 1개월 사후보고, 2025.2.9.까지 3개월, 2025.2.10. 삭제.
-      내용변경 — 2017년까지 변경신고(사전), 2018.1.1.부터 3개월, 2023.7.4.부터 회계기간 종료 후 5월. 지분매각(거주자에게) — 2018.1.1. 즉시, 2021.6.18. 7영업일, 2022.1.3.부터 3개월.
-      연간사업실적보고서 — 면제 가능·투자현황표 갈음 기준 50만·100만불(2018년까지) → 100만·200만불(2019.1.1.) → 200만·300만불(2022.1.3.) → 300만불 초과만 대상(2025.2.10.).
-
-    결과: 해외직접투자_해당(bool), 사유, 신고({구분:'사전신고'|'사후보고'|'해당없음', 기관, 기한, 서류:[...], 비고?}),
-      사후관리([{보고서, 기한|'즉시'|'대상 아님', 근거}]), 세무({해외직접투자명세_기한, 안내:[...]}).
-    판단·근거·주의 포함."""
+    언제: 해외직접투자 출자·대여·지분양수·매각·청산 등 사건별 외국환 신고와 사후보고 기한을 구할 때.
+    입력: 사건일(2016~2026), 투자 후 지분율, 거래·누적 금액(미 달러)을 넣는다. 거래일에 따라 사전·사후 신고와 금액 기준이 달라진다."""
     # 허용값 검증 — 엔진의 목록을 그대로 씀(중복 정의 금지)
     if event not in F._EVENT_TYPES:
         return {"error": "입력 확인 필요 — 계산하지 않음",
@@ -12659,33 +12241,8 @@ def cfc_deemed_dividend(
                                                                "2022 사업연도부터는 영 제61조제1항 3년 연평균으로 판정해 쓰지 않음")] = None,
 ) -> dict:
     """CFC deemed dividend of retained earnings of low-tax foreign subsidiaries (특정외국법인 배당간주).
-    특정외국법인 유보소득 배당간주액 — 저세율국 자회사가 배당하지 않고 쌓아 둔 이익을 내국인 주주가 배당받은 것으로 보는 금액(국제조세조정에 관한 법률 제27조~제31조).
-
-    언제: 해외 지주회사·페이퍼컴퍼니·저세율국 자회사의 유보소득이 합산과세 대상인지와 배당간주금액을 계산할 때.
-    연도: 2016~2026 사업연도. 저세율 기준은 2021년까지 15%, 2022년 17.5%, 2023~2025년 16.8%, 2026년 17.5%(법인세 최고세율의 70%)이고,
-    근거 조문 번호(2019년까지 구 법 제17조~제19조, 2020년 제17조~제17조의3, 2021년부터 제27조~)와 수동소득 범위도 연도에 맞춰 낸다.
-    입력:
-      year — 특정외국법인 사업연도 개시일이 속하는 연도(2016~2026).
-      pretax_incomes — 최근 3개 사업연도 이내 조정 후 세전이익(원) 목록(1~3개, 음수=0으로 봄).
-      taxes_paid — 같은 길이 실제 부담 세액(원, 0 이상).
-      ownership_chains — 내국인에서 특정외국법인까지 단계별 보유비율 목록의 목록(곱의 합 = 보유비율).
-      ownership_with_related_ratio — 10% 판정용 비율(특수관계인 직접 보유 포함, 없으면 보유비율과 같음).
-      related_party — 특수관계 요건(법 제27조2호) 기본 True.
-      months — 사업연도 개월 수(1~12, 기본 12).
-      fy_end — 특정외국법인 사업연도 종료일(YYYY-MM-DD, 선택).
-      distributable — dict: unappropriated_retained_earnings 등 키(모두 원, 0 이상, 없으면 0).
-      fixed_facility_active_business — 고정 시설 실질 사업(법 제28조2호) 여부 기본 False.
-      holding_company_exemption — 해외지주회사 예외(법 제28조3호) 여부 기본 False(호출자 판정).
-      listed_industry — 허용 업종명(선택).
-      listed_industry_share / listed_industry_related_share — 그 업종 수입금액·특수관계 비중(선택, 0~1).
-      same_country_unrelated_sales_share — 도매업 같은 국가 비특수관계 판매 비중(선택, 0~1).
-      passive_main_business — 수동소득 주된 사업(법 제29조2호) 여부 기본 False.
-      passive_income / passive_excluded_dividends / total_revenue — 수동소득·배제배당·총수입금액(원, 선택).
-    결과: 특정외국법인_해당·배당간주_적용·적용방식·적용제외_사유·실제발생소득_연평균·실제부담세액_연평균·
-          기준세율_만분율·실제부담세율_만분율·주식보유비율_만분율·배당가능_유보소득·배당간주금액·
-          익금귀속_기준일·익금귀속_과세연도·단계별_계산, 판정 명세서 확인 값(판정보유비율·조정후세전이익_합계·납부세액_합계·실제부담세율·수동소득비율).
-    서식: export_workbook(layout='forms')에서 2021 사업연도부터 별지 제30호서식(갑, 배당간주 적용 때)·제31호서식(갑·을·병)·제32호서식(갑: 해외지주회사, 을: 고정 시설 실질 사업) 틀을 채움 — pretax_incomes·taxes_paid는 첫 값을 해당 사업연도, 다음을 직전·전전 사업연도로 적음.
-    """
+    언제: 저세율국 자회사·해외 지주회사의 유보소득 배당간주액을 구할 때.
+    입력: year는 특정외국법인 사업연도 개시연도(2016~2026). 같은 기간의 조정 후 세전이익과 실제 부담세액을 짝지어 넣고, 특수관계인 포함 판정 지분과 배당 계산 지분을 구분한다."""
     r = CF.cfc_deemed_dividend(
         year=year, pretax_incomes=pretax_incomes, taxes_paid=taxes_paid,
         ownership_chains=ownership_chains,
@@ -12822,21 +12379,8 @@ def overseas_subsidiary_statement(
     provisional: Annotated[bool, Field(description="가결산으로 작성하면 True(확정분이면 False)")] = False,
 ) -> dict:
     """Overseas subsidiary statement and financial status report filing duty (해외현지법인 명세서).
-    해외현지법인 명세서·재무상황표 — 해외직접투자를 한 거주자·내국법인이 내는 해외현지법인 명세서(별지 제47호서식)와 재무상황표(별지 제48호서식)의 제출 대상·기한을 판정하고 재무상황표 금액의 항등식을 확인한다(국제조세조정에 관한 법률 제58조제1항, 시행령 제98조제1항).
-
-    언제: 해외 자회사(해외현지법인)가 있는 법인·개인이 해외현지법인 명세서·재무상황표·손실거래명세서를 내야 하는지와 기한을 볼 때, 재무상황표 금액을 서식(export_workbook)으로 옮기며 합계가 맞는지 확인할 때.
-    입력: 과세기간 개시연도 → year, 제출인 → filer, 종료일 → fy_end, 현지법인 기본사항 → subsidiary, 직접·간접 지분율 → ownership_direct·ownership_indirect,
-      출자금액·대여금 → equity_investment·loan_investment, 특수관계 → related_party, 손실거래금액 → loss_single_year·loss_cumulative_5y,
-      재무상황표 코드별 금액 → financials, 가결산 → provisional.
-    판정: 재무상황표 — 직접 10% 이상이고 투자금액(출자+대여) 1억원 이상(영 제98조제1항제2호가목), 또는 직접·간접 10% 이상이고 특수관계(나목).
-      손실거래명세서 — 나목 해당자 중 손실거래금액이 법인 단일 50억원·5년 누적 100억원(개인 10억원·20억원) 이상(제3호). 2021~2026년 시행본 문언 같음.
-      2016~2020년 개시분: 종전 제출기한(법인 — 사업연도 종료일이 속하는 달의 말일부터 3개월, 개인 — 다음 연도 5.31.)이 2021.1.1. 전에 지났으면 구 법인세법 제121조의2제1항·구 시행령 제164조의2
-      (개인은 구 소득세법 제165조의2·구 시행령 제217조의2)와 구 법인세법 시행규칙 별지 제81호·제82호·제82호의2서식(개인은 구 소득세법 시행규칙 별지 제93호~제95호서식)으로 판정하고, 지나지 않았으면 현행 규정(법률 제17651호 부칙 제28조). 결과의 '적용_규정'에 표시.
-      엑셀 서식 틀: 종전 규정 적용 법인은 구 법인세법 시행규칙 별지 제81호·제82호서식(2014.3.14. 개정본), 2020년까지 개시분 중 현행 규정 적용분은 국조칙 별지 제47호·제48호서식 2021.3.16. 전부개정본(재무상황표는 제출기한이 2022.3.18. 이후면 2022판). 개인의 종전 규정 적용분은 틀 없음.
-      기한 — 종료일이 속하는 달의 말일부터 6개월(법 제58조제1항, 2021.1.1. 시행 법률 제17651호부터).
-    확인: 01 = 14 + 21, 56 = 27 − 30, 57 = 56 − 31, 58 = 57 + 38 − 42, 48 = 58 − 47, 82 = 71 + 76 − 77과 하위 과목 합계(08·14·21·23·27·31·38·42·77) — 식의 코드가 모두 있을 때만, 다르면 '확인 필요'.
-    결과: 명세서_제출대상·재무상황표_제출대상·재무상황표_사유·손실거래명세서_제출대상·제출기한·지분율·투자금액·항등식_확인·항등식_불일치, 판단·주의.
-    범위 밖: 해외영업소 설치현황표·해외부동산 명세서, 과태료 계산, 구 소득세법 시행규칙 별지 제93호·제94호서식 엑셀 틀."""
+    언제: 법인·개인의 해외현지법인 명세서·재무상황표·손실거래명세서 제출 의무와 기한을 확인할 때.
+    입력: 2016~2026년 사업연도와 실제 종료일, 투자비율·금액·손실을 넣는다. 2021년 전 개시분은 종전 제출기한이 2021.1.1. 전에 지났는지도 반영한다. 재무상황표는 서식 코드별 원 단위로 입력한다."""
     from .engine import calc_overseas_sub as OS
     r = OS.statement(year, filer, fy_end, subsidiary, ownership_direct, ownership_indirect, equity_investment,
                      loan_investment, related_party, loss_single_year, loss_cumulative_5y, financials)
@@ -13091,6 +12635,8 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "excel": ["verify_workbook", "export_workbook"], "xlsx": ["verify_workbook", "export_workbook"], "workings": ["verify_workbook", "export_workbook"], "spreadsheet": ["verify_workbook", "export_workbook"],
     "workbook": ["verify_workbook", "export_workbook"], "statutory form": ["export_workbook"], "return form": ["export_workbook"], "검산": ["verify_workbook"], "엑셀 검증": ["verify_workbook", "export_workbook"], "엑셀 대조": ["verify_workbook", "export_workbook"],
     "verify": ["verify_workbook"], "tool check": ["verify_workbook"], "계산 근거": ["verify_workbook", "export_workbook"], "스프레드시트": ["verify_workbook", "export_workbook"], "워크북": ["verify_workbook", "export_workbook"], "신고서 검토": ["return_precheck", "precheck_schema"],
+    "비상장주식 상속": ["unlisted_stock_valuation", "inheritance_tax"],
+    "비상장주식 증여": ["unlisted_stock_valuation", "gift_tax"],
     "국세 우선": ["tax_priority_distribution"], "국세우선권": ["tax_priority_distribution"], "당해세": ["tax_priority_distribution"],
     "법정기일": ["tax_priority_distribution"], "배당표": ["tax_priority_distribution"], "배당 순위": ["tax_priority_distribution"], "매각대금 배분": ["tax_priority_distribution"],
     "경매": ["tax_priority_distribution"], "공매": ["tax_priority_distribution"], "매각대금": ["tax_priority_distribution"],
@@ -13189,25 +12735,22 @@ _TOOL_ALIASES: dict[str, list[str]] = {
 @mcp.tool(annotations=CALC)
 def calc_acquisition_house(
     acquisition_date: Annotated[date | None, Field(description="법정 취득일 YYYY-MM-DD")] = None,
-    acquisition_price: Annotated[int | None, Field(gt=0, description="주택 전체 매매의 지방세법상 취득 당시 가액 겸 과세표준(원)")] = None,
+    acquisition_price: Annotated[int | None, Field(gt=0, description="취득 당시 주택 전체 매매 과세표준(원)")] = None,
     adjusted_area: Annotated[bool | None, Field(description="해당 취득의 중과에 적용되는 조정대상지역 여부")] = None,
-    house_count: Annotated[int | None, Field(ge=1, description="지방세법 제13조의3 및 시행령 제28조의4에 따라 산정한 취득 주택 포함 세대 주택 수")] = None,
+    house_count: Annotated[int | None, Field(ge=1, description="취득 주택 포함 세대 주택 수(지방세법 제13조의3·영 제28조의4)")] = None,
     over_85sqm: Annotated[bool | None, Field(description="주거전용면적 85㎡ 초과 여부")] = None,
-    first_home_eligible: Annotated[bool, Field(description="취득일 적용본의 지방세특례제한법 제36조의3 생애최초 감면 요건을 확인해 충족하면 true")] = False,
-    childbirth_eligible: Annotated[bool, Field(description="취득일 적용본의 지방세특례제한법 제36조의5 출산일·취득시기·거주·1가구 1주택 등 감면 요건을 확인해 충족하면 true")] = False,
+    first_home_eligible: Annotated[bool, Field(description="취득일 기준 지방세특례제한법 제36조의3 생애최초 감면 요건 충족 여부")] = False,
+    childbirth_eligible: Annotated[bool, Field(description="취득일 기준 제36조의5 출산·취득시기·거주·1가구 1주택 요건 충족 여부")] = False,
     acquisition_type: Annotated[Literal["개인 주택 매매", "법인", "상속", "증여", "원시취득", "기타"], Field(description="취득 유형. 부담부증여는 증여로 입력")] = "개인 주택 매매",
-    surcharge_exception: Annotated[bool | None, Field(description="일시적 2주택 또는 중과 제외 주택 해당 여부를 확인했으면 입력. 생략하고 중과 가능성이 있으면 조건별 계산을 반환")] = None,
-    first_home_special: Annotated[bool | None, Field(description="취득일 적용본의 제36조의3제1항제1호 우대 주택 해당 여부. 인구감소지역 등 법정 요건을 확인해 입력")] = None,
+    surcharge_exception: Annotated[bool | None, Field(description="확인된 일시적 2주택·중과 제외 여부. 미확인 시 조건별 계산")] = None,
+    first_home_special: Annotated[bool | None, Field(description="취득일 현재 제36조의3제1항제1호 우대 주택 여부(인구감소지역 등)")] = None,
     rural_exempt: Annotated[bool | None, Field(description="농어촌특별세법 시행령 제4조제5항 서민주택 해당 여부. 생략하면 85㎡ 기준으로 계산")] = None,
-    registration_date: Annotated[date | None, Field(description="등기 신청서 접수일 YYYY-MM-DD. 신고·납부기한 전에 등기하는 경우 입력")] = None,
-    filing_start_date: Annotated[date | None, Field(description="취득일과 다른 법정 신고기한 기산일 YYYY-MM-DD. 지방세법 제20조제1항상 토지거래허가 전 대금 완납 시 허가일 등을 입력")] = None,
+    registration_date: Annotated[date | None, Field(description="기한 전 등기 시 신청서 접수일 YYYY-MM-DD")] = None,
+    filing_start_date: Annotated[date | None, Field(description="취득일과 다른 신고 기산일 YYYY-MM-DD(토지거래허가 전 완납 시 허가일 등)")] = None,
 ) -> dict:
     """Calculate Korean housing acquisition tax on an individual home purchase (주택 매매 취득세).
-    개인 주택 매매의 취득세·지방교육세·농어촌특별세·감면·신고기한을 계산합니다.
-    언제: 2025~2028년 개인의 주택 유상취득. 세율·감면은 취득일 기준, 지방교육세는 표준세율 기준입니다.
-    입력: 취득일, 취득 당시 가액, 조정대상지역 여부, 취득 후 세대 주택 수, 전용면적 85㎡ 초과 여부.
-    결과: 중과 예외 등 추가 확인이 필요하면 조건별 세액을 반환합니다. 법인·상속·증여·원시취득은 지원하지 않습니다.
-    """
+    언제: 2025~2028년 개인 주택 매매 취득세·지방교육세·농어촌특별세와 신고기한을 계산할 때.
+    입력: 취득일 기준 가액·조정대상지역·취득 후 세대 주택 수·전용면적과 확인된 감면 요건을 넣는다. 지방교육세는 표준세율 기준. 법인·상속·증여·원시취득 제외."""
     return AH.calculate(acquisition_type, acquisition_date, acquisition_price, adjusted_area, house_count,
                         over_85sqm, first_home_eligible, childbirth_eligible, surcharge_exception,
                         first_home_special, rural_exempt, registration_date, filing_start_date)
@@ -13272,19 +12815,14 @@ def _en_words(name: str, desc: str) -> tuple[frozenset[str], frozenset[str]]:
 
 @mcp.tool(annotations=CALC)
 @_guard
-def find_tool(query: Annotated[str | None, Field(description="찾는 계산을 평소 말로. 예: '아파트 팔았을 때 양도세', '보험차익으로 산 기계', '접대비 한도', '해산한 법인 청산소득'")] = None,
+def find_tool(query: Annotated[str | None, Field(description="계산할 세목·거래·쟁점(평소 말)")] = None,
               n: Annotated[int, Field(description="돌려줄 도구 수(1~10)", ge=1, le=10)] = 5,
-              keyword: Annotated[str | None, Field(description="query와 같음(korean-tax-mcp find_article과 같은 이름으로 불러도 되게)")] = None,
+              keyword: Annotated[str | None, Field(description="query의 별칭")] = None,
               group: Annotated[str, Field(description="표시할 묶음 이름. 인자 없이 호출하면 묶음 안내. full은 전체, default는 검색만 표시.")] = "") -> dict:
     """Tool finder: find the right tool among Korean tax calculators (계산 도구 찾기).
-    맞는 계산 도구 찾기 — 도구가 많으니, 어떤 도구를 쓸지 모르겠으면 먼저 이걸 부른다.
-    인자 없이 호출하면 세목별 묶음을 안내한다. group으로 묶음을 선택한 뒤 tools/list를 다시 요청하면 입력 스키마가 보인다.
-    Call without arguments for groups, then set group and refresh tools/list. Use full for all tools.
-    언제: 계산 문제를 받았는데 맞는 도구 이름이 바로 떠오르지 않을 때, 또는 '이 계산 도구는 없다'고 판단하기 전에 반드시.
-    입력: 찾는 계산 → query(평소 말, 세목·쟁점·조문 무엇이든), 개수 → n.
-    결과: 후보 도구 목록(이름·한 줄 설명·언제 쓰는지·일치 이유). 후보가 없으면 계산 도구가 없는 것이니 korean-tax-mcp로 조문을 찾는다.
-    엑셀·스프레드시트·계산 근거(excel·xlsx·workings)를 찾는 말이면 결과에 '엑셀 문서' 한 줄 — 직접 짠 뒤 verify_workbook으로 대조(법정서식 엑셀은 export_workbook).
-    메모·의견서·Word(docx) 문서를 찾는 말이면 결과에 '메모 문서' 한 줄 — korean-tax-mcp tax_memo_guide → build_tax_memo(이 서버는 메모를 만들지 않음)."""
+    언제: 도구가 많으니 계산기 이름이 떠오르지 않으면 세목·거래로 검색한다.
+    입력: query로 후보를 찾는다. 인자 없이 묶음을 보고 group으로 선택한 뒤 tools/list를 새로 요청한다. full은 전체 목록이다.
+    Call without arguments for groups, then set group and refresh tools/list."""
     q = (query or keyword or "").strip()
     if group and q:
         return {"error": "검색(query)과 묶음 선택(group)은 한 번에 하나씩 요청하세요."}
@@ -13393,8 +12931,7 @@ def _find_tool(q: str, n: int) -> dict:
     return {"결과": {"후보": out,
                     "안내": "후보의 설명·입력 스키마를 확인한 뒤 호출하세요. 후보에 맞는 도구가 없으면 이 서버에 해당 계산이 없는 것이니 "
                             "조문 계산은 korean-tax-mcp(find_article·law_article)로 근거를 찾아 직접 계산하고 그 사실을 답에 밝히세요.",
-                    "근거 조회": "계산 결과의 '근거'에 적힌 조문(예: 소득세법 제47조①)은 korean-tax-mcp law_article(law_name, article, as_of=귀속연도 말일)로 원문을 확인해 답에 함께 인용하세요. "
-                                "사실관계가 조문의 요건에 맞는지(비과세·공제 요건, 적용 시기)는 도구가 아니라 조문으로 판단합니다.",
+                    "근거 조회": "계산 결과의 '근거'에 적힌 조문은 korean-tax-mcp law_article(law_name, article, as_of=적용 기준일)로 확인하세요.",
                     "근거 서버": _LAW_MCP_HINT},
             "근거": "도구 목록 검색(세무 자문 아님)"}
 
@@ -13416,7 +12953,10 @@ def _desc_parts(lines: list[str]) -> tuple[str, str, str]:
             when_parts.append("언제:" + tail)
             continue
         cur.append(ln)
-    return en, " ".join(ko_parts).strip(), " ".join(when_parts).strip()
+    when = " ".join(when_parts).strip()
+    # 짧은 설명에서는 '언제' 한 문장이 국문 설명을 겸한다.
+    ko = " ".join(ko_parts).strip() or when.removeprefix("언제:").strip()
+    return en, ko, when
 
 
 def _clip_text(text: str, limit: int) -> str:

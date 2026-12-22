@@ -38,15 +38,12 @@ AssetClass = Literal[
 def nonresidential_property_tax(
     year: Annotated[StrictInt, Field(description="과세연도(2026·2027년, 해당 연도 6월 1일 기준)")],
     asset_class: Annotated[AssetClass, Field(description="과세기준일에 확인한 건축물 또는 토지의 법정 과세 구분")],
-    standard_value: Annotated[StrictInt, Field(gt=0, description="시가표준액(원). 상가는 부속토지를 뺀 건물분, 종합·별도합산 토지는 같은 납세자·지자체·과세구분의 합계, 분리과세는 해당 토지 가액")],
-    prior_tax_equivalent: Annotated[StrictInt | None, Field(ge=0, description="시행령 제118조에 따라 확인한 직전 연도 본세 상당액(원). 생략하면 상한 전 산출세액까지만 계산")] = None,
+    standard_value: Annotated[StrictInt, Field(gt=0, description="시가표준액(원). 상가는 건물만, 종합·별도합산 토지는 같은 납세자·지자체·과세구분 합계, 분리과세는 해당 토지 가액")],
+    prior_tax_equivalent: Annotated[StrictInt | None, Field(ge=0, description="직전 연도 본세 상당액(원, 영 제118조). 생략하면 상한 전 세액")] = None,
 ) -> dict:
     """Commercial building and land property tax under Korean standard rates (상가·토지 재산세).
-    언제: 일반 상가 건물분이나 토지의 재산세 본세를 구할 때 사용합니다. 건물과 부속토지는 따로 계산합니다.
-    입력: 과세연도, 제106조에 따라 확인한 과세 구분, 시가표준액, 직전 연도 본세 상당액(선택).
-    분리과세 농지·임야는 제111조제1항제1호다목1)의 전·답·과수원·목장용지 및 임야를 포함합니다.
-    시가표준액에서 과세표준, 적용 구간과 본세를 산출합니다. 도시지역분·부가세목, 감면·조례 특례는 별도입니다.
-    """
+    언제: 2026·2027년 일반 상가 건물분과 토지의 재산세 본세를 각각 계산할 때.
+    입력: 6월 1일 기준 과세 구분과 시가표준액을 넣는다. 건물·부속토지를 나누고 상한 적용 시 직전 본세 상당액을 넣는다. 도시지역분·부가세목·조례 감면 제외."""
     if year not in _RULES:
         return {"error": "2026·2027년분의 상가·토지 재산세만 지원합니다."}
     ratio, burden_ratio, by_asset = _RULES[year]

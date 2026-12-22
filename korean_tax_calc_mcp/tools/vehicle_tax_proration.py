@@ -29,14 +29,11 @@ def vehicle_tax_proration(
     period_tax: Annotated[StrictInt | None, Field(description="과세기간 전체의 기준 본세(원)")] = None,
     paid_tax: Annotated[StrictInt | None, Field(description="같은 정산 건의 기납부 본세(원). 미납이면 0")] = None,
     truncate_unit: Annotated[SkipValidation[int] | None, Field(description="확정된 부과액 버림 단위(1원 또는 10원)")] = None,
-    confirmed_basis: Annotated[str | None, Field(description="조문에서 기간·귀속일·금액·버림 기준을 확인한 근거")] = None,
+    confirmed_basis: Annotated[str | None, Field(description="과세기간·귀속일·본세·버림 단위를 확인한 조문 근거")] = None,
 ) -> dict:
     """Prorate vehicle ownership tax and calculate the amount due or refundable (자동차세 일할 계산).
-    언제: 신규·이전·말소 때 한 소유자의 귀속기간에 대한 자동차세 본세를 정산할 때 사용합니다.
-    입력: 조문에서 확인한 과세기간과 귀속기간의 첫날·끝날, 기간 전체 본세, 기납부 본세, 버림 단위와 근거입니다.
-    첫날과 끝날을 모두 포함합니다. 이전은 양도인과 양수인을 따로 호출하세요.
-    확인하지 못한 입력은 생략하세요. 필요한 항목이 있으면 미확인으로, 계산되면 부과액·추가납부액·환급액을 반환합니다.
-    """
+    언제: 차량 신규·이전·말소 때 소유자별 자동차세 일할 부과·환급액을 구할 때.
+    입력: 확정된 과세·귀속기간은 양 끝날을 포함한다. 전체 기간 본세·기납부 본세·버림 단위와 근거를 넣고 미확인 값은 생략한다. 이전은 양도인·양수인을 따로 계산한다."""
     try:
         return prorate_vehicle_tax(
             year=year, period_start=period_start, period_end=period_end,
