@@ -120,7 +120,7 @@ flowchart LR
 - **선택 키**: `LAW_OC`(세무조사 판정 도구의 법제처 조문 조회), `UPSTAGE_API_KEY`(PDF 표 추출·공시 매출 행 분류), `VWORLD_KEY`(부동산 공시가격 조회), `DART_API_KEY`(국내 비교기업 후보 — [OpenDART](https://opendart.fss.or.kr)에서 본인 키를 무료 발급, 약관상 본인만 사용. 없으면 그 도구만 꺼짐). 키 값은 서버 설정의 `env`에 넣습니다.
 - **파일 경로**: 파일을 읽거나 쓰는 도구(`export_workbook`·`verify_workbook`, PDF 도구, `tp_comparable_screen`의 후보 목록 파일)는 작업 폴더 안의 경로만 받습니다. 작업 폴더는 `KTCM_WORK_DIR`로 정하고, 없으면 서버를 실행한 폴더입니다(그 폴더가 디스크 최상위이면 홈 아래 `korean-tax-calc-mcp`).
 - **원격 실행(HTTP)**: `korean-tax-calc-mcp --http`로 시작하면 `http://127.0.0.1:8001/mcp`에서 받습니다(`--host`·`--port` 또는 `PORT`로 변경). 127.0.0.1·localhost·::1 밖의 주소로 열려면 `KTCM_HTTP_TOKEN`(Bearer 토큰)과 `KTCM_HTTP_HOSTS`(허용 호스트, 쉼표로 구분)가 필요하고, 허용할 Origin은 `KTCM_HTTP_ORIGINS`에 적습니다. HTTP로 연결하면 서버의 파일 경로를 받는 입력은 쓸 수 없습니다.
-- **PDF 읽기 제한 시간**: `KTCM_PDF_PARSE_TIMEOUT`(초, 기본 15). 이 컴퓨터에서 PDF를 읽는 단계(키 없이 하는 텍스트 추출, Document Parse로 보내기 전 점검)에 적용되며, 넘으면 그 PDF 읽기를 멈춥니다. Document Parse 원격 추출 요청에는 이 값이 적용되지 않습니다.
+- **PDF 읽기 제한 시간**: `KTCM_PDF_PARSE_TIMEOUT`(초, 기본 15). 파일을 끝까지 읽어 들인 뒤 이 컴퓨터에서 PDF 내용을 해석하는 단계(키 없이 하는 텍스트 추출, Document Parse로 보내기 전 점검)에 적용되며, 넘으면 그 해석을 멈춥니다. 디스크에서 파일을 읽어 오는 시간과 Document Parse 원격 추출 요청에는 이 값이 적용되지 않습니다.
 
 </details>
 
@@ -669,7 +669,7 @@ Anthropic의 BM25 도구 검색(`tool_search_tool_bm25_20251119`)으로 에이�
 | `tp_comparable_screen` | `screens` | `{"independence_pct": 25, "independence_bvd_reject": ["C", "D", "U"], "loss_years": 2, "loss_action": "exclude", "require_all_years": true, "rnd_max": 0.03, "adv_max": 0.05, "segment_min": 0.75, "special_flags": ["start_up", "bankruptcy", "restructuring", "merger", "delisted"], "outlier_k": 1.5}`, `quartile_method: "excel_inc"` |
 | `kr_comparable_profile_compare` | `rules` | `{"mix_max_diff": 0.2, "coverage_min": 0.8, "coverage_max": 1.2, "ratio_low": 0.5, "ratio_high": 2.0, "ppe_abs_tol": 0.05, "rnd_abs_tol": 0.01, "advert_mult": 2.0, "advert_abs_tol": 0.01, "unknown_review_count": 3, "mix_unverified_review": 0.1}` — 값만 같고, 재고·유형자산 조합(하나만 다르면 사람 확인)은 0.61.0 규칙 |
 
-특수관계 매출·매입 비중 상한(`related_max`·`related_purchase_max`)과 검토선(`related_review`)은 법령·판례상 비교대상의 특수관계 거래 비중 숫자 기준이 없어 0.72.0부터 예시에서도 뺐습니다. 두 도구는 비중을 후보마다 숫자로 보여 줍니다(`탈락_매트릭스`·`최종_비교대상`의 `특수관계_매출%`·`특수관계_매입%`, 비교표의 `특수관계_거래_비중`). 50% 이상 의존을 법정 준용 신호 `[C2]`로 사람 확인에 올리는 것은 `kr_comparable_profile_compare`이고, `tp_comparable_screen`은 상한을 넣지 않으면 비중만 보여 주고 거르지 않습니다. 상한·검토선은 사용자가 직접 넣을 때만 적용합니다.
+특수관계 매출·매입 비중 상한(`related_max`·`related_purchase_max`)과 검토선(`related_review`)은 법령·판례상 비교대상의 특수관계 거래 비중 숫자 기준이 없어 0.72.0부터 예시에서도 뺐습니다. 두 도구는 비중을 후보마다 보여 줍니다(`탈락_매트릭스`·`최종_비교대상`의 `특수관계_매출%`·`특수관계_매입%`, 비교표의 `특수관계_거래_비중`). 특수관계 금액과 나눌 값(매출·매출원가)이 있으면 숫자로, 특수관계 금액이나 나눌 값이 없으면 `null`로 나옵니다. `null`은 자료가 없다는 뜻이고 거래 비중 0%가 아닙니다. 거래가 없음을 확인했으면 금액에 0을 넣어야 0%로 나옵니다. 50% 이상 의존을 법정 준용 신호 `[C2]`로 사람 확인에 올리는 것은 `kr_comparable_profile_compare`이고, `tp_comparable_screen`은 상한을 넣지 않으면 비중만 보여 주고 거르지 않습니다. `kr_comparable_profile_compare`에서는 제외 사유(`[M1]`·`[K3]`·`[K4]`·`[I1]`)가 `[C2]`보다 앞섭니다. 제외 사유가 함께 있으면 종합은 '제외 후보'가 되고, `[C2]`는 `사유`에 남지만 그 후보는 `사람_확인_목록`에 들어가지 않고 `manual_decisions_초안`으로 갑니다. 특수관계 의존 후보를 빠짐없이 찾으려면 `사람_확인_목록`만 보지 말고 비교표의 `사유`에서 `[C2]`를 찾습니다. 상한·검토선은 사용자가 직접 넣을 때만 적용합니다.
 
 </details>
 
