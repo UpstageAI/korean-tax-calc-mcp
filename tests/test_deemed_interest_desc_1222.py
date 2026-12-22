@@ -9,8 +9,9 @@ from tests._helpers import call
 
 
 def _input_line() -> str:
+    # 도구 설명은 docstring 그대로라 둘째 줄부터 들여쓰기가 붙는다 — 앞 공백을 떼고 찾는다
     desc = mcp._tool_manager._tools["deemed_interest"].description
-    return next(ln for ln in desc.splitlines() if ln.startswith("입력:"))
+    return next(s for s in (ln.strip() for ln in desc.splitlines()) if s.startswith("입력:"))
 
 
 def _split_foreign(line: str) -> tuple[str, str]:
