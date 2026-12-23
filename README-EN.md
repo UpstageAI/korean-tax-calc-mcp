@@ -138,7 +138,7 @@ The two profiles are `default` (finder only) and `full` (all tools).
 <summary><b>How it works in detail — 5 steps</b></summary>
 
 1. **Check input** — if a field is unknown or missing, it does not calculate and says what is needed.
-2. **Values for that year** — rates and limits come from year tables in code (corporate and income tax 2016–2026, VAT 2016 H1–2026 H2); item-level criteria come from `facts_vocab.json` (each item with its periods and statutory basis). The tables were checked against each year's statute and addenda.
+2. **Values for that year** — rates and limits come from year tables in code (corporate and income tax 2016–2026, VAT 2016 H1–2026 H2); item-level criteria come from `facts_vocab.json` (each item with its statutory basis). The tables were checked against each year's statute and addenda.
 3. **Calculate** — in the order of the statute, e.g. tax base → that year's brackets → tax.
 4. **Adjustment items** — adjustment tools return the adjustment type and amount, the income disposition (reserve, bonus, other outflow; provisional reserve for cross-border adjustments) and the statutory basis. These items go straight into the aggregation tools.
 5. **Aggregation and forms** — `income_adjustment_total` for corporate tax, `vat_return_general` for VAT and `withholding_return` for withholding tax collect the figures in form order, and `export_workbook` re-runs the same calls to build a review workbook.
@@ -232,7 +232,7 @@ Example questions:
 
 Workings and report workbooks are **built by the AI itself** — layout, sheets and names are free, organised around the reader's questions with only the lines that matter. Every amount comes from a calculation tool call, and after saving, `verify_workbook` checks the amount cells. Amounts that were not checked are disclosed to the user.
 
-- **`verify_workbook`** — every calculation result carries a short `호출_id` (call id, e.g. `c7`). A check of `{cell: "Sheet!B9", call: "c7"}` compares the cell with that call's result and returns match / mismatch and the amounts no check covers. The original is untouched; the copy gets a check sheet.
+- **`verify_workbook`** — compares cells with calculation tool call results and returns match / mismatch and the amounts no check covers. The original is untouched; the copy gets a check sheet.
 - **`export_workbook`** builds Korean statutory return forms (별지 서식) in Excel — filing forms with fixed box numbers and wording. It is not needed for a general workings workbook. Its optional inputs (`scenarios`, `sources`, `issues`, `actions`, `key_figures`, `extra_sheets`, `labels`, `detail`) remain for when a standard-layout workings file is wanted.
 
 The forms `export_workbook` produces:
@@ -531,9 +531,8 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 - **Years**: corporate tax FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2; penalties and limitation periods follow current law. Other years stop with an error.
 - **Local taxes and the housing comprehensive real estate holding tax**: supported years differ by tool. See [local tax years](docs/local-tax-years.md) (in Korean) for acquisition dates and tax years, and `local_comprehensive_income_tax` (2021–2026) for individual local income tax on global income.
 
-When a case is out of scope, the tool stops with an error or flags "확인 필요 (check needed)" in its result. The exact conditions and reasons are in that result and in each tool's description.
+For cases out of scope, the exact conditions and reasons are in the result and in each tool's description.
 
-- The calculation tools do not decide facts such as the number of houses or business relevance themselves; they compute from the values you enter.
 - There is no tool for the corporate local income tax return. For mergers and splits there is only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`).
 
 </details>
@@ -548,7 +547,7 @@ When a case is out of scope, the tool stops with an error or flags "확인 필�
 | Official forms | cell layout, line numbers and instructions for form templates | form PDFs on law.go.kr |
 | NTS rulings and tribunal decisions | points the statute alone does not settle, cited by document number in the output | summary and full text on taxlaw.nts.go.kr |
 | NTS filing guides | e.g. the formula for deemed gifts from related-party transactions | the published guide |
-| Fact vocabulary (`facts_vocab.json`) | criteria, periods, statutory basis and aliases for each item | bundled after checking against the statute |
+| Fact vocabulary (`facts_vocab.json`) | criteria and statutory basis for each item | bundled after checking against the statute |
 | KRX and VWORLD public data | listed share prices, official land and housing prices | per call |
 | Foreign Exchange Transactions Regulation | outbound investment filing and follow-up reports | all editions 2015–2026 |
 
