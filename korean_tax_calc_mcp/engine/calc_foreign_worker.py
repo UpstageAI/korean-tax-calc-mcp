@@ -40,6 +40,7 @@ from datetime import date
 from fractions import Fraction
 
 from . import calc_income as I
+from . import verified2027 as V27
 
 # ── 제18조의2 연도표(연말 시행본 문언) ──────────────────────────────────────────
 # start_deadline: 본문 '○○년 12월 31일 이전에 국내에서 최초로 근로를 제공하기 시작하는 경우'(None = 문언에 없음)
@@ -68,14 +69,35 @@ FLAT_TEXT = {
            "law": "법률 제19936호(2023.12.31.) — 2025.11.11. 시행본"},
     2026: {"rate": 19, "start_deadline": date(2026, 12, 31), "period": 20, "tax_year_limit": None, "welfare_kept": True,
            "law": "법률 제19936호(2023.12.31.) — 2026.09.18. 시행본"},
+    # 2027: 법률 제22152호(2026.12.22. 공포, 2027.1.1. 시행) — 제2항·제4항 세율 100분의 19 → 100분의 21, 시작 기한 2026.12.31. → 2029.12.31.
+    # 부칙 제43조: 이 법 시행 전에 발생한 근로소득은 종전 규정(19%). 기간 20년·제3항(사택 제공 이익 비과세 유지)은 그대로.
+    2027: {"rate": 21, "start_deadline": date(2029, 12, 31), "period": 20, "tax_year_limit": None, "welfare_kept": True,
+           "law": "법률 제22152호(2026.12.22.) — 2027.01.01. 시행본"},
 }
+
+# 2027 귀속 대조 기록(대조일은 verified2027). 누진세율 비교에 쓰는 소득세법 조문은 법률 제22151호가 바꾸지 않았다:
+# 제47조(근로소득공제)·제55조(세율)·제59조(근로소득세액공제)·제59조의5(감면세액 계산)는 그대로, 제50조는 제1항제2호·제3호(배우자·부양가족
+# 소득 요건)만, 제59조의4는 제3항제1호라목(교육비)만 바뀌어 본인 기본공제 150만원(제1항제1호)·표준세액공제 13만원(제9항)은 같다.
+NOTE_2027 = [
+    "2027 귀속 단일세율 21%·최초 근로 시작 기한 2029.12.31.: 조세특례제한법 제18조의2제2항·제4항(법률 제22152호, 2026.12.22. 공포) — "
+    "부칙 제43조: 2027.1.1. 전에 발생한 근로소득은 종전 19%",
+    V27.same("소득세법", "제47조·제55조·제59조·제59조의5, 제50조제1항제1호, 제59조의4제9항"),
+    V27.same("지방세특례제한법", "제106조·제106조의2"),
+    V27.LIMIT,
+]
+
+
+def income_year(year: int) -> int:
+    """소득세 엔진(calc_income)에 넘길 연도. 2027 귀속은 누진세율 비교에 쓰는 조문이 2026과 같아(NOTE_2027) 2026 표를 쓴다 —
+    calc_income의 연도표 자체는 다른 공제·세액공제 조문(제50조제1항제2호·제3호, 제52조, 제59조의2~제59조의4 등)이 2027 귀속부터 바뀌어 아직 2026까지다."""
+    return 2026 if year == 2027 else year
 
 PRE2014 = date(2014, 1, 1)
 
 
 def _year_ok(year: int):
     if year not in FLAT_TEXT:
-        raise ValueError(f"귀속연도 {year} — 2016~2026만 지원")
+        raise ValueError(f"귀속연도 {year} — 2016~2027만 지원(2028 귀속은 대조 전)")
 
 
 def add_years(d: date, n: int) -> date:
@@ -153,8 +175,10 @@ def flat_eligibility(year: int, first_work_date: date, *, regional_hq: bool = Fa
             reasons.append(f"최초 근로일 {first_work_date}부터 {t['period']}년 이내에 끝나는 과세기간(~{last}년) 경과")
     if year <= 2016:
         basis.append("세율 17%(2016 시행본)")
-    else:
+    elif year <= 2026:
         basis.append("세율 19%(법률 제14390호, 부칙 제10조제3항: 2017.1.1. 전 발생 소득은 17%)")
+    else:
+        basis.append("세율 21%(법률 제22152호, 부칙 제43조: 2027.1.1. 전 발생 근로소득은 19%)")
     return {"가능": not reasons, "사유": reasons, "주의": notes, "기산일": start.isoformat(), "마지막연도": last,
             "세율": rate, "근거": basis, "시행본": t["law"]}
 
@@ -177,13 +201,15 @@ def flat_tax(year: int, taxable_pay: int, nontaxable_pay: int = 0, housing_benef
 
 def progressive_tax(year: int, gross_pay: int, tax_base: int | None = None, other_credits: int | None = None) -> dict:
     """일반 누진세율 — wage_income_tax와 같은 엔진(소득세법 제47조①·제55조·제59조·제59조의4⑨)."""
-    ded = I.earned_deduction(gross_pay, year)
+    _year_ok(year)
+    iy = income_year(year)
+    ded = I.earned_deduction(gross_pay, iy)
     income_amt = max(0, gross_pay - ded)
     assumed = tax_base is None
     if assumed:
         tax_base = max(0, income_amt - 1_500_000)
-    t = I.income_tax(tax_base, year)
-    credit = I.earned_tax_credit(t, gross_pay, year=year)
+    t = I.income_tax(tax_base, iy)
+    credit = I.earned_tax_credit(t, gross_pay, year=iy)
     if other_credits is None:
         others = min(130_000, max(0, t - credit)) if assumed else 0
     else:
@@ -215,8 +241,8 @@ def expert_windows(first_work_date: date, sobujang: bool = False) -> dict:
     # 기산: '최초로 근로를 제공한 날부터 기산하여 연속적으로 5년이 되는 날이 속하는 달까지'(서면인터넷방문상담2팀-39, 2005.1.5.; 국제세원관리담당관실-137, 2012.3.21.) → 첫날 산입
     if D < date(2015, 1, 1):
         raise ValueError("최초 근로일이 2015.1.1. 전 — 법률 제12853호 부칙 제61조(종전 제18조제2항) 대상이라 이 도구는 계산하지 않음")
-    if D > date(2026, 12, 31):
-        raise ValueError("최초 근로일이 2026.12.31. 이후 — 2026 시행본 시작 기한 초과")
+    if D > date(2029, 12, 31):
+        raise ValueError("최초 근로일이 2029.12.31. 이후 — 제18조제1항 시작 기한(법률 제22152호, 2029.12.31.) 초과")
     if sobujang:
         if SOBUJANG_FROM <= D <= SOBUJANG_TO:
             windows = [(s, end(3), 70, "제18조제1항 단서(70%, 3년)"), (end(3) + 1, end(5), 50, "제18조제1항 단서(그 다음 달부터 2년, 50%)")]
@@ -240,7 +266,8 @@ def expert_windows(first_work_date: date, sobujang: bool = False) -> dict:
     # 2019.1.1. 이후 최초 근로: 2022년까지는 5년(법률 제16009호 부칙 제7조), 2023.1.1. 현재 5년이 지나지 않았으므로 10년(부칙 제9조)
     windows.append((s, end(10), 50, "제18조제1항 본문(2022년까지 5년 — 법률 제16009호 부칙 제7조, 2023년부터 10년 — 법률 제19199호 부칙 제9조)"))
     basis.append("법률 제16009호 부칙 제7조·법률 제19199호 제18조제1항·부칙 제9조"
-                 + ("·법률 제19936호(시작 기한 2026.12.31.)" if D > date(2023, 12, 31) else ""))
+                 + ("·법률 제19936호(시작 기한 2026.12.31.)" if date(2023, 12, 31) < D <= date(2026, 12, 31) else "")
+                 + ("·법률 제22152호(시작 기한 2029.12.31., 2026.12.22. 공포)" if D > date(2026, 12, 31) else ""))
     return {"구간": windows, "주의": notes, "근거": basis}
 
 
@@ -263,7 +290,7 @@ def expert_reduction(year: int, gross_pay: int, wage70: int, wage50: int, calc_t
     감면대상 근로소득금액은 근로소득금액을 총급여 비율로 나눔. 최종 금액만 원 미만 절사."""
     if wage70 + wage50 > gross_pay:
         raise ValueError("감면대상 총급여 합계가 gross_pay보다 큼")
-    ded = I.earned_deduction(gross_pay, year)
+    ded = I.earned_deduction(gross_pay, income_year(year))
     L = max(0, gross_pay - ded)
     T = L + other_income_amount
     if gross_pay == 0 or T == 0:

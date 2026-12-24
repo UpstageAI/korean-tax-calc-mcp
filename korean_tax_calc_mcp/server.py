@@ -1754,9 +1754,9 @@ def rnd_tax_credit(year: YEAR,
 
 @mcp.tool(annotations=CALC)
 @_guard
-def startup_tax_reduction(founded_on: Annotated[str, Field(description="창업일(법인 설립등기일) YYYY-MM-DD — 2016.1.1.~2026.12.31.")],
+def startup_tax_reduction(founded_on: Annotated[str, Field(description="창업일(법인 설립등기일) YYYY-MM-DD — 2016.1.1.~2026.12.31.(2027년 창업은 제6조 전부개정·권역 시행령 미공포로 계산하지 않음)")],
                           region: Annotated[str, Field(description="창업 지역: 수도권과밀억제권역 | 수도권(과밀억제권역도 인구감소지역도 아닌 수도권) | 수도권 인구감소지역 | 수도권 밖")],
-                          year: YEAR,
+                          year: Annotated[int, Field(description="과세연도(2016~2026 — 2027은 받되 계산하지 않고 사유를 알림)", ge=2016, le=2027)],
                           first_income_year: Annotated[int, Field(description="해당 사업에서 최초로 소득이 발생한 과세연도(벤처 확인으로 적용받으면 확인일 이후 최초 소득 과세연도)")],
                           tax: Annotated[int, Field(description="그 과세연도 법인세 산출세액(원)", ge=0)],
                           taxable_base: Annotated[int, Field(description="그 과세연도 과세표준(원)", gt=0)],
@@ -4685,7 +4685,7 @@ _FW_VERIFIED = [
 @mcp.tool(annotations=CALC)
 @_guard
 def foreign_worker_flat_tax(
-    year: YEAR,
+    year: YEAR_TO_2027,
     first_work_date: Annotated[str, Field(description="국내에서 최초로 근로를 제공한 날(YYYY-MM-DD). 2014.1.1. 전이면 2023 귀속부터 기산일을 2014.1.1.(또는 reentry_date)로 바꿔 셈")],
     taxable_pay: Annotated[int, Field(description="총급여(원, 비과세 제외) — 누진세율 비교와 단일세율 과세대상에 모두 쓰임", ge=0)],
     nontaxable_pay: Annotated[int, Field(description="비과세 근로소득 합계(원) — 단일세율에서는 비과세를 적용하지 않으므로 과세대상에 더함(제18조의2제3항)", ge=0)] = 0,
@@ -4701,7 +4701,7 @@ def foreign_worker_flat_tax(
     monthly_pay: Annotated[int | None, Field(description="원천징수 비교용 월 지급 근로소득(원, 선택)", ge=0)] = None,
 ) -> dict:
     """Foreign worker flat-rate income tax option vs progressive tax (외국인근로자 단일세율 과세특례).
-    언제: 2016~2026년 외국인 근로자의 단일세율 선택과 일반 누진세액을 비교할 때.
+    언제: 2016~2027년 외국인 근로자의 단일세율 선택과 일반 누진세액을 비교할 때(2027 귀속은 세율 21%, 최초 근로 시작 기한 2029.12.31.).
     입력: 국내 최초 근로일, 특수관계 여부와 과세·비과세 급여를 구분한다. 사택 제공이익은 2024년 이후 지급분의 비과세 여부를 따로 입력한다."""
     D = _ymd("first_work_date", first_work_date)
     if D is None:
@@ -4734,7 +4734,7 @@ def foreign_worker_flat_tax(
     # 한계 중 입력과 관련 없는 줄은 뺀다 — 사택 줄은 사택 제공 이익을 넣었을 때만, 월 원천징수 줄은 monthly_pay를 넣었을 때만
     한계 = [x for x in _FW_LIMITS
             if not ((x.startswith("사택") and not housing_benefit_nontaxable) or (x.startswith("원천징수(") and monthly_pay is None))]
-    return _ok(결과, " · ".join(근거), 주의=주의, 한계=한계, 대조=_FW_VERIFIED, 시행본=el["시행본"])
+    return _ok(결과, " · ".join(근거), 주의=주의, 한계=한계, 대조=_FW_VERIFIED + (FW.NOTE_2027 if year == 2027 else []), 시행본=el["시행본"])
 
 
 _FE_LIMITS = [
@@ -4760,7 +4760,7 @@ _FE_VERIFIED = [
 @mcp.tool(annotations=CALC)
 @_guard
 def foreign_expert_income_reduction(
-    year: YEAR,
+    year: YEAR_TO_2027,
     first_work_date: Annotated[str, Field(description="국내에서 최초로 근로를 제공한 날(YYYY-MM-DD, 2015-01-01 이후)")],
     gross_pay: Annotated[int, Field(description="해당 귀속연도 총급여(원, 비과세 제외)", ge=0)],
     category: Annotated[Literal["엔지니어링기술도입계약", "연구원", "우수해외인재"], Field(description="시행령 제16조제1항 해당 호: 엔지니어링기술도입계약(제1호), 연구원(제2호), 우수해외인재(제3호, 2025 시행본부터)")],
@@ -4777,7 +4777,7 @@ def foreign_expert_income_reduction(
     other_credits: Annotated[int | None, Field(description="근로소득세액공제 외 세액공제 합계(원, 선택). 생략하면 과세표준·산출세액을 모두 생략한 경우에만 표준세액공제 13만 원", ge=0)] = None,
 ) -> dict:
     """Foreign engineer/researcher income tax reduction by first-work-start date (외국인기술자 소득세 감면).
-    언제: 2016~2026년 외국인 기술자·연구원의 소득세 감면 기간·세액을 구하거나 단일세율과 비교할 때.
+    언제: 2016~2027년 외국인 기술자·연구원의 소득세 감면 기간·세액을 구하거나 단일세율과 비교할 때(최초 근로 시작 기한 2029.12.31.).
     입력: 최초 국내 근로일과 확인된 자격 요건을 넣는다. 소재·부품·장비 특례는 2020~2022년 최초 근로분이며, 감면율이 바뀌는 해에는 해당 급여를 나누어 입력한다."""
     D = _ymd("first_work_date", first_work_date)
     if D is None:
@@ -4815,7 +4815,7 @@ def foreign_expert_income_reduction(
     t = computed_tax if computed_tax is not None else prog["산출세액"]
     red = FW.expert_reduction(year, gross_pay, w70, w50, t, other_income_amount)
     reduce_amt = min(red["감면세액"], t)
-    credit = I.earned_tax_credit(t, gross_pay, reduced_tax=reduce_amt, year=year)
+    credit = I.earned_tax_credit(t, gross_pay, reduced_tax=reduce_amt, year=FW.income_year(year))
     assumed = computed_tax is None and tax_base is None
     if other_credits is None:
         others = min(130_000, max(0, t - reduce_amt - credit)) if assumed else 0
@@ -4833,7 +4833,10 @@ def foreign_expert_income_reduction(
     주의 = win["주의"] + [배분, "단일세율과 비교하려면 foreign_worker_flat_tax로 같은 해를 계산해 결정세액을 견줌"]
     if assumed:
         주의.append("산출세액은 본인 기본공제만 뺀 과세표준으로 추정 — 실제 과세표준이나 산출세액을 주세요")
-    return _ok(결과, " · ".join(근거), 주의=주의, 한계=_FE_LIMITS, 대조=_FE_VERIFIED)
+    대조 = list(_FE_VERIFIED)
+    if year == 2027:
+        대조 += ["2027 귀속: 조세특례제한법 제18조제1항은 최초 근로 시작 기한만 2026.12.31. → 2029.12.31.로 바뀜(법률 제22152호, 2026.12.22. 공포) — 감면율 50%·10년은 같음"] + FW.NOTE_2027[1:]
+    return _ok(결과, " · ".join(근거), 주의=주의, 한계=_FE_LIMITS, 대조=대조)
 
 
 @mcp.tool(annotations=CALC)
