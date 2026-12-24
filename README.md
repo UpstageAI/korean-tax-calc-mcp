@@ -258,7 +258,7 @@ flowchart LR
 
 <!-- 도구표 시작 -->
 <details>
-<summary><b>법인세</b> (21)</summary>
+<summary><b>법인세</b> (22)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -283,6 +283,7 @@ flowchart LR
 | `corporate_deemed_rent_income` | 임대보증금 간주익금 |
 | `liquidation_income` | 청산소득 |
 | `disaster_loss_credit` | 재해손실세액공제 |
+| `loss_carryback_reassessment` | 결손금 소급공제 뒤 경정 — 결손금 감소나 직전 연도 과세표준 변경에 따른 추가 환급·징수세액과 이자상당액(법인·개인) |
 
 </details>
 <details>
@@ -341,7 +342,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>소득세·원천·양도·상속증여</b> (35)</summary>
+<summary><b>소득세·원천·양도·상속증여</b> (36)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -380,6 +381,7 @@ flowchart LR
 | `individual_donation_expense` | 개인사업자 기부금 필요경비 한도 |
 | `capital_gains_unfair_transaction` | 양도소득 부당행위계산 — 저가양도·고가취득 시가 재계산(3억·5% 기준), 증여 후 10년 내 양도 비교 판정(소득세법 제101조) |
 | `commercial_rental_income` | 개인 비주택 임대 총수입금액 — 당기 임대료, 선세금 귀속액, 보증금 간주임대료 |
+| `personal_loss_carryback_refund` | 개인 결손금 소급공제 환급 — 중소기업을 경영하는 거주자가 직전 과세기간 소득세에서 돌려받는 금액과 이월할 결손금 |
 
 </details>
 <details>

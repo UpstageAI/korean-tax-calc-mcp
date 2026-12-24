@@ -258,7 +258,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 <!-- 도구표 시작 -->
 <details>
-<summary><b>Corporate tax</b> (21)</summary>
+<summary><b>Corporate tax</b> (22)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -283,6 +283,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `corporate_deemed_rent_income` | deemed rent income on deposits |
 | `liquidation_income` | liquidation income |
 | `disaster_loss_credit` | disaster loss credit |
+| `loss_carryback_reassessment` | Loss carryback after reassessment: additional refund or clawback with interest (corporate and individual) |
 
 </details>
 <details>
@@ -341,7 +342,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Income, withholding, transfer, inheritance</b> (35)</summary>
+<summary><b>Income, withholding, transfer, inheritance</b> (36)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -380,6 +381,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `individual_donation_expense` | donation expense limit for sole proprietors |
 | `capital_gains_unfair_transaction` | capital-gains unfair transaction: low-price transfer / high-price acquisition at market value (KRW 300m or 5%), gift-then-transfer within 10 years (art. 101) |
 | `commercial_rental_income` | Individual non-residential rental income, including allocated prepaid rent and deemed rent on deposits |
+| `personal_loss_carryback_refund` | Loss carryback refund of prior-year income tax for a sole proprietor SME, with loss left to carry forward |
 
 </details>
 <details>
