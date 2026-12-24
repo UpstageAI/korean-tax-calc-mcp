@@ -26,8 +26,8 @@ def assessment_limitation(base_date: date, start: str = "신고납부", case: st
     need(start in START_KINDS, f"start는 {', '.join(START_KINDS)} 중 하나여야 합니다.")
     need(case in LIMITATION_YEARS, "case는 일반·무신고·부정행위 중 하나여야 합니다.")
     need(base_date >= FIRST, f"base_date={base_date.isoformat()} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
-    need(not (case == "무신고" and start in ("납세의무성립일", "추징사유발생일")),
-         "무신고는 신고납부하도록 규정된 지방세에만 해당합니다. 부과고지 세목은 case='일반' 또는 '부정행위'로 넣으세요.")
+    need(not (case == "무신고" and start != "신고납부"),
+         "무신고는 신고납부하도록 규정된 지방세(start='신고납부')에만 해당합니다. 그 밖에는 case='일반' 또는 '부정행위'로 넣으세요.")
     need(not inherited_gift_or_nominee or case == "무신고",
          "상속·증여·명의신탁·과점주주 간주취득 10년은 무신고(제38조제1항제2호 단서)일 때만 해당합니다.")
 
@@ -48,7 +48,7 @@ def assessment_limitation(base_date: date, start: str = "신고납부", case: st
     else:
         first_day = base_date                        # 성립일·추징사유 발생일이 곧 부과할 수 있는 날
         근거.append("시행령 제19조제" + ("1항제2호" if start == "납세의무성립일" else "2항제3호나목"))
-    raw_end = DL.add_months(first_day - _DAY, 12 * years)   # 부과할 수 있는 날부터 n년이 끝나는 날
+    raw_end = DL.period_last_day(first_day, 12 * years)     # 부과할 수 있는 날부터 n년이 끝나는 날(민법 제160조)
     end = DL.roll(raw_end, labor_day=False)                  # 제23조(민법 제161조)
     outside += end["표_밖_연도"]
     if end["건너뜀"]:
@@ -87,7 +87,8 @@ def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, kn
     근거 = ["지방세기본법 제50조제" + ("2항" if kind == "후발적" else "1항") + ("·제6항" if special_collection else "")]
 
     def limit(start: date, label: str, months: int = 0, days: int = 0) -> date:
-        raw = DL.add_months(start, months) if months else start + timedelta(days=days)
+        # 5년: 기한 다음 날 0시부터 기산(민법 제160조) / 90일: 안 날의 다음 날부터 90일째(제157조)
+        raw = DL.period_last_day(start + _DAY, months) if months else start + timedelta(days=days)
         rolled = DL.roll(raw)
         outside.extend(rolled["표_밖_연도"])
         if rolled["건너뜀"]:

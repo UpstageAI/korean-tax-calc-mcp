@@ -46,8 +46,29 @@ def test_limitation_special_collection_basis():
     assert out["결과"]["만료일(역법)"].startswith("2028-03-10")
 
 
+@pytest.mark.parametrize(("base", "start", "years", "raw_end"), [
+    ("2023-02-28", "신고납부", 5, "2028-02-29"),        # 기산일 3월 1일, 만료 연도가 윤년
+    ("2023-03-01", "납세의무성립일", 5, "2028-02-29"),
+    ("2024-02-29", "납세의무성립일", 5, "2029-02-28"),  # 기산일 2월 29일, 만료 연도에 해당일 없음
+    ("2024-02-28", "신고납부", 5, "2029-02-28"),        # 기산일 2월 29일
+])
+def test_limitation_leap_day_boundaries(base, start, years, raw_end):
+    out = proc.assessment_limitation(D(base), start)
+    assert out["결과"]["제척기간(년)"] == years
+    assert out["결과"]["만료일(역법)"].startswith(raw_end)
+
+
+def test_claim_five_years_across_leap_day():
+    out = proc.refund_claim_deadline("통상", D("2023-02-28"))
+    assert out["결과"]["경정청구_기한"] == "2028-02-29"
+    last_day = proc.refund_claim_deadline("결정경정", D("2023-02-28"), D("2028-02-29"))
+    assert last_day["결과"]["경정청구_기한"] == "2028-02-29"
+
+
 @pytest.mark.parametrize("kwargs", [
     {"base_date": D("2020-12-31")},
+    {"base_date": D("2023-03-10"), "start": "특별징수", "case": "무신고"},
+    {"base_date": D("2023-03-10"), "start": "특별징수", "case": "무신고", "inherited_gift_or_nominee": True},
     {"base_date": D("2022-06-01"), "start": "납세의무성립일", "case": "무신고"},
     {"base_date": D("2022-05-31"), "case": "일반", "inherited_gift_or_nominee": True},
 ])
