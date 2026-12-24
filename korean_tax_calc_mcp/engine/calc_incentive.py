@@ -648,8 +648,9 @@ def _rst_article(s):
 
 def rural_special_tax(year, items):
     문제 = []
-    if not isinstance(year, int) or isinstance(year, bool) or not YEAR_MIN <= year <= YEAR_MAX:
-        문제.append(f"year={year!r} — {YEAR_MIN}~{YEAR_MAX} 과세연도")
+    # 2027 과세연도: 농어촌특별세법 제3조·제5조 그대로, 제4조는 제4호·제11호의2만 개정(법률 제22147호), 시행령 제4조 그대로(대조일 2026-12-24)
+    if not isinstance(year, int) or isinstance(year, bool) or not YEAR_MIN <= year <= 2027:
+        문제.append(f"year={year!r} — {YEAR_MIN}~2027 과세연도")
     if not isinstance(items, list) or not items:
         문제.append("items — [{article('제24조'처럼 조세특례제한법 조문), amount(그 조문으로 실제 적용받은 감면세액, 원), name?}] 1건 이상")
     parsed = []
@@ -661,6 +662,9 @@ def rural_special_tax(year, items):
         ok = _won(it.get("amount"), f"items[{i}].amount(감면세액)", 문제)
         if art and ok and num in _RST_SAVINGS:
             문제.append(f"items[{i}].article={art} — 저축·이자소득·배당소득 감면(제86조의3~제91조의…)은 세율과 비과세 범위가 달라 계산하지 않음(농어촌특별세법 제5조①2호·④, 제4조4호)")
+        if art == "제20조" and isinstance(year, int) and year >= 2027:
+            문제.append(f"items[{i}].article=제20조 — 조세특례제한법 제20조(공공차관 도입에 따른 과세특례)는 2026.12.22. 개정으로 삭제(법률 제22152호, 2027.1.1. 시행)되고 "
+                      "농어촌특별세법 제4조제11호의2에서도 빠짐. 2027 과세연도에 종전 규정으로 감면받는 경우의 경과 규정은 이 도구가 판단하지 않아 계산하지 않음")
         parsed.append((art, para, it.get("amount"), it.get("name")))
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
