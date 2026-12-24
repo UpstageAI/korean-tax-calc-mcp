@@ -401,7 +401,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                         _지급연도 = date.fromisoformat(str(facts["paid_date"])[:10]).year
                     except ValueError:
                         pass
-                임신기간 = bool(facts.get("during_pregnancy")) and year >= 2027 and _지급연도 >= 2027
+                임신기간 = bool(facts.get("during_pregnancy")) and _지급연도 >= 2027      # 부칙: 귀속연도가 아니라 지급받는 날 기준
                 if facts.get("during_pregnancy") and not 임신기간:
                     지급일_주의.append("출산·보육수당(출산): 출산 전 임신기간에 받은 급여의 전액 비과세는 2027.1.1. 이후 지급받는 분부터(법률 제22151호 부칙 제2조제2항) — "
                                     "그 전 지급분은 출생일 이후 2년 이내 요건으로만 판정")
@@ -423,7 +423,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                     # 2025.1.1. 이후 지급분: 머목은 1) 출산 급여 전액, 2) 6세 이하 자녀 보육 급여 월 한도뿐 — 요건을 못 갖춘 출산 급여에는 월 한도 없음
                     비과세액 = 0; 과세액 = amount
                     _미충족 = ("사용자와 특수관계" if related_party else
-                              ("출산 전 임신기간·출생일부터 2년까지의 기간이 아님" if year >= 2027 else "출생일 이후 2년 이내가 아님") if not within_2y else
+                              ("출산 전 임신기간·출생일부터 2년까지의 기간이 아님" if _지급연도 >= 2027 else "출생일 이후 2년 이내가 아님") if not 기간요건 else
                               f"사용자별 {int(payment_count)}번째 지급(두 번째까지만)")
                     사유 = (f"출산 급여 전액 비과세 요건 미충족({_미충족}) — 전액 과세. {year}년 제12조3호머목은 1) 출산 급여 전액과 "
                             "2) 6세 이하 자녀 보육 급여 월 한도만 두므로, 보육과 관련해 받은 급여면 purpose='보육'으로 입력")

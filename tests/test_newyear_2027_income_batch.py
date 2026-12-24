@@ -89,6 +89,10 @@ def test_pregnancy_period_birth_pay_from_2027_payments():
     # 세 번째 지급·특수관계는 임신기간이어도 과세
     third = {"year": 2027, "items": [base["items"][0], {**item, "facts": {**item["facts"], "payment_count": 3}}]}
     assert call("earned_income_gross_pay", third)["결과"]["비과세_합계"] == 0
+    assert "3번째 지급" in str(call("earned_income_gross_pay", third)) and "기간이 아님" not in str(call("earned_income_gross_pay", third))
+    # 2026 귀속이라도 2027.1.1. 이후 지급받았으면 개정 규정(부칙 제2조제2항: 지급받는 분 기준)
+    late = {"year": 2026, "items": [base["items"][0], {**item, "facts": {**item["facts"], "paid_date": "2027-01-10"}}]}
+    assert call("earned_income_gross_pay", late)["결과"]["비과세_합계"] == 10_000_000
 
 
 def test_preschool_academy_fee_is_blocked_only_for_2027_payments():
