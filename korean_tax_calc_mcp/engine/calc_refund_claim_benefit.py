@@ -14,7 +14,6 @@ from . import calc_deadline as DL
 from . import calc_local_procedure as LP
 from . import calc_refund_interest as RI
 from .inputs import need
-from .rounding import pay_amount
 
 TAXES = ("소득세", "법인세", "부가가치세")
 LOCAL_NAME = {"소득세": "개인지방소득세", "법인세": "법인지방소득세"}
@@ -113,8 +112,9 @@ def refund_claim_benefit(
         가산금 = interest["국세환급가산금"]
         국세.update({"환급 본세": refund_amount, "국세환급가산금": 가산금, "환급 합계": _total(refund_amount, 가산금),
                    "가산금 계산종료일": end_date.isoformat(), "납부별내역": interest["납부별내역"]})
-        if "확인 필요" in interest:
-            국세["확인 필요"] = interest["확인 필요"]
+        for key in ("확인 필요", "한계"):
+            if key in interest:
+                국세[key] = interest[key]
         합계.append(국세["환급 합계"])
         근거 += ["국세기본법 제52조제1항, 시행령 제43조의3제1항제1호·제2항 본문, 시행규칙 제19조의3", "국고금 관리법 제47조제1항"]
     else:
@@ -152,8 +152,9 @@ def refund_claim_benefit(
                     지방.update({"환급 본세": local_refund_amount, "지방세환급가산금": 가산금,
                                "환급 합계": _total(local_refund_amount, 가산금),
                                "가산금 계산종료일": local_end.isoformat(), "납부별내역": li["납부별내역"]})
-                    if "확인 필요" in li:
-                        지방["확인 필요"] = li["확인 필요"]
+                    for key in ("확인 필요", "한계"):
+                        if key in li:
+                            지방[key] = li[key]
                     합계.append(지방["환급 합계"])
                     근거 += ["지방세기본법 제62조제1항, 시행령 제43조제1항제1호·제2항", "지방세기본법 제59조"]
                 else:
@@ -161,11 +162,17 @@ def refund_claim_benefit(
                     지방["청구 불가 까닭"] = _refusal(claim_date, loc_end, loc["근거"], kind, five)
             out["지방소득세"] = 지방
 
-    if 합계:
-        out["환급 총액(본세+가산금)"] = UNKNOWN if UNKNOWN in 합계 else pay_amount(sum(합계))
+    # 세목별 환급 합계(가산금은 세목별로 10원 미만 버림)를 그대로 더한다.
+    out["환급 총액(본세+가산금)"] = UNKNOWN if UNKNOWN in 합계 else sum(합계)
+    loc_ok = out.get("지방소득세", {}).get("청구 가능")      # 지방소득세를 계산하지 않았으면 None
+    if nat_ok and loc_ok is False:
+        out["판정"] = "국세는 청구 가능, 지방소득세는 경정청구 기한이 지남 — 총액은 국세분만"
+    elif nat_ok:
+        out["판정"] = "청구 가능 — 예상 지급결정일 기준 환급액"
+    elif loc_ok:
+        out["판정"] = "국세는 경정청구 기한이 지남, 지방소득세는 기한 안 — 총액은 지방소득세분만"
     else:
-        out["환급 총액(본세+가산금)"] = 0
-    out["판정"] = ("청구 가능 — 예상 지급결정일 기준 환급액" if nat_ok else "청구 불가 — 국세 경정청구 기한이 지남")
+        out["판정"] = "청구 불가 — 경정청구 기한이 지남"
 
     주의 = [
         "청구 요건(신고 세액이 과다한지, 후발적 사유에 해당하는지)과 인용 여부는 판정하지 않음 — 요건은 조문 원문으로 확인",

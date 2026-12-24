@@ -97,8 +97,9 @@ def test_local_part_blocked_before_2021_keeps_national():
 
 
 def test_outside_rate_table_is_not_summed():
-    out = run(end_date="2027-01-15")
-    assert out["국세"]["국세환급가산금"] == "○○○"
+    out = run(end_date="2028-01-15", local_refund_amount=365_000,
+              local_payments=[{"paid_on": "2024-05-31", "amount": 500_000}], local_due_date="2024-05-31")
+    assert out["국세"]["국세환급가산금"] == "○○○" and out["지방소득세"]["지방세환급가산금"] == "○○○"
     assert out["환급 총액(본세+가산금)"] == "○○○"
     assert "확인 필요" in out["국세"]
 
@@ -151,3 +152,40 @@ def test_rate_table_blocks_before_first_verified_period():
     ok = interest.national_tax_refund_interest(3_650_000, [(D("2015-03-05"), 3_650_000)], D("2015-03-07"))
     assert ok["국세환급가산금"] == 500   # 2일 × 2.5%
     assert "기산일 주의" in ok
+
+
+def test_corporate_tax_deadlines_can_differ_from_local():
+    # 법인세 신고기한 2021-03-31 → 5년 2026-03-31, 법인지방소득세 2021-04-30 → 2026-04-30
+    base = dict(tax="법인세", due_date="2021-03-31", payments=[{"paid_on": "2021-03-31", "amount": 5_000_000}],
+                local_refund_amount=365_000, local_payments=[{"paid_on": "2021-04-30", "amount": 500_000}],
+                local_due_date="2021-04-30", claim_date="2026-04-10", end_date="2026-06-10")
+    out = run(**base)
+    assert out["국세"]["청구 가능"] is False and out["지방소득세"]["청구 가능"] is True
+    assert out["판정"].startswith("국세는 경정청구 기한이 지남")
+    assert out["환급 총액(본세+가산금)"] == out["지방소득세"]["환급 합계"]
+    assert any("제103조의24제4항" in x for x in out["주의"])
+
+
+def test_subsequent_event_local_ninety_days_shorter_than_three_months():
+    # 안 날 2026-05-01: 국세 3개월 2026-08-01(토) → 8-3(월), 지방세 90일 2026-07-30
+    out = run(kind="후발적", event_date="2026-05-01", due_date="2023-05-31",
+              payments=[{"paid_on": "2023-05-31", "amount": 5_000_000}], claim_date="2026-07-31", end_date="2026-09-30",
+              local_refund_amount=365_000, local_payments=[{"paid_on": "2023-05-31", "amount": 500_000}],
+              local_due_date="2023-05-31")
+    assert out["국세"]["3개월 기한"] == "2026-08-03" and out["지방소득세"]["90일 기한"] == "2026-07-30"
+    assert out["국세"]["청구 가능"] is True and out["지방소득세"]["청구 가능"] is False
+    assert out["판정"].startswith("국세는 청구 가능, 지방소득세는")
+    assert out["환급 총액(본세+가산금)"] == out["국세"]["환급 합계"]
+
+
+def test_total_is_plain_sum_of_parts():
+    out = run(refund_amount=100_005)
+    assert out["환급 총액(본세+가산금)"] == out["국세"]["환급 합계"] == 100_005 + out["국세"]["국세환급가산금"]
+
+
+def test_2027_days_carry_the_limit_note():
+    out = run(end_date="2027-01-15", local_refund_amount=365_000,
+              local_payments=[{"paid_on": "2024-05-31", "amount": 500_000}], local_due_date="2024-05-31")
+    # 2025-03-21~2027-01-15 666일 3.1%: 3,650,000 × (0.035×293 + 0.031×666) ÷ 365 = 309,010
+    assert out["국세"]["국세환급가산금"] == 309_010
+    assert "한계" in out["국세"] and "한계" in out["지방소득세"]

@@ -37,7 +37,7 @@ def vehicle_tax_prepaid_refund(
     """Refund of prepaid annual vehicle tax after transfer or deregistration, with refund interest (자동차세 연납 환급가산금).
     언제: 자동차세 연세액을 한꺼번에 낸 뒤 차를 팔거나 폐차해 돌려받는 일할 환급액과 가산금을 구할 때.
     입력: vehicle_tax_proration과 같은 확정 입력에 납부일, 이전등록일(양도일·사용폐지일), 지급결정일을 더한다. 미확인 값은 생략한다.
-    가산금은 이전등록일 등의 다음 날부터, 납부일이 더 늦으면 납부일 다음 날부터 계산한다. 이율표 범위는 2015-03-06~2026-12-31이다."""
+    가산금은 이전등록일 등의 다음 날부터, 납부일이 더 늦으면 납부일 다음 날부터 계산한다. 이율표 범위는 2015-03-06~2027-12-31이다(2027년 구간은 한계 표시)."""
     try:
         return vehicle_prepaid_refund(
             paid_on=paid_on, event_date=event_date, end_date=end_date,

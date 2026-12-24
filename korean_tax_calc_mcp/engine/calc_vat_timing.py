@@ -28,13 +28,36 @@
 - ④(영 제30조 1~3호): 공급시기 전 발급하면 발급한 때 — 2016~2026 같음.
 
 지원하지 않는 것(입력 확인 필요로 멈춤): 상품권·가공·무인판매기·보세구역·임치물·위탁판매·그 밖의 간주공급(법 제10조), 부동산 임대(간주임대료)·선불 연회비 등 영 제29조②, 외국항행용역(영 제30조4호), 폐업일 의제(영 제28조⑨·제29조③),
-시설물·권리 사용 용역(법 제16조①2호), 2016년 이전·2026년 이후 공급분.
+시설물·권리 사용 용역(법 제16조①2호), 2016년 이전 공급분, 2028년 이후 간주공급(일반 거래는 기간만 배정하고 재확인 안내).
 """
 
 import calendar
 from datetime import date, timedelta
 
+from . import verified2027 as V27
+
 FIRST, LAST = date(2016, 1, 1), date(2026, 12, 31)
+# 2027년 공급분: 2026.12.22. 공포 부가가치세법 개정(법률 제22149호)은 제26조·제27조·제34조·제42조·제46조(2027.1.1.)와
+# 제32조·제34조·제54조 일부(2027.7.1.)만 바꾸고 공급시기 조문(제10조·제15조~제17조·제29조)은 그대로다(조 단위 대조).
+LAST_VERIFIED = V27.YEAR_2027_END
+_2027_대조 = [
+    V27.same("부가가치세법", "제10조·제15조·제16조·제17조·제29조"),
+    V27.no_pending("부가가치세법 시행령", "제28조~제30조"),
+    V27.no_pending("부가가치세법 시행규칙", "제17조~제20조"),
+]
+
+
+def _after_2026_note(판단: list, 공급시기) -> None:
+    """2027.1.1. 이후 공급시기가 있으면 대조 기록(2027년) 또는 재확인 안내(2028년 이후)를 한 번만 붙인다."""
+    if 공급시기 <= LAST:
+        return
+    if 공급시기 <= LAST_VERIFIED:
+        if not any(j.get("항목") == "2027년 공급시기 적용 규정" for j in 판단):
+            판단.append(V27.judgement(_2027_대조, "2027년 공급시기 적용 규정"))
+    elif not any(j.get("항목") == "2028년 이후 공급시기" for j in 판단):
+        판단.append({"항목": "2028년 이후 공급시기",
+                   "결론": f"대조일({V27.VERIFIED_ON_TEXT}) 현재 시행본 기준으로 기간만 배정 — 2028년 이후 시행본은 대조 전, 그 해 조문 재확인 필요",
+                   "근거": f"법제처 국가법령정보 시행본 대조(대조일 {V27.VERIFIED_ON_TEXT})"})
 
 # 종류 → (구분, 형태). 별칭은 사용자가 흔히 쓰는 말.
 _KIND = {
@@ -440,8 +463,8 @@ def _deemed_parts(tx, i, kind, 간이):
     day = _d(tx.get(event), f"거래{i} {event}")
     if day is None:
         raise InputError(f"거래{i}: {event} 필요")
-    if not FIRST <= day <= LAST:
-        raise InputError(f"거래{i}: 간주공급은 2016~2026년 거래 지원")
+    if not FIRST <= day <= LAST_VERIFIED:
+        raise InputError(f"거래{i}: 간주공급은 2016~2027년 거래 지원(2028년 이후 시행본은 대조 전)")
     if tx.get("반출", "국내") != "국내":
         raise InputError(f"거래{i}: 국내 간주공급만 지원")
     if tx.get("대가") or tx.get("세금계산서") or tx.get("세금계산서_발급일"):
@@ -528,9 +551,7 @@ def judge(transactions, 사업자="일반", period=None):
             for p in parts:
                 if p["공급시기"] < FIRST:
                     raise InputError(f"{name}: 공급시기 {p['공급시기']} — 2016-01-01 전 공급분은 지원하지 않음")
-                if p["공급시기"] > LAST and not any(j.get("항목") == "2027년 이후 공급시기" for j in 판단):
-                    판단.append({"항목": "2027년 이후 공급시기", "결론": "2026-10-28 현재 시행본 기준으로 기간만 배정(제15~17조·영 제28~30조 시행 예정 개정 없음 확인) — 그 해 조문 재확인 필요",
-                               "근거": "법제처 연혁(article_history) 2026-10-28 확인"})
+                _after_2026_note(판단, p["공급시기"])
                 key = (p["공급시기"], p["사유"], p["근거"])
                 merged[key] = merged.get(key, 0) + p["금액"]
             items = []
@@ -556,9 +577,7 @@ def judge(transactions, 사업자="일반", period=None):
         for p in parts:
             if p["공급시기"] < FIRST:
                 raise InputError(f"{name}: 공급시기 {p['공급시기']} — 2016-01-01 전 공급분은 지원하지 않음")
-            if p["공급시기"] > LAST and not any(j.get("항목") == "2027년 이후 공급시기" for j in 판단):
-                판단.append({"항목": "2027년 이후 공급시기", "결론": "2026-10-28 현재 시행본 기준으로 기간만 배정(제15~17조·영 제28~30조 시행 예정 개정 없음 확인) — 그 해 조문 재확인 필요",
-                           "근거": "법제처 연혁(article_history) 2026-10-28 확인"})
+            _after_2026_note(판단, p["공급시기"])
             key = (p["공급시기"], p["사유"], p["근거"])
             merged[key] = merged.get(key, 0) + p["금액"]
         items = []

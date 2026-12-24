@@ -52,7 +52,8 @@ def test_vehicle_value_basis_by_cause(cause, price, reported, base, kind, tax, p
 
 
 @pytest.mark.parametrize(("acquired_on", "supported"), [
-    ("2025-12-31", False), ("2026-01-01", True), ("2026-12-31", True), ("2027-01-01", False),
+    ("2025-12-31", False), ("2026-01-01", True), ("2026-12-31", True), ("2027-01-01", True), ("2027-12-31", True),
+    ("2028-01-01", False),
 ])
 def test_vehicle_effective_date_boundary(acquired_on, supported):
     out = _calculate(acquired_on=acquired_on)
@@ -61,7 +62,10 @@ def test_vehicle_effective_date_boundary(acquired_on, supported):
     if supported:
         # 12,345,678 × 70/1,000, 10원 미만 절사 = 864,190원.
         assert result["납부_합계"] == 864_190
-        assert result["적용_규칙_시행구간"] == {"시작일": "2026-01-01", "종료일": "2026-12-31"}
+        year = acquired_on[:4]
+        assert result["적용_규칙_시행구간"] == {"시작일": f"{year}-01-01", "종료일": f"{year}-12-31"}
+        # 2027년 취득분에만 대조 기록(공포번호·대조일)이 근거에 붙는다.
+        assert any("대조일 2026-12-24" in basis for basis in out["근거"]) is (year == "2027")
     else:
         assert result["상태"] == "지원 범위 밖"
         assert result["납부_합계"] is None
@@ -194,7 +198,8 @@ def test_unconfirmed_or_inconsistent_family_class(family, vehicle_class, missing
 
 
 @pytest.mark.parametrize(("date", "supported"), [
-    ("2025-12-31", False), ("2026-01-01", True), ("2026-12-31", True), ("2027-01-01", False),
+    ("2025-12-31", False), ("2026-01-01", True), ("2026-12-31", True), ("2027-01-01", True), ("2027-12-31", True),
+    ("2028-01-01", False),
 ])
 def test_family_relief_uses_verified_acquisition_year(date, supported):
     out = _calculate(acquired_on=date, confirmed_family_relief="3자녀 이상", relief_vehicle_class="그 밖의 승용")

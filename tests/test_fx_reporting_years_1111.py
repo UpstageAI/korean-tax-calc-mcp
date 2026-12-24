@@ -82,7 +82,7 @@ def test_share_sale_to_resident(on, due):
     assert rows[-1]["기한"] == due
 
 def test_event_date_range():
-    for d in ("2015-12-31", "2027-01-01"):
+    for d in ("2015-12-31", "2028-01-01"):
         assert "error" in c("foreign_exchange_reporting", {"event": "신설출자", "ownership_ratio_after": 1.0, "amount_usd": 1, "event_date": d})
 
 

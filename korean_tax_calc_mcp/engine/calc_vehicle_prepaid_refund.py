@@ -68,4 +68,5 @@ def vehicle_prepaid_refund(*, paid_on: date | None = None, event_date: date | No
     out = {"상태": "계산", "근거": base["근거"], "결과": result, "법령 근거": list(BASIS), "주의": list(NOTES)}
     if unknown:
         out["확인 필요"] = RI.UNKNOWN_NOTE
+    RI._note_2027(out, rows, local=True)       # 2027.1.1. 이후 일수가 들면 한계를 붙인다
     return out

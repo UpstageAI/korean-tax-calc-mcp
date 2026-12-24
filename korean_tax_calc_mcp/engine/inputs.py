@@ -101,7 +101,9 @@ def normalize_date_args(args: dict) -> dict:
     return {k: normalize_dates(v, k, bool(DATE_KEY.search(k))) for k, v in args.items()}
 
 
-def supported_year(name: str, value) -> None:
-    """연도(int) 또는 날짜(YYYY-MM-DD)가 연도표 범위(2016~2026) 안인지."""
+def supported_year(name: str, value, max_year: int = YEAR_MAX) -> None:
+    """연도(int) 또는 날짜(YYYY-MM-DD)가 연도표 범위(2016~2026) 안인지.
+
+    max_year: 그 도구가 쓰는 조문을 다음 해 시행본과 대조해 넣은 경우에만 넓힌다(engine/verified2027.py)."""
     y = value if isinstance(value, int) and not isinstance(value, bool) else to_date(name, value).year
-    need(YEAR_MIN <= y <= YEAR_MAX, f"{name}={value} — {YEAR_MIN}~{YEAR_MAX}만 지원(연도표 없는 해는 계산하지 않음)")
+    need(YEAR_MIN <= y <= max_year, f"{name}={value} — {YEAR_MIN}~{max_year}만 지원(연도표 없는 해는 계산하지 않음)")

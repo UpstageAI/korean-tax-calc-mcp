@@ -58,9 +58,18 @@ def test_rate_change_straddle():
 
 
 def test_outside_rate_table_is_not_summed():
-    out = run(event_date="2026-12-20", owned_end="2026-12-19", end_date="2027-01-10")
+    y27 = dict(year=2027, period_start="2027-01-01", period_end="2027-12-31", owned_start="2027-01-01",
+               owned_end="2027-12-19", paid_on="2027-01-31", event_date="2027-12-20")
+    out = run(**y27, end_date="2028-01-10")
     assert out["결과"]["지방세환급가산금"] == "○○○" and out["결과"]["환급 합계"] == "○○○"
     assert "확인 필요" in out
+
+
+def test_2027_days_carry_the_limit_note():
+    out = run(event_date="2026-12-20", owned_end="2026-12-19", end_date="2027-01-10")
+    # 부과액 365,000 × 353 ÷ 365 = 353,000 → 환급 12,000. 12-21~1-10 21일: 12,000 × 0.031 × 21 ÷ 365 = 21.4
+    assert out["결과"]["환급 본세"] == 12_000 and out["결과"]["지방세환급가산금"] == 21
+    assert out["결과"]["환급 합계"] == 12_020 and "한계" in out
 
 
 def test_no_refund_means_no_interest():

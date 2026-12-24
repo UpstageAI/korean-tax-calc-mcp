@@ -79,5 +79,5 @@ def test_errors():
     assert "error" in T(asset_value=100_000_000, deemed_gift_date="2015-12-31")                                  # G19
     assert "error" in T(asset_value=100_000_000, trust_type="명의개서해태")
     assert "error" in T(asset_value=100_000_000, trust_type="명의개서해태", acquisition_date="2017-05-10", deemed_gift_date="2019-02-01")
-    assert "error" in T(asset_value=100_000_000, trust_type="명의개서해태", acquisition_date="2025-03-01")       # 의제일 2027-01-01
+    assert "error" in T(asset_value=100_000_000, trust_type="명의개서해태", acquisition_date="2026-03-01")       # 의제일 2028-01-01
     assert "error" in T(asset_value=100_000_000)

@@ -46,7 +46,7 @@ def test_installments_allocate_refund_from_most_recent_payment():
 
 
 def test_unverified_rate_leaves_total_unknown():
-    result = calculate(3_650_000, "2027-01-01", ("2026-12-30", 3_650_000))["결과"]
+    result = calculate(3_650_000, "2028-01-01", ("2027-12-30", 3_650_000))["결과"]
     assert result["국세환급가산금"] == "○○○"
     assert [segment["연이율"] for segment in result["납부별내역"][0]["구간"]] == [0.031, "○○○"]
 
