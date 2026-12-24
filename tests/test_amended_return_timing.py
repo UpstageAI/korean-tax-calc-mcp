@@ -100,3 +100,18 @@ def test_registered_and_findable():
     assert server._entry_catalog.by_name[T] == "vat"
     names = [item["도구"] for item in server.find_tool(query="수정신고 시점 비교")["결과"]["후보"][:3]]
     assert T in names
+
+
+def test_old_daily_rate_period_is_shown_not_mislabelled():
+    # 기한 2021-05-31, 2021-06-30 납부: 30일 × 0.025% = 75,000원(2022.2.14.까지의 기간분)
+    t, r = rows(additional_tax=10 * M, due="2021-05-31", dates=["2021-06-30", "2022-03-01"])
+    assert (t["2021-06-30"]["납부지연_일수"], t["2021-06-30"]["납부지연가산세"]) == (30, 75_000)
+    # 2022-03-01: 6.1.~2022.2.14. 259일 × 2,500 + 2.15.~3.1. 15일 × 2,200 = 680,500
+    assert t["2022-03-01"]["납부지연가산세"] == 680_500
+    assert "10만분의 25" in r["근거"] and all("0.025%" in x for x in r["계산"]["산식"])
+    assert r["결과"]["하루_늦을_때_납부지연"] == 2_200
+    _, r = rows(additional_tax=10 * M, due="2021-05-31", dates=["2021-06-30"])
+    assert r["결과"]["하루_늦을_때_납부지연"] == 2_500
+    _, r = rows(additional_tax=10 * M, due="2026-06-01", dates=["2026-07-01"])
+    assert "10만분의 25" not in r["근거"] and "× 0.022% =" in r["계산"]["산식"][0]
+    assert any("과소신고·무신고 모두" in x for x in r["한계"])

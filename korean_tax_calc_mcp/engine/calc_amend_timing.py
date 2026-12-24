@@ -8,12 +8,15 @@
 법정신고기한 2021-01-01 이후분만 다룬다(2020.1.1. 전 성립분의 종전 규정과 2019.12.31. 개정 전 감면율이 섞이지 않는 범위).
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from . import calc as K
 from . import calc_cit as C
 from .calc_deadline import add_months, after_months, fmt, nonbusiness
 from .calc_nofiling_penalty import late_relief_table, nofiling_penalty
+from .calc_vat import late_payment
+
+RATE_22_FROM = date(2022, 2, 15)   # 시행령 제27조의4: 이날부터 1일 10만분의 22, 그 전 기간분은 10만분의 25
 
 FIRST_DUE = date(2021, 1, 1)
 MAX_DATES = 12
@@ -120,14 +123,16 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         if last_day >= days[0] and nonbusiness(last_day):
             notes.append(f"감면 구간의 마지막 날 {fmt(last_day)}은(는) {nonbusiness(last_day)} — 표는 달력 날짜 그대로 가름. "
                          "기한 특례(국세기본법 제5조)가 이 기간에 적용되는지는 조문에서 확인")
-    daily = C.late_payment_penalty(additional_tax, "2022-02-15", "2022-02-16", notice=False, pre2020=False)["가산세"]
+    daily = late_payment(additional_tax, 1, start=(days[-1] + timedelta(days=1)).isoformat())
+    old_rate = pay_due + timedelta(days=1) < RATE_22_FROM
 
     if filing == "과소신고":
         basis += ["국세기본법 제47조의3제1항(과소신고가산세)", "제48조제2항제1호(수정신고 감면)"]
     else:
         basis += ["국세기본법 제47조의2(무신고가산세)", "제48조제2항제2호(기한 후 신고 감면"
                   + (", 2027.1.1. 이후 신고는 법률 제22143호 부칙 제6조)" if days[-1] >= date(2027, 1, 1) else ")")]
-    basis.append("제47조의4제1항제1호·시행령 제27조의4(납부지연가산세 1일 10만분의 22)")
+    basis.append("제47조의4제1항제1호·시행령 제27조의4(납부지연가산세 1일 10만분의 22"
+                 + (", 2022.2.14.까지의 기간분은 10만분의 25)" if old_rate else ")"))
     if pay_due >= date(2027, 1, 1):
         basis.append("법률 제22143호 부칙 제5조제1항(법정납부기한 2027.1.1. 이후 — 납부일까지)")
 
@@ -141,7 +146,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
     if default_dates and as_of is None:
         notes.append(f"시점을 넣지 않아 오늘({fmt(base_day)})·1개월 뒤·3개월 뒤로 비교함")
     limits = [
-        "과소신고 가운데 역외거래 부정행위(60%), 부정과소신고의 수입금액 기준(제47조의3제2항), 초과환급신고분은 다루지 않음",
+        "역외거래 부정행위(60%)는 과소신고·무신고 모두 다루지 않음. 부정과소신고의 수입금액 기준(제47조의3제2항), 초과환급신고분도 다루지 않음",
         "예정·중간신고분을 확정신고기한까지 고친 경우의 50% 감면(제48조제2항제3호)은 다루지 않음",
         "환급받은 세액을 되돌려 내는 경우의 납부지연 기산일(환급받은 날의 다음 날)은 다루지 않음",
     ]
@@ -154,5 +159,6 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
     else:
         result["다가오는_경계"] = "감면 기간이 이미 지남 — 늦출수록 납부지연가산세만 늘어남"
     steps = [f"{r['신고·납부일']}: 신고 가산세 {r['감면전_가산세']:,} − 감면 {r['감면액']:,}({r['감면율']}) = {r['신고_가산세']:,}원, "
-             f"납부지연 {additional_tax:,} × {r['납부지연_일수']}일 × 0.022% = {r['납부지연가산세']:,}원 → 합계 {r['가산세_합계']:,}원" for r in rows]
+             f"납부지연 {additional_tax:,} × {r['납부지연_일수']}일 × {'1일 이율(2022.2.14.까지 0.025%, 그 뒤 0.022%)' if old_rate else '0.022%'}"
+             f" = {r['납부지연가산세']:,}원 → 합계 {r['가산세_합계']:,}원" for r in rows]
     return {"결과": result, "근거": ", ".join(basis), "계산": {"산식": steps}, "한계": limits, "주의": notes}
