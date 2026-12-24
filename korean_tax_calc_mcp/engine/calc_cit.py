@@ -4525,7 +4525,7 @@ def _파견인건비_특례(시대, sme, 완전자회사, 원천징수, 내국�
 def corporate_filing_obligations(args: dict):
     """외감·외부세무조정·국제거래 자료 제출 의무 판정.
 
-    입력(dict): year(2016~2026), corp_type:'주식회사'|'유한회사'(기본 주식회사),
+    입력(dict): year(2016~2027), corp_type:'주식회사'|'유한회사'(기본 주식회사),
       revenue(당기 수입금액), revenue_prev(직전), assets, liabilities, employees,
       members(유한회사 사원 수, 선택), established_on(YYYY-MM-DD 선택), listed(주권상장법인 여부),
       ※ 외부감사 판정의 assets·liabilities·employees는 직전 사업연도 말, 매출액은 revenue_prev(직전 사업연도).
@@ -4571,8 +4571,9 @@ def corporate_filing_obligations(args: dict):
     제3자용역 = args.get("third_party_services", 0) or 0
     제3자무형 = args.get("third_party_intangibles", 0) or 0
 
-    if not isinstance(year, int) or year < 2016 or year > 2026:
-        return {"error": "입력 오류: year은 2016~2026"}
+    # 2027: 외부감사법 시행령 제5조, 법인세법 제60조⑨·시행령 제97조의2, 국조법 제16조·제58조·시행령 제34조·제36조가 2027.1.1. 기준 시행본에서 그대로(대조일 2026-12-24)
+    if not isinstance(year, int) or isinstance(year, bool) or year < 2016 or year > 2027:
+        return {"error": "입력 오류: year은 2016~2027"}
     from .date_basis import fiscal_year, corp_filing_due, month_end_plus
     fs, fe, fy_given = fiscal_year(year, args.get("fy_start"), args.get("fy_end"))
     if corp_type not in ("주식회사", "유한회사"):

@@ -91,7 +91,7 @@ def test_statutory_bracket_and_rounding(base, gross, rate):
     assert result["납부할 금액(10원 미만 버림)"] == gross // 10 * 10
 
 
-@pytest.mark.parametrize("year", [2020, 2027, 2025.0, True])
+@pytest.mark.parametrize("year", [2020, 2028, 2025.0, True])
 def test_local_comprehensive_unknown_year(year):
     _assert_error(local_comprehensive_income_tax(year, tax_base=50_000_000), "귀속연도")
 

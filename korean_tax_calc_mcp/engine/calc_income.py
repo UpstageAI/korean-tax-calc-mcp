@@ -2778,11 +2778,14 @@ def _rental_output_number(value):
 def commercial_rental_income(year, leases, financial_income=0, estimated=False, rate=None):
     """개인 비주택 임대 사업장 한 곳의 총수입금액과 계산 내역."""
     _chk.need(type(year) is int, "year: 귀속연도를 정수로 입력하세요")
-    _chk.supported_year("year", year)
+    # 2027: 제24조·제25조(비주택 부분)·시행령 제48조·제51조·제53조·시행규칙 제21조가 2027.1.1. 시행본에서 그대로(대조일 2026-12-24).
+    # 시행규칙 제23조 정기예금이자율만 2027년분 공포 전 — 간주임대료가 생기는데 rate가 없으면 계산하지 않음
+    _chk.supported_year("year", year, 2027)
     _chk.need(isinstance(leases, list) and leases, "leases: 비어 있지 않은 계약 목록을 입력하세요")
     _chk.need(type(financial_income) is int and financial_income >= 0, "financial_income: 0 이상의 정수를 입력하세요")
     _chk.need(type(estimated) is bool, "estimated: true 또는 false로 입력하세요")
-    interest = _rental_ratio("rate", INCOME_DEEMED_RENT_RATE[year] if rate is None else rate)
+    rate_pending = rate is None and year not in INCOME_DEEMED_RENT_RATE
+    interest = Fraction(0) if rate_pending else _rental_ratio("rate", INCOME_DEEMED_RENT_RATE[year] if rate is None else rate)
     year_bounds = date(year, 1, 1), date(year, 12, 31)
     days = _rental_overlap(year_bounds, year_bounds)
     rows = []
@@ -2795,6 +2798,9 @@ def commercial_rental_income(year, leases, financial_income=0, estimated=False, 
     deposit = sum(row["보증금_적수"] for row in rows)
     cost = sum(row["건설비상당액_적수"] for row in rows)
     adjusted = max(0, deposit - cost)
+    _chk.need(not (rate_pending and adjusted > 0),
+              f"rate: {year}년 귀속 정기예금이자율(소득세법 시행규칙 제23조제1항)은 대조일(2026-12-24) 현재 공포 전 — 통상 그 해 3월 시행규칙 개정으로 정함. "
+              "보증금 적수가 건설비 상당액 적수를 넘어 간주임대료가 생기는 경우라 계산하지 않음. 이자율이 공포된 뒤 rate에 넣으면 계산")
     before_financial = _floor(adjusted, interest, div=days)
     financial = 0 if estimated else financial_income
     deemed = max(0, before_financial - financial)
@@ -2808,7 +2814,7 @@ def commercial_rental_income(year, leases, financial_income=0, estimated=False, 
                      "계약기간을 생략하면 귀속연도 전체를 적용합니다.")
     return (
         {"총수입금액_합계": rent + prepaid + deemed, "월임대료_합계": rent,
-         "선세금_귀속액_합계": prepaid, "간주임대료": deemed, "적용_정기예금이자율": float(interest)},
+         "선세금_귀속액_합계": prepaid, "간주임대료": deemed, "적용_정기예금이자율": None if rate_pending else float(interest)},
         {"연_일수": days, "추계여부": estimated,
          "보증금_적수_합계": _rental_output_number(deposit), "건설비상당액_적수_합계": _rental_output_number(cost),
          "차감후_보증금_적수": _rental_output_number(adjusted), "금융수익_차감전_간주임대료": before_financial,

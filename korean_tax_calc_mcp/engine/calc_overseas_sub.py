@@ -62,7 +62,7 @@ _근거 = ("국제조세조정에 관한 법률 제58조제1항, 시행령 제98
 
 def _오류(문제: list[str]) -> dict:
     return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제,
-            "허용값": {"year": "2021~2026", "filer": "법인 | 개인", "비율": "0 이상 1 이하",
+            "허용값": {"year": "2016~2027", "filer": "법인 | 개인", "비율": "0 이상 1 이하",
                      "financials": "별지 제48호서식 코드 문자열(01~93 중 서식에 있는 번호) → 원"}}
 
 
@@ -77,8 +77,8 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
               loss_cumulative_5y=None, financials=None) -> dict:
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
     문제: list[str] = []
-    if not (isinstance(year, int) and not isinstance(year, bool) and 2016 <= year <= 2026):
-        문제.append(f"year={year} — 2016~2026")
+    if not (isinstance(year, int) and not isinstance(year, bool) and 2016 <= year <= 2027):
+        문제.append(f"year={year} — 2016~2027")
     if filer not in ("법인", "개인"):
         문제.append(f"filer='{filer}' — 법인 또는 개인")
     for 이름, v in (("ownership_direct", ownership_direct), ("ownership_indirect", ownership_indirect)):
