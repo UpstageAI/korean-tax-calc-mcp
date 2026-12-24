@@ -763,6 +763,74 @@ def _iec_2026(prev, cur, size, outside):
             out["차감액"] = 0 if other >= floor else int((floor - other) * 3_000_000)
     out["공제액"] = max(0, out["청년등_공제"] + out["청년등_외_공제"] - out["차감액"])
     return out
+# 2027 과세연도(2026.12.22. 개정, 법률 제22152호 — 2027.1.1. 시행본 대조, 대조일 2026-12-24):
+#   제1항 대상이 중소기업·중견기업만(제1호다목·제3호나목 삭제), 계산식 A + B + C는 2025.12.23. 개정과 같음. 2027 과세연도는 전전(2025) 과세연도 대비 금액 B가 처음 생기고
+#   전전전(2024) 과세연도는 2024.12.31. 이전에 개시해 C는 없음. B의 증가 인원 = min(해당, 직전) − 전전. 제5항 육아휴직 복귀는 2027.12.31.까지 복직분.
+#   부칙 제11조: 개정 제1항은 2027.1.1. 이후 개시하는 과세연도를 최초 공제연도로 신청하는 경우부터, 그 전에 개시한 과세연도를 최초 공제연도로 신청한 경우는 종전 규정
+#   → 중소·중견기업은 두 규정의 식·금액이 같고, 그 밖의 기업은 2026 과세연도에 신청했을 때만 종전 제1호다목(A 300만·B 500만)이 남는다.
+#   법률 제21223호 부칙 제34조: 2025 과세연도 증가분의 3차 공제·추가 납부(중소·중견)는 2027 과세연도까지 종전 규정.
+#   시행령 제26조의8은 2027.1.1. 시행본이 대조일 현재 시행본과 같음(최소고용증가인원수 중견 5명).
+#   중견기업·그 밖의 기업에 B가 생기는 경우: 단서(최소고용증가인원수 초과)와 제3호 금액을 직전 대비·전전 대비에 어떻게 나눠 적용하는지 법문에 계산 순서가 없어 계산하지 않는다.
+_IEC27_B = {("중소기업", False): (16_000_000, 9_000_000), ("중소기업", True): (19_000_000, 12_000_000)}
+
+
+def _iec_2027(hc, size, outside, outside_prev, claimed_2026):
+    """2027 과세연도 제1항 금액. → (행 또는 None, 판단 목록, 문제 목록)."""
+    from fractions import Fraction as F
+    cur, prev, pp = hc[2027], hc[2026], hc[2025]
+    oth = lambda h: h[0] - h[1]
+    clamp = lambda v, cap: min(max(v, F(0)), max(cap, F(0)))
+    inc_a = cur[0] - prev[0]
+    inc_b = min(cur[0], prev[0]) - pp[0]
+    num = lambda x: float(x) if x.denominator != 1 else int(x)
+    if size == "일반":
+        if claimed_2026 is None:
+            return None, [], ["claimed_2026 — 중소·중견기업이 아닌 기업은 2026 과세연도를 최초 공제연도로 통합고용세액공제를 신청했는지(true|false)가 필요함: "
+                              "2027.1.1. 이후 개시하는 과세연도를 최초 공제연도로 신청하면 개정 제29조의8제1항(중소·중견기업만), 그 전이면 종전 규정(법률 제22152호 부칙 제11조)"]
+        if not claimed_2026:
+            return None, ["2027 과세연도: 개정 제29조의8제1항은 중소기업·중견기업만 대상(제1호다목 삭제) — 2027 과세연도를 최초 공제연도로 하는 그 밖의 기업은 제1항 공제 없음(법률 제22152호 부칙 제11조제1항)"], []
+    if inc_a <= 0 and inc_b <= 0:
+        return None, ["2027 과세연도 상시근로자 수가 직전(2026)·전전(2025) 과세연도보다 늘지 않아 제1항 공제 없음(전전전 2024 과세연도는 2024.12.31. 이전에 개시해 비교 대상에서 제외)"], []
+    if size != "중소기업":
+        if inc_b > 0:
+            return None, [], [f"2027 과세연도 {size}: 전전(2025) 과세연도 대비 증가 인원 {num(inc_b)}명이 있어 B 금액이 생기는 경우 — 제29조의8제1항 단서(최소고용증가인원수 초과)와 제3호 금액을 "
+                              "직전 대비·전전 대비에 어떻게 나눠 적용하는지 법문에 계산 순서가 없어 계산하지 않음. 필요한 것: 이 경우의 계산례(시행규칙 서식 작성방법 또는 예규)"]
+        new = _iec_2026(prev, cur, size, outside)
+        if new is None:
+            return None, ["2027 과세연도 상시근로자 수가 2026 과세연도보다 늘지 않아 제1항 공제 없음"], []
+        row = {"최초_공제_과세연도": 2027, "차수": 1,
+               "적용_규정": ("종전 제29조의8제1항(2025.12.23. 개정) — 2026 과세연도를 최초 공제연도로 신청(부칙 제11조제2항)" if size == "일반"
+                           else "제29조의8제1항(2026.12.22. 개정) — 직전 과세연도 대비 금액(A)"),
+               "전체_증가": num(new["전체_증가"]), "청년등_증가": num(new["청년등_증가"]), "청년등_외_증가": num(new["청년등_외_증가"]), "1인당_금액": new["1인당_금액"],
+               "최소고용증가인원수": new["최소고용증가인원수"]}
+        if new.get("미달"):
+            row.update({"청년등_공제": 0, "청년등_외_공제": 0, "공제액": 0, "상태": "최소고용증가인원수 이하"})
+            return row, [f"2027 과세연도 증가 {num(new['전체_증가'])}명 — 중소기업이 아니면 최소고용증가인원수 {new['최소고용증가인원수']}명을 넘게 늘어야 공제(제29조의8제1항 단서, 시행령 제26조의8제3항)"], []
+        row.update({"청년등_공제": new["청년등_공제"], "청년등_외_공제": new["청년등_외_공제"], "차감액_제3호": new["차감액"], "공제액": new["공제액"], "상태": "공제"})
+        return row, [f"2027 과세연도 증가분({size}): 직전(2026) 과세연도 대비 금액 {new['청년등_공제'] + new['청년등_외_공제']:,}원 − 제3호 금액 {new['차감액']:,}원 = {new['공제액']:,}원. "
+                     "전전(2025) 과세연도 대비 증가는 없어 B 금액 없음"], []
+    a_y, a_o = _IEC26_AMT[(size, outside)]
+    ya, oa = clamp(cur[1] - prev[1], inc_a), clamp(oth(cur) - oth(prev), inc_a)
+    yb, ob = clamp(min(cur[1], prev[1]) - pp[1], inc_b), clamp(min(oth(cur), oth(prev)) - oth(pp), inc_b)
+    if (yb or ob) and outside_prev is None:
+        return None, [], ["prior_year_outside_capital_area — 전전(2025) 과세연도 대비 증가 인원(B 금액)이 수도권 밖에서 늘었는지(true|false)가 필요함: "
+                          "B의 1인당 금액이 수도권 1,600만·900만원, 수도권 밖 1,900만·1,200만원으로 다름(제29조의8제1항제1호가목·제2호가목)"]
+    b_y, b_o = _IEC27_B[(size, bool(outside_prev))]
+    amt_a = int(ya * a_y) + int(oa * a_o)
+    amt_b = int(yb * b_y) + int(ob * b_o)
+    row = {"최초_공제_과세연도": 2027, "차수": 1, "적용_규정": "제29조의8제1항(2026.12.22. 개정) — A(직전 과세연도 대비) + B(전전 과세연도 대비). 2025.12.23. 개정 규정과 식·금액 같음",
+           "A_직전_대비": {"전체_증가": num(max(inc_a, F(0))), "청년등_증가": num(ya), "청년등_외_증가": num(oa), "1인당_금액": {"청년등": a_y, "청년등_외": a_o},
+                       "지역": "수도권 밖" if outside else "수도권", "금액": amt_a},
+           "B_전전_대비": {"전체_증가": num(max(inc_b, F(0))), "청년등_증가": num(yb), "청년등_외_증가": num(ob), "1인당_금액": {"청년등": b_y, "청년등_외": b_o},
+                       "지역": "수도권 밖" if outside_prev else "수도권", "금액": amt_b},
+           "청년등_공제": int(ya * a_y) + int(yb * b_y), "청년등_외_공제": int(oa * a_o) + int(ob * b_o), "공제액": amt_a + amt_b, "상태": "공제"}
+    notes = [f"2027 과세연도 제1항 금액 = A {amt_a:,}원(2026 과세연도 대비 청년등 {num(ya)}명·청년등 외 {num(oa)}명) + B {amt_b:,}원"
+             f"(해당·직전 과세연도 중 적은 인원 − 2025 과세연도 인원: 청년등 {num(yb)}명·청년등 외 {num(ob)}명) = {amt_a + amt_b:,}원. "
+             "C(전전전 2024 과세연도 대비)는 2024.12.31. 이전에 개시한 과세연도라 없음",
+             "증가 인원은 비교하는 과세연도마다 전체 상시근로자 증가 인원을 한도로 계산(제1항제1호·제2호 괄호). 개정 제29조의8에는 제1항 공제의 추가 납부 규정이 없음"]
+    return row, notes, []
+
+
 _IEC_AMT = {("중소기업", False): (14_500_000, 8_500_000), ("중소기업", True): (15_500_000, 9_500_000), ("중견기업", False): (8_000_000, 4_500_000),
             ("중견기업", True): (8_000_000, 4_500_000), ("일반", False): (4_000_000, 0), ("일반", True): (4_000_000, 0)}
 
@@ -795,13 +863,14 @@ def _iec_recapture(hc, first, at, base, a_y, a_o, count):
     return 0, ""
 
 
-def integrated_employment_credit(year, size, headcounts, outside_capital_area=False, converted=0, returned_from_leave=0, credits_taken=None, carryforward_left=None):
+def integrated_employment_credit(year, size, headcounts, outside_capital_area=False, converted=0, returned_from_leave=0, credits_taken=None, carryforward_left=None,
+                                 prior_year_outside_capital_area=None, claimed_2026=None):
     from fractions import Fraction as F
     문제 = []
     if not isinstance(year, int) or isinstance(year, bool):
         문제.append("year — 과세연도(정수)")
-    elif year >= 2027:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year!r} — 2023~2026 과세연도(이 서버의 지원 연도는 2026년까지). 2027 과세연도부터는 전전·전전전 과세연도 대비 금액(B·C)이 더해짐 — "
+    elif year >= 2028:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year!r} — 2023~2027 과세연도. 2028 과세연도는 전전전 과세연도 대비 금액(C)이 더해짐 — "
                                                          "요건은 조문 MCP employment_credit_requirements_guide(year=과세연도, credit='통합고용')로 확인"]}
     elif year <= 2022:
         return {"error": "계산하지 않음", "문제": ["통합고용세액공제는 2023 과세연도부터. 2022 과세연도까지 늘어난 인원은 고용을 증대시킨 기업에 대한 세액공제(조세특례제한법 제29조의7) 대상 — 이 도구는 계산하지 않음"]}
@@ -845,6 +914,12 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
             left[c["first_year"]] = left.get(c["first_year"], 0) + c["amount"]
     if not 문제 and (year not in hc or year - 1 not in hc):
         문제.append(f"headcounts에 {year - 1}·{year} 과세연도가 모두 있어야 함(창업한 해면 직전 과세연도를 0으로)")
+    if not 문제 and year == 2027 and any(y not in hc for y in (2024, 2025)):
+        문제.append("headcounts에 2024·2025·2026·2027 과세연도가 모두 있어야 함 — 2027 과세연도에는 ① 2025 과세연도 증가분의 3차 공제·추가 납부(종전 규정), "
+                  "② 2026 과세연도 대비 금액(A), ③ 2025 과세연도 대비 금액(B)이 겹쳐 네 해의 전체·청년등 인원이 필요함(사업 개시 전 과세연도는 0)")
+    for nm, v in (("prior_year_outside_capital_area", prior_year_outside_capital_area), ("claimed_2026", claimed_2026)):
+        if v is not None and not isinstance(v, bool):
+            문제.append(f"{nm} — true | false")
     if not 문제 and converted and year >= 2025:
         문제.append("converted — 정규직 전환 공제는 2024.12.31.까지 전환한 인원까지(제29조의8제4항 — 2025·2026년 전환분 규정 없음)")
     if not 문제 and (converted or returned_from_leave) and size == "일반":
@@ -859,7 +934,22 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
     if year == 2026:
         판단.append("2026 과세연도: 2024·2025 과세연도 증가분의 2차·3차 공제와 추가 납부는 종전 규정(법률 제21223호 부칙 제34조), "
                   "2026 과세연도에 2025 과세연도보다 늘어난 인원은 개정 제29조의8제1항(직전 과세연도 대비 금액)으로 계산")
+    if year == 2027:
+        판단.append("2027 과세연도: 2025 과세연도 증가분의 3차 공제와 추가 납부는 종전 규정(법률 제21223호 부칙 제34조 — 중소·중견기업), "
+                  "2026·2025 과세연도 대비 증가 인원은 제29조의8제1항 계산식(A + B)으로 계산. 2027.1.1. 이후 개시하는 과세연도를 최초 공제연도로 신청하면 2026.12.22. 개정 규정, "
+                  "그 전이면 종전 규정(법률 제22152호 부칙 제11조) — 중소·중견기업은 두 규정의 식과 금액이 같음")
     for first in (year, year - 1, year - 2):
+        if year == 2027 and first == 2027:
+            row27, notes27, problems27 = _iec_2027(hc, size, outside, prior_year_outside_capital_area, claimed_2026)
+            if problems27:
+                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems27}
+            판단.extend(notes27)
+            if row27:
+                total_credit += row27["공제액"]
+                rows.append(row27)
+            continue
+        if year == 2027 and first == 2026:
+            continue                      # 2026 과세연도 증가분의 2027 금액은 위 계산식의 B(전전 과세연도 대비)에 들어 있음
         if year == 2026 and first == 2026:
             new = _iec_2026(hc[2025], hc[2026], size, outside)
             if new is None:
@@ -881,10 +971,10 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
                 total_credit += new["공제액"]
             rows.append(row)
             continue
-        if year == 2026 and first == 2024 and keep_years == 1:
+        if year in (2026, 2027) and first == year - 2 and keep_years == 1:
             if first in hc and first - 1 in hc and hc[first][0] > hc[first - 1][0]:
-                판단.append("2024 과세연도 증가분(중소·중견기업이 아닌 기업): 부칙 제34조가 종전 규정을 적용하는 기간은 2024·2025 과세연도(해당 과세연도와 종료일부터 1년이 되는 날이 속하는 과세연도)까지이고 "
-                          "개정 제29조의8에는 제1항 공제의 추가 납부 규정이 없어 2026 과세연도 추가 납부는 없는 것으로 계산")
+                판단.append(f"{first} 과세연도 증가분(중소·중견기업이 아닌 기업): 부칙 제34조가 종전 규정을 적용하는 기간은 {first}·{first + 1} 과세연도(해당 과세연도와 종료일부터 1년이 되는 날이 속하는 과세연도)까지이고 "
+                          f"개정 제29조의8에는 제1항 공제의 추가 납부 규정이 없어 {year} 과세연도 추가 납부는 없는 것으로 계산")
             continue
         if first < 2023 or first - 1 not in hc or first not in hc or year - first > 2:
             if first < 2023 and first in hc and first - 1 in hc and hc[first][0] > hc[first - 1][0] and year - first <= 2:
@@ -962,7 +1052,7 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
                 판단.append(f"정규직 전환 {converted}명 × {per:,}원 — {year - 1}.6.30. 당시 고용하던 기간제·단시간·파견 근로자를 "
                           + ("2023.12.31.까지" if year == 2023 else "2024.1.1.~12.31.에") + " 전환한 인원만")
             if returned_from_leave:
-                판단.append(f"육아휴직 복귀 {returned_from_leave}명 × {per:,}원 — 1년 이상 근무, 육아휴직 연속 6개월 이상, 자녀 1명당 한 차례" + ("(2026.12.31.까지 복직 — 제29조의8제5항)" if year == 2026 else ""))
+                판단.append(f"육아휴직 복귀 {returned_from_leave}명 × {per:,}원 — 1년 이상 근무, 육아휴직 연속 6개월 이상, 자녀 1명당 한 차례" + ("(2026.12.31.까지 복직 — 제29조의8제5항)" if year == 2026 else "(2027.12.31.까지 복직 — 제29조의8제5항, 2026.12.22. 개정)" if year == 2027 else ""))
     결과 = {"기본공제": total_credit, "정규직_전환_공제": extra["정규직_전환"], "육아휴직_복귀_공제": extra["육아휴직_복귀"], "공제_대상_세액": total_credit + sum(extra.values())}
     if any("추가_납부" in r for r in rows):
         결과["추가_납부세액"] = total_recapture
@@ -971,7 +1061,8 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
                    "최초_공제_과세연도별": rows, "상시근로자": {y: {"전체": num(v[0]), "청년등": num(v[1])} for y, v in sorted(hc.items())}},
             "판단": 판단,
             "근거": ["조세특례제한법 제29조의8제1항부터 제5항까지", "조세특례제한법 시행령 제26조의8(추가 납부는 제4항·제5항)", "조세특례제한법 시행령 제23조제10항·제11항·제13항"]
-                    + (["조세특례제한법 제29조의8제1항(2025.12.23. 개정, 2026.1.1. 시행)·시행령 제26조의8제3항(2026.2.27. 신설)", "법률 제21223호 부칙 제34조"] if year == 2026 else []),
+                    + (["조세특례제한법 제29조의8제1항(2025.12.23. 개정, 2026.1.1. 시행)·시행령 제26조의8제3항(2026.2.27. 신설)", "법률 제21223호 부칙 제34조"] if year == 2026 else [])
+                    + (["조세특례제한법 제29조의8제1항·제5항(2026.12.22. 개정, 법률 제22152호)·부칙 제11조", "조세특례제한법 제29조의8제1항(2025.12.23. 개정)·시행령 제26조의8제3항", "법률 제21223호 부칙 제34조"] if year == 2027 else []),
             "주의": ["요건과 과세연도별 적용 여부는 이 도구가 판정하지 않음 — 계산 전에 조문 MCP(korean-tax-mcp)로 그 과세연도 요건을 확인: employment_credit_requirements_guide(year=과세연도, credit='통합고용', workers) — 상시근로자·청년등 범위, 인원 계산, 창업감면·고용증대와의 관계. 원문은 law_article(law_name='조세특례제한법', article='29의8', as_of=과세연도 말)",
                    "공제 대상 세액은 그 과세연도에 공제할 수 있는 금액 — 최저한세 대상이고 못 쓴 금액은 10년 이월(minimum_tax_adjustment의 코드 18S, 전환 1B4, 육아휴직 1B5). 공제받은 세액에는 농어촌특별세 20%(rural_special_tax)",
                    "상시근로자 수(headcounts)는 입력값 — 세는 방법이 과세연도와 공제 차수에 따라 다르므로(2024 과세연도까지는 매월 말 인원 합 ÷ 개월 수, 2025.1.1. 이후 개시 과세연도를 최초 공제연도로 신청하는 분부터 근무개월 수 방식 — 시행령 제26조의8제6항, 2026.2.27. 개정) 조문 MCP employment_credit_requirements_guide(year, credit='통합고용')의 '인원 계산'대로 센 값을 넣을 것. 근로계약 1년 미만, 월 60시간 미만 단시간근로자, 임원, 최대주주와 그 배우자·친족, 원천징수·4대 보험 납부 사실이 없는 사람은 제외. 월 60시간 이상 단시간근로자는 0.5명(요건을 갖추면 0.75명)",
