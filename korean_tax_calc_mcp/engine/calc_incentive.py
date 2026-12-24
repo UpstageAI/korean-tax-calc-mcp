@@ -287,10 +287,12 @@ def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, ta
             "근거": ["조세특례제한법 제7조제1항", "조세특례제한법 시행령 제6조", "조세특례제한법 제127조제4항", "조세특례제한법 제132조제1항제4호"], "주의": 주의}
 
 
-def loss_carryback_refund(year, loss, prior_base, prior_credits=0, carryback=None):
+def loss_carryback_refund(year, loss, prior_base, prior_credits=0, carryback=None, year_max=YEAR_MAX):
+    """year_max: 결손 사업연도 상한. 2027 결손 사업연도는 직전(2026) 사업연도 세율로 환급세액을 계산하므로 2026 세율표로 답할 수 있다 —
+    제72조·시행령 제110조가 2027.1.1. 시행본에서 그대로인 것을 대조한 호출자만 2027을 넘긴다."""
     문제 = []
-    if not isinstance(year, int) or not YEAR_MIN + 1 <= year <= YEAR_MAX:
-        문제.append(f"year={year!r} — 결손금이 발생한 사업연도 {YEAR_MIN + 1}~{YEAR_MAX}(직전 사업연도 세율표가 {YEAR_MIN}년부터)")
+    if not isinstance(year, int) or not YEAR_MIN + 1 <= year <= year_max:
+        문제.append(f"year={year!r} — 결손금이 발생한 사업연도 {YEAR_MIN + 1}~{year_max}(직전 사업연도 세율표가 {YEAR_MIN}년부터)")
     _won(loss, "loss(결손금)", 문제, allow_zero=False); _won(prior_base, "prior_base(직전 사업연도 과세표준)", 문제)
     _won(prior_credits, "prior_credits(직전 사업연도 공제·감면세액)", 문제)
     if carryback is not None:
