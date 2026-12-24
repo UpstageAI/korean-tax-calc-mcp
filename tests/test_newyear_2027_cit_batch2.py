@@ -66,3 +66,17 @@ def test_disaster_loss_2027_hand_value():
                                       "assets": [{"구분": "사업용", "장부가액": 1_000_000_000, "상실액": 300_000_000}]})
     assert r["결과"]["재해손실세액공제"] == 30_000_000
     assert "제58조" in " ".join(r["대조"])
+
+
+def test_nonbusiness_interest_2027_by_fiscal_start_only():
+    # year 없이 개시일만 2027이어도 2027 사업연도 — 대조 기록이 붙어야 함. 2026 개시는 붙지 않음
+    def run(y):
+        return call("nonbusiness_interest_disallowance", {
+            "loans": [{"interest": 50_000_000, "principal": 1_000_000_000, "days": 365}],
+            "advances": [{"대상": "대표이사", "이름": "갑", "사유": "업무무관대여",
+                          "movements": [{"일자": f"{y}-03-01", "증감": 300_000_000}]}],
+            "fiscal_start": f"{y}-01-01", "fiscal_end": f"{y}-12-31"})
+    r27, r26 = run(2027), run(2026)
+    assert "error" not in r27 and "error" not in r26, (r27, r26)
+    assert "대조" in r27 and "대조" not in r26
+    assert norm(r27) == norm(r26)
