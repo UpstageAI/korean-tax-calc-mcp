@@ -145,6 +145,7 @@
  "local_tax_penalty": {"tax": "취득세", "principal": 1000000, "reported_tax": 1000000, "paid_tax": 1000000, "filing_due": "2026-04-30", "filed_on": "2026-04-30", "payment_due": "2026-04-30", "paid_on": "2026-05-05"},
  "local_tax_refund_interest": {"refund_amount": 3650000, "end_date": "2025-03-21", "payments": [{"paid_on": "2024-03-21", "amount": 3650000}]},
  "loss_carryback_reassessment": {"kind": "법인", "year": 2025, "original_refund": 4500000, "carryback": 50000000, "new_prior_base": 400000000, "new_prior_limit": 56000000},
+ "loss_carryback_vs_carryforward": {"kind": "법인", "year": 2023, "loss": 300000000, "prior_base": 500000000, "future_bases": [100000000, 150000000, 400000000]},
  "nofiling_penalty": {"unfiled_tax": 10000000, "due": "2026-05-31", "kind": "일반"},
  "nonresidential_property_tax": {"year": 2026, "asset_class": "일반 상가 건축물", "standard_value": 100000000, "prior_tax_equivalent": 150000},
  "personal_loss_carryback_refund": {"year": 2025, "loss": 30000000, "prior_base": 80000000, "prior_decided_tax": 12000000, "prior_all_business": true},
