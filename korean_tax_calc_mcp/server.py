@@ -3186,12 +3186,12 @@ def nonresident_inheritance_gift(
 @_guard
 def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득금액(퇴직급여, 비과세 제외, 원)")],
                           years_of_service: Annotated[int, Field(description="근속연수(1~60년)")],
-                          retire_year: Annotated[int, Field(description="퇴직한 해(2016~2026). 2016~2019년 퇴직은 종전 규정 세액과 개정규정 세액을 퇴직연도별 비율로 더함(법률 제12852호 부칙 제25조). 근속연수공제표(2023 개정)·기본세율표가 이 해 기준", ge=2016, le=2026)] = 2025,
+                          retire_year: Annotated[int, Field(description="퇴직한 해(2016~2027). 2016~2019년 퇴직은 종전 규정 세액과 개정규정 세액을 퇴직연도별 비율로 더함(법률 제12852호 부칙 제25조). 근속연수공제표(2023 개정)·기본세율표가 이 해 기준", ge=2016, le=2027)] = 2025,
                           years_before_2013: Annotated[int, Field(description="2012.12.31. 이전 근속연수(년, 1년 미만은 1년으로 올림) — 2016~2019년 퇴직의 종전 규정 세액에서만 씀(법률 제11611호 부칙 제22조제2항). 2013.1.1. 이후 입사면 0", ge=0, le=60)] = 0) -> dict:
     """Retirement income tax on severance pay with service-year deduction (퇴직소득세).
     퇴직소득세(근속연수공제·환산급여 방식). 언제: 퇴직금(퇴직급여)을 지급할 때 퇴직소득세를 계산한다.
 입력: 퇴직소득금액(퇴직급여, 비과세 제외, 원) → income, 근속연수(1~60년) → years_of_service, 퇴직한 해 → retire_year(기본 2025), 2012.12.31. 이전 근속연수 → years_before_2013(2016~2019년 퇴직만).
-계산: 2020~2026년 퇴직은 환산급여 방식. 2016~2019년 퇴직은 종전 규정(40% 정률공제 + 근속연수공제, 5배 환산 — 2012.12.31. 이전 근속분은 연분연승) 세액과 개정규정 세액을 2016년 80:20, 2017년 60:40, 2018년 40:60, 2019년 20:80으로 더함(법률 제12852호 부칙 제25조).
+계산: 2020~2027년 퇴직은 환산급여 방식(2027년 퇴직은 제22조·제48조·제55조가 그대로라 2026년 표로 계산하고 대조 기록을 붙임). 2016~2019년 퇴직은 종전 규정(40% 정률공제 + 근속연수공제, 5배 환산 — 2012.12.31. 이전 근속분은 연분연승) 세액과 개정규정 세액을 2016년 80:20, 2017년 60:40, 2018년 40:60, 2019년 20:80으로 더함(법률 제12852호 부칙 제25조).
 연도: 근속연수공제는 2023.1.1. 이후 퇴직 개정표(100만·200만·250만·300만), 2022년까지는 구표(30만·50만·80만·120만). 기본세율은 퇴직한 해 표.
 결과: 퇴직소득세(산출세액)와 계산 단계 — 근속연수공제·환산급여·환산급여공제·퇴직소득과세표준·환산산출세액, 산식, 근거(소득세법 제48조·제55조제2항). Retirement income tax (근속연수공제·환산급여 방식)."""
     _chk.int_range("years_of_service", years_of_service, 1, 60, "근속연수(1년 미만의 기간은 1년으로 보아 올려 넣음, 소득세법 제48조① 괄호) ")
@@ -3223,7 +3223,8 @@ def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득
                               "퇴직소득과세표준": new["과세표준"], "환산산출세액": new["환산산출세액"]}},
                    "소득세법 제48조·제55조②, 법률 제12852호(2014.12.23.) 부칙 제25조, 법률 제11611호(2013.1.1.) 부칙 제22조제2항, 시행규칙 별지 제24호서식(2) <개정 2016.3.16.> 작성방법",
                    산식=산식, 주의=주의)
-    st = I.retirement_tax_steps(income, years_of_service, retire_year)
+    # 2027년 퇴직: 제48조(근속연수공제·환산급여공제)·제55조(기본세율)가 2027.1.1. 시행본에서 그대로 — 2026년 표로 계산(소득세 연도표는 늘리지 않음)
+    st = I.retirement_tax_steps(income, years_of_service, min(retire_year, 2026))
     n = years_of_service
     산식 = [
         f"근속연수공제 = {st['근속연수공제']:,}원 (근속연수 {n}년, 퇴직소득금액 한도 — 소득세법 제48조①1호)",
@@ -3240,7 +3241,8 @@ def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득
                 "퇴직소득과세표준": st["과세표준"],
                 "환산산출세액": st["환산산출세액"]},
                "소득세법 제48조·제55조②" + (" (2022년 이전 퇴직 — 근속연수공제 구표)" if retire_year <= 2022 else ""),
-               산식=산식)
+               산식=산식, **({"대조": [_V27.same("소득세법", "제22조·제48조·제55조(퇴직소득·퇴직소득공제·세율)"), _V27.LIMIT]}
+                           if retire_year == 2027 else {}))
 
 
 def _executive_retirement_error(problem):
@@ -10181,7 +10183,7 @@ def rent_tax_credit(
 @mcp.tool(annotations=CALC)
 @_guard
 def pension_income(
-    year: YEAR,
+    year: YEAR_TO_2027,
     public_pension: Annotated[int, Field(description="공적연금 과세분(2002년 이후 기여분 기준 금액, 원). public_pension_detail 사용 시 0이어야 함")] = 0,
     private_pension: Annotated[int, Field(description="연금계좌 연금수령분 중 퇴직소득 재원·의료목적 인출 외(원)")] = 0,
     retirement_source_pension: Annotated[int, Field(description="퇴직소득 재원 연금수령액(원, 항상 분리과세)")] = 0,
@@ -10199,10 +10201,15 @@ def pension_income(
     입력: 귀속연도 → year, 공적연금 과세분 → public_pension, 사적연금 → private_pension,
           퇴직소득 재원 연금 → retirement_source_pension, 의료목적 인출 → medical_withdrawal,
           사적연금 선택 → private_choice, 공적연금 상세 → public_pension_detail(수령액·환산소득·과세제외기여금).
-    결과: 총연금액·분리과세연금소득·연금소득공제·연금소득금액·안내·근거. 공적연금 과세분은 public_pension_detail로 계산하거나 직접 입력."""
-    return I.pension_income(year=year, public_pension=public_pension, private_pension=private_pension,
-                            retirement_source_pension=retirement_source_pension, medical_withdrawal=medical_withdrawal,
-                            private_choice=private_choice, public_pension_detail=public_pension_detail)
+    결과: 총연금액·분리과세연금소득·연금소득공제·연금소득금액·안내·근거. 공적연금 과세분은 public_pension_detail로 계산하거나 직접 입력.
+    2027 귀속은 제20조의3·제14조제3항제9호·제47조의2·제64조의4가 그대로라 2026과 같은 식으로 계산하고 대조 기록을 붙인다."""
+    out = I.pension_income(year=year, public_pension=public_pension, private_pension=private_pension,
+                           retirement_source_pension=retirement_source_pension, medical_withdrawal=medical_withdrawal,
+                           private_choice=private_choice, public_pension_detail=public_pension_detail)
+    if year == 2027 and "error" not in out:
+        out["대조"] = [_V27.same("소득세법", "제20조의3·제14조제3항제9호·제40조·제47조의2·제64조의4"),
+                     f"소득세법 시행령 제40조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {_V27.VERIFIED_ON_TEXT})", _V27.LIMIT]
+    return out
 
 
 @mcp.tool(annotations=CALC)
