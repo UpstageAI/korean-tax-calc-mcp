@@ -422,6 +422,7 @@ def _nb_related(i, a, company, case, fe):
 
 def nonbusiness_interest_judge(loans, advances=None, deposits=None, nonbusiness_jeoksu=0, year=None,
                                fiscal_start=None, fiscal_end=None, company=None, relations=None):
+    # 2027 사업연도: 제28조·영 제51조·제53조·제55조·규칙 제28조·제44조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
     """법 제28조① 각 호 지급이자 손금불산입 판정 — 영 제55조 순위, 영 제53조 가지급금 적수·가수금 상계·차입금 제외."""
     advances, deposits = list(advances or []), deposits or []
     if (advances or deposits) and year is None and fiscal_start is None:
@@ -441,8 +442,8 @@ def nonbusiness_interest_judge(loans, advances=None, deposits=None, nonbusiness_
         raise ValueError("사업연도 기간 확인 필요(1년 이내)")
     if year is not None and fs.year != year:
         raise ValueError(f"year({year})와 fiscal_start({fs})의 연도가 다름 — year는 사업연도 개시일이 속하는 연도")
-    if not (2016 <= fs.year <= 2026):
-        raise NoYearTable(f"{fs.year} 사업연도 — 2016~2026만 지원(추정 계산 안 함)")
+    if not (2016 <= fs.year <= 2027):
+        raise NoYearTable(f"{fs.year} 사업연도 — 2016~2027만 지원(추정 계산 안 함)")
     ydays = (fe - fs).days + 1
     judge = []
 

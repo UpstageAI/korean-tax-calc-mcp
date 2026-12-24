@@ -459,8 +459,8 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
       penalty_items: [{근거:'법인세법 제75조의3'|'국세기본법 제47조의2'|'국세기본법 제47조의3'|'국세기본법 제47조의4'|'국세기본법 제47조의5'|'기타', 금액}] — 항목형 가산세 입력.
     결과: {"자산상실비율", "공제대상 법인세", "재해손실세액공제", "판정", "자산계산과정"(assets 사용 시), "판단"(credit_items·penalty_items 사용 시)}
     """
-    if year < 2016 or year > 2026:
-        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2026) 밖"]}
+    if year < 2016 or year > 2027:   # 2027: 법인세법 제58조·영 제95조가 2027.1.1. 시행본에서 그대로
+        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2027) 밖"]}
 
     # credit_items / other_credits 호환 처리
     판단 = []

@@ -38,8 +38,8 @@ def branch_profits_tax(year: int, pe_income: int, corporate_tax: int, credits_re
                        untaxed_retained_prior: int = 0, treaty_allows_branch_tax: bool = False, treaty_branch_rate: float | None = None,
                        residence_country_taxes_korean_branches: bool = True, treaty_basis: str = "소득금액",
                        remitted_profit: int | None = None, prior_year_taxable: int | None = None, pe_closed: bool = False) -> dict:
-    if not 2016 <= year <= 2026:
-        raise ValueError("year는 2016~2026")
+    if not 2016 <= year <= 2027:   # 2027: 제96조·제98조제1항제2호·영 제134조가 2027.1.1. 시행본에서 그대로
+        raise ValueError("year는 2016~2027")
     for k, v in (("corporate_tax", corporate_tax), ("credits_reductions", credits_reductions), ("penalties_additional", penalties_additional),
                  ("local_income_tax", local_income_tax), ("thin_cap_disallowed", thin_cap_disallowed)):
         if v < 0:

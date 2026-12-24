@@ -29,7 +29,7 @@ def test_cit_missing_year_through_value_error_wrapper():
     # nonbusiness_interest_disallowance는 (ValueError, KeyError, TypeError)를 따로 잡는다 — 연도표 없음은 종전대로 _guard 형식
     r = call("nonbusiness_interest_disallowance", {"loans": [{"interest": 1_200, "principal": 120_000, "days": 365}],
                                                    "nonbusiness_jeoksu": 1_200, "fiscal_start": "2015-04-01", "fiscal_end": "2016-03-31"})
-    assert _strip(r) == {"error": "2015 사업연도 — 2016~2026만 지원(추정 계산 안 함)", "주의": 주의}
+    assert _strip(r) == {"error": "2015 사업연도 — 2016~2027만 지원(추정 계산 안 함)", "주의": 주의}
 
 
 def test_tier_float_accumulate_accepts_none_cap():
