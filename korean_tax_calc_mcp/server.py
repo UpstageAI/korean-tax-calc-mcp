@@ -262,6 +262,14 @@ WRITES_FILE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idem
 YEAR = Annotated[int, Field(description="사업연도·귀속연도(2016~2026)", ge=2016, le=2026)]
 # 2027년분을 2026.12.22. 공포 개정과 대조해 넣은 도구만 쓴다(engine/verified2027.py).
 YEAR_TO_2027 = Annotated[int, Field(description="연도(2016~2027)", ge=2016, le=2027)]
+
+
+def _cit_2027(articles, decree=None):
+    """2027 사업연도(2027.1.1. 이후 개시) 법인세 계산에 붙이는 대조 기록 — 조문이 그대로인 것을 읽고 확인한 도구만 쓴다."""
+    out = [_V27.same("법인세법", articles)]
+    if decree:
+        out.append(f"법인세법 시행령 {decree} — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {_V27.VERIFIED_ON_TEXT})")
+    return out + [_V27.LIMIT]
 WON = Annotated[int, Field(description="금액(원)", ge=0)]
 
 
@@ -851,14 +859,15 @@ class AccountingCorrection(BaseModel):
 
 @mcp.tool(annotations=CALC)
 @_guard
-def corporate_tax(base: Annotated[int | None, Field(ge=0, description="과세표준(원). 경정 공제만 계산하면 null")], year: YEAR,
+def corporate_tax(base: Annotated[int | None, Field(ge=0, description="과세표준(원). 경정 공제만 계산하면 null")], year: YEAR_TO_2027,
                   months: Annotated[int, Field(description="사업연도 월수(1년 미만이면 1~11)")] = 12,
                   small_rental_corp: Annotated[bool, Field(description="법인세법 제60조의2제1항제1호 법인(부동산임대업이 주된 사업인 소규모 법인 등 성실신고확인대상)이면 true — 2025 사업연도부터 200억 이하 구간 세율이 19%(2026년 20%)")] = False,
                   accounting_correction: Annotated[AccountingCorrection | None, Field(description="사실과 다른 회계처리 경정 공제(선택): overpaid_tax, available_tax, prior_amended_tax(선택). year는 경정일이 속하는 사업연도")] = None) -> dict:
     """Corporate tax calculated tax amount (corporate income tax) from tax base and rate table, prorated for short years (법인세 산출세액).
     법인세 산출세액(사업연도 과세표준 × 세율표, 1년 미만 사업연도 월할 환산). 언제: 법인세 신고·세무조정에서 과세표준이 정해졌을 때 산출세액을 구한다.
-입력: 과세표준(과세표준, 원) → base, 사업연도(2016~2026) → year, 월수(1~12) → months, 성실신고확인대상 소규모 법인(제60조의2제1항제1호) 여부 → small_rental_corp.
-결과: 산출세액·과세표준·사업연도·월수와 근거(법인세법 제55조제1항·제2항). 세율표는 사업연도별(2016~2017, 2018~2022, 2023~2025, 2026)로 다르고,
+입력: 과세표준(과세표준, 원) → base, 사업연도(2016~2027) → year, 월수(1~12) → months, 성실신고확인대상 소규모 법인(제60조의2제1항제1호) 여부 → small_rental_corp.
+결과: 산출세액·과세표준·사업연도·월수와 근거(법인세법 제55조제1항·제2항). 세율표는 사업연도별(2016~2017, 2018~2022, 2023~2025, 2026~2027)로 다르고,
+  2027 사업연도는 제55조가 2026.12.22. 개정(법률 제22148호)에서 바뀌지 않아 2026 세율표로 계산하고 대조 기록을 붙인다(경정 공제는 2026 경정 사업연도까지).
   소규모 법인 세율(제55조제1항제2호)은 2025.1.1. 이후 개시 사업연도부터 적용.
   사실과 다른 회계처리 경정 공제만 계산하려면 base=null, year=경정일이 속한 사업연도,
   accounting_correction={overpaid_tax, available_tax, prior_amended_tax?}를 입력한다. 법인세법 제58조의3 요건을 충족한 원금 한 건에 대해
@@ -875,18 +884,25 @@ def corporate_tax(base: Annotated[int | None, Field(ge=0, description="과세표
         return _ok(credit, credit_basis)
 
     _chk.int_range("months", months, 1, 12, "사업연도 월수 ")
-    결과 = {"산출세액": C.corp_tax(base, year, months, small_rental=small_rental_corp), "과세표준": base, "사업연도": year, "월수": months}
+    extra = {}
+    table_year = year
+    if year == 2027:
+        # 제55조·제60조의2는 2027.1.1. 시행본이 2026 시행본과 같다 — 2026 세율표로 계산(법인세 연도표 자체는 늘리지 않음)
+        table_year = 2026
+        extra["대조"] = _cit_2027("제55조(세율)" + ("·제60조의2제1항제1호" if small_rental_corp else ""),
+                                "제97조의4(성실신고확인대상 소규모 법인)" if small_rental_corp else None)
+    결과 = {"산출세액": C.corp_tax(base, table_year, months, small_rental=small_rental_corp), "과세표준": base, "사업연도": year, "월수": months}
     citation = ("법인세법 제55조①2호(성실신고확인대상 소규모 법인 세율)·제55조②(1년 미만)·제60조의2①1호"
                 if small_rental_corp and year >= 2025 else "법인세법 제55조(세율)·제55조②(1년 미만)")
     if credit is not None:
         결과["사실과다른회계처리_경정공제"] = credit
         citation += f" / {credit_basis}"
     if not small_rental_corp:
-        return _ok(결과, citation)
+        return _ok(결과, citation, **extra)
     결과["소규모법인_세율"] = year >= 2025
     주의 = (["법인세법 제55조①2호 세율(200억원 이하 19%, 2026년부터 20%) 적용 — 제60조의2①1호 요건(부동산임대업 주된 사업 등, 시행령 제97조의4②)은 호출자 판정"] if year >= 2025
             else ["성실신고확인대상 소규모 법인의 별도 세율(제55조①2호)은 2025.1.1. 이후 개시 사업연도부터 — 이 사업연도는 일반 세율로 계산"])
-    return _ok(결과, citation, 주의=주의)
+    return _ok(결과, citation, 주의=주의, **extra)
 
 
 @mcp.tool(annotations=CALC)
@@ -1532,11 +1548,11 @@ wholly_owned_capital_increase=True(시가가 액면 미만인 법인의 신주�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def loss_carryforward_limit(year: YEAR, sme: Annotated[bool, Field(description="중소기업 등 여부(시행령 제10조제1항 각 호 법인 — 회생계획 이행 등 — 도 True)")]) -> dict:
+def loss_carryforward_limit(year: YEAR_TO_2027, sme: Annotated[bool, Field(description="중소기업 등 여부(시행령 제10조제1항 각 호 법인 — 회생계획 이행 등 — 도 True)")]) -> dict:
     """Net operating loss carryforward deduction limit rate by business year (이월결손금 공제 한도).
     이월결손금 공제 한도율(사업연도 개시일 기준). 언제: 이월결손금이 있을 때 해당 사업연도에 얼마까지 공제되는지 한도율을 확인한다.
-입력: 사업연도(2016~2026) → year, 중소기업 등 여부 → sme.
-결과: 한도율(소수)과 근거(법인세법 제13조제1항 단서). 시행령 제10조제1항 각 호 법인(회생계획·경영정상화계획 이행 등)은 sme=True로 넣으면 100% —
+입력: 사업연도(2016~2027) → year, 중소기업 등 여부 → sme.
+결과: 한도율(소수)과 근거(법인세법 제13조제1항 단서). 2027 사업연도는 제13조·시행령 제10조가 그대로라 2026과 같은 한도율이고 대조 기록을 붙인다. 시행령 제10조제1항 각 호 법인(회생계획·경영정상화계획 이행 등)은 sme=True로 넣으면 100% —
   같은 항 제7호(조세특례제한법 제74조에 따라 고유목적사업준비금을 손금산입할 수 있는 비영리내국법인)는 2024.1.1. 이후 개시 사업연도의 신고분부터(대통령령 제34266호 부칙 제2조). Limit on using loss carryforwards in a year; returns the deduction limit ratio by fiscal year start."""
     extra = {}
     if not sme and year >= 2024:
@@ -1544,6 +1560,8 @@ def loss_carryforward_limit(year: YEAR, sme: Annotated[bool, Field(description="
                        "대통령령 제34266호 부칙 제2조)이면 한도 100% — sme=True로 다시 계산"]
     elif not sme:
         extra["주의"] = ["시행령 제10조제1항 각 호 법인(회생계획·경영정상화계획 이행 등)이면 한도 100% — sme=True로 다시 계산. 제7호(고유목적사업준비금 비영리법인)는 2024.1.1. 이후 개시 사업연도부터라 이 사업연도엔 해당 없음"]
+    if year == 2027:
+        extra["대조"] = _cit_2027("제13조제1항(이월결손금 공제 한도)", "제10조제1항")
     return _ok({"한도율": C.loss_limit_ratio(year, sme)}, "법인세법 제13조① 단서", **extra)
 
 
@@ -1811,7 +1829,7 @@ def sme_special_tax_reduction(year: YEAR_TO_2027,
 
 @mcp.tool(annotations=CALC)
 @_guard
-def loss_carryback_refund(year: Annotated[int, Field(description="결손금이 발생한 사업연도(2017~2026)")],
+def loss_carryback_refund(year: Annotated[int, Field(description="결손금이 발생한 사업연도(2017~2027)")],
                           loss: Annotated[int, Field(description="그 사업연도 결손금(원, 양수)", gt=0)],
                           prior_base: Annotated[int, Field(description="직전 사업연도 과세표준(원)", ge=0)],
                           prior_credits: Annotated[int, Field(description="직전 사업연도에 공제·감면받은 법인세액(원)", ge=0)] = 0,
@@ -1822,11 +1840,15 @@ def loss_carryback_refund(year: Annotated[int, Field(description="결손금이 �
     계산: 환급세액 = 직전 산출세액 − (직전 과세표준 − 소급공제 결손금) × 직전 사업연도 세율. 한도 = 직전 산출세액 − 공제·감면세액(시행령 제110조제1항).
       한도에 걸리면 한도만큼 환급받는 가장 작은 소급공제액을 함께 표시(나머지는 이월하는 편이 유리).
     결과: 환급세액, 소급공제 결손금, 이월할 결손금, 계산(직전 산출세액·소급공제 후 세액·차액·한도), 판단·근거·주의.
+      2027 결손 사업연도는 직전(2026) 사업연도 세율로 계산하고, 제72조·시행령 제110조가 그대로인 대조 기록을 붙인다.
     범위 밖: 2020·2021년 한시 특례(조세특례제한법 제8조의4), 1년 미만 사업연도, 개인사업자, 환급 후 경정에 따른 추징세액."""
-    r = INC.loss_carryback_refund(year, loss, prior_base, prior_credits, carryback)
+    r = INC.loss_carryback_refund(year, loss, prior_base, prior_credits, carryback, year_max=2027)
     if "error" in r:
         return r
-    return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
+    out = _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
+    if year == 2027:
+        out["대조"] = _cit_2027("제72조(결손금 소급공제)", "제110조")
+    return out
 
 
 @mcp.tool(annotations=CALC)
@@ -3164,12 +3186,12 @@ def nonresident_inheritance_gift(
 @_guard
 def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득금액(퇴직급여, 비과세 제외, 원)")],
                           years_of_service: Annotated[int, Field(description="근속연수(1~60년)")],
-                          retire_year: Annotated[int, Field(description="퇴직한 해(2016~2026). 2016~2019년 퇴직은 종전 규정 세액과 개정규정 세액을 퇴직연도별 비율로 더함(법률 제12852호 부칙 제25조). 근속연수공제표(2023 개정)·기본세율표가 이 해 기준", ge=2016, le=2026)] = 2025,
+                          retire_year: Annotated[int, Field(description="퇴직한 해(2016~2027). 2016~2019년 퇴직은 종전 규정 세액과 개정규정 세액을 퇴직연도별 비율로 더함(법률 제12852호 부칙 제25조). 근속연수공제표(2023 개정)·기본세율표가 이 해 기준", ge=2016, le=2027)] = 2025,
                           years_before_2013: Annotated[int, Field(description="2012.12.31. 이전 근속연수(년, 1년 미만은 1년으로 올림) — 2016~2019년 퇴직의 종전 규정 세액에서만 씀(법률 제11611호 부칙 제22조제2항). 2013.1.1. 이후 입사면 0", ge=0, le=60)] = 0) -> dict:
     """Retirement income tax on severance pay with service-year deduction (퇴직소득세).
     퇴직소득세(근속연수공제·환산급여 방식). 언제: 퇴직금(퇴직급여)을 지급할 때 퇴직소득세를 계산한다.
 입력: 퇴직소득금액(퇴직급여, 비과세 제외, 원) → income, 근속연수(1~60년) → years_of_service, 퇴직한 해 → retire_year(기본 2025), 2012.12.31. 이전 근속연수 → years_before_2013(2016~2019년 퇴직만).
-계산: 2020~2026년 퇴직은 환산급여 방식. 2016~2019년 퇴직은 종전 규정(40% 정률공제 + 근속연수공제, 5배 환산 — 2012.12.31. 이전 근속분은 연분연승) 세액과 개정규정 세액을 2016년 80:20, 2017년 60:40, 2018년 40:60, 2019년 20:80으로 더함(법률 제12852호 부칙 제25조).
+계산: 2020~2027년 퇴직은 환산급여 방식(2027년 퇴직은 제22조·제48조·제55조가 그대로라 2026년 표로 계산하고 대조 기록을 붙임). 2016~2019년 퇴직은 종전 규정(40% 정률공제 + 근속연수공제, 5배 환산 — 2012.12.31. 이전 근속분은 연분연승) 세액과 개정규정 세액을 2016년 80:20, 2017년 60:40, 2018년 40:60, 2019년 20:80으로 더함(법률 제12852호 부칙 제25조).
 연도: 근속연수공제는 2023.1.1. 이후 퇴직 개정표(100만·200만·250만·300만), 2022년까지는 구표(30만·50만·80만·120만). 기본세율은 퇴직한 해 표.
 결과: 퇴직소득세(산출세액)와 계산 단계 — 근속연수공제·환산급여·환산급여공제·퇴직소득과세표준·환산산출세액, 산식, 근거(소득세법 제48조·제55조제2항). Retirement income tax (근속연수공제·환산급여 방식)."""
     _chk.int_range("years_of_service", years_of_service, 1, 60, "근속연수(1년 미만의 기간은 1년으로 보아 올려 넣음, 소득세법 제48조① 괄호) ")
@@ -3201,7 +3223,8 @@ def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득
                               "퇴직소득과세표준": new["과세표준"], "환산산출세액": new["환산산출세액"]}},
                    "소득세법 제48조·제55조②, 법률 제12852호(2014.12.23.) 부칙 제25조, 법률 제11611호(2013.1.1.) 부칙 제22조제2항, 시행규칙 별지 제24호서식(2) <개정 2016.3.16.> 작성방법",
                    산식=산식, 주의=주의)
-    st = I.retirement_tax_steps(income, years_of_service, retire_year)
+    # 2027년 퇴직: 제48조(근속연수공제·환산급여공제)·제55조(기본세율)가 2027.1.1. 시행본에서 그대로 — 2026년 표로 계산(소득세 연도표는 늘리지 않음)
+    st = I.retirement_tax_steps(income, years_of_service, min(retire_year, 2026))
     n = years_of_service
     산식 = [
         f"근속연수공제 = {st['근속연수공제']:,}원 (근속연수 {n}년, 퇴직소득금액 한도 — 소득세법 제48조①1호)",
@@ -3218,7 +3241,8 @@ def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득
                 "퇴직소득과세표준": st["과세표준"],
                 "환산산출세액": st["환산산출세액"]},
                "소득세법 제48조·제55조②" + (" (2022년 이전 퇴직 — 근속연수공제 구표)" if retire_year <= 2022 else ""),
-               산식=산식)
+               산식=산식, **({"대조": [_V27.same("소득세법", "제22조·제48조·제55조(퇴직소득·퇴직소득공제·세율)"), _V27.LIMIT]}
+                           if retire_year == 2027 else {}))
 
 
 def _executive_retirement_error(problem):
@@ -3583,7 +3607,7 @@ def business_car_expense(year: YEAR, upkeep: Annotated[int, Field(description="�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def donation_limit(year: YEAR, base_income: WON,
+def donation_limit(year: YEAR_TO_2027, base_income: WON,
                    special: WON = 0, general: WON = 0,
                    carried_loss: WON = 0,
                    special_carry: WON = 0, general_carry: WON = 0,
@@ -3594,13 +3618,16 @@ def donation_limit(year: YEAR, base_income: WON,
                    filing_date: Annotated[str | None, Field(description=_FILING_DESC)] = None) -> dict:
     """Corporate donation limit (special 50%, general 10%), excess and carryforward (기부금 한도).
     기부금 손금산입 한도(특례기부금 50%, 일반기부금 10%)와 한도초과·이월. 언제: 기부금을 손금산입할 때 한도와 한도초과액을 구한다.
-입력: 기준소득(과세표준 계산 전 소득금액, 원) → base_income, 특례기부금 지출액(원) → special, 일반기부금 지출액(원) → general, 결손금(원) → carried_loss, 특례 이월액(원) → special_carry, 일반 이월액(원) → general_carry, 중소기업 여부 → sme, 사회적기업 여부 → social_enterprise, 사업연도(2016~2026, 개시일이 속하는 해) → year,
+입력: 기준소득(과세표준 계산 전 소득금액, 원) → base_income, 특례기부금 지출액(원) → special, 일반기부금 지출액(원) → general, 결손금(원) → carried_loss, 특례 이월액(원) → special_carry, 일반 이월액(원) → general_carry, 중소기업 여부 → sme, 사회적기업 여부 → social_enterprise, 사업연도(2016~2027, 개시일이 속하는 해) → year,
   사업연도 개시일·종료일 → fy_start·fy_end, 신고일 → filing_date(선택).
 기준일: 이월분 먼저 공제(제24조제6항)는 2020.1.1. 이후 과세표준 신고분(법률 제16833호 부칙 제4조), 사회적기업 20%는 2019.1.1. 이후 신고분(법률 제16008호 부칙 제4조제1항),
   30%는 2026.1.1. 이후 개시 사업연도 지출분(법률 제21217호 부칙 제3조), 결손금 차감 한도는 2021.1.1. 이후 개시 사업연도 지출분(법률 제17652호 부칙 제6조).
   신고일은 filing_date, 없으면 fy_end(없으면 역년 종료일)의 신고기한으로 봄. 날짜를 주지 않고 경계 연도면 주의를 붙임.
+  2027 사업연도는 제24조의 한도 계산식이 2026.12.22. 개정(법률 제22148호)에서 그대로라 2026과 같은 식으로 계산하고 대조 기록을 붙인다(특례기부금 대상 병원에 국립소방병원 추가 — 부칙 제5조).
 결과: 한도·한도초과·이월 손금산입, 근거(법인세법 제24조)."""
     from .engine import date_basis as DB
+    # 2027 사업연도: 제24조제2항제2호·제3항제2호 한도 계산식과 제5항·제6항이 그대로 — 2026 연도표 값으로 계산(법인세 연도표는 늘리지 않음)
+    table_year = min(year, 2026)
     over = {}
     주의, 기준 = [], None
     if fy_start is not None or fy_end is not None or filing_date is not None:
@@ -3621,7 +3648,7 @@ def donation_limit(year: YEAR, base_income: WON,
             _matters = (over_d["carry_first"] != over["carry_first"] and (special_carry or general_carry)) or \
                        (social_enterprise and over_d.get("social_ratio") != over.get("social_ratio"))
             if _matters:
-                _alt = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=year, **over_d)
+                _alt = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=table_year, **over_d)
                 주의.append(_LATE_NOTE.format(filed=filed.isoformat(), due=_due.isoformat(), key="신고기한기준_결과")
                           + " (법률 제16833호 부칙 제4조·제16008호 부칙 제4조제1항)")
                 over["_alt"] = {"이월분_먼저": over_d["carry_first"], **({"사회적기업_비율": over_d.get("social_ratio") or None} if social_enterprise else {}), "결과": _alt}
@@ -3631,10 +3658,15 @@ def donation_limit(year: YEAR, base_income: WON,
         if year in (2017, 2018) and social_enterprise:
             주의.append("사회적기업 20%는 2019.1.1. 이후 신고분부터(법률 제16008호 부칙 제4조①) — 역년 사업연도로 보고 판정. 사업연도가 역년과 다르면 fy_start·fy_end 또는 filing_date를 넣는다")
     _alt_d = over.pop("_alt", None)
-    r = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=year, **over)
+    r = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=table_year, **over)
     extra = {k: v for k, v in (("기준", 기준), ("주의", 주의)) if v}
     if _alt_d:
         extra["신고기한기준_결과"] = _alt_d
+    if year == 2027:
+        extra["대조"] = [
+            "법인세법 제24조제2항제2호·제3항제2호(손금산입한도액 계산식)·제5항·제6항 — 2027.1.1. 시행본이 2026 시행본과 같음. "
+            "제2항제1호마목에 국립소방병원 추가(부칙 제5조: 시행 이후 과세표준을 신고하는 경우부터) — 기부금 구분은 입력값"
+            f"(대조: {_V27.ACTS['법인세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})", _V27.LIMIT]
     return _ok(r, "법인세법 제24조" + (", 법률 제16833호 부칙 제4조·제16008호 부칙 제4조(신고일 기준)" if 기준 else ""),
                산식="특례 = (기준소득 − 결손금) × 50%, 일반 = (기준소득 − 결손금 − 특례 손금산입) × 10%(사회적기업: 2019.1.1. 이후 신고분 20%, 2026 개시 사업연도부터 30%)", **extra)
 
@@ -3951,8 +3983,19 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
                                 "한도는 확정신고 때 과세기간 전체로 정산(부가가치세법 시행령 제84조제2항)"))] = "확정") -> dict:
     """VAT deemed input tax credit on tax-exempt agricultural products purchased (의제매입세액공제).
     언제: 음식점·제조업 등의 면세농산물 매입에 대한 부가가치세 의제매입세액공제를 계산할 때.
-    입력: 과세기간은 YYYY-1 또는 YYYY-2. 운임 등 제외 금액과 과세·면세 사용분을 구분한다. 업종·사업자 구분과 과세기간에 따라 공제율·한도가 달라진다."""
+    입력: 과세기간은 YYYY-1 또는 YYYY-2(2016~2027년 — 2027년은 법 제42조제1항 표·시행령 제84조제2항 대조 기록을 붙임). 운임 등 제외 금액과 과세·면세 사용분을 구분한다. 업종·사업자 구분과 과세기간에 따라 공제율·한도가 달라진다."""
     from .engine.calc_vat import deemed_input, deemed_input_rate, deemed_input_limit_ratio
+
+    # 2027년 과세기간: 법 제42조① 표(음식점 개인 과세표준 2억원 이하 109분의 9 — 2028.12.31.까지로 연장, 법률 제22149호)와
+    # 시행령 제84조②(한도 특례 2027.12.31.까지)가 2026년 과세기간과 같은 값 — 2026년 표로 계산한다(부가가치세 연도표는 늘리지 않음)
+    calc_period = period
+    extra_2027 = {}
+    if period in ("2027-1", "2027-2"):
+        calc_period = "2026-" + period[-1]
+        extra_2027["대조"] = [
+            "부가가치세법 제42조제1항 표 — 2027.1.1. 시행본: 음식점 개인사업자 과세표준 2억원 이하 109분의 9의 기한이 2026.12.31. → 2028.12.31.로 연장, "
+            f"나머지 율은 2026 시행본과 같음(대조: {_V27.ACTS['부가가치세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
+            _V27.no_pending("부가가치세법 시행령", "제84조제2항(한도 특례 2027.12.31.까지)"), _V27.LIMIT]
 
     _e = _neg_err(("purchase", purchase, "공제대상 매입가액"), ("base", base, "과세표준"), ("purchase_total", purchase_total, "면세농산물 등 총 구입액"),
                   ("freight_included", freight_included, "운반비"), ("used_taxable", used_taxable, "과세사업 사용액"), ("used_exempt", used_exempt, "면세사업 사용액"),
@@ -4074,12 +4117,12 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
                     "문제": [f"used_taxable({used_taxable:,}원) > 매입가액({매입가액:,}원) — used_taxable이 매입가액보다 클 수 없음"]}
 
     # 기존 방식(purchase, base 사용)의 공제율·한도율
-    num, den = deemed_input_rate(industry, period, individual, effective_base, sme)
+    num, den = deemed_input_rate(industry, calc_period, individual, effective_base, sme)
     # effective_base가 0이면 한도 계산 생략 (한도 무한대)
     if filing == "예정":
         limit_ratio = float("inf")  # 예정신고는 한도 없이 공제, 확정신고 때 과세기간 전체로 정산
     elif effective_base > 0:
-        limit_ratio = deemed_input_limit_ratio(period, individual, industry == "음식점", effective_base)
+        limit_ratio = deemed_input_limit_ratio(calc_period, individual, industry == "음식점", effective_base)
     else:
         limit_ratio = None  # 한도 없음
 
@@ -4088,7 +4131,7 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
         eligible_purchase if eligible_purchase > 0 else purchase,
         effective_base,
         rate_num=num, rate_den=den, limit_ratio=limit_ratio,
-        period=period, industry=industry, individual=individual, sme=sme
+        period=calc_period, industry=industry, individual=individual, sme=sme
     )
     if filing == "예정":
         limit_ratio = None  # 출력용 — JSON에 Infinity를 내보내지 않음
@@ -4184,9 +4227,9 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
     if 품목별_결과 is not None:
         return _ok(result, _b_all,
                    계산={"품목별": 품목별_결과},
-                   산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율")
+                   산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율", **extra_2027)
     return _ok(result, _b_all,
-               산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율")
+               산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율", **extra_2027)
 
 
 @mcp.tool(annotations=CALC)
@@ -4448,14 +4491,15 @@ def vat_card_sales_credit(amount: Annotated[int, Field(description="신용카드
     신용카드매출전표 등 발행세액공제(공제율 1.3%, 연 한도 1,000만 원). 언제: 개인사업자가 신용카드·현금영수증 매출에 대해 발행세액공제를 얼마나 받는지 계산한다.
 입력: 신용카드·현금영수증 발급분 공급대가(원) → amount, 공급일(YYYY-MM-DD, 세율·한도 연도표 기준) → supplied_on, 같은 해 이미 공제받은 금액(원) → used_this_year, 개인사업자 여부 → individual(기본 True), 직전 연도 공급가액 합계(원) → prior_year_supply(직전연도_공급가액_한도 초과 시 공제 0).
   음식점업·숙박업 간이과세자 여부 → simplified_food_lodging(2021.6.30.까지 공급분 2.6%), 간이과세자 여부 → simplified(2018년 한도 적용 시점).
-결과: 공제액·공제율(법인·한도 초과 시 0, 판단 문구 포함), 근거(부가가치세법 제46조제1항). 신용카드매출전표 등 발행세액공제; 공제율 1.3%(간이 음식·숙박 2.6%는 2021.7.1. 전), 연 한도 500만 원(2017년까지) → 1,000만 원(2018년 제2기 확정부터, 간이과세자는 2018년 과세기간부터), 개인사업자만 해당·직전 연도 공급가액 한도 이하. 공급일 2016~2026만 지원."""
+결과: 공제액·공제율(법인·한도 초과 시 0, 판단 문구 포함), 근거(부가가치세법 제46조제1항). 신용카드매출전표 등 발행세액공제; 공제율 1.3%(간이 음식·숙박 2.6%는 2021.7.1. 전), 연 한도 500만 원(2017년까지) → 1,000만 원(2018년 제2기 확정부터, 간이과세자는 2018년 과세기간부터), 개인사업자만 해당·직전 연도 공급가액 한도 이하. 공급일 2016~2027만 지원(2027년 공급분: 1.3%·연 1,000만원 기한이 2027.12.31.까지로 연장 — 법률 제22149호)."""
     # 법인 또는 직전 연도 공급가액 한도 초과: 공제 0 (부가가치세법 제46조①)
     공급가액_한도 = vocab.rule("직전연도_공급가액_한도", int(supplied_on[:4]))["한도"]
     if not individual or (prior_year_supply is not None and prior_year_supply > 공급가액_한도):
         return _ok({"공제액": 0},
                    f"부가가치세법 제46조① — 개인사업자 아님 또는 직전 연도 공급가액 {공급가액_한도:,}원 초과로 발행세액공제 대상 아님")
     try:
-        _chk.supported_year("supplied_on", supplied_on)
+        # 2027년 공급분: 제46조①3호의 1.3%·연 1천만원 기한이 2027.12.31.까지로 연장(법률 제22149호) — 이 도구만 2027을 받는다
+        _chk.supported_year("supplied_on", supplied_on, 2027)
     except ValueError as e:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
     if simplified_food_lodging:
@@ -4463,12 +4507,18 @@ def vat_card_sales_credit(amount: Annotated[int, Field(description="신용카드
     _on = supplied_on
     if simplified and supplied_on[:4] == "2018":
         _on = "2018-12-31"       # 간이과세자는 과세기간이 1년 — 2018년분 전체가 2019.1. 신고분이라 한도 1,000만원(2018.12.31. 개정 부칙 제4조)
+    if supplied_on[:4] == "2027":
+        _on = "2026-12-31"       # 2027년 공급분은 2026년 공급분과 같은 율·한도(제46조①3호 기한 연장) — 부가가치세 연도표는 늘리지 않음
     공제액 = V.card_sales_credit(amount, _on, simplified_food_lodging=simplified_food_lodging, used_this_year=used_this_year)
     out = _ok({"공제액": 공제액, "공제율": 0.026 if (simplified_food_lodging and supplied_on < "2021-07-01") else 0.013}, "부가가치세법 제46조①")
     if simplified_food_lodging:
         out["판단"] = [{"항목": "공제율", "결론": ("음식점업·숙박업 간이과세자 2.6% — 2021.6.30.까지 공급분" if supplied_on < "2021-07-01"
                                                else "1.3% — 2021.7.1. 이후 공급분은 음식점업·숙박업 간이과세자도 1.3%"),
                        "근거": "부가가치세법 제46조①(2020.12.22. 개정), 법률 제17653호 부칙 제8조"}]
+    if supplied_on[:4] == "2027":
+        out["대조"] = [
+            "부가가치세법 제46조제1항제3호 — 2027.1.1. 시행본: 공제율 1.3%·연 한도 1천만원의 기한이 2026.12.31. → 2027.12.31.로 연장, 그 밖의 문언은 2026 시행본과 같음"
+            f"(대조: {_V27.ACTS['부가가치세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})", _V27.LIMIT]
     return out
 
 
@@ -9989,7 +10039,7 @@ def special_tax_credit(
 @mcp.tool(annotations=CALC)
 @_guard
 def credit_card_deduction(
-    year: Annotated[YEAR, Field(strict=True)],
+    year: Annotated[YEAR_TO_2027, Field(strict=True)],
     gross_pay: Annotated[int, Field(ge=0, strict=True, description="해당 귀속연도 총급여액(원, 비과세 제외)")],
     items: Annotated[list[dict] | None, Field(description=(
         "항목별 원장. summary와 택일. 각 항목의 필수 키는 금액(원)과 수단(신용카드·직불카드·현금영수증·선불카드). "
@@ -10001,8 +10051,8 @@ def credit_card_deduction(
         "2018년 도서공연, 2019년 박물관미술관, 2023년 적격 문화 항목(영화관 포함), 2025년 체육시설도 필수."
     ))] = None,
     summary: Annotated[dict | None, Field(description=(
-        "적격 사용액(원) 집계. items와 택일. 기본 키는 신용카드·직불현금·전통시장·대중교통·문화체육"
-        "(2018년부터 총급여 7천만원 이하). 기간 키 금액은 기본 키에서 빼고 입력. "
+        "적격 사용액(원) 집계. items와 택일. 기본 키는 신용카드·직불현금·전통시장·대중교통(2026년 사용분까지)·문화체육"
+        "(2018년부터 총급여 7천만원 이하, 2027년부터 총급여와 관계없이). 기간 키 금액은 기본 키에서 빼고 입력. "
         "2020년 기본 키는 1~2월과 8~12월, 기간 키는 신용카드_3월·신용카드_4_7월·직불현금_3월·직불현금_4_7월·"
         "문화체육_3월·문화체육_4_7월·전통시장_3_7월·대중교통_3_7월. "
         "2022년 대중교통은 상반기, 대중교통_하반기는 하반기. 2023년 전통시장·문화체육은 1~3월, "
@@ -10014,12 +10064,14 @@ def credit_card_deduction(
     prior_year_market: Annotated[Annotated[int, Field(ge=0, strict=True)] | None, Field(
         description="2021년 전통시장사용분(원). 2022년 전통시장 증가분 공제용. 생략하면 이 증가분은 계산하지 않음"
     )] = None,
-    eligible_children: Annotated[int, Field(ge=0, strict=True, description="2026년 자녀등 기본한도 가산 요건을 충족하는 인원")] = 0,
+    eligible_children: Annotated[int, Field(ge=0, strict=True, description="2026년부터 자녀등 기본한도 가산 요건을 충족하는 인원")] = 0,
 ) -> dict:
     """Credit card deduction for employee income: credit/debit cards and cash receipts (신용카드 등 사용금액 소득공제).
     연말정산 신용카드 등 사용금액 소득공제. 언제: 근로자의 신용카드·체크카드·현금영수증 사용액으로 소득공제를 계산할 때.
-    입력: 귀속연도(2016~2026), 총급여, 원장 또는 집계와 해당 연도의 소비증가분·자녀등 한도 자료.
+    입력: 귀속연도(2016~2027), 총급여, 원장 또는 집계와 해당 연도의 소비증가분·자녀등 한도 자료.
     결과: 소득공제액, 최저사용금액, 구분별 사용액·산출공제액과 제외 항목.
+    2027년 사용분(법률 제22152호, 부칙 제68조): 대중교통 40% 구분 삭제(결제수단별 15%·30%), 문화체육 30%는 총급여와 관계없이,
+    추가한도는 전통시장·문화체육 합계 100만원(총급여 7천만원 이하 200만원). 결과에 대조 기록을 붙인다.
     """
     negative = _neg_err(
         ("gross_pay", gross_pay, "총급여"), ("eligible_children", eligible_children, "자녀등 수"),
@@ -10157,7 +10209,7 @@ def rent_tax_credit(
 @mcp.tool(annotations=CALC)
 @_guard
 def pension_income(
-    year: YEAR,
+    year: YEAR_TO_2027,
     public_pension: Annotated[int, Field(description="공적연금 과세분(2002년 이후 기여분 기준 금액, 원). public_pension_detail 사용 시 0이어야 함")] = 0,
     private_pension: Annotated[int, Field(description="연금계좌 연금수령분 중 퇴직소득 재원·의료목적 인출 외(원)")] = 0,
     retirement_source_pension: Annotated[int, Field(description="퇴직소득 재원 연금수령액(원, 항상 분리과세)")] = 0,
@@ -10175,10 +10227,15 @@ def pension_income(
     입력: 귀속연도 → year, 공적연금 과세분 → public_pension, 사적연금 → private_pension,
           퇴직소득 재원 연금 → retirement_source_pension, 의료목적 인출 → medical_withdrawal,
           사적연금 선택 → private_choice, 공적연금 상세 → public_pension_detail(수령액·환산소득·과세제외기여금).
-    결과: 총연금액·분리과세연금소득·연금소득공제·연금소득금액·안내·근거. 공적연금 과세분은 public_pension_detail로 계산하거나 직접 입력."""
-    return I.pension_income(year=year, public_pension=public_pension, private_pension=private_pension,
-                            retirement_source_pension=retirement_source_pension, medical_withdrawal=medical_withdrawal,
-                            private_choice=private_choice, public_pension_detail=public_pension_detail)
+    결과: 총연금액·분리과세연금소득·연금소득공제·연금소득금액·안내·근거. 공적연금 과세분은 public_pension_detail로 계산하거나 직접 입력.
+    2027 귀속은 제20조의3·제14조제3항제9호·제47조의2·제64조의4가 그대로라 2026과 같은 식으로 계산하고 대조 기록을 붙인다."""
+    out = I.pension_income(year=year, public_pension=public_pension, private_pension=private_pension,
+                           retirement_source_pension=retirement_source_pension, medical_withdrawal=medical_withdrawal,
+                           private_choice=private_choice, public_pension_detail=public_pension_detail)
+    if year == 2027 and "error" not in out:
+        out["대조"] = [_V27.same("소득세법", "제20조의3·제14조제3항제9호·제40조·제47조의2·제64조의4"),
+                     f"소득세법 시행령 제40조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {_V27.VERIFIED_ON_TEXT})", _V27.LIMIT]
+    return out
 
 
 @mcp.tool(annotations=CALC)
