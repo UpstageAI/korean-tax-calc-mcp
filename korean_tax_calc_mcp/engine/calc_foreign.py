@@ -5,6 +5,7 @@
 from datetime import date
 
 from .calc_deadline import add_months, month_end_plus
+from . import verified2027 as V27
 
 _EVENT_TYPES = frozenset({
     "신설출자", "증액출자", "지분양수", "유보금증자", "금전대여", "임원파견",
@@ -218,7 +219,7 @@ def foreign_exchange_reporting(
     largest_shareholder: bool | None = None,
 ) -> dict:
     """해외직접투자 외국환 신고·사후보고·청산 판정. 외국환거래법 제18조·시행령 제8조·외국환거래규정 제9-5조·제9-6조·제9-9조, 국조법 제58조.
-    규정은 이벤트 날짜의 판으로(fx_rule) — 2016.1.1.~2026.12.31.만 지원.
+    규정은 이벤트 날짜의 판으로(fx_rule) — 2016.1.1.~2027.12.31.만 지원(2027년은 대조일 현재 시행 판 기준, 주의에 표시).
 
     이벤트 종류(event)가 허용값 밖이면 ValueError(호출부에서 {"error":"입력 확인 필요 — 계산하지 않음","문제":[…],"허용값":…}로 변환).
     """
@@ -237,8 +238,8 @@ def foreign_exchange_reporting(
         ed = date.fromisoformat(event_date)
     except (ValueError, TypeError):
         raise ValueError(f"event_date 날짜 형식 오류: {event_date!r} (YYYY-MM-DD)")
-    if not (date(2016, 1, 1) <= ed <= date(2026, 12, 31)):
-        raise ValueError(f"event_date={event_date} — 2016.1.1.~2026.12.31.만 지원(외국환거래규정 연혁을 그 범위만 대조)")
+    if not (date(2016, 1, 1) <= ed <= V27.YEAR_2027_END):
+        raise ValueError(f"event_date={event_date} — 2016.1.1.~2027.12.31.만 지원(외국환거래규정 연혁을 그 범위만 대조, 대조일 {V27.VERIFIED_ON_TEXT})")
     if not fiscal_year_end:
         fy = date(ed.year, 12, 31)
     else:
@@ -278,8 +279,16 @@ def foreign_exchange_reporting(
 
     주의 = [
         "금융·보험업·해외부동산·개인 투자자는 범위 밖",
-        f"외국환거래규정은 이벤트 날짜({ed.isoformat()}) 당시 판 기준 — 2015~2026.11.2. 시행본을 판별로 대조(개정 잦음, 이후 개정은 korean-tax-mcp law_article로 확인)",
+        f"외국환거래규정은 이벤트 날짜({ed.isoformat()}) 당시 판 기준 — 2015~2026.12.3. 시행본(재정경제부고시 제2026-117호)을 판별로 대조"
+        "(2026.12.3. 판은 제9-5조·제9-6조·제9-9조가 2026.11.2. 판과 같음. 개정 잦음, 이후 개정은 korean-tax-mcp law_article로 확인)",
     ]
+    if V27.in_2027(ed):
+        # 고시는 연도별 값이 아니라 개정될 때까지 그대로 적용된다 — 대조일 현재 시행 판으로 판정하고 한계를 알린다.
+        주의.append("2027년 이벤트: " + "; ".join([
+            V27.no_pending("외국환거래규정", "제9-5조·제9-6조·제9-9조"),
+            V27.no_pending("외국환거래법", "제18조"), V27.no_pending("외국환거래법 시행령", "제8조"),
+            V27.same("국제조세조정에 관한 법률", "제58조"),
+        ]) + ". " + V27.LIMIT)
     if financial_business:
         주의.append("금융·보험업은 제9-10조 별도(한국은행 등) — 범위 밖")
 

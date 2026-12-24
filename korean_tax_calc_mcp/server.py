@@ -259,6 +259,8 @@ CALC_OPEN = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempot
 # 작업 폴더에 파일을 저장하는 도구(엑셀) — 읽기 전용이 아님. 기존 자료를 지우지는 않음
 WRITES_FILE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 YEAR = Annotated[int, Field(description="사업연도·귀속연도(2016~2026)", ge=2016, le=2026)]
+# 2027년분을 2026.12.22. 공포 개정과 대조해 넣은 도구만 쓴다(engine/verified2027.py).
+YEAR_TO_2027 = Annotated[int, Field(description="연도(2016~2027)", ge=2016, le=2027)]
 WON = Annotated[int, Field(description="금액(원)", ge=0)]
 
 
@@ -2449,14 +2451,15 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
     return out
 
 
-def _range_err(*pairs):
-    """(이름, 값) 쌍마다 연도(int) 또는 날짜(YYYY-MM-DD)가 2016~2026 안인지 — 벗어나면 오류 dict, 모두 안이면 None. 값이 비면 건너뜀."""
+def _range_err(*pairs, max_year: int = _chk.YEAR_MAX):
+    """(이름, 값) 쌍마다 연도(int) 또는 날짜(YYYY-MM-DD)가 2016~2026 안인지 — 벗어나면 오류 dict, 모두 안이면 None. 값이 비면 건너뜀.
+    max_year는 다음 해 시행본과 대조를 마친 도구만 넓힌다."""
     문제 = []
     for name, value in pairs:
         if value in (None, ""):
             continue
         try:
-            _chk.supported_year(name, value)
+            _chk.supported_year(name, value, max_year)
         except ValueError as e:
             문제.append(str(e))
     return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제} if 문제 else None
@@ -2779,7 +2782,7 @@ def national_tax_refund_interest(
     언제: 착오·이중납부 및 납부 후 경정·취소로 발생한 환급에 기본이율을 적용할 때.
     입력: 환급 원금은 refund_amount, 납부일·납부액 목록은 payments, 충당일 또는 지급결정일은 end_date.
     마지막 납부부터 환급 원금을 배정하고, 각 납부일 다음 날부터 종료일까지 이율 구간별로 계산한다.
-    이율표 범위는 2023-03-20~2026-12-31이다. 시행령 제43조의3제2항 단서의 가중이율,
+    이율표 범위는 2023-03-20~2027-12-31이다(2027년 구간은 대조일 2026-12-24 현재 시행 이율 기준, 결과에 한계 표시). 시행령 제43조의3제2항 단서의 가중이율,
     제1항제2호~제4호의 별도 기산일, 국세기본법 제52조제3항의 가산 제외 판정은 이 도구의 적용 범위 밖이다.
     """
     from .engine import calc_refund_interest
@@ -3065,7 +3068,7 @@ def nonresident_capital_gains_withholding(
 @_guard
 def nonresident_inheritance_gift(
         kind: Annotated[Literal["상속", "증여"], Field(description="상속(비거주자 피상속인) / 증여(비거주자 수증자)")],
-        event_date: Annotated[str, Field(description="상속개시일 또는 증여일(YYYY-MM-DD, 2016~2026)")],
+        event_date: Annotated[str, Field(description="상속개시일 또는 증여일(YYYY-MM-DD, 2016~2027)")],
         value: Annotated[int, Field(ge=0, description="상속: 국내에 있는 상속재산가액(원) / 증여: 과세대상 증여재산가액(원, 2017년부터 국내 재산만)")],
         deemed_estate: Annotated[int, Field(ge=0, description="상속: 국내 간주상속재산(원)")] = 0,
         nontaxable: WON = 0,
@@ -3091,9 +3094,9 @@ def nonresident_inheritance_gift(
         filed: Annotated[bool, Field(description="법정신고기한 안 신고(신고세액공제)")] = True) -> dict:
     """Nonresident inheritance and gift tax (비거주자 상속세·증여세).
     언제: 비거주자 피상속인 또는 비거주자 수증자의 국내재산 상속세·증여세와 신고기한을 구할 때.
-    입력: 상속개시일·증여일(2016~2026)과 국내 과세재산을 입력한다. 2016년 증여는 거주자가 준 일부 국외재산도 포함한다. 상속은 외국 주소 여부에 따라 신고기한 6·9개월, 증여는 3개월이다."""
+    입력: 상속개시일·증여일(2016~2027)과 국내 과세재산을 입력한다. 2016년 증여는 거주자가 준 일부 국외재산도 포함한다. 상속은 외국 주소 여부에 따라 신고기한 6·9개월, 증여는 3개월이다."""
     from .engine import calc_nonresident_transfer as NRT
-    _e = _range_err(("event_date", event_date))
+    _e = _range_err(("event_date", event_date), max_year=2027)   # 2027: 법률 제22150호 대조(engine/calc_nonresident_transfer.py)
     if _e: return _e
     if kind == "상속":
         증여전용 = [n for n, v in (("relation", relation != "기타"), ("recipient_minor", recipient_minor), ("prior_gifts_same_donor", prior_gifts_same_donor),
@@ -4568,7 +4571,7 @@ def vat_supply_timing(
 ) -> dict:
     """VAT time of supply by transaction and tax base per filing period (공급시기).
     부가가치세 공급시기 판정 — 거래별 공급시기·판정 사유와 예정신고기간·과세기간별 과세표준(공급가액) 합계.
-    언제: 장기할부·중간지급조건부·완성도기준지급·계속적 공급·용역 완료·수출·세금계산서 선발급 거래가 어느 과세기간(예정/확정)에 들어가는지 정할 때. 공급 2016-01-01~2026-12-31 지원.
+    언제: 장기할부·중간지급조건부·완성도기준지급·계속적 공급·용역 완료·수출·세금계산서 선발급 거래가 어느 과세기간(예정/확정)에 들어가는지 정할 때. 공급 2016-01-01~2027-12-31 지원(2027년은 2026.12.22. 공포 개정 대조분).
     입력: 거래 목록(종류·인도일/완료일·대가 지급 약정·세금계산서 발급일과 대가 수령일) → transactions, 사업자 구분('일반'|'간이') → business, 조회 기간 → period(선택).
     판정: 장기할부 = 2회 이상 분할 + 인도(완료)일 다음 날부터 최종 지급기일까지 1년 이상(규칙 제17·19조) → 각 약정일.
       중간지급조건부 = 계약금 약정일 다음 날부터 인도(완료)일까지 6개월 이상 + 기간 안 계약금 외 분할(규칙 제18·20조) → 각 약정일, 인도(완료)일 이후 약정분은 인도(완료)일(영 제28조제3항·제29조제1항 단서).
@@ -9558,7 +9561,7 @@ def capital_gains_income(
 @mcp.tool(annotations=CALC)
 @_guard
 def inheritance_tax(
-    year: YEAR,
+    year: YEAR_TO_2027,
     estate_value: WON,
     deemed_estate: WON = 0,
     presumed_items: Annotated[list, Field(description="[{kind, window, amount, unexplained}]")] = None,
@@ -9593,7 +9596,7 @@ def inheritance_tax(
 ) -> dict:
     """Inheritance tax: taxable value, deductions, tax base, calculated tax and tax payable (상속세).
     언제: 거주자 피상속인의 상속공제와 납부할 상속세를 계산할 때.
-    입력: 상속개시연도(2016~2026)를 넣는다. 기한 내 신고는 filed=true, 기한후 신고는 false와 late_filed_on을 함께 넣는다. 2020.1.1. 이후 기한후신고 공제는 실제 신고일 기준이다."""
+    입력: 상속개시연도(2016~2027)를 넣는다. 기한 내 신고는 filed=true, 기한후 신고는 false와 late_filed_on을 함께 넣는다. 2020.1.1. 이후 기한후신고 공제는 실제 신고일 기준이다."""
     return IG.inheritance_tax(
         year=year, estate_value=estate_value, deemed_estate=deemed_estate,
         presumed_items=presumed_items, nontaxable=nontaxable, excluded=excluded,
@@ -9614,7 +9617,7 @@ def inheritance_tax(
 @mcp.tool(annotations=CALC)
 @_guard
 def gift_tax(
-    gift_date: Annotated[str, Field(description="증여일(YYYY-MM-DD, 2016-01-01~2026-12-31)")],
+    gift_date: Annotated[str, Field(description="증여일(YYYY-MM-DD, 2016-01-01~2027-12-31)")],
     gift_value: WON,
     relation: Annotated[str, Field(description="수증자 기준 증여자와의 관계 — 배우자|직계존속|직계비속|기타친족|기타. 평소 말(부모·자녀·남편·형제·장인 등)도 됨")],
     recipient_minor: Annotated[bool, Field(description="수증자가 미성년자")] = False,
@@ -9641,7 +9644,7 @@ def gift_tax(
 ) -> dict:
     """Gift tax: taxable value, gift deduction, tax base, calculated tax and tax payable (증여세).
     언제: 거주자 수증자의 증여재산공제·세대생략 할증과 납부할 증여세를 구할 때.
-    입력: 증여일(2016~2026) 기준 10년 내 동일 증여자(직계존속의 배우자 포함)의 합산분과 다른 증여자의 기사용 공제를 구분한다. 친족 범위는 2025.3.14. 전후가 다르며 세대생략 할증 시 2016년 전 증여분을 나눈다. 제척기간 만료로 부과되지 않은 사전증여세는 공제액 0."""
+    입력: 증여일(2016~2027) 기준 10년 내 동일 증여자(직계존속의 배우자 포함)의 합산분과 다른 증여자의 기사용 공제를 구분한다. 친족 범위는 2025.3.14. 전후가 다르며 세대생략 할증 시 2016년 전 증여분을 나눈다. 제척기간 만료로 부과되지 않은 사전증여세는 공제액 0."""
     rel_in = relation
     relation = _GIFT_RELATION_ALIAS.get(relation.replace(" ", ""), relation)
     if relation not in ("배우자", "직계존속", "직계비속", "기타친족", "기타"):
@@ -11508,7 +11511,7 @@ def verify_workbook(
 @_guard
 def tax_priority_distribution(
     sale_amount: Annotated[int, Field(description="매각대금(원) — 경매 매각대금 또는 공매 매각금액", ge=0)],
-    sale_date: Annotated[str, Field(description="매각결정일·매각허가결정일 YYYY-MM-DD(2016-01-01~2026-12-31) — 2023.4.1.·2024.1.1. 개정 적용을 이 날짜로 판정")],
+    sale_date: Annotated[str, Field(description="매각결정일·매각허가결정일 YYYY-MM-DD(2016-01-01~2027-12-31) — 2023.4.1.·2024.1.1. 개정 적용을 이 날짜로 판정")],
     claims: Annotated[list, Field(description=(
         "배분 받을 채권 목록. 각 항목 {종류, 금액, 이름?, ...}. 종류: 소액임차보증금(최우선변제 일정액) | 최우선임금채권(최종 3개월 임금·재해보상금·최종 3년 퇴직금) | "
         "당해세(세목=상속세·증여세·종합부동산세, 그 재산에 부과된 국세) | 국세 | 지방세(당해세=True면 세목=재산세·자동차세·지역자원시설세·지방교육세) | "
@@ -11524,7 +11527,7 @@ def tax_priority_distribution(
     """Priority of national taxes in auction proceeds distribution vs secured and wage claims (국세 우선권).
     국세 우선권에 따른 매각대금 배분 순서·금액(경매·공매, 국세기본법 제35조·제36조). 언제: 체납자 재산이 경매·공매로 매각될 때 집행비용 → 최우선변제 → 당해세 → 법정기일과 담보 설정일 비교 → 임금 → 그 밖의 조세 → 일반채권 순으로 누가 얼마를 받는지 계산할 때.
     입력: 매각대금 → sale_amount, 매각(허가)결정일 → sale_date, 채권 목록 → claims, 집행비용 → execution_cost, 재산 종류 → property_type, 직전 보유자 체납(양도된 재산) → prior_owner.
-    지원 연도: 2016.1.1.~2026.12.31. 매각결정분. 2023.4.1. 이후 매각결정분은 제1항제3호의2(양도 전 설정 담보 > 현 소유자 국세, 직전 보유자 체납액 한도 안 국세는 우선)·제3항 후단(3호의2 재산은 종부세만 당해세 우선)·제7항(주택 임차인 당해세 순위 대신 변제), 2024.1.1. 이후는 한도 안 국세를 법정기일이 설정일보다 빠른 것으로 한정. 지방세 당해세·법정기일 비교(지방세기본법 제71조), 국세·지방세 상호간 압류선착(제36조·지방세기본법 제73조, 압류 없으면 동순위 안분).
+    지원 연도: 2016.1.1.~2027.12.31. 매각결정분(2027년은 2026.12.22. 공포 개정 대조분). 2023.4.1. 이후 매각결정분은 제1항제3호의2(양도 전 설정 담보 > 현 소유자 국세, 직전 보유자 체납액 한도 안 국세는 우선)·제3항 후단(3호의2 재산은 종부세만 당해세 우선)·제7항(주택 임차인 당해세 순위 대신 변제), 2024.1.1. 이후는 한도 안 국세를 법정기일이 설정일보다 빠른 것으로 한정. 지방세 당해세·법정기일 비교(지방세기본법 제71조), 국세·지방세 상호간 압류선착(제36조·지방세기본법 제73조, 압류 없으면 동순위 안분).
     지원하지 않음(입력 확인 필요로 반환): 가압류채권과 후순위 담보권 안분·흡수배당, 담보권 사이 순환관계, 공과금, 납세담보(제37조), 3호·3호의2 담보 혼재·3호의2 담보 둘 이상, 일반임금채권과 전세권·확정일자 임차권의 순위, 제35조제7항 대상 임차인 둘 이상. 소액임차 일정액·최우선임금 범위는 계산된 금액을 넣는다(2분의 1 한도만 적용).
     결과: 채권별 배분액·미배분액·단계별 근거, 배분 순서, 잔여(소유자 몫), 판단(적용한 개정·특례), 적용표."""
     try:
@@ -11764,7 +11767,7 @@ def registration_license_tax(
 @mcp.tool(annotations=CALC)
 @_guard
 def vehicle_acquisition_tax(
-        acquired_on: Annotated[str, Field(description="법정 취득일 YYYY-MM-DD(2026년, 지방세법 시행령 제20조)")],
+        acquired_on: Annotated[str, Field(description="법정 취득일 YYYY-MM-DD(2026·2027년, 지방세법 시행령 제20조)")],
         cause: Annotated[str, Field(description="취득 원인. 표준 계산 지원 값은 '매매'")],
         vehicle_type: Annotated[str, Field(description="자동차관리법에 따라 등록하는 차량의 종류. '승용', '경형 승용', '기타 자동차', '경형 기타 자동차'. 기타 자동차에서 이륜·건설기계는 제외")],
         use: Annotated[str, Field(description="비영업용·영업용. 영업용은 운수사업 면허·등록을 받아 일반 수요에 제공하는 용도")],
@@ -11777,8 +11780,8 @@ def vehicle_acquisition_tax(
         confirmed_family_relief: Annotated[Literal["2자녀", "3자녀 이상", "미확인"] | None, Field(description="취득일 기준 지방세특례제한법 제22조의2제1·2항상 확인된 다자녀 감면 구분. 미신청 시 생략")] = None,
         relief_vehicle_class: Annotated[Literal["그 밖의 승용", "7~10인승 승용", "15인승 이하 승합", "1톤 이하 화물"] | None, Field(description="감면 신청 시 확인한 법정 차종. 그 밖의 승용은 7~10인승 외 승용차")] = None,
 ) -> dict:
-    """Vehicle acquisition tax for a standard sale (2026년 차량·자동차 취득세).
-    언제: 2026년 자동차 일반 매매 취득세와 확인된 다자녀 감면 전후 세액을 구할 때.
+    """Vehicle acquisition tax for a standard sale (2026·2027년 차량·자동차 취득세).
+    언제: 2026·2027년 자동차 일반 매매 취득세와 확인된 다자녀 감면 전후 세액을 구할 때.
     입력: 시가표준액과 근거는 필수이며 신고가액이 있으면 실제 취득가격과 근거도 넣는다. 감면은 확인한 법정 차종과 요건을 입력한다."""
     return VA.calculate(
         _chk.to_date("acquired_on", acquired_on), cause, vehicle_type, use, acquisition_price,
@@ -12095,7 +12098,7 @@ def foreign_exchange_reporting(
 ) -> dict:
     """Overseas direct investment foreign exchange reporting, post-reporting and liquidation (해외직접투자 외국환 신고).
     언제: 해외직접투자 출자·대여·지분양수·매각·청산 등 사건별 외국환 신고와 사후보고 기한을 구할 때.
-    입력: 사건일(2016~2026), 투자 후 지분율, 거래·누적 금액(미 달러)을 넣는다. 거래일에 따라 사전·사후 신고와 금액 기준이 달라진다."""
+    입력: 사건일(2016~2027), 투자 후 지분율, 거래·누적 금액(미 달러)을 넣는다. 거래일에 따라 사전·사후 신고와 금액 기준이 달라진다."""
     # 허용값 검증 — 엔진의 목록을 그대로 씀(중복 정의 금지)
     if event not in F._EVENT_TYPES:
         return {"error": "입력 확인 필요 — 계산하지 않음",
@@ -12446,7 +12449,7 @@ def nominee_gift_tax(asset_value: Annotated[int, Field(ge=0, description="명의
     명의신탁재산 증여의제 증여세(상속세 및 증여세법 제45조의2) — 증여의제일의 시행본으로 과세표준(명의신탁재산의 금액 − 감정평가수수료, 증여재산공제 없음)·산출세액·신고세액공제·납부할세액, 납세의무자(2019.1.1. 이후 의제분 실제소유자, 명의자 물적납세의무), 신고기한과 부과제척기간 만료일. 언제: 차명주식·차명 등록재산이 증여의제로 과세될 때 세액과 누가 내는지, 언제까지 부과될 수 있는지 계산할 때.
     입력: 재산 가액 → asset_value, 유형 → trust_type, 증여의제일 → deemed_gift_date(타인명의), 소유권취득일 → acquisition_date(명의개서해태), 감정평가수수료 → appraisal_fee·share_appraisal_fee, 신고 여부 → filed, 명의자 구분 → nominee_kind.
     시점 구분(법률 제16102호 부칙 제3조·제6조): 2019.1.1. 이후 의제분은 실제소유자가 납세의무자(제4조의2제2항)이고 합산배제(제47조제1항). 2018.12.31. 이전 의제분과, 2018.12.31. 이전 취득 후 명의개서 해태로 2019.1.1. 이후 의제되는 분은 종전 규정(명의자 납세의무, 실제소유자 연대, 같은 증여자 10년 내 증여재산 1천만원 이상이면 가산하고 납부세액공제 — prior_gifts_same_donor·prior_gift_tax_paid).
-    결과: 증여의제일·평가기준일·적용 규정·과세표준·산출세액·신고세액공제·납부할세액·납세의무자·연대·물적납세의무·법정신고기한·부과제척기간(assessment_limitation과 같은 계산). 2016~2026 의제분만.
+    결과: 증여의제일·평가기준일·적용 규정·과세표준·산출세액·신고세액공제·납부할세액·납세의무자·연대·물적납세의무·법정신고기한·부과제척기간(assessment_limitation과 같은 계산). 2016~2027 의제분만.
     범위 밖: 증여의제 요건(대상 재산, 조세회피목적, 반복 과세 제한 — 조문 MCP nominee_trust_guide), 세대생략 할증(조심 2014서5656에 따라 계산하지 않음), 가산세. 부동산실명법 과징금은 계산하지 않음(부과기준 안내는 조문 MCP nominee_trust_guide)."""
     r = NOM.nominee_gift_tax(asset_value, trust_type, deemed_gift_date, acquisition_date, appraisal_fee, share_appraisal_fee,
                              share_appraisal_count, filed, nominee_kind, prior_gifts_same_donor, prior_gift_tax_paid, prior_gifts_deduction)

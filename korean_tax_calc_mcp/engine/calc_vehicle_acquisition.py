@@ -5,9 +5,20 @@ from typing import NamedTuple
 
 from .exact import trunc_won
 from .rounding import LOCAL_ROUNDING_BASIS, ROUNDING_BASIS, pay_amount
+from . import verified2027 as V27
 
 _START = date(2026, 1, 1)
-_END = date(2026, 12, 31)
+_END = V27.YEAR_2027_END
+# 2027년 취득분: 지방세법 2027.1.1. 시행본은 제93조·제103조의3만 달라지고(가상자산소득·국외전출 관련) 취득세 조문은 그대로다.
+# 농어촌특별세법(법률 제22147호)은 제4조제4호·제11호의2만, 지방세특례제한법(법률 제22158호)은 제8조·제13조·제35조의2·제129조·제131조의2만 바뀜.
+_2027_BASIS = "2027년 취득분 대조: " + "; ".join([
+    "지방세법 제4조·제9조·제10조~제10조의5·제12조~제15조·제17조·제124조·제150조·제151조 — 2027.1.1. 시행본이 2026 시행본과 같음"
+    f"(2027.1.1. 시행본은 제93조·제103조의3만 달라짐, 대조일 {V27.VERIFIED_ON_TEXT})",
+    V27.no_pending("지방세법 시행령", "제4조·제4조의3·제18조~제18조의4·제23조"),
+    V27.same("농어촌특별세법", "제4조제10호의2·제12호"),
+    V27.same("지방세특례제한법", "제22조의2·제177조의2"),
+    V27.no_pending("지방세특례제한법 시행령"),
+]) + ". " + V27.LIMIT
 
 _LOCAL = "지방세법(2026-01-01 시행, 법률 제21308호)"
 _DECREE = "지방세법 시행령(2026-01-01 시행, 대통령령 제36043호)"
@@ -43,7 +54,9 @@ class FamilyReliefRule(NamedTuple):
 
 # 법률 제20632호 부칙 제1조·제2조. 두 자녀 경감은 2025년 이후 납세의무 성립분.
 # 제22조의2의 일몰은 2027년 말이나 일반 매매 세율과 함께 검증한 연도만 계산한다.
-_FAMILY_RULES = {2026: FamilyReliefRule(50, 700_000, 1_400_000, 2_000_000, 85)}
+# 2027: 제22조의2제1항~제3항 문언(2027.12.31.까지 취득·등록)이 2026 시행본과 같음 — 법률 제22158호 대조.
+_FAMILY_RULE_2026 = FamilyReliefRule(50, 700_000, 1_400_000, 2_000_000, 85)
+_FAMILY_RULES = {2026: _FAMILY_RULE_2026, 2027: _FAMILY_RULE_2026}
 _FAMILY_BASIS = "지방세특례제한법 제22조의2제1항·제2항, 제177조의2제1항, 법률 제20632호 부칙 제1조·제2조"
 _FAMILY_RURAL = "농어촌특별세법 제4조제12호 및 같은 법 시행령 제4조제7항제5호"
 
@@ -115,10 +128,13 @@ def calculate(
         result["확인할_조"] = list(dict.fromkeys(review))
         return out
 
-    result["적용_규칙_시행구간"] = {"시작일": _START.isoformat(), "종료일": _END.isoformat()}
+    result["적용_규칙_시행구간"] = {"시작일": date(acquired_on.year, 1, 1).isoformat(),
+                             "종료일": date(acquired_on.year, 12, 31).isoformat()}
     rate, subparagraph, decree_paragraph = rate_rule
     rate_basis = f"{_LOCAL} 제12조제1항제2호{subparagraph}, {_DECREE} 제23조{decree_paragraph}"
     out["근거"] = [_VALUE, _STANDARD, _EXCEPTION, rate_basis, _MINIMUM, _EDUCATION, _RURAL_EXEMPT]
+    if V27.in_2027(acquired_on):
+        out["근거"].append(_2027_BASIS)
 
     required = result["필요한_추가_입력"]
     if standard_case is None:
