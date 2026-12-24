@@ -6,6 +6,7 @@
 import asyncio
 import calendar
 import functools
+import inspect
 import math
 import os
 import re
@@ -291,17 +292,28 @@ _CIT_RULE_2027 = ("법인세법 시행규칙 {0} — 2027.1.1. 시행본의 조�
                   "(달라진 것은 가상자산 거래 서식 2종뿐. 대조일 " + _V27.VERIFIED_ON_TEXT + ")")
 
 
-def _open_2027(articles, decree=None, rule=None):
-    """2027 사업연도 정상 결과에 대조 기록을 붙인다 — 쓰는 조문이 2027.1.1. 시행본에서 그대로인 것을 읽고 확인한 법인세 세무조정 도구만."""
+def _open_2027(articles=None, decree=None, rule=None, records=None):
+    """2027 사업연도 정상 결과에 대조 기록을 붙인다 — 쓰는 조문이 2027.1.1. 시행본에서 그대로인 것을 읽고 확인한 도구만.
+    records를 주면 법인세법 문구 대신 그 목록(다른 법률의 대조 기록)을 붙인다."""
     def deco(fn):
+        sig = inspect.signature(fn)
+
         @functools.wraps(fn)
         def wrap(*args, **kwargs):
             r = fn(*args, **kwargs)
-            year = kwargs.get("year", args[0] if args else None)
+            try:
+                bound = sig.bind_partial(*args, **kwargs)
+                bound.apply_defaults()
+                year = bound.arguments.get("year")
+            except TypeError:
+                year = kwargs.get("year")
             if year == 2027 and isinstance(r, dict) and "error" not in r:
-                rec = _cit_2027(articles, decree)
-                if rule:
-                    rec.insert(len(rec) - 1, _CIT_RULE_2027.format(rule))
+                if records is not None:
+                    rec = list(records) + [_V27.LIMIT]
+                else:
+                    rec = _cit_2027(articles, decree)
+                    if rule:
+                        rec.insert(len(rec) - 1, _CIT_RULE_2027.format(rule))
                 r = {**r, "대조": rec}
             return r
         return wrap
@@ -976,8 +988,9 @@ def foreign_tax_credit(
 # ── 외국법인 지점세·국외전출세(0.52 후보, 2026-11-14) ─────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027("제96조(지점세)·제98조제1항제2호(100분의 20)", "제134조")
 def branch_profits_tax(
-    year: YEAR,
+    year: YEAR_TO_2027,
     pe_income: Annotated[int, Field(description="국내사업장의 각 사업연도 소득금액(원). 결손이면 음수")],
     corporate_tax: Annotated[int, Field(description="법인세법 제95조에 따른 법인세(산출세액, 원)", ge=0)],
     treaty_allows_branch_tax: Annotated[bool, Field(description="거주지국과의 조세조약이 지점세(이윤 추가 과세)를 허용하면 true. 허용하지 않으면 지점세 없음")],
@@ -997,7 +1010,7 @@ def branch_profits_tax(
 ) -> dict:
     """Branch profits tax on a foreign corporation's Korean permanent establishment (지점세, 법인세법 제96조).
     언제: 조약이 허용한 국내사업장에 대해 외국법인의 지점세를 계산할 때.
-    입력: 2016~2026년 사업연도. 조약의 과세 기준(소득금액·송금액), 제한세율, 거주지국 상호과세 여부를 확인해 입력한다."""
+    입력: 2016~2027년 사업연도. 조약의 과세 기준(소득금액·송금액), 제한세율, 거주지국 상호과세 여부를 확인해 입력한다."""
     r = BX.branch_profits_tax(year, pe_income, corporate_tax, credits_reductions, penalties_additional, local_income_tax, thin_cap_disallowed,
                                  capital_begin, capital_end, untaxed_retained_prior, treaty_allows_branch_tax, treaty_branch_rate,
                               residence_country_taxes_korean_branches, treaty_basis, remitted_profit, prior_year_taxable, pe_closed)
@@ -3532,11 +3545,12 @@ def vat_deemed_supply_items(period: Annotated[str, Field(description="과세기�
 # ───────── 0.2 추가: 법인세 세무조정 ─────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027("제28조(지급이자의 손금불산입)", "제51조·제53조·제55조·제106조", "제28조·제44조")
 def nonbusiness_interest_disallowance(loans: Annotated[list[Loan], Field(description="차입금별 [{interest: 지급이자(원), jeoksu?: 차입금 적수(원·일) | principal·days | rate, kind?: 일반|채권자불분명|비실명|건설자금|기업구매자금|금융회사제외차입금, withholding?: 원천징수세액}]")],
                                       nonbusiness_jeoksu: Annotated[int, Field(description="업무무관자산(영 제49조제1항) 적수 + 직접 계산한 가지급금 적수 합(원·일). advances로 가지급금을 넣으면 그 적수는 여기서 빼고 넣는다", ge=0)] = 0,
                                       advances: Annotated[list[dict] | None, Field(description="가지급금 등 [{대상: 대표이사|대표자|임원|직원|주주|특수관계법인|기타특수관계인|비특수관계인, 이름?(동일인 상계용), 사유: 업무무관대여|미지급소득세대납|국외투자법인비용대납|우리사주취득자금|퇴직금전환금|대표자상여소득세대납|급료가불|경조사비대여|학자금대여|주택자금대여|자산관리공사출자법인대여, 금액, 지급일, 회수일? | movements [{일자, 증감}], 총결정세액·미지급소득·종합소득금액?(미지급소득세대납), 월정급여?(급료가불), 해당법인주식?(우리사주), 중소기업·지배주주등?(주택자금)}]")] = None,
                                       deposits: Annotated[list[dict] | None, Field(description="가수금 [{이름|대상, 금액, 일자, 반환일? | movements [{일자, 증감}], 상계불가?(상환기간·이자율 약정으로 상계 불가)}]")] = None,
-                                      year: Annotated[int | None, Field(description="사업연도(개시일이 속하는 연도, 2016~2026). advances·deposits를 넣으면 필요", ge=2016, le=2026)] = None,
+                                      year: Annotated[int | None, Field(description="사업연도(개시일이 속하는 연도, 2016~2027). advances·deposits를 넣으면 필요", ge=2016, le=2027)] = None,
                                       fiscal_start: Annotated[str | None, Field(description="사업연도 개시일(YYYY-MM-DD). 생략 시 year-01-01")] = None,
                                       fiscal_end: Annotated[str | None, Field(description="사업연도 종료일(YYYY-MM-DD). 생략 시 개시일 1년 뒤 전날")] = None,
                                       company: Annotated[str | None, Field(description="가지급금을 지급한 법인 이름(relations 안의 법인). advances[].상대방으로 특수관계인 판정할 때 필요")] = None,
@@ -3808,11 +3822,14 @@ def _thin_cap_recalc(amount, recipient_type, country, interest_treaty_rate, divi
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[_V27.same("국제조세조정에 관한 법률", "제22조(출자금액 대비 과다차입금 지급이자의 손금불산입)"),
+                     _V27.no_pending("국제조세조정에 관한 법률 시행령", "제46조~제50조"),
+                     _V27.same("법인세법", "제98조제1항제1호·제2호(이자·배당 원천징수 세율)")])
 def thin_capitalization(equity: WON,
                         borrowings: Annotated[int | None, Field(description="국외지배주주등 차입금 합계(원). loans를 넣으면 생략(넣으면 loans 평균잔액 합계와 대조)", ge=0)] = None,
                         total_interest: Annotated[int | None, Field(description="그 차입금의 지급이자 총액(원). loans를 넣으면 생략(넣으면 loans의 interest 합계와 대조)", ge=0)] = None,
                         ratio: Annotated[float | int, Field(description="적용 배수(기본적으로 2, 금융업 등 업종 배수는 별도 확인)")] = 2,
-                        year: YEAR = 2026,
+                        year: YEAR_TO_2027 = 2026,
                         recipient_residence_country: Annotated[str | None, Field(description="수취인 거주지국(ISO 2자 코드 또는 국명). 지정 시 배당 처분에 따른 원천징수 재계산 제공")] = None,
                         interest_treaty_rate: Annotated[float | None, Field(description="이자 조세조약 제한세율(소수, 예: 0.12 = 12%). 생략 시 국내세율 적용")] = None,
                         dividend_treaty_rate: Annotated[float | None, Field(description="배당 조세조약 제한세율(소수, 예: 0.15 = 15%). 생략 시 국내세율 적용")] = None,
@@ -3821,7 +3838,7 @@ def thin_capitalization(equity: WON,
                         days_in_year: Annotated[int | None, Field(description="연중 일수(선택, loans 계산용). 생략 시 역년 사업연도로 보고 365일(윤년 366일)", ge=1, le=366)] = None) -> dict:
     """Thin capitalization: non-deductible interest on excess debt from foreign controlling shareholders (과소자본).
     언제: 국외지배주주 차입금의 과소자본 손금불산입 이자와 소득처분을 계산할 때.
-    입력: 사업연도(2016~2026) 중 자본이 바뀌면 출자금액은 적수의 일평균이다. 직접·보증 차입이 섞이거나 이자율이 다르면 합계 대신 loans에 차입별 이율·기간을 넣는다. 같은 이율·차입일의 적수 안분은 2021년부터다."""
+    입력: 사업연도(2016~2027) 중 자본이 바뀌면 출자금액은 적수의 일평균이다. 직접·보증 차입이 섞이거나 이자율이 다르면 합계 대신 loans에 차입별 이율·기간을 넣는다. 같은 이율·차입일의 적수 안분은 2021년부터다."""
     법조, 영조 = C.thin_cap_basis(year)
     from .engine.calc_income import _load_issues
     if loans:
@@ -10898,8 +10915,9 @@ def income_loss_offset(
 # ── 법인 재해손실세액공제(법인세법 제58조, 시행령 제95조) ────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027("제58조(재해손실에 대한 세액공제)", "제95조")
 def disaster_loss_credit(
-    year: YEAR,
+    year: YEAR_TO_2027,
     assets_before: Annotated[int, Field(description="재해 전 자산총액(토지 제외 사업용자산 + 변상책임 있는 타인 자산, 장부가액, 원) — assets 사용 시 생략")] = 0,
     assets_lost: Annotated[int, Field(description="상실 자산가액(토지 제외, 원) — assets 사용 시 생략")] = 0,
     current_tax: Annotated[int, Field(description="재해 발생 사업연도 법인세 산출세액(원, 공제·감면 전)")] = 0,
