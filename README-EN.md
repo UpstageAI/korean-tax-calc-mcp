@@ -12,7 +12,7 @@
 
 AI models often get tax arithmetic wrong. This server computes Korean corporate, income, VAT, withholding, international, inheritance and gift tax — and the tax adjustments behind them — in code, and attaches the statutory basis to every result. It uses rate and limit tables for 2016–2026 and stops if no table is available for the requested year. It covers foreign companies, expats and Korean subsidiaries (foreign worker flat tax, non-resident withholding, branch profits tax, exit tax and more). Ask in English: every tool description starts with an English line, and `find_tool` takes English queries. Results can be exported to a review workbook laid out as the statutory forms.
 
-> Not tax advice. Results show sources and computations for review; confirm filings and appeals with a tax professional. Only the 3 PDF tools and the optional revenue-row classification in the Korean comparable candidates tool use generative AI, and their results say so — [full notices](#disclaimer)
+> Not tax advice. Results show sources and computations for review; confirm filings and appeals with a tax professional. Generative AI is used only by the PDF tools and the Korean comparable candidates tool, only when `UPSTAGE_API_KEY` is set, and their results say so — [full notices](#disclaimer)
 
 ## Install
 
@@ -61,7 +61,7 @@ flowchart LR
 | "Shareholder loan of 200M on Mar 1, 100M repaid Sep 30 — deemed interest?" | `deemed_interest` |
 | "Under-reported 10M KRW of tax, paying on Oct 7 — what are the penalties?" | `underreporting_penalty` · `late_payment_penalty` |
 | "Here is our closing folder — do the FY2025 corporate tax adjustments as statutory-form Excel, including transactions with our overseas subsidiary" | adjustment tools → `income_adjustment_total` → `export_workbook` |
-| "Review our second-period VAT final return and give it to me in the statutory return form" | VAT part tools → `vat_return_general` |
+| "Review our second-period VAT final return and give it to me in the statutory return form" | VAT part tools → `vat_return_general` → `export_workbook` |
 | "Make this month's withholding tax return from these withholding records" | `withholding_tax` etc. → `withholding_return` |
 | "I'm a foreign employee with KRW 80 million salary in 2025. Is the 19% flat tax option cheaper than the regular rates?" | `foreign_worker_flat_tax` |
 | "How much Korean withholding tax applies to a USD 100,000 royalty paid to our US parent?" | `nonresident_withholding` (treaty cap: korean-tax-mcp `treaty_withholding_rates`) |
@@ -71,7 +71,8 @@ flowchart LR
 - By default the tool list shows only `find_tool`. You can still call any tool directly by name.
 - `find_tool("plain words")` finds the right tool. English queries work too.
 - `find_tool()` shows the group names and the number of tools in each.
-- `find_tool(group="local_tax")` turns that group on. Refresh the tool list and its tools appear. `group="full"` shows everything and `group="default"` goes back to the starting list. The choice applies to that connection only.
+- `find_tool(group="local_tax")` turns that group on. Refresh the tool list and its tools appear. `group="full"` shows everything and `group="default"` shows only `find_tool`. The choice applies to that connection only.
+- When a tool does not calculate a case or handles it differently, the exact conditions and reasons come back in that result (fields such as `판단`, `주의`, `한계` or `error`; field names differ by tool).
 
 | Group name | Tools in it |
 |---|---|
@@ -104,8 +105,7 @@ To list every tool from the start, add `--tool-profile full` to the arguments.
 {"command": "uvx", "args": ["korean-tax-calc-mcp", "--tool-profile", "full"]}
 ```
 
-- Startup uses the first setting supplied in this order: the `--tool-profile` argument, `KTCM_TOOL_GROUPS` (comma-separated), then `KTCM_TOOL_PROFILE`.
-- The two profiles are `default` (finder only) and `full` (all tools).
+The two profiles are `default` (finder only) and `full` (all tools).
 
 **Links:** [Korean README](README.md) · [Use cases](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [Site](https://upstageai.github.io/korean-tax-mcp/) · [Korean–English glossary](docs/glossary_ko_en.md) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md) · companions [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) (legal basis) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx) (government documents as HWPX)
 
@@ -114,13 +114,13 @@ To list every tool from the start, add `--tool-profile full` to the arguments.
 <details>
 <summary><b>Install in detail — companion server, new releases, optional keys</b></summary>
 
-[korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) is the companion server for statutes, addenda, rulings and cases. With both installed, "find the basis → compute → fill the form" runs in one conversation, and this server's `find_tool` returns ready-to-call statute lookups for questions it has no calculator for (pension-account credit, earned income and child tax credits, tax residency …).
+[korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) is the companion server for statutes, addenda, rulings and cases. With both installed, "find the basis → compute → fill the form" runs in one conversation, and for some questions it has no calculator for — such as the earned income incentive (근로장려금), the child incentive (자녀장려금) and the pension-account credit (연금계좌 세액공제), searched with those Korean terms — this server's `find_tool` returns ready-to-call statute lookups for the companion server.
 
 - **New releases**: to pick one up right away, run `uvx --refresh korean-tax-calc-mcp` (uvx caches the downloaded version). Pin with `uvx korean-tax-calc-mcp@<version>`.
-- **Optional keys**: `LAW_OC` (law.go.kr lookups in the tax audit tools), `UPSTAGE_API_KEY` (PDF table extraction, filing revenue-row classification), `VWORLD_KEY` (official property price lookup), `DART_API_KEY` (Korean comparable candidates — your own free key from [OpenDART](https://opendart.fss.or.kr); the terms allow only the key holder to use it; without it only that tool is off). Put key values in the server's `env`.
-- **File paths**: tools that read or write files (`export_workbook`, `verify_workbook`, the PDF tools, the candidate list file of `tp_comparable_screen`) accept only paths inside the work folder. Set it with `KTCM_WORK_DIR`; otherwise it is the folder the server was started in (or `korean-tax-calc-mcp` under your home folder if that is the disk root).
-- **Remote (HTTP)**: `korean-tax-calc-mcp --http` serves at `http://127.0.0.1:8001/mcp` (change with `--host`, `--port` or `PORT`). To bind to an address other than 127.0.0.1 or localhost you need `KTCM_HTTP_TOKEN` (Bearer token) and `KTCM_HTTP_HOSTS` (allowed hosts, comma-separated); list allowed origins in `KTCM_HTTP_ORIGINS`. Over HTTP, inputs that take a server file path are not available.
-- **PDF read time limit**: `KTCM_PDF_PARSE_TIMEOUT` (seconds, default 15). Reading that PDF stops when it is exceeded.
+- **Optional keys**: `LAW_OC` (law.go.kr lookups in the tax audit tools), `UPSTAGE_API_KEY` (PDF table extraction, filing revenue-row classification), `VWORLD_KEY` (official property price lookup), `DART_API_KEY` (Korean comparable candidates, `kr_comparable_candidates` — your own free key from [OpenDART](https://opendart.fss.or.kr); the terms allow only the key holder to use it). Put key values in the server's `env`.
+- **File paths**: tools that read or write files (`export_workbook`, `verify_workbook`, the PDF tools, the candidate list file of `tp_comparable_screen`) accept only paths inside the work folder. Set it with `KTCM_WORK_DIR`.
+- **Remote (HTTP)**: `korean-tax-calc-mcp --http` serves at `http://127.0.0.1:8001/mcp` (change with `--host`, `--port` or `PORT`). To bind to an address other than 127.0.0.1, localhost or ::1 you need `KTCM_HTTP_TOKEN` (Bearer token) and `KTCM_HTTP_HOSTS` (allowed hosts, comma-separated); list allowed origins in `KTCM_HTTP_ORIGINS`. Over HTTP, inputs that take a server file path are not available.
+- **PDF parsing time limit**: `KTCM_PDF_PARSE_TIMEOUT` (seconds, default 15) — the time limit for parsing a PDF's content on this computer. When it is exceeded, parsing stops with an error.
 
 </details>
 
@@ -138,7 +138,7 @@ To list every tool from the start, add `--tool-profile full` to the arguments.
 <summary><b>How it works in detail — 5 steps</b></summary>
 
 1. **Check input** — if a field is unknown or missing, it does not calculate and says what is needed.
-2. **Values for that year** — rates and limits come from year tables in code (corporate and income tax 2016–2026, VAT 2016 H1–2026 H2); item-level criteria come from `facts_vocab.json` (111 items with periods and statutory basis). The tables were checked against each year's statute and addenda.
+2. **Values for that year** — rates and limits come from year tables in code (corporate and income tax 2016–2026, VAT 2016 H1–2026 H2); item-level criteria come from `facts_vocab.json` (each item with its statutory basis). The tables were checked against each year's statute and addenda.
 3. **Calculate** — in the order of the statute, e.g. tax base → that year's brackets → tax.
 4. **Adjustment items** — adjustment tools return the adjustment type and amount, the income disposition (reserve, bonus, other outflow; provisional reserve for cross-border adjustments) and the statutory basis. These items go straight into the aggregation tools.
 5. **Aggregation and forms** — `income_adjustment_total` for corporate tax, `vat_return_general` for VAT and `withholding_return` for withholding tax collect the figures in form order, and `export_workbook` re-runs the same calls to build a review workbook.
@@ -228,45 +228,14 @@ Example questions:
 </details>
 
 <details>
-<summary><b>Excel — checking a workbook you built, and the statutory-form workbook (sheets and forms)</b></summary>
-
-Formula cells also carry their calculated values, so the numbers show in phone viewers and chat or mail previews that do not recalculate formulas (Excel recalculates from the formulas on open). Re-saving the file with openpyxl or similar drops those values, so to change wording change the inputs (`labels`, `scenarios`, `sources`, `issues`, `review_notes`) and call the tool again; if the file was re-saved, running `verify_workbook` on it fills the values back in. `labels` is a table {original label: text to show}; with `lang="en"` it prints "text (Korean original)" and is the way to give English to labels the glossary does not cover (listed in the result under `번역_없음`).
+<summary><b>Excel — checking a workbook you built, and the statutory-form workbook (forms)</b></summary>
 
 Workings and report workbooks are **built by the AI itself** — layout, sheets and names are free, organised around the reader's questions with only the lines that matter. Every amount comes from a calculation tool call, and after saving, `verify_workbook` checks the amount cells. Amounts that were not checked are disclosed to the user.
 
-- **`verify_workbook(path, checks, auto)`** — every calculation result carries a short `호출_id` (call id, e.g. `c7`). A check of `{cell: "Sheet!B9", call: "c7"}` compares the cell with that call's result (without `key` it finds the result key holding the same value; if none, it reports the nearest key and the difference). A check with only `cell`, or `auto=true`, looks for the same value across all recorded calls — shown and counted separately as "auto (same value)" because equal numbers can coincide. Call ids live only while the server process runs (the latest 300 calls); without a record, check with `{cell, tool, args}`.
-- It returns match / mismatch (both values and the difference), the amounts no check covers and a few side checks. The copy gets one 'Tool check' sheet: a one-line summary, the check table (basis shown as a number, each basis text once below the table) and the unchecked amounts as one line per sheet. The original is untouched; formula cells in the copy carry values.
+- **`verify_workbook`** — compares cells with calculation tool call results and returns match / mismatch and the amounts no check covers. The original is untouched; the copy gets a check sheet.
 - **`export_workbook`** builds Korean statutory return forms (별지 서식) in Excel — filing forms with fixed box numbers and wording. It is not needed for a general workings workbook. Its optional inputs (`scenarios`, `sources`, `issues`, `actions`, `key_figures`, `extra_sheets`, `labels`, `detail`) remain for when a standard-layout workings file is wanted.
 
-With the optional inputs (any of `scenarios`, `sources`, `issues`, `actions`, `key_figures`) the Summary sheet fits one screen: a key-figure table (item / amount / link to where it is worked out / note, totals in bold on yellow), the actions and deadlines table, one line counting the issues and the colour key. Notes about the supporting tabs and `detail` are not printed on the sheet; they come back in the result (`시트_안내`, `서식_안내`). The table below lists the sheets made without those optional inputs.
-
-| Sheet | Content |
-|---|---|
-| Summary | tax summary; each adjustment with type, amount, disposition, statutory basis and source sheet; key values per call; review notes passed in `review_notes` (data mismatches, assumptions, open issues) |
-| List | source of each form, tools without a form template, sheet map per call |
-| Statutory forms | the forms below. Amount cells are formulas pointing to named inputs or earlier cells, with a match / check column against the tool value on each line |
-| Calculation N | one sheet per tool call — result, steps, judgments, basis |
-| Inputs | the named input values the form formulas use |
-| Judgments | conclusion, amount, statutory basis and reason per item |
-
-Pass any of `scenarios`, `sources`, `issues`, `actions` or `key_figures` to get a combined workings set (without them the layout above is unchanged). By default it is the front sheets below plus one 'Calc detail' sheet; choose the back sheets with `detail`.
-
-| Sheet | Contents |
-|---|---|
-| Summary | one screen — key-figure table (item / amount as a formula on the scenario sheet / link to where it is worked out / note, totals highlighted), actions and deadlines (`actions`), issue count, colour key. Choose the rows with `key_figures`; by default the result rows of each block's recommended column |
-| Inputs | input values and statutory rates in one place, each with a source column (document or article) |
-| Scenario sheets | calculations side by side (for example A as contracted / B alternative) with a basis / note column; formulas on the input cells, checked against the tool values at the end of each block |
-| Free-form sheets (`extra_sheets`) | tables that are not tool calculations, as given — header on row 4, first row 5. Only same-sheet formulas and links to tool results (`{from_call, from_row}`) are accepted; each sheet is marked "not verified by the calculation tools" |
-| Issues Log | number, issue, finding, risk, action — shown exactly as you wrote them (the tool does not assess issues) |
-| Calc detail | tool results and basis for every calculation, stacked on one sheet |
-
-| `detail` | Back sheets |
-|---|---|
-| `compact` (default) | one 'Calc detail' sheet; if statutory forms exist, the Summary ends with a one-line pointer |
-| `forms` | 'Calc detail' plus the statutory form sheets |
-| `full` | statutory forms, a 'Calc N' sheet per calculation, call inputs, judgments and the sheet list |
-
-Colour key: blue = input, green = link to another sheet, black = formula, yellow = key result or assumption.
+The forms `export_workbook` produces:
 
 | Tax | Forms |
 |---|---|
@@ -276,9 +245,9 @@ Colour key: blue = input, green = link to another sheet, black = formula, yellow
 | International tax | Adjustment of International Taxes Act Enforcement Rule Forms 16(a) (international transactions), 20 (transfer-pricing method report), 30(a) (CFC retained earnings), 31(a)(b)(c) (CFC inclusion test), 32(a)(b) (scope test), 47 (overseas subsidiary statement), 48 (financial status) — fiscal years from 2021. Fiscal years 2016–2020 use the form edition of that year: international transaction statement (former Form 8(a), 2016/2017/2018 editions, and Form 16(a) 2021 edition — one sheet per foreign related party), transfer-pricing method report (former Form 1-3, 2015/2020 editions, and Form 20 2021 edition), overseas subsidiary statement and financial status (former Corporate Tax Act Enforcement Rule Forms 81 and 82, and Forms 47 and 48 2021 edition) |
 | Income, capital gains, gift | Form 40(1) schedules for interest, dividend, wage, pension and other income; Form 84 capital gains tax calculation and Schedule 1; gift tax Form 10 |
 
-With `lang="en"` the sheet names, summary labels, table headers and result keys are written as "English (Korean)" — for example "Tax base (과세표준)" — using [the glossary](docs/glossary_ko_en.md). A Korean label with no glossary entry is left as it is and listed under "Untranslated labels (번역 없음)" on the Summary sheet and in the result's `warnings`; statutory form sheets stay in Korean with a one-line English description each; tool notes (conclusions, reasons, cautions, limitations) are not machine-translated and stay in Korean under "Notes (Korean original)". The statutory basis returned by the tools is shown as an English citation by rule: the official English title of the statute (Korea Ministry of Government Legislation) with the Korean name on first mention, and article numbers as "Art. 98(1)6" — for example "Corporate Tax Act (법인세법) Art. 98(1)6". Basis phrases are put in English only when the glossary has the whole phrase; statutes with no official English title and phrases with no glossary entry stay in Korean and are returned in `번역_없음` (pass them in `labels` and call again). The "Tool check" sheet of `verify_workbook(lang="en")` writes result keys and the basis the same way and takes `labels` too. Numbers and formulas are the same as in the Korean workbook.
+With `lang="en"` the sheet names, summary labels, table headers and result keys are written as "English (Korean)" — for example "Tax base (과세표준)", using [the glossary](docs/glossary_ko_en.md). Statutory form sheets stay in Korean; labels and phrases that could not be translated stay in Korean and are reported in the result. Numbers and formulas are the same as in the Korean workbook.
 
-Form templates were built by checking cell layout against the official form PDFs on law.go.kr. Some pages and cells are not carried over (personal details, sub-schedules); the List sheet says which. The workbook is a reference for review, not a filed return.
+Form templates were built by checking cell layout against the official form PDFs on law.go.kr. Some pages and cells are not carried over (personal details, sub-schedules). The workbook is a reference for review, not a filed return.
 
 </details>
 
@@ -549,7 +518,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 </details>
 <!-- 도구표 끝 -->
 
-- **Statutory-form Excel**: see 'Excel — checking a workbook you built, and the statutory-form workbook' above for the sheets and forms. `entertainment_limit` also produces Form 23(a) and (b).
+- **Statutory-form Excel**: see 'Excel — checking a workbook you built, and the statutory-form workbook' above for the forms. `entertainment_limit` also produces Form 23(a) and (b).
 - **Cross-border adjustments chain on**: the arm's-length range, outbound loan interest, secondee cost, foreign subsidiary dividend, CFC and provision tools return adjustment items (type, amount, disposition, basis) with their results, so they go straight into `income_adjustment_total` and on to the statement of adjustments (Form 15). Arm's-length adjustments are recorded as provisional reserve (code 700) until repatriation is confirmed.
 - **Ledger input**: adjustment tools take ledger lines as written (name, amount, receipt, nature) and return item judgments, adjustments and income dispositions.
 - **Issue flags**: non-resident withholding and thin capitalization results list points that may be disputed and what to check (no conclusion).
@@ -562,38 +531,9 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 - **Years**: corporate tax FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2; penalties and limitation periods follow current law. Other years stop with an error.
 - **Local taxes and the housing comprehensive real estate holding tax**: supported years differ by tool. See [local tax years](docs/local-tax-years.md) (in Korean) for acquisition dates and tax years, and `local_comprehensive_income_tax` (2021–2026) for individual local income tax on global income.
 
-When a case is out of scope, the tool stops with "input needed" or an error, or flags "확인 필요 (check needed)" in `판단`. Check this list before relying on a result.
+For cases out of scope, the exact conditions and reasons are in the result and in each tool's description.
 
-**General**
-- Years outside the supported range (corporate FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2; for local taxes, outside each tool's years)
-- Local income tax returns are computed only for individual global income (`local_comprehensive_income_tax`). There is no tool for the corporate local income tax return (penalties: `local_tax_penalty`; late payment of specially collected local income tax: `withholding_late_payment_penalty` with `tax="local"`)
-- Facts that need judgment first (number of houses, related parties, business relevance) are taken as you enter them; the tool does not decide them
-- Mergers and splits: only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`). No tool for the qualifying tests, merger gain or loss on purchase, or split adjustments
-
-<details>
-<summary>Per-tool limits (collected from tool descriptions)</summary>
-
-| Tool | Not handled |
-|---|---|
-| `retirement_allowance_adjustment` | Pre-conversion retirement allowance of employees moved to defined-contribution plans (Enforcement Rule Art. 31(2)) is only set aside as entered — its calculation, input for DC-only companies, its payout or transfer, and splitting related disallowed balances are not handled. Income inclusion when line ⑧ of Form 33 is negative |
-| `capital_gains_income`·`capital_gains_tax` | Pre-sale right transfers outside 2018–2020 and 2021-06-01 through 2026-12-31, union membership rights, shares; designated-area 3+ house surcharge before 2018-04-01; counting houses; holding-period exceptions; residential conversion; partial sale of high-value houses |
-| `stock_capital_gains_tax` | Foreign shares before 2019, derivatives, netting of losses |
-| `housing_rental_income` | Mixed-use house split, counting co-owned houses (computes if you enter the count) |
-| `dividend_tax_credit` | Deductions larger than non-financial income, RSTA Art. 104-27 dividends (2016–2018), other credits and reductions |
-| `religious_income` | Wage-income election, withholding table and year-end tax, non-taxable requirement tests, KRW 3m aggregation with other income |
-| `gift_tax` | Proviso of Inheritance and Gift Tax Act Art. 58(1) |
-| `inheritance_gift_valuation` | Converted-value split when land and building owners differ, joint-mortgage split |
-| `unlisted_stock_valuation` | Valuation review committee, valuation-period tests, foreign unlisted shares |
-| `vat_supply_timing` | Gift cards, processing, vending machines, bonded areas, consignment, deemed supply, exports other than shipment date, real-estate rental and prepaid annual fees, international transport, deemed closure, late-invoice penalties |
-| `vat_deemed_supply_items` | Employee gift limits before 2020-1 |
-| `refund_claim_deadline` | Causes or notices before 2016, transition rules before 2015, whether a later-arising cause applies |
-| `tax_priority_distribution` | Provisional-attachment pro-rating, circular priority among security interests, public charges, tax security, etc. (returned as input needed). Among taxes, absorption by the first-seizing tax is computed; taxes that only requested delivery are not re-divided |
-| `individual_donation_expense` | The donation tax credit amount itself |
-| `stock_major_shareholder` | Market-cap lookup (enter it yourself) |
-| `minimum_tax_adjustment` | Ship standard profit (119); Article 59 ordering and limits for excluded items; donation limit recalculation; deduction/credit summary statement (appendix) and additional tax payable (b) |
-
-Each tool's description has the full scope.
-</details>
+- There is no tool for the corporate local income tax return. For mergers and splits there is only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`).
 
 </details>
 
@@ -607,7 +547,7 @@ Each tool's description has the full scope.
 | Official forms | cell layout, line numbers and instructions for form templates | form PDFs on law.go.kr |
 | NTS rulings and tribunal decisions | points the statute alone does not settle, cited by document number in the output | summary and full text on taxlaw.nts.go.kr |
 | NTS filing guides | e.g. the formula for deemed gifts from related-party transactions | the published guide |
-| Fact vocabulary (`facts_vocab.json`) | criteria, periods, statutory basis and aliases for 111 items | bundled after checking against the statute |
+| Fact vocabulary (`facts_vocab.json`) | criteria and statutory basis for each item | bundled after checking against the statute |
 | KRX and VWORLD public data | listed share prices, official land and housing prices | per call |
 | Foreign Exchange Transactions Regulation | outbound investment filing and follow-up reports | all editions 2015–2026 |
 
@@ -667,14 +607,14 @@ From 0.61.0, `tp_comparable_screen` and `kr_comparable_profile_compare` carry no
 | `tp_comparable_screen` | `screens` | `{"independence_pct": 25, "independence_bvd_reject": ["C", "D", "U"], "loss_years": 2, "loss_action": "exclude", "require_all_years": true, "rnd_max": 0.03, "adv_max": 0.05, "segment_min": 0.75, "special_flags": ["start_up", "bankruptcy", "restructuring", "merger", "delisted"], "outlier_k": 1.5}`, `quartile_method: "excel_inc"` |
 | `kr_comparable_profile_compare` | `rules` | `{"mix_max_diff": 0.2, "coverage_min": 0.8, "coverage_max": 1.2, "ratio_low": 0.5, "ratio_high": 2.0, "ppe_abs_tol": 0.05, "rnd_abs_tol": 0.01, "advert_mult": 2.0, "advert_abs_tol": 0.01, "unknown_review_count": 3, "mix_unverified_review": 0.1}` — same values; the inventory and fixed-asset combination (one differing goes to human review) is the 0.61.0 rule |
 
-The caps on related-party sales and purchase shares (`related_max`, `related_purchase_max`) and the review line (`related_review`) were dropped even from the examples in 0.72.0, because statutes and case law set no numeric related-party share threshold for comparables. Both tools show the share for each candidate as a number (`특수관계_매출%` and `특수관계_매입%` in `탈락_매트릭스` and `최종_비교대상`, `특수관계_거래_비중` in the comparison table), and dependence of 50% or more is sent to human review as the statute-analogous signal `[C2]`. Caps and review lines apply only when you enter them.
+The caps on related-party sales and purchase shares (`related_max`, `related_purchase_max`) and the review line (`related_review`) were dropped even from the examples in 0.72.0, because statutes and case law set no numeric related-party share threshold for comparables. Caps and review lines apply only when you enter them. Which candidates were screened out or sent to human review, and why, is shown in the result (`탈락_매트릭스` of `tp_comparable_screen`; `비교표` and `사람_확인_목록` of `kr_comparable_profile_compare`).
 
 </details>
 
 ## Development
 
 - Do not edit the tool tables under "All tools" by hand. After adding a tool or changing a description, run `python -m scripts.generate_tool_catalog` to rebuild the tool tables in both READMEs. `tests/test_readme_tables.py` checks that the tables match the registered tools.
-- Offline tests: `python -m pytest -q -k "not live and not real_network"`.
+- Tests: `python -m pytest -q tests` (the same command CI runs).
 - Spreadsheet recalculation tests are opt-in with `KTCM_RECALC=1` (Excel on macOS, otherwise LibreOffice).
 
 ## License
