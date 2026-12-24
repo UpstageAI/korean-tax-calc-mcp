@@ -2060,7 +2060,7 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
     # 감면 적용
     if reduction and due and amended_on:
         from datetime import date
-        from .engine.calc_deadline import add_months
+        from .engine.calc_deadline import after_months
 
         due_d = date.fromisoformat(due)
         amended_d = date.fromisoformat(amended_on)
@@ -2069,27 +2069,27 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
         if not foreknown:
             # 수정신고일 기준: 2020-01-01 이후(2019.12.31 개정 부칙)
             if amended_d >= date(2020, 1, 1) and not 종전_재수정:
-                if amended_d <= add_months(due_d, 1):
+                if amended_d <= after_months(due_d, 1):
                     감면율 = 0.9
-                elif amended_d <= add_months(due_d, 3):
+                elif amended_d <= after_months(due_d, 3):
                     감면율 = 0.75
-                elif amended_d <= add_months(due_d, 6):
+                elif amended_d <= after_months(due_d, 6):
                     감면율 = 0.5
-                elif amended_d <= add_months(due_d, 12):
+                elif amended_d <= after_months(due_d, 12):
                     감면율 = 0.3
-                elif amended_d <= add_months(due_d, 18):
+                elif amended_d <= after_months(due_d, 18):
                     감면율 = 0.2
-                elif amended_d <= add_months(due_d, 24):
+                elif amended_d <= after_months(due_d, 24):
                     감면율 = 0.1
                 else:
                     감면율 = 0.0
             else:
                 # 수정신고일 2019-12-31 이전, 또는 2020 전 수정신고분의 재수정신고(법률 제16841호 부칙 제22조 후단)
-                if amended_d <= add_months(due_d, 6):
+                if amended_d <= after_months(due_d, 6):
                     감면율 = 0.5
-                elif amended_d <= add_months(due_d, 12):
+                elif amended_d <= after_months(due_d, 12):
                     감면율 = 0.2
-                elif amended_d <= add_months(due_d, 24):
+                elif amended_d <= after_months(due_d, 24):
                     감면율 = 0.1
                 else:
                     감면율 = 0.0
@@ -2666,7 +2666,7 @@ def assessment_limitation(due_date: Annotated[str, Field(description="법정신�
     else: n = {"일반": (5, 7), "무신고": (7, 10), "부정행위": (10, 15)}[case][1 if (offshore and not 역외_종전) else 0]
     due = DL.roll(d)                                 # 국세기본법 제5조제1항 — 신고·납부 기한
     da = due["날짜"]
-    raw_end = DL.add_months(da, 12 * n)              # 기산일(da 다음 날)부터 n년 → 역법상 말일 = da의 n년 뒤 같은 날
+    raw_end = DL.after_months(da, 12 * n)              # 기산일(da 다음 날)부터 n년의 말일(민법 제160조)
     end = DL.roll(raw_end, labor_day=False)          # 민법 제161조(국세기본법 제4조) — 토요일·공휴일이면 다음 날 만료
     기산일 = ("법정납부기한 다음 날(원천징수분, 국세기본법 시행령 제12조의3②1호)" if withholding
              else "법정신고기한 다음 날(국세기본법 시행령 제12조의3①1호)")
@@ -2819,7 +2819,7 @@ def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액
             due_raw, how_due, basis_due = _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sincere_filing, abroad)
             # 2014.12.23. 개정(3년 → 5년, 2015.1.1. 시행) 부칙 제7조제2항: 시행 전에 종전 3년 청구기간이 지난 분은 종전 규정
             if kind in ("통상", "증액경정"):
-                _old_end = DL.roll(DL.add_months(DL.roll(due_raw)["날짜"], 36))["날짜"]
+                _old_end = DL.roll(DL.after_months(DL.roll(due_raw)["날짜"], 36))["날짜"]
                 if _old_end < date(2015, 1, 1):
                     raise ValueError(f"법정신고기한 {due_raw.isoformat()} — 종전 규정(법정신고기한이 지난 후 3년)의 청구기간이 {_old_end.isoformat()}에 끝나 "
                                      "2015.1.1. 시행 5년 규정을 적용하지 않음(국세기본법 부칙 법률 제12848호 제7조제2항). 이 도구는 5년 규정 적용분만 계산")
@@ -2835,7 +2835,7 @@ def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액
         outside += due["표_밖_연도"]
         da = due["날짜"]
         결과["법정신고기한"] = {"법령상": DL.fmt(due_raw), "적용": DL.fmt(da), "건너뛴 날": due["건너뜀"], "계산": how_due, "근거": basis_due}
-        five_raw = DL.add_months(da, 60)
+        five_raw = DL.after_months(da, 60)
         five = DL.roll(five_raw)
         outside += five["표_밖_연도"]
         ordinary = {"말일": five_raw, "기한": five}
@@ -2850,7 +2850,7 @@ def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액
         결과["적용_기간"] = "5년"
         판정 = f"법정신고기한({DL.fmt(da)})이 지난 후 5년 — {DL.fmt(end['날짜'])}까지"
     elif kind == "후발적":
-        end_raw = DL.add_months(ev, 3)
+        end_raw = DL.after_months(ev, 3)
         end = DL.roll(end_raw)
         산식.append(f"사유가 발생한 것을 안 날 {DL.fmt(ev)}부터 3개월 → {DL.fmt(end_raw)}" + (f" → 기한 특례 {DL.fmt(end['날짜'])}" if end["건너뜀"] else ""))
         결과["적용_기간"] = "3개월"
@@ -2862,9 +2862,9 @@ def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액
         판단.append({"항목": "후발적 사유", "결론": "판결 등으로 다른 것으로 확정, 귀속 변경 결정, 상호합의, 연동 세목·과세기간 증액, 시행령 제25조의2 사유 — 해당 여부는 사실관계로 판단(도구는 기한만 계산)",
                    "근거": "국세기본법 제45조의2제2항 각 호, 시행령 제25조의2"})
     else:  # 증액경정
-        new_rule = DL.add_months(ev, 3) >= date(2025, 1, 1)
+        new_rule = DL.after_months(ev, 3) >= date(2025, 1, 1)
         if new_rule:
-            end_raw = DL.add_months(ev, 3)
+            end_raw = DL.after_months(ev, 3)
             결과["적용_기간"] = "3개월"
             산식.append(f"처분 통지를 받은 날 {DL.fmt(ev)}부터 3개월 → {DL.fmt(end_raw)}")
             if ev < date(2025, 1, 1):

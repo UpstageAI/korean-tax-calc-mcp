@@ -9,7 +9,7 @@
 
 from datetime import date
 
-from .calc_deadline import add_months
+from .calc_deadline import after_months
 
 FIRST_DUE = date(2019, 1, 1)
 # 제48조제2항제2호의 50%·30%·20%는 2020-01-01 시행본부터. 법정신고기한과 신고일이 모두 이 날 이후일 때만 감면을 계산한다.
@@ -93,7 +93,7 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
                               "근거": "국세기본법 제48조제2항제2호(2019.12.31. 개정 전후 시행본과 부칙을 조문에서 확인)"})
         else:
             for months, rate, item in LATE_RELIEF:
-                if late_filed_on <= add_months(due, months):
+                if late_filed_on <= after_months(due, months):
                     relief = before * rate // 100
                     penalty = before - relief
                     result.update({"감면전_가산세": before, "감면율": f"{rate}%", "감면액": relief})

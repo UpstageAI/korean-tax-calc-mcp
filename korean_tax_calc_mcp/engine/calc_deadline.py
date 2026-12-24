@@ -105,6 +105,12 @@ def period_last_day(first_day: date, months: int) -> date:
     return date(y, m, last) if first_day.day > last else date(y, m, first_day.day) - timedelta(days=1)
 
 
+def after_months(day: date, months: int) -> date:
+    """'day가 지난 후 n개월(년) 이내', 'day부터 n개월 이내'의 마지막 날 — day 다음 날을 기산일로 한 기간의 말일(민법 제157조·제160조).
+    day가 달의 말일이면 n개월 뒤 달의 말일이 된다(예: 4월 30일 → 3개월 → 7월 31일, 2023-02-28 → 5년 → 2028-02-29)."""
+    return period_last_day(day + timedelta(days=1), months)
+
+
 def month_end_plus(d: date, months: int) -> date:
     """'d가 속하는 달의 말일부터 n개월 이내' — 그 기간의 마지막 날(n개월 뒤 달의 말일)."""
     m = d.month - 1 + months
