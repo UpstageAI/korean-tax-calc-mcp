@@ -11722,9 +11722,19 @@ def tax_priority_distribution(
 # 사용자가 쓰는 말 → 도구. 별칭은 설명문에 없는 일상 표현·옛 용어·실무 용어를 잇는다.
 
 # ── 주식등 양도소득: 대주주 판정·세율 (소득세법 제94조①3호·제104조①11호·12호, 시행령 제157조·제167조의8) ─────────
+def _stock_2027(transfer_date, tax: bool, out):
+    """2027년 양도분 결과에 대조 기록을 붙인다(오류 응답과 그 전 양도분은 그대로)."""
+    if isinstance(out, dict) and "error" not in out:
+        rec = ST.verified_2027(transfer_date, tax)
+        if rec:
+            out["대조"] = rec
+    return out
+
+
+
 @mcp.tool(annotations=CALC)
 @_guard
-def stock_major_shareholder(transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(2016-01-01 ~ 2026-12-31) — 요건은 양도일 구간별로 다름")],
+def stock_major_shareholder(transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(2016-01-01 ~ 2027-12-31) — 요건은 양도일 구간별로 다름")],
                             market: Annotated[str, Field(description="시장 — 코스피|코스닥|코넥스|비상장|K-OTC. 평소 말(유가증권·KOSDAQ·장외 등)도 됨")],
                             own_ratio: Annotated[float | None, Field(description="직전 사업연도 종료일 현재 본인 지분율 — 0~1 비율(0.015) 또는 %(1.5). 모르면 own_mcap만", ge=0)] = None,
                             own_mcap: Annotated[int | None, Field(description="직전 사업연도 종료일 현재 본인 보유 주식 시가총액(원) — 상장은 그날 최종시세가액 × 주식 수, 비상장은 상증법 평가액", ge=0)] = None,
@@ -11741,16 +11751,16 @@ def stock_major_shareholder(transfer_date: Annotated[str, Field(description="양
                             lent_shares: Annotated[int, Field(description="명부: 본인이 대여 중인 주식 수(반환받는 조건) — 대여자 소유로 봄(영 제157조제7항)", ge=0)] = 0,
                             pef_shares: Annotated[int, Field(description="명부: 사모집합투자기구를 통해 보유한 주식 중 본인 투자비율로 안분한 주식 수(영 제157조제8항)", ge=0)] = 0) -> dict:
     """Major shareholder test for stock capital gains tax by holding ratio and market value (대주주 판정).
-    언제: 2016~2026년 주식 양도 시 지분율·시가총액·특수관계인 합산으로 대주주 여부를 확인할 때.
-    입력: 양도일, 시장과 직전 사업연도 말 지분을 넣고 기중 추가 취득을 구분한다. 주주 명부 입력 시 최대주주군·친족 범위는 해당 시점 기준이다."""
-    return ST.major_shareholder(transfer_date, market, own_ratio=own_ratio, own_mcap=own_mcap, related_ratio=related_ratio, related_mcap=related_mcap,
+    언제: 2016~2027년 주식 양도 시 지분율·시가총액·특수관계인 합산으로 대주주 여부를 확인할 때.
+    입력: 양도일, 시장과 직전 사업연도 말 지분을 넣고 기중 추가 취득을 구분한다. 주주 명부 입력 시 최대주주군·친족 범위는 해당 시점 기준이다. 2027년 양도분은 요건이 2026과 같은 것을 대조해 기록을 붙인다."""
+    return _stock_2027(transfer_date, False, ST.major_shareholder(transfer_date, market, own_ratio=own_ratio, own_mcap=own_mcap, related_ratio=related_ratio, related_mcap=related_mcap,
                                 is_max_group=is_max_group, venture=venture, is_corporation=is_corporation, post_acquisition_ratio=post_acquisition_ratio,
-                                total_shares=total_shares, own_shares=own_shares, holders=holders, price=price, lent_shares=lent_shares, pef_shares=pef_shares)
+                                total_shares=total_shares, own_shares=own_shares, holders=holders, price=price, lent_shares=lent_shares, pef_shares=pef_shares))
 
 
 @mcp.tool(annotations=CALC)
 @_guard
-def stock_capital_gains_tax(transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(2016-01-01 ~ 2026-12-31)")],
+def stock_capital_gains_tax(transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(2016-01-01 ~ 2027-12-31)")],
                             market: Annotated[str, Field(description="시장 — 코스피|코스닥|코넥스|비상장|K-OTC|국외. 평소 말도 됨")],
                             major_shareholder: Annotated[bool | None, Field(description="대주주 여부(stock_major_shareholder 판정값). 국외주식은 불필요")] = None,
                             sme: Annotated[bool | None, Field(description="발행법인이 중소기업인지(중소기업기본법 제2조, 판정 기준일은 결과 판단에 표시)")] = None,
@@ -11766,11 +11776,13 @@ def stock_capital_gains_tax(transfer_date: Annotated[str, Field(description="양
     주식등 양도소득세 — 과세 대상 여부(상장주식은 대주주 양도·장외 양도만, K-OTC 중소·중견 소액주주 제외), 양도차익 → 기본공제(연 250만원) → 과세표준 → 세율(대주주 20%·3억 초과 25%, 1년 미만 비중소 30%, 소액주주 중소 10%·그 밖 20%, 국외 10%/20%; 연도별) → 산출세액·지방소득세·예정신고기한(반기 말일+2개월).
     언제: 주식을 팔았을 때 세금이 얼마인지, 과세 대상인지 물을 때. 대주주 여부는 먼저 stock_major_shareholder로 판정한다.
     입력: 양도일 → transfer_date, 시장 → market, 대주주 → major_shareholder, 중소기업 → sme, 양도가액·취득가액·필요경비 → transfer_price·acquisition_price·expenses(또는 gain), 취득일 → acquisition_date.
-    지원하지 않음: 2019 이전 국외주식(제118조의2), 파생상품, 상장주식 장내 소액주주(과세 대상 아님으로 답함), 양도차손 통산 계산.
+    지원하지 않음: 2019 이전 국외주식(제118조의2), 파생상품, 상장주식 장내 소액주주(과세 대상 아님으로 답함), 양도차손 통산 계산,
+      2027.1.1. 이후 발행법인의 자기주식 취득에 따른 양도 중 의제배당이 되는 것(소득세법 제17조제2항제1호의2 — 배당소득).
+    2027년 양도분은 세율·기본공제·예정신고 조문이 2026과 같은 것을 대조해 기록(`대조`)을 붙인다.
     결과: 과세대상·양도차익·기본공제·과세표준·적용세율·산출세액·지방소득세·예정신고기한, 세율 후보(경합 시 큰 세액), 판단, 근거."""
-    return ST.stock_gains_tax(transfer_date, market, major_shareholder=major_shareholder, sme=sme, mid_sized=mid_sized, otc_trade=otc_trade,
+    return _stock_2027(transfer_date, True, ST.stock_gains_tax(transfer_date, market, major_shareholder=major_shareholder, sme=sme, mid_sized=mid_sized, otc_trade=otc_trade,
                               transfer_price=transfer_price, acquisition_price=acquisition_price, expenses=expenses, gain=gain,
-                              acquisition_date=acquisition_date, prior_basic_deduction=prior_basic_deduction)
+                              acquisition_date=acquisition_date, prior_basic_deduction=prior_basic_deduction))
 
 
 
