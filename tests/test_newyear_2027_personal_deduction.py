@@ -70,3 +70,31 @@ def test_2028_blocked_and_limits_table():
     assert calc_income.dependent_income_limits(2026) == (1_000_000, 5_000_000)
     assert calc_income.dependent_income_limits(2027) == (3_000_000, 7_500_000)
     assert 2027 not in calc_income.RATES
+
+
+M = 1_000_000
+
+
+@pytest.mark.parametrize("kw", [{"gross_pay": 50 * M}, {"gross_pay": 130 * M}, {"gross_pay": 80 * M, "tax_base": 50 * M}])
+def test_wage_income_tax_2027_equals_2026(kw):
+    r27, r26 = call("wage_income_tax", {"year": 2027, **kw}), call("wage_income_tax", {"year": 2026, **kw})
+    assert r27["결과"] == r26["결과"]
+    assert "법률 제22151호" in json.dumps(r27["대조"], ensure_ascii=False) and "대조" not in r26
+
+
+def test_wage_income_tax_2027_hand_value():
+    # 총급여 5,000만: 근로소득공제 350만+400만+450만+(500만×5%=25만) = 1,225만 → 근로소득금액 3,775만
+    # 과세표준 3,625만 → 84만 + (3,625만−1,400만)×15% = 417.75만
+    # 근로소득세액공제 71.5만 + (417.75만−130만)×30% = 157.825만, 한도 max(66만, 74만 − 1,700만×0.8%) = 66만 → 66만
+    r = call("wage_income_tax", {"year": 2027, "gross_pay": 50 * M})["결과"]
+    assert r["근로소득금액"] == 37_750_000 and r["산출세액"] == 4_177_500 and r["근로소득세액공제"] == 660_000
+    assert r["결정세액(참고)"] == 4_177_500 - 660_000 - 130_000
+
+
+def test_deemed_bonus_resettlement_2027_equals_2026_and_2028_blocked():
+    kw = {"gross_pay": 60 * M, "tax_base": 40 * M, "bonus": 20 * M}
+    r27, r26 = call("deemed_bonus_resettlement", {"year": 2027, **kw}), call("deemed_bonus_resettlement", {"year": 2026, **kw})
+    assert r27["결과"] == r26["결과"] and "제67조" in json.dumps(r27["대조"], ensure_ascii=False) and "대조" not in r26
+    for tool, a in (("wage_income_tax", {"gross_pay": 50 * M}), ("deemed_bonus_resettlement", kw)):
+        with pytest.raises(Exception):
+            call(tool, {"year": 2028, **a})

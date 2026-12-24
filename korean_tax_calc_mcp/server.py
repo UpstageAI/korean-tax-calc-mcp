@@ -264,6 +264,23 @@ YEAR = Annotated[int, Field(description="사업연도·귀속연도(2016~2026)",
 YEAR_TO_2027 = Annotated[int, Field(description="연도(2016~2027)", ge=2016, le=2027)]
 
 
+def _rate_year(year: int) -> int:
+    """소득세 기본세율표를 고를 해 — 2027 귀속은 제55조제1항이 2026.12.22. 개정(법률 제22151호)에서 그대로라 2026 표(세율표는 늘리지 않음)."""
+    return min(year, 2026)
+
+
+def _wage_2027(resettle: bool = False) -> list:
+    """2027 귀속 근로소득세 계산에 붙이는 대조 기록."""
+    out = [_V27.same("소득세법", "제47조제1항(근로소득공제)·제55조제1항(기본세율)·제59조(근로소득세액공제)·제59조의4제9항(표준세액공제 13만원)"
+                     + ("·제137조" if resettle else ""))]
+    if resettle:
+        out.append(_V27.same("법인세법", "제67조(소득처분)"))
+        out.append(f"소득세법 시행령 제192조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {_V27.VERIFIED_ON_TEXT})")
+    out.append("2027 귀속부터 달라지는 소득공제·세액공제(배우자·부양가족 소득 요건 300만원 — personal_deduction, 신용카드 — credit_card_deduction, "
+               "자녀 — child_tax_credit, 월세 — rent_tax_credit)는 해당 도구로 계산해 과세표준·세액공제에 반영")
+    return out + [_V27.LIMIT]
+
+
 def _cit_2027(articles, decree=None):
     """2027 사업연도(2027.1.1. 이후 개시) 법인세 계산에 붙이는 대조 기록 — 조문이 그대로인 것을 읽고 확인한 도구만 쓴다."""
     out = [_V27.same("법인세법", articles)]
@@ -4737,20 +4754,22 @@ def vat_supply_timing(
 @mcp.tool(annotations=CALC)
 @_guard
 def wage_income_tax(gross_pay: Annotated[int, Field(description="총급여(원, 비과세 제외) — 연봉에서 비과세 수당을 뺀 금액")],
-                    year: YEAR,
+                    year: YEAR_TO_2027,
                     tax_base: Annotated[int | None, Field(description="종합소득 과세표준(원). 모르면 생략 — 근로소득금액에서 본인 기본공제 150만 원만 뺀 값으로 계산하고 그 사실을 판단에 적음")] = None) -> dict:
     """Employee earned income tax: wage deduction, calculated tax and determined tax (근로소득세).
     근로소득공제·산출세액·근로소득세액공제·결정세액(참고). 언제: 근로소득만 있는 근로자의 연말정산에서, 또는 '연봉 얼마면 세금 얼마'를 어림할 때.
-입력: 총급여(원, 비과세 제외) → gross_pay, 귀속연도(2016~2026) → year, 종합소득 과세표준(원, 모르면 생략) → tax_base.
+입력: 총급여(원, 비과세 제외) → gross_pay, 귀속연도(2016~2027) → year, 종합소득 과세표준(원, 모르면 생략) → tax_base.
+2027 귀속은 근로소득공제·세율·근로소득세액공제·표준세액공제 조문이 2026.12.22. 개정(법률 제22151호)에서 그대로라 2026 표로 계산하고 대조 기록을 붙인다.
 인적공제·신용카드 소득공제 등이 있으면 personal_deduction과 credit_card_deduction 등으로 계산해 근로소득금액에서 차감한 과세표준을 넣으세요.
 결과: 근로소득공제·근로소득금액·과세표준·산출세액·근로소득세액공제·결정세액(참고: 표준세액공제 13만 원만 적용)·지방소득세, 근거(소득세법 제47조제1항·제55조·제59조·제59조의4제9항). Wage income: employment income deduction, computed tax and wage tax credit."""
-    ded = I.earned_deduction(gross_pay, year)
+    table_year = _rate_year(year)   # 2027 귀속: 제47조①·제55조①·제59조가 그대로 — 2026 표(세율표는 늘리지 않음)
+    ded = I.earned_deduction(gross_pay, table_year)
     income_amt = max(0, gross_pay - ded)
     assumed = tax_base is None
     if assumed:
         tax_base = max(0, income_amt - 1_500_000)
-    t = I.income_tax(tax_base, year)
-    credit = I.earned_tax_credit(t, gross_pay, year=year)
+    t = I.income_tax(tax_base, table_year)
+    credit = I.earned_tax_credit(t, gross_pay, year=table_year)
     std = min(130_000, max(0, t - credit)) if assumed else 0
     decided = max(0, t - credit - std)
     판단 = [("과세표준을 주지 않아 근로소득금액 − 본인 기본공제 150만 원(소득세법 제50조①1호)으로 계산 — 부양가족·보험료·주택자금 등 다른 소득공제가 있으면 tax_base를 직접 주세요" if assumed
@@ -4760,7 +4779,8 @@ def wage_income_tax(gross_pay: Annotated[int, Field(description="총급여(원, 
           "지방소득세는 소득세 결정세액의 10%(지방세법 제103조의3)를 참고로 붙임"]
     return _ok({"근로소득공제": ded, "근로소득금액": income_amt, "과세표준": tax_base, "산출세액": t, "근로소득세액공제": credit,
                 "표준세액공제": std, "결정세액(참고)": decided, "지방소득세(참고)": decided // 10},
-               "소득세법 제47조①·제55조·제59조·제59조의4⑨", 판단=판단, 주의="그 밖의 소득공제·세액공제는 별도")
+               "소득세법 제47조①·제55조·제59조·제59조의4⑨", 판단=판단, 주의="그 밖의 소득공제·세액공제는 별도",
+               **({"대조": _wage_2027()} if year == 2027 else {}))
 
 
 def _ymd(name: str, v: str | None) -> date | None:
@@ -4987,17 +5007,18 @@ def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일�
 @mcp.tool(annotations=CALC)
 @_guard
 def deemed_bonus_resettlement(gross_pay: Annotated[int, Field(description="귀속연도 당초 총급여(원)")], tax_base: Annotated[int, Field(description="당초 과세표준(원)")],
-                              bonus: Annotated[int, Field(description="소득처분 상여(원)")], year: YEAR,
+                              bonus: Annotated[int, Field(description="소득처분 상여(원)")], year: YEAR_TO_2027,
                               other_credits: Annotated[int, Field(description="근로소득세액공제 외 세액공제 합계(원). 0(기본)이면 표준세액공제 13만 원(소득세법 제59조의4제9항)을 적용해 결정세액을 구하고, 0보다 크면 이 금액만 빼며 표준세액공제는 따로 더하지 않음(특별세액공제와 택일 — 표준세액공제 대상자는 13만 원을 포함해 넣음)")] = 0,
                               prev_decided: Annotated[int | None, Field(description="당초 결정세액(원) = 산출세액 − 근로소득세액공제 − 표준세액공제(13만 원) − 그 밖의 세액공제, 즉 wage_income_tax의 결정세액(참고)와 같은 기준(표준세액공제 반영 후). 모르면 생략 — 같은 방식으로 재계산")] = None) -> dict:
     """Deemed bonus year-end resettlement: additional withholding after income disposition (소득처분 상여 재정산).
     소득처분 상여 연말정산 재정산(추가 원천징수세액). 언제: 법인세 소득금액 변동으로 상여 처분이 발생했을 때 해당 근로자의 연말정산을 재정산해 추가 원천징수세액을 구한다.
-입력: 귀속연도 당초 총급여(원) → gross_pay, 당초 과세표준(원) → tax_base, 소득처분 상여(원) → bonus, 귀속연도(2016~2026) → year, 근로소득세액공제 외 세액공제 합계(원) → other_credits, 당초 결정세액(원, 모르면 생략) → prev_decided.
+입력: 귀속연도 당초 총급여(원) → gross_pay, 당초 과세표준(원) → tax_base, 소득처분 상여(원) → bonus, 귀속연도(2016~2027, 2027은 2026과 같은 표로 계산하고 대조 기록을 붙임) → year, 근로소득세액공제 외 세액공제 합계(원) → other_credits, 당초 결정세액(원, 모르면 생략) → prev_decided.
 결정세액 = 산출세액 − 근로소득세액공제 − 표준세액공제 13만 원(other_credits=0일 때, 제59조의4제9항·제137조제3항 — wage_income_tax 결정세액(참고)와 같은 기준) − other_credits. 당초·재정산 모두 같은 식.
 결과: 재정산총급여·재정산과세표준·재정산결정세액·당초결정세액·추가 원천징수세액·표준세액공제, 근거(법인세법 제67조, 소득세법 시행령 제192조, 소득세법 제137조). Year-end resettlement after a deemed bonus (income disposition) is added to wages."""
-    return _ok(I.deemed_bonus_resettlement(gross_pay, tax_base, bonus, other_credits, prev_decided, year=year),
+    return _ok(I.deemed_bonus_resettlement(gross_pay, tax_base, bonus, other_credits, prev_decided, year=_rate_year(year)),
                "법인세법 제67조, 소득세법 시행령 제192조, 소득세법 제137조",
-               주의="총급여 연동 소득·세액공제(신용카드 공제 등)는 수기 보정 필요")
+               주의="총급여 연동 소득·세액공제(신용카드 공제 등)는 수기 보정 필요",
+               **({"대조": _wage_2027(resettle=True)} if year == 2027 else {}))
 
 
 # ───────── 근로소득 총급여(본문·헬퍼는 tools_income.py) ─────────
