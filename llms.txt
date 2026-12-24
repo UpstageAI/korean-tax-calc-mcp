@@ -52,6 +52,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Housing acquisition tax and registration license tax | `calc_acquisition_house`, `registration_license_tax` |
 | Residential property tax, including past years, and tax on commercial buildings and land | `residential_property_tax`, `nonresidential_property_tax` |
 | Local income tax and installment payments, or local tax penalties | `local_comprehensive_income_tax`, `local_tax_penalty` |
+| Local tax assessment period, refund claim deadline, refund interest | `local_assessment_limitation`, `local_refund_claim_deadline`, `local_tax_refund_interest` |
 | Related national comprehensive real estate holding tax on housing (in the local tax group) | `housing_holding_tax` |
 | Tax-audit checks (return precheck, tunnelling gift) | `return_precheck`, `tunnelling_gift`, `tunnelling_gift_nts` |
 | Excel / xlsx / spreadsheet / workings or report (엑셀, 계산 근거): build the workbook yourself (layout, sheets and names are yours — only the lines the reader needs), take every amount from a calculation tool call, save it, then check the amount cells | `verify_workbook` with `path`, `checks=[{cell, call}]` — `call` is the `호출_id` (e.g. "c7") on each calculation result; `key` optional |
