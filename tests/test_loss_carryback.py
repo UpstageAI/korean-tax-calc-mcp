@@ -45,7 +45,7 @@ def test_personal_refund_with_other_income_is_not_calculated():
 
 
 @pytest.mark.parametrize("kwargs", [
-    {"year": 2016}, {"year": 2027}, {"carryback": 90_000_000}, {"carryback": 40_000_000, "loss": 30_000_000},
+    {"year": 2016}, {"year": 2028}, {"carryback": 90_000_000}, {"carryback": 40_000_000, "loss": 30_000_000},
 ])
 def test_personal_refund_rejects_bad_input(kwargs):
     args = {"year": 2025, "loss": 30_000_000, "prior_base": 80_000_000, "prior_decided_tax": 12_000_000,

@@ -41,7 +41,7 @@ def _refund(kind, year, loss, prior_base, prior_credits, prior_decided_tax, x):
     if x == 0:
         return 0, None
     if kind == "법인":
-        r = _corp_refund(year, loss, prior_base, prior_credits, x)
+        r = _corp_refund(year, loss, prior_base, prior_credits, x, year_max=2027)
     else:
         r = _personal_refund(year, loss, prior_base, prior_decided_tax, carryback=x, prior_all_business=True)
     if "결과" not in r:
@@ -54,8 +54,8 @@ def carryback_vs_carryforward(*, kind, year, loss, prior_base, future_bases, pri
     problems = []
     if kind not in ("법인", "개인"):
         problems.append("kind: '법인' 또는 '개인'을 입력하세요.")
-    if isinstance(year, bool) or not isinstance(year, int) or not 2017 <= year <= 2026:
-        problems.append("year: 결손금이 발생한 연도 2017~2026만 계산합니다(직전 연도 세율표가 2016년부터).")
+    if isinstance(year, bool) or not isinstance(year, int) or not 2017 <= year <= 2027:
+        problems.append("year: 결손금이 발생한 연도 2017~2027만 계산합니다(직전 연도 세율표가 2016년부터).")
     _int(loss, "loss", problems, positive=True)
     _int(prior_base, "prior_base", problems)
     _int(prior_credits, "prior_credits", problems)

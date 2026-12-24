@@ -17,7 +17,19 @@ from .inputs import need
 VERIFIED_ON = date(2026, 12, 24)
 INTEREST_FROM = date(2022, 2, 15)      # 1일 10만분의 22로 바뀐 개정일 — 그 전 기간이 섞이면 계산하지 않음
 _RATE_NUM, _RATE_DEN = 22, 100_000
-YEAR_FIRST, YEAR_LAST = 2017, 2026     # 직전 연도 세율표가 2016년부터
+# 직전 연도 세율표가 2016년부터. 2027 결손 연도는 직전(2026) 세율표로 계산 — 소득세법 제85조의2·법인세법 제72조와
+# 시행령 제149조의2·제110조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
+YEAR_FIRST, YEAR_LAST = 2017, 2027
+
+
+def verified_2027(kind: str) -> list[str]:
+    """2027 결손 연도 결과에 붙이는 대조 기록."""
+    from . import verified2027 as V
+    if kind == "법인":
+        law, dec = V.same("법인세법", "제72조(결손금 소급공제)·제55조(세율)"), "법인세법 시행령 제110조"
+    else:
+        law, dec = V.same("소득세법", "제85조의2(결손금 소급공제)·제55조제1항(세율)"), "소득세법 시행령 제149조의2"
+    return [law, f"{dec} — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {V.VERIFIED_ON_TEXT})", V.LIMIT]
 
 
 def _tax(kind: str, base: int, year: int) -> int:
