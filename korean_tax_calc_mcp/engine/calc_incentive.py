@@ -401,9 +401,10 @@ def _size_limit(code, year, kind):
 def sme_status(year, industry_code, revenue, total_assets, domestic_affiliates=None, in_disclosure_group=False, large_corp_owner=False,
                excluded_business=False, first_exceeded_year=None, founded_on="", small_under_pre2016_rule=False):
     문제 = []
-    year_ok = isinstance(year, int) and not isinstance(year, bool) and YEAR_MIN <= year <= YEAR_MAX
+    # 2027 과세연도: 조특령 제2조·제6조제4항, 중소기업기본법 시행령 별표 1·3이 2027.1.1. 기준 시행본에서 그대로(대조일 2026-12-24)
+    year_ok = isinstance(year, int) and not isinstance(year, bool) and YEAR_MIN <= year <= SME_YEAR_MAX
     if not year_ok:
-        문제.append(f"year={year!r} — {YEAR_MIN}~{YEAR_MAX}")
+        문제.append(f"year={year!r} — {YEAR_MIN}~{SME_YEAR_MAX}")
     code = (industry_code or "").strip().upper() if isinstance(industry_code, str) else ""
     codes = _size_codes(year) if year_ok else SIZE_CODES
     if code not in codes:

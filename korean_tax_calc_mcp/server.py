@@ -956,10 +956,20 @@ def corporate_tax(base: Annotated[int | None, Field(ge=0, description="과세표
     return _ok(결과, citation, 주의=주의, **extra)
 
 
+_FTC_2027 = [
+    _V27.same("법인세법", "제15조제2항(간접외국납부세액 익금산입)·제55조(세율)·제57조(외국납부세액공제 — 제1항 산식 표의 줄바꿈만 다름)"),
+    "법인세법 제18조의4제5항 신설 — 완전자회사와 그 완전손자회사 간 사업구조 변경으로 손자회사 주식 전부를 현물배당받은 금액은 100분의 100 익금불산입"
+    "(법률 제22148호, 부칙 제4조: 2027.1.1. 이후 외국자회사로부터 받는 수입배당금액부터). 요건은 판단하지 않음 — 해당하면 그 배당을 participation_exempt=true로 넣음"
+    "(제57조제7항: 제18조의4 적용대상 수입배당금액은 외국납부세액공제 대상 아님)",
+    "법인세법 시행령 제94조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+]
+
+
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_FTC_2027)
 def foreign_tax_credit(
-    year: YEAR,
+    year: YEAR_TO_2027,
     base: Annotated[int, Field(description="각 사업연도 소득에 대한 과세표준(원). Gross-up 반영 여부는 base_includes_grossup으로 지정", ge=0)],
     base_includes_grossup: Annotated[bool, Field(description="base에 간접외국납부세액 익금산입(Gross-up)이 이미 들어 있으면 true, 아니면 false(도구가 더함)")],
     method: Annotated[Literal["세액공제", "손금산입"], Field(description="외국납부세액 처리 방법. 손금산입은 2020 사업연도까지만(2021~ 삭제)")],
@@ -972,7 +982,7 @@ def foreign_tax_credit(
     """Corporate foreign tax credit: direct, deemed and indirect credit, per-country limit, carryforward (외국납부세액공제).
     법인세 외국납부세액공제(직접·간주·간접, 국가별 한도, 한도초과 이월). 언제: 국외원천소득에 외국 법인세를 낸 내국법인의 공제액·Gross-up·이월액을 구할 때.
 입력:
-  year — 사업연도(2016~2026). 이월기간·손금산입방법 허용 여부가 연도별.
+  year — 사업연도(2016~2027). 이월기간·손금산입방법 허용 여부가 연도별.
   base — 과세표준(원). base_includes_grossup — base에 Gross-up 포함 여부.
   method — '세액공제'|'손금산입'(2020년까지).
   countries — 국가별 foreign_income(Gross-up 전 국외원천소득), direct_tax, deemed_tax, related_costs(대응비용), reduction_excluded,
@@ -1673,7 +1683,10 @@ def tax_adjustment_schedule(years: Annotated[list, Field(description="사업연�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def sme_status(year: Annotated[int, Field(description="과세연도(2016~2026)")],
+@_open_2027(records=[
+    "조세특례제한법 시행령 제2조(중소기업의 범위)·제6조제4항(소기업) — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "중소기업기본법 시행령 별표 1·별표 3(업종별 매출액 기준) — 2027.1.1. 기준으로 조회한 시행본이 대조일 현재 시행본(2026.1.2. 시행)과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
+def sme_status(year: Annotated[int, Field(description="과세연도(2016~2027)")],
                industry_code: Annotated[str, Field(description="주된 업종의 한국표준산업분류 기호 — 제조업은 중분류(C10~C34, 화장품·화학제품 C20), 도매 및 소매업 G, 정보통신업 J, 수도업 E36, 임대업 N76 등. 2016 과세연도는 제9차 분류 기호(수도사업 D, 임대업 L)")],
                revenue: Annotated[int, Field(description="해당 과세연도 손익계산서 매출액(원)", ge=0)],
                total_assets: Annotated[int, Field(description="과세연도 종료일 재무상태표 자산총액(원)", ge=0)],
@@ -8306,7 +8319,9 @@ def vat_foreign_currency_base(context: Annotated[str, Field(description="맥락:
 
 @mcp.tool(annotations=CALC)
 @_guard
-def vat_reverse_charge(year: Annotated[int, Field(description="귀속연도(2016~2026)")],
+@_open_2027(records=[_V27.same("부가가치세법", "제52조(대리납부)·제48조·제49조(신고·납부 기한)"),
+                     _V27.no_pending("부가가치세법 시행령", "제95조")])
+def vat_reverse_charge(year: Annotated[int, Field(description="귀속연도(2016~2027)")],
                        items: Annotated[list, Field(description="항목 목록. 각 항목: {이름?(선택), 공급자('국내사업장_없음'|'국내사업장_있음_비귀속'|'국내사업장_있음_귀속', 필수), 대가(원, int≥0, 필수 — 외화는 vat_foreign_currency_base로 먼저 환산), 지급일(YYYY-MM-DD, 필수), 용도('면세'|'과세'|'불공제'|'공통'|'비사업', 필수)}, ...")],
                        taxable_supply: Annotated[int | None, Field(description="과세 공급가액(원) — 용도 '공통' 안분용, 대가 지급일이 속하는 과세기간")]=None,
                        exempt_supply: Annotated[int | None, Field(description="면세 공급가액(원) — 용도 '공통' 안분용, 대가 지급일이 속하는 과세기간")]=None) -> dict:
@@ -8314,14 +8329,14 @@ def vat_reverse_charge(year: Annotated[int, Field(description="귀속연도(2016
     국외사업자 용역등 대리납부(부가가치세법 제52조제1항·제2항, 시행령 제95조제1항·제2항).
     언제: 국내사업장이 없는 비거주자·외국법인(또는 국내사업장이 있어도 비귀속)으로부터 용역등을 공급받아 대리납부할 때.
     입력:
-      · year — 귀속연도(2016~2026).
+      · year — 귀속연도(2016~2027).
       · items — 항목 목록. 각 항목:
         - 이름?(선택), 공급자('국내사업장_없음'|'국내사업장_있음_비귀속'|'국내사업장_있음_귀속', 필수),
         - 대가(원, int≥0, 필수 — 외화는 vat_foreign_currency_base로 먼저 환산), 지급일(YYYY-MM-DD, 필수), 용도('면세'|'과세'|'불공제'|'공통'|'비사업', 필수).
       · taxable_supply·exempt_supply — 용도 '공통' 안분용 과세기간 공급가액(원, 선택 — 둘 다 필요).
     결과: 대리납부세액_합계·항목별[{이름, 대상(bool), 사유, 과세표준, 세액, 기한_법정, 기한_적용}]·판단·주의·근거.
     근거: 부가가치세법 제52조제1항·제2항, 시행령 제95조제1항·제2항. 전자적 용역(제53조의2 간편사업자등록)은 범위 밖."""
-    _e = _range_err(("year", year))
+    _e = _range_err(("year", year), max_year=2027)
     if _e:
         return _e
     try:
@@ -8351,7 +8366,10 @@ def vat_reverse_charge(year: Annotated[int, Field(description="귀속연도(2016
 # 본문·_settlement_row는 tools_vat.py
 @mcp.tool(annotations=CALC)
 @_guard
-def common_input_tax(year: YEAR,                     period: Annotated[str, Field(description="과세기간('1기'|'2기')")],
+@_open_2027(records=[_V27.same("부가가치세법", "제29조제8항(공통사용재화 공급)·제39조·제40조(공통매입세액 안분)"),
+                     _V27.no_pending("부가가치세법 시행령", "제63조·제81조·제82조·제83조"),
+                     _V27.no_pending("부가가치세법 시행규칙", "제54조")])
+def common_input_tax(year: YEAR_TO_2027,                     period: Annotated[str, Field(description="과세기간('1기'|'2기')")],
                      filing: Annotated[str, Field(description="신고 구분('예정'|'확정')")],
                      supplies: Annotated[dict, Field(description="공급가액 {예정:{taxable,exempt}, 확정:{taxable,exempt}} — 부가세 제외 금액, 확정신고는 전체 비율 사용. 둘 다 null이면 error")],
                      new_business: Annotated[bool, Field(description="신규 사업 여부(기본 False)")] = False,
@@ -12429,8 +12447,10 @@ def foreign_exchange_reporting(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[_V27.same("소득세법", "제57조제1항·제2항(외국납부세액공제·10년 이월)"),
+                     "소득세법 시행령 제117조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
 def individual_foreign_tax_credit(
-    year: YEAR,
+    year: YEAR_TO_2027,
     calculated_tax: WON,
     total_income: WON,
     countries: Annotated[list, Field(description="[{country, foreign_income, foreign_tax, treaty_rate?, gross_amount?, russia_override?}] — "
@@ -12447,7 +12467,7 @@ def individual_foreign_tax_credit(
     언제: 거주자가 국외원천소득에 대해 외국에 납부한 세액이 있을 때 종합소득 또는 퇴직소득
     산출세액에서 국가별 한도 이내로 공제하고, 한도 초과분은 이월 가능 여부와 이월기간을 계산한다.
     입력:
-      year — 귀속연도(2016~2026).
+      year — 귀속연도(2016~2027).
       calculated_tax — 종합소득산출세액 또는 퇴직소득산출세액(원, A).
       total_income — 종합소득금액 또는 퇴직소득금액(원, C). 0이면 오류.
       countries — [{country, foreign_income, foreign_tax, treaty_rate?, gross_amount?, russia_override?}].

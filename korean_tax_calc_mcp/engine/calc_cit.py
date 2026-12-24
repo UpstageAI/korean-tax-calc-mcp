@@ -2592,14 +2592,16 @@ def foreign_tax_credit(year, base, base_includes_grossup, method, countries, mon
         return 오류
 
     # ── 과세표준·산출세액 결정 (방법별) ─────────────────────────────
+    # 2027 사업연도: 제55조가 2027.1.1. 시행본에서 그대로라 2026 세율표로 계산(법인세 연도표는 늘리지 않음 — engine/verified2027.py)
+    rate_year = min(year, 2026)
     if method == "손금산입":
         과세표준 = base
-        산출세액 = corp_tax(base, year, months) if base > 0 else 0
+        산출세액 = corp_tax(base, rate_year, months) if base > 0 else 0
         분모 = 과세표준 if 과세표준 > 0 else 1
     else:
         # 세액공제 method: base_includes_grossup=false면 Gross-up합산액을 더함
         과세표준 = base + (총Grossup익금산입액 if not base_includes_grossup else 0)
-        산출세액 = corp_tax(과세표준, year, months) if 과세표준 > 0 else 0
+        산출세액 = corp_tax(과세표준, rate_year, months) if 과세표준 > 0 else 0
         분모 = 과세표준 if 과세표준 > 0 else 1
 
     # ── 2차 패스: 한도·공제액·이월액 계산 (세액공제 method만) ──────
