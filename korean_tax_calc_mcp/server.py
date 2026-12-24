@@ -1783,7 +1783,7 @@ def startup_tax_reduction(founded_on: Annotated[str, Field(description="창업�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def sme_special_tax_reduction(year: YEAR,
+def sme_special_tax_reduction(year: YEAR_TO_2027,
                               size: Annotated[str, Field(description="소기업 | 중기업(중소기업 중 소기업이 아닌 기업) — 소기업은 매출액이 중소기업기본법 시행령 별표 3 기준 이내")],
                               hq_in_capital_area: Annotated[bool, Field(description="본점(사업장)이 수도권에 있으면 true — 본점이 수도권이면 모든 사업장을 수도권으로 봄")],
                               industry_group: Annotated[str, Field(description="도매업등(도매·소매·의료업) | 그 밖의 감면 업종(제조업 등)")],
@@ -1798,11 +1798,15 @@ def sme_special_tax_reduction(year: YEAR,
     계산: 감면세액 = 산출세액 × 감면 대상 소득 ÷ 과세표준 × 감면율. 소기업 도매업등 10%, 소기업 그 밖 업종 수도권 20%·수도권 밖 30%, 중기업 수도권 밖 도매업등 5%·그 밖 15%, 중기업 수도권은 없음.
       2018년부터 한도 1억원(상시근로자가 줄면 1명당 500만원 차감). 최저한세(과세표준 × 7%) 적용.
     결과: 감면세액, 감면율, 감면 후 세액, 계산(감면 대상 세액·한도·최저한세), 판단·근거·주의.
-    범위 밖: 소기업 매출액 기준 판정, 수도권 중기업 예외 업종 10%, 성실사업자 110% 특례, 전기·수소차 임대업, 알뜰주유소 특례, 개인사업자."""
+      2027 과세연도(2027.1.1. 이후 개시)는 제7조 개정(법률 제22152호) 뒤에도 이 구분의 감면율·한도가 같아 같은 식으로 계산하고 대조 기록을 붙임.
+    범위 밖: 소기업 매출액 기준 판정, 수도권 중기업 예외 업종, 성실사업자 110% 특례(2026까지), 전기·수소차 임대업, 알뜰주유소 특례, 중소기업 졸업 뒤 3년 감면(2027~), 개인사업자."""
     r = INC.sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, tax, taxable_base, eligible_income, employees_prev, employees_now)
     if "error" in r:
         return r
-    return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
+    out = _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
+    if "대조" in r:
+        out["대조"] = r["대조"]
+    return out
 
 
 @mcp.tool(annotations=CALC)
@@ -10111,7 +10115,7 @@ def child_tax_credit(
 @mcp.tool(annotations=CALC)
 @_guard
 def rent_tax_credit(
-    year: Annotated[int, Field(description="귀속연도(2024~2026)", ge=2024, le=2026)],
+    year: Annotated[int, Field(description="귀속연도(2024~2027)", ge=2024, le=2027)],
     gross_pay: Annotated[int, Field(description="근로소득 총급여액(비과세 제외, 원)", ge=0)],
     comprehensive_income: Annotated[int, Field(description="종합소득과세표준에 합산하는 종합소득금액(원)")],
     annual_rent: Annotated[int, Field(description="해당 귀속연도에 지급한 월세 중 주소 등 임대차 요건을 충족한 금액(원, 한도 적용 전). 연도에 걸친 계약은 계약상 월세 총액 ÷ 계약일수 × 해당 과세기간 임차일수로 안분", ge=0)],
@@ -10124,14 +10128,15 @@ def rent_tax_credit(
     eligible_contract_holder: Annotated[bool, Field(description="거주자 또는 소득세법 제50조제1항제2호·제3호의 해당 기본공제대상자가 계약했으면 true")],
     attached_land_within_limit: Annotated[bool, Field(description="부수토지가 없거나 시행령 제95조제2항제2호의 배율 이내이면 true(도시지역 5배, 그 외 10배)")],
     rural_area_exception: Annotated[bool, Field(description="수도권 밖의 비도시 읍·면 지역이면 true(국민주택규모 100㎡, 그 외 85㎡)")] = False,
-    dependent_children: Annotated[int, Field(description="소득세법상 기본공제대상 자녀(입양자·위탁아동 포함)와 손자녀 수. 2026년 지급분은 3명 이상이면 100㎡ 기준 적용", ge=0)] = 0,
-    head_claimed_rent: Annotated[int | None, Field(description="2026년 제2항으로 추가 공제를 신청하는 배우자만, 세대주가 공제받은 월세의 한도 적용 전 금액(원)을 입력. 세대주 공제액 자체가 아님", gt=0)] = None,
+    dependent_children: Annotated[int, Field(description="소득세법상 기본공제대상 자녀(입양자·위탁아동 포함)와 손자녀 수. 2026년 지급분부터 3명 이상이면 100㎡ 기준 적용", ge=0)] = 0,
+    head_claimed_rent: Annotated[int | None, Field(description="2026년부터 제2항으로 추가 공제를 신청하는 배우자만, 세대주가 공제받은 월세의 한도 적용 전 금액(원)을 입력. 세대주 공제액 자체가 아님", gt=0)] = None,
     spouse_conditions_met: Annotated[bool, Field(description="제2항 추가 공제 신청 시 세대주와 주소지가 다른 시·군·자치구이고, 배우자와 같은 주소인 양쪽 직계존비속(그 배우자 포함)과 형제자매가 연말 무주택이면 true")] = False,
+    youth: Annotated[bool, Field(description="2027년부터: 제1항제2호의 '대통령령으로 정하는 청년'으로 17%를 적용하려면 true — 그 범위를 정한 시행령이 공포 전이라 소득 기준으로 17%가 되는 경우가 아니면 계산하지 않고 사유를 알림")] = False,
 ) -> dict:
     """Employee monthly rent tax credit by tax year (근로자 월세액 세액공제).
-    언제: 2024~2026년 귀속 연말정산·종합소득세 신고에서 월세액 세액공제 요건과 금액을 확인할 때.
+    언제: 2024~2027년 귀속 연말정산·종합소득세 신고에서 월세액 세액공제 요건과 금액을 확인할 때.
     입력: 총급여·종합소득금액, 귀속연도의 요건을 충족한 월세 합계, 연말 세대 무주택 여부, 신청인과 주택·계약 요건.
-    규칙: 연간 월세액 1,000만 원 한도에 15% 또는 17% 적용. 2026년 이후 지급분의 별거 배우자 추가 공제는 세대주 월세와 한도를 공유.
+    규칙: 연간 월세액 1,000만 원(2027년 지급분부터 1,400만 원 — 법률 제22152호 부칙 제55조) 한도에 15% 또는 17% 적용. 2026년 이후 지급분의 별거 배우자 추가 공제는 세대주 월세와 한도를 공유.
     결과: 적용 요건과 미충족 사유, 공제대상 월세액, 적용 공제율, 세액공제 계산액, 산식과 근거 조문.
     산출세액과 다른 공제를 반영한 결정세액이나 환급액은 별도 정산 대상이다.
     """
@@ -10144,7 +10149,7 @@ def rent_tax_credit(
         exclusive_area=exclusive_area, standard_value=standard_value, address_matches=address_matches,
         eligible_contract_holder=eligible_contract_holder, attached_land_within_limit=attached_land_within_limit,
         rural_area_exception=rural_area_exception, dependent_children=dependent_children,
-        head_claimed_rent=head_claimed_rent, spouse_conditions_met=spouse_conditions_met,
+        head_claimed_rent=head_claimed_rent, spouse_conditions_met=spouse_conditions_met, youth=youth,
     )
 
 

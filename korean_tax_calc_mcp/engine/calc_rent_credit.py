@@ -21,11 +21,21 @@ class RentCreditRule:
 # 법률 제19936호 부칙 제1조·제15조(2024.1.1. 이후 지급분).
 # 법률 제21223호 부칙 제1조·제17조(2026.1.1. 이후 지급분).
 # 대통령령 제36127호 개정 제95조제2항제1호·제5항(다자녀·배우자).
+# 2027: 법률 제22152호(2026.12.22. 공포, 2027.1.1. 시행) — 제1항 단서·제2항 후단 한도 1천만원 → 1천400만원(부칙 제55조: 시행 전 지급분은 종전),
+# 제1항제2호 신설(대통령령으로 정하는 청년인 근로자가 2027.1.1.~2029.12.31. 지급하는 월세액 17%). 나머지 금액 기준은 그대로.
+# 시행령 제95조는 2027.1.1. 시행본이 2026.12.3. 시행본과 같음(대조일 2026-12-24) — 청년의 범위를 정한 규정은 아직 없음.
 RULES = {
     2024: RentCreditRule(),
     2025: RentCreditRule(),
     2026: RentCreditRule(large_family_area_limit=100),
+    2027: RentCreditRule(large_family_area_limit=100, rent_limit=14_000_000),
 }
+SPOUSE_EXTRA_FROM = 2026
+VERIFIED_2027 = [
+    "조세특례제한법 제95조의2 — 2027.1.1. 시행본: 월세액 한도 1천400만원, 청년 17%(제1항제2호) 신설, 그 밖의 요건·공제율은 2026 시행본과 같음"
+    "(대조: 법률 제22152호 2026.12.22. 공포, 부칙 제55조, 대조일 2026-12-24)",
+    "조세특례제한법 시행령 제95조 — 2027.1.1. 시행본이 2026.12.3. 시행본과 같음(대조일 2026-12-24). 대조일 뒤 공포되는 개정은 반영 전",
+]
 
 
 def rent_tax_credit(
@@ -46,14 +56,17 @@ def rent_tax_credit(
     dependent_children: int,
     head_claimed_rent: int | None,
     spouse_conditions_met: bool,
+    youth: bool = False,
 ) -> dict:
     rule = RULES.get(year)
     if rule is None:
-        raise ValueError("월세액 세액공제는 2024~2026 귀속만 지원합니다.")
+        raise ValueError("월세액 세액공제는 2024~2027 귀속만 지원합니다.")
+    if youth and year < 2027:
+        raise ValueError("youth(청년 17%)는 2027.1.1. 이후 지급분부터입니다(법률 제22152호 제95조의2제1항제2호).")
     if min(gross_pay, annual_rent, standard_value, dependent_children) < 0 or exclusive_area <= 0:
         raise ValueError("총급여·월세액·기준시가·자녀 수는 0 이상이고 전용면적은 0보다 커야 합니다.")
-    if head_claimed_rent is not None and (year != 2026 or head_claimed_rent <= 0):
-        raise ValueError("2026 귀속의 추가 공제 신청 배우자만 head_claimed_rent에 세대주 월세액을 양수로 넣으세요.")
+    if head_claimed_rent is not None and (year < SPOUSE_EXTRA_FROM or head_claimed_rent <= 0):
+        raise ValueError("2026 귀속부터의 추가 공제 신청 배우자만 head_claimed_rent에 세대주 월세액을 양수로 넣으세요.")
 
     area_limit = 100 if rural_area_exception else 85
     if rule.large_family_area_limit is not None and dependent_children >= 3:
@@ -92,6 +105,13 @@ def rent_tax_credit(
     if not reasons:
         high_rate_applies = (gross_pay <= rule.high_rate_gross_pay_limit
                              and comprehensive_income <= rule.high_rate_income_limit)
+        if youth and not high_rate_applies:
+            # 제1항제2호: 공제율(15%·17%)이 '대통령령으로 정하는 청년'인지에 달렸는데 그 대통령령이 없다 — 이 경우만 계산하지 않는다
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": ["youth=true — 청년 17%(조세특례제한법 제95조의2제1항제2호, 2027.1.1.~2029.12.31. 지급분)는 '대통령령으로 정하는 청년'이 대상인데, "
+                           "대조일(2026-12-24) 현재 그 범위를 정한 시행령이 공포되지 않음(시행령 제95조 2027.1.1. 시행본에 규정 없음). "
+                           "총급여 5,500만원·종합소득금액 4,500만원 이하이면 청년 여부와 관계없이 17%이고, 그 밖에는 youth=false로 15% 금액을 볼 수 있음"],
+                    "근거": VERIFIED_2027}
         rate = rule.high_rate if high_rate_applies else rule.standard_rate
     eligible_rent = min(annual_rent, limit) if not reasons else 0
     result = {
@@ -109,18 +129,26 @@ def rent_tax_credit(
     }
 
     law = "조세특례제한법 제95조의2제1항 및 법률 제19936호 부칙 제1조·제15조"
+    if year >= 2027:
+        law = "조세특례제한법 제95조의2제1항(법률 제22152호, 2026.12.22. 개정 — 한도 1천400만원, 부칙 제55조)"
     decree = "조세특례제한법 시행령 제95조제1항부터 제4항까지"
-    if year == 2026:
+    if year >= 2026:
         decree += " 및 대통령령 제36127호 부칙 제1조"
     basis = [law, decree, "주택법 제2조제6호"]
     if head_claimed_rent is not None:
         basis += [
-            "조세특례제한법 제95조의2제2항, 법률 제21223호 부칙 제1조·제17조",
+            "조세특례제한법 제95조의2제2항, 법률 제21223호 부칙 제1조·제17조"
+            + ("(합계 한도 1천400만원 — 법률 제22152호)" if year >= 2027 else ""),
             "조세특례제한법 시행령 제95조제5항",
         ]
-    return {
+    out = {
         "결과": result,
         "산식": f"{eligible_rent:,}원 × {rate}% (원 미만 절사)",
         "근거": basis,
         "주의": ["종합소득산출세액과 다른 공제를 반영하기 전의 월세액 세액공제 계산액입니다."],
     }
+    if year >= 2027:
+        out["대조"] = list(VERIFIED_2027)
+        if not reasons and rate == rule.standard_rate:
+            out["주의"].append("대통령령으로 정하는 청년인 근로자가 2027~2029년에 지급하는 월세는 17%(제1항제2호) — 청년의 범위를 정한 시행령은 대조일 현재 공포 전이라 15%로 계산함")
+    return out
