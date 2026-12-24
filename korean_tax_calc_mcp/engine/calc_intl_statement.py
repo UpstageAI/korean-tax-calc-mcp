@@ -128,8 +128,8 @@ def _form_row(p, s):
 def statement(args: dict) -> dict:
     문제: list[str] = []
     year = args.get("year")
-    if isinstance(year, bool) or not isinstance(year, int) or not 2016 <= year <= 2026:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["year — 사업연도(개시일이 속하는 해) 2016~2026"]}
+    if isinstance(year, bool) or not isinstance(year, int) or not 2016 <= year <= 2027:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["year — 사업연도(개시일이 속하는 해) 2016~2027"]}
     try:
         fy_start = date.fromisoformat(args.get("fy_start") or f"{year}-01-01")
         fy_end = date.fromisoformat(args.get("fy_end") or f"{year}-12-31")
@@ -382,4 +382,7 @@ def statement(args: dict) -> dict:
         근거 = "국제조세조정에 관한 법률 제16조②, 시행령 제36조, 시행규칙 제27조·별지 제16호서식(갑)(작성방법 5·9·10)"
     else:
         근거 = "구 국제조세조정에 관한 법률 제11조①, 구 시행령 제7조①·제21조의2(2020년은 제21조의3), 구 시행규칙 제6조·별지 제8호서식(갑) — 적수·평균 산식은 구 서식 작성방법(금액 × 일수의 합계, ÷365(366)일)과 현행 별지 제16호서식(갑) 작성방법이 같음"
+    if year >= 2027:
+        주의.append("제출하지 않거나 거짓으로 제출한 경우의 과태료(1억원 이하, 국제조세조정에 관한 법률 제87조①)는 2027.1.1.부터 '주요내용을 누락하거나 주요내용에 오류가 있는 경우로서 "
+                   "대통령령으로 정하는 경우'도 거짓 제출에 포함(2026.12.22. 개정, 법률 제22146호) — 그 범위를 정하는 대통령령은 대조일(2026-12-24) 현재 공포 전. 이 도구는 과태료를 계산하지 않음")
     return {"결과": 결과, "근거": 근거, "계산": 계산, "판단": 판단, "서식_표": 서식_표, "계산식_입력": 계산식_입력, "주의": 주의, "한계": 한계}
