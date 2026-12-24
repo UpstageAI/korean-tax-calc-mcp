@@ -1758,14 +1758,21 @@ def rural_special_tax(year: YEAR_TO_2027,
 
 @mcp.tool(annotations=CALC)
 @_guard
-def integrated_employment_credit(year: Annotated[int, Field(description="과세연도(2023~2026 — 2026은 새 증가분을 개정 계산식으로, 2024·2025 증가분의 2차·3차 공제와 추가 납부를 종전 규정으로)")],
+@_open_2027(records=[
+    "조세특례제한법 제29조의8 — 제1항 대상이 중소기업·중견기업만으로 바뀌고(제1호다목·제3호나목 삭제) 계산식 A + B + C와 금액은 2025.12.23. 개정과 같음, 제5항 육아휴직 복귀 기한 2027.12.31."
+    "(법률 제22152호 2026.12.22. 공포, 부칙 제11조, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "조세특례제한법 시행령 제26조의8(최소고용증가인원수 중견기업 5명, 상시근로자 수 계산) — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "2025 과세연도 증가분의 3차 공제·추가 납부는 종전 규정(법률 제21223호 부칙 제34조)"])
+def integrated_employment_credit(year: Annotated[int, Field(description="과세연도(2023~2027 — 2026·2027은 새 증가분을 개정 계산식으로, 앞 해 증가분의 2차·3차 공제와 추가 납부를 종전 규정으로)")],
                                  size: Annotated[str, Field(description="중소기업 | 중견기업 | 일반")],
                                  headcounts: Annotated[list, Field(description="과세연도별 상시근로자 수 [{year, total(전체), youth(청년등), youth_for_recapture?(추가 납부 계산용 — 최초 공제 과세연도의 청년을 계속 청년등으로 본 인원)}] — 해당 과세연도와 직전 과세연도는 반드시, 앞 해의 2차·3차 공제까지 보려면 2022년부터. 인원은 매월 말 인원 합 ÷ 개월 수")],
                                  outside_capital_area: Annotated[bool, Field(description="인원이 수도권 밖에서 늘었으면 true(중소기업만 금액이 달라짐)")] = False,
                                  converted: Annotated[int, Field(description="정규직으로 전환한 인원(중소·중견기업, 2023·2024 과세연도)", ge=0)] = 0,
                                  returned_from_leave: Annotated[int, Field(description="육아휴직에서 복귀한 인원(중소·중견기업, 2026.12.31.까지 복직)", ge=0)] = 0,
                                  credits_taken: Annotated[list | None, Field(description="추가 납부 한도용 — 실제로 공제받은 세액 [{first_year(최초 공제 과세연도), year(공제받은 과세연도), amount(원)}]. 비우면 산식 금액을 그대로 표시")] = None,
-                                 carryforward_left: Annotated[list | None, Field(description="추가 납부 때 차감할 이월 공제액 [{first_year, amount(아직 공제받지 못하고 이월된 세액, 원)}]")] = None) -> dict:
+                                 carryforward_left: Annotated[list | None, Field(description="추가 납부 때 차감할 이월 공제액 [{first_year, amount(아직 공제받지 못하고 이월된 세액, 원)}]")] = None,
+                                 prior_year_outside_capital_area: Annotated[bool | None, Field(description="2027 과세연도 중소기업: 2025 과세연도 대비 증가 인원(B 금액)이 수도권 밖에서 늘었으면 true — B 금액이 생기는데 비어 있으면 계산하지 않음")] = None,
+                                 claimed_2026: Annotated[bool | None, Field(description="2027 과세연도, 중소·중견기업이 아닌 기업: 2026 과세연도를 최초 공제연도로 통합고용세액공제를 신청했으면 true(종전 규정 적용), 아니면 false(2027부터 대상 아님)")] = None) -> dict:
     """Integrated employment tax credit for headcount increase by tax year (통합고용세액공제).
     통합고용세액공제 — 상시근로자가 늘어난 기업의 과세연도별 세액공제 대상액(조세특례제한법 제29조의8). 언제: 직원 수가 늘어난 회사가 그 해와 뒤 1~2년에 걸쳐 공제받을 금액을 구하거나, 창업감면·투자 세액공제와 함께 적용했을 때의 세 부담을 비교할 때.
     입력: 과세연도 → year, 기업 규모 → size, 연도별 상시근로자 수 → headcounts, 수도권 밖 여부 → outside_capital_area, 정규직 전환·육아휴직 복귀 인원 → converted·returned_from_leave.
@@ -1777,9 +1784,13 @@ def integrated_employment_credit(year: Annotated[int, Field(description="과세�
     2026 과세연도: 2025 과세연도보다 늘어난 인원 × 금액(청년등 중소기업 700만원·수도권 밖 1,000만원, 중견 500만원, 그 밖 300만원. 청년등 외 중소기업 400만원·수도권 밖 700만원, 중견 300만원) — 2025.12.23. 개정 제29조의8제1항.
       중소기업이 아니면 최소고용증가인원수(중견 5명, 그 밖 10명)를 넘게 늘어야 하고 그 인원에 대한 금액을 뺌. 개정 계산식에는 추가 납부가 없음.
       2024·2025 과세연도 증가분의 2차·3차 공제와 추가 납부는 종전 규정으로 계산(법률 제21223호 부칙 제34조). 육아휴직 복귀 공제는 2026년에도 적용, 정규직 전환은 2024년 전환분까지.
-    범위 밖: 2022년 이전 증가분(고용증대 세액공제), 2027 과세연도 이후, 최저한세·이월(minimum_tax_adjustment), 농어촌특별세(rural_special_tax), 합병·분할 승계 인원 조정.
+    2027 과세연도: headcounts에 2024~2027 네 해가 모두 필요. 중소기업은 A(2026 과세연도 대비 증가 × 700만원·400만원, 수도권 밖 1,000만원·700만원) + B(해당·직전 과세연도 중 적은 인원 − 2025 과세연도 인원 × 1,600만원·900만원, 수도권 밖 1,900만원·1,200만원),
+      B가 생기면 prior_year_outside_capital_area 필요. 중견기업은 B가 없을 때만 계산(직전 대비 금액 − 제3호 금액)하고, B가 생기면 단서·제3호의 적용 순서가 법문에 없어 계산하지 않음. 그 밖의 기업은 claimed_2026 필요.
+      2025 과세연도 증가분의 3차 공제·추가 납부는 종전 규정으로 함께 계산. 육아휴직 복귀 공제는 2027.12.31.까지 복직분.
+    범위 밖: 2022년 이전 증가분(고용증대 세액공제), 2028 과세연도 이후, 최저한세·이월(minimum_tax_adjustment), 농어촌특별세(rural_special_tax), 합병·분할 승계 인원 조정.
     한계: 2025 과세연도 인원을 세는 방법은 국세청 2026.3.25. 공지(첨부 파일은 받지 못함)와 조문 MCP employment_credit_requirements_guide로 확인 — 이 도구는 넣은 인원으로만 계산."""
-    r = INC.integrated_employment_credit(year, size, headcounts, outside_capital_area, converted, returned_from_leave, credits_taken, carryforward_left)
+    r = INC.integrated_employment_credit(year, size, headcounts, outside_capital_area, converted, returned_from_leave, credits_taken, carryforward_left,
+                                         prior_year_outside_capital_area, claimed_2026)
     if "error" in r:
         return r
     return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"], **({"한계": r["한계"]} if r.get("한계") else {}))
