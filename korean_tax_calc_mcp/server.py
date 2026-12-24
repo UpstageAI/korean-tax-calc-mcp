@@ -4468,7 +4468,7 @@ def vat_bad_debt_credit(bad_debt_incl_vat: Annotated[int, Field(description="대
                    "부가가치세법 제45조① — 대손 사유·확정일을 확인하지 않음 — reason·reason_date를 주면 공제 과세기간을 판정")
 
     from datetime import date, timedelta
-    from .engine.calc_deadline import add_months
+    from .engine.calc_deadline import after_months
 
     # 범위 밖·서로 맞지 않는 날짜(0.59.1): 신고 과세기간은 지원 범위(2016년) 이후 — 2026년 사유가 2027년에 확정되면 2027년 과세기간도 맞으므로 뒤쪽은 막지 않음.
     # 공급일은 대손 사유 발생일보다 앞(공급 전에는 그 공급대가 채권이 없음)
@@ -4484,7 +4484,8 @@ def vat_bad_debt_credit(bad_debt_incl_vat: Annotated[int, Field(description="대
     # 대손확정일 계산
     if reason == "부도":
         부도발생일 = date.fromisoformat(reason_date)
-        대손확정일 = add_months(부도발생일, 6) + timedelta(days=1)  # 6개월 이상 지난 다음 날(법인령 제19조의2①9호)
+        # 부도발생일 다음 날부터 센 6개월의 말일(민법 제157조·제160조)이 지난 다음 날(법인령 제19조의2①9호) — 6.30. 부도면 12.31. 만료, 다음 해 1.1.
+        대손확정일 = after_months(부도발생일, 6) + timedelta(days=1)
     else:
         대손확정일 = date.fromisoformat(reason_date)
 

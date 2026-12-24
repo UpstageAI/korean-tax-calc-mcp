@@ -12,6 +12,7 @@
 import datetime
 from fractions import Fraction
 
+from .calc_deadline import period_last_day
 from .rounding import num_text
 
 M = 10_000
@@ -162,20 +163,13 @@ def _cap(key, base, vat, liquor, prof=False):
     return caps[key], None
 
 
-def _add_months(d, m):
-    y, mo = divmod(d.month - 1 + m, 12)
-    y += d.year; mo += 1
-    import calendar
-    return datetime.date(y, mo, min(d.day, calendar.monthrange(y, mo)[1]))
-
-
 def _voluntary_rate(v):
     """다목 감경률 — v = {type: 수정신고|기한후신고, filed_on, due_date(법정신고기한), before_investigation, additional_tax_paid}."""
     if not v.get("before_investigation") or not v.get("additional_tax_paid"):
         return Fraction(0), "세무조사·조세범칙조사 시작 전 신고이고 추가납부할 세액을 냈어야 함 — 감경 없음"
     due = datetime.date.fromisoformat(v["due_date"]); filed = datetime.date.fromisoformat(v["filed_on"])
     start = due + datetime.timedelta(days=1)
-    m1, m6, y1, y2 = (_add_months(start, k) - datetime.timedelta(days=1) for k in (1, 6, 12, 24))
+    m1, m6, y1, y2 = (period_last_day(start, k) for k in (1, 6, 12, 24))   # 민법 제160조 — 해당일이 없는 달은 그 달 말일
     if v["type"] == "수정신고":
         if filed <= m6: return Fraction(1, 2), f"법정신고기한 다음 날부터 6개월({m6}) 이내 수정신고 — 50% 감경"
         if filed <= y1: return Fraction(1, 5), f"6개월 초과 1년({y1}) 이내 수정신고 — 20% 감경"
