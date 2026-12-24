@@ -3,9 +3,11 @@
 연도표·이율표·공휴일표의 마지막 날 30일 전부터 실패한다. 표를 늘리거나(원문 대조 뒤),
 아직 늘릴 수 없으면 tests/data/support_horizon_ack.json에 확인한 날·사유·다시 볼 날을 적는다.
 다시 볼 날은 확인한 날부터 45일 안이어야 하고, 그날이 지나면 다시 실패한다.
+오늘 날짜는 한국 시간 기준이다. 지난 커밋을 다시 검증할 때는 환경 변수 SUPPORT_HORIZON_TODAY=YYYY-MM-DD로 기준일을 고정한다.
 """
 import json
-from datetime import date, timedelta
+import os
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -27,6 +29,11 @@ HORIZONS = {
 }
 
 
+def _today() -> date:
+    fixed = os.environ.get("SUPPORT_HORIZON_TODAY")
+    return date.fromisoformat(fixed) if fixed else datetime.now(timezone(timedelta(hours=9))).date()
+
+
 def _acks() -> dict:
     return json.loads(ACK_PATH.read_text(encoding="utf-8"))
 
@@ -43,6 +50,8 @@ def check(name: str, horizon: date, today: date, acks: dict) -> str | None:
     seen, again = date.fromisoformat(ack["확인한 날"]), date.fromisoformat(ack["다시 볼 날"])
     if not ack.get("사유", "").strip():
         return f"{name}: 확인 기록에 사유가 없습니다"
+    if seen > today or again < seen:
+        return f"{name}: 확인한 날은 오늘 이전, 다시 볼 날은 확인한 날 이후여야 합니다"
     if again > seen + timedelta(days=ACK_MAX_DAYS):
         return f"{name}: 다시 볼 날은 확인한 날부터 {ACK_MAX_DAYS}일 안이어야 합니다"
     if today > again:
@@ -52,12 +61,17 @@ def check(name: str, horizon: date, today: date, acks: dict) -> str | None:
 
 @pytest.mark.parametrize("name", sorted(HORIZONS))
 def test_support_horizon_is_not_near(name):
-    problem = check(name, HORIZONS[name](), date.today(), _acks())
+    problem = check(name, HORIZONS[name](), _today(), _acks())
     assert problem is None, problem
 
 
 def test_ack_entries_match_known_horizons():
     assert set(_acks()) <= set(HORIZONS)
+
+
+def test_today_can_be_fixed_for_old_commits(monkeypatch):
+    monkeypatch.setenv("SUPPORT_HORIZON_TODAY", "2026-06-01")
+    assert _today() == date(2026, 6, 1)
 
 
 H = date(2026, 12, 31)
@@ -73,6 +87,9 @@ ACK = {"표": {"확인한 날": "2026-12-24", "사유": "다음 해 고시 전",
     (date(2027, 2, 1), ACK, True),                   # 다시 볼 날이 지나면 실패
     (date(2026, 12, 24), {"표": {**ACK["표"], "다시 볼 날": "2027-03-01"}}, True),   # 45일 넘게 미룸
     (date(2026, 12, 24), {"표": {**ACK["표"], "사유": " "}}, True),
+    (date(2026, 12, 23), ACK, True),                 # 확인한 날이 오늘보다 뒤
+    (date(2026, 12, 24), {"표": {"확인한 날": "2099-01-01", "사유": "미룸", "다시 볼 날": "2099-02-01"}}, True),
+    (date(2026, 12, 24), {"표": {**ACK["표"], "다시 볼 날": "2026-12-20"}}, True),   # 다시 볼 날이 확인한 날보다 앞
 ])
 def test_check_rule(today, acks, fails):
     assert (check("표", H, today, acks) is not None) is fails
