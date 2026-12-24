@@ -3,6 +3,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from . import verified2027
 from .calc_income import income_tax
 from .exact import floor_won
 from .rounding import PAY_KEY, pay_amount
@@ -11,6 +12,22 @@ from .rounding import PAY_KEY, pay_amount
 _RULES = json.loads(
     (Path(__file__).resolve().parents[1] / "data" / "local_income_rules.json").read_text(encoding="utf-8")
 )
+
+
+# 2027 귀속: 지방세법 2027.1.1. 시행본(법률 제21308호) 대조. 제93조제18항(가상자산소득 결정세액)은 2027.1.1. 시행(법률 제19230호 부칙 제1조제4호,
+# 적용례 법률 제17769호 부칙 제6조)이지만, 그 조문이 가리키는 소득세법 제21조제1항제27호 가상자산소득 과세는 2026.12.22. 개정(법률 제22151호 —
+# 법률 제17757호 부칙 제5조 개정)으로 2029.1.1. 이후 양도·대여분부터라 2027 귀속에는 그 소득이 생기지 않는다.
+_RECORDS_2027 = [
+    f"지방세법 제91조·제92조(표준세율)·제93조제1항·제94조·제95조·제100조 — 2027.1.1. 시행본(법률 제21308호)이 대조일 현재 시행본과 같음(대조일 {verified2027.VERIFIED_ON_TEXT})",
+    "지방세법 제93조제18항(가상자산소득에 대한 개인지방소득세 결정세액 = (기타소득금액 − 250만원) × 1천분의 20)이 2027.1.1. 시행(법률 제19230호 부칙 제1조제4호, "
+    "법률 제17769호 부칙 제6조: 시행일 이후 양도·대여분부터). 다만 소득세법의 가상자산소득 과세(제21조제1항제27호)는 2026.12.22. 개정(법률 제22151호)으로 "
+    f"2029.1.1. 이후 양도·대여분부터 적용되어 2027년 귀속에는 이 계산이 생기지 않음(대조일 {verified2027.VERIFIED_ON_TEXT}) — 이 도구는 가상자산소득분을 계산하지 않음",
+    verified2027.same("소득세법", "제55조제1항(income_tax 기록 확인용 기본세율)"),
+    verified2027.no_pending("지방세법 시행령", "제92조제3항(분납)"),
+    verified2027.no_pending("지방세기본법", "제59조"),
+    verified2027.no_pending("국고금 관리법", "제47조제1항"),
+    verified2027.LIMIT,
+]
 
 
 def daily_local_withholding(national_tax: int, payment_year: int, work_days: int = 1) -> dict:
@@ -85,7 +102,7 @@ def _linked_tax_base(year: int, call: dict) -> int:
     if not isinstance(data, dict) or "error" in data or not isinstance(data.get("결과"), dict):
         raise ValueError("국세 계산에 성공한 원래 결과가 필요합니다.")
     national_tax = _won(data["결과"].get("산출세액"), "국세 산출세액")
-    if national_tax != income_tax(base, year):
+    if national_tax != income_tax(base, min(year, 2026)):      # 2027 귀속: 소득세법 제55조①이 그대로 — 2026 세율표
         raise ValueError("국세 산출세액이 원래 귀속연도·과세표준으로 계산한 금액과 다릅니다.")
     return base
 
@@ -168,6 +185,8 @@ def local_comprehensive_income_tax(
             "법령 확인 기준일": _RULES["checked_on"],
         },
     }
+    if year == 2027:
+        response["대조"] = _RECORDS_2027
     if request in ("분납", "분할납부"):
         installments = _installments(year, payable, filing_date)
         if "error" in installments:

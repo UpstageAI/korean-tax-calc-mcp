@@ -763,6 +763,13 @@ _MINTAX_NOT_SUBJECT_TO_2019 = {(99, 9), (121, 8), (121, 9), (121, 17), (121, 20)
 _MINTAX_ALL_SUBJECT_TO_2019 = {(12, 2), (121, 22)}
 
 
+# 2027.1.1. 이후 개시 과세연도 — 조세특례제한법 제132조① 개정(법률 제22152호, 부칙 제34조).
+#  - 4호에 제63조의2·제104조의24 추가(가목: 100% 감면 과세연도는 제외) → 종전 적용제외 코드가 100% 연도가 아니면 적용대상
+#  - 3호에서 종전 제29조의2·제29조의3 삭제(부칙 제34조②는 시행 전 개시 과세연도만 종전 규정) → 이월분 취급이 원문만으로 정해지지 않아 계산하지 않음
+MINTAX_2027_NEWLY_SUBJECT = {"109": "제63조의2(본사의 수도권 밖 이전)", "11F": "제104조의24(해외진출기업의 국내복귀)", "11H": "제104조의24(해외진출기업의 국내복귀)"}
+MINTAX_2027_UNSETTLED = ("14S", "14X", "18J")
+
+
 def _code_table_for_year(year):
     """사업연도(개시 연도)에 맞게 감면 코드의 최저한세 적용대상·제외 묶음을 바꾼 코드표 사본과 바뀐 코드 목록."""
     tbl = _load_code_table()
@@ -877,7 +884,32 @@ def min_tax_adjust(
         문제.append("sme=True면 grace_year는 0이어야 함")
     if not (1 <= months <= 12):
         문제.append(f"months={months} — 사업연도 월수는 1~12(1년 미만 사업연도면 그 월수)")
+    # 2027 사업연도: 법인세법 제55조·조세특례제한법 제132조① 각 호 외의 부분(최저한세율)·시행령 제126조가 2027.1.1. 시행본에서 그대로 — 세율표는 늘리지 않고 2026 표로 계산
+    세율연도 = min(year, 2026)
     코드표, 코드표_연도변경 = _code_table_for_year(year)
+    reductions = reductions or []
+    credits = credits or []
+    if year >= 2027:
+        # 조세특례제한법 제132조① 개정(법률 제22152호, 부칙 제34조①: 2027.1.1. 이후 개시하는 과세연도부터)
+        코드표 = dict(코드표)
+        for rd in reductions:
+            코드 = rd.get("code", "")
+            if 코드 in MINTAX_2027_NEWLY_SUBJECT and 코드 in 코드표:
+                전액 = rd.get("full_exemption")
+                if not isinstance(전액, bool):
+                    문제.append(f"reductions 코드 {코드}({코드표[코드]['구분']}) — 2027.1.1. 이후 개시 과세연도부터 {MINTAX_2027_NEWLY_SUBJECT[코드]} 감면이 최저한세 적용대상이 되고, "
+                                "법인세의 100분의 100을 감면받는 과세연도만 제외됨(조세특례제한법 제132조①4호·가목, 법률 제22152호 부칙 제34조①). "
+                                "이 과세연도가 100% 감면 연도인지 full_exemption(true/false)으로 넣으세요")
+                elif not 전액:
+                    코드표[코드] = {**코드표[코드], "묶음": "대상감면"}
+                    코드표_연도변경.append(f"{코드}({코드표[코드].get('구분', '')[:20]}…): 제외감면 → 대상감면(2027 개시분부터, 100% 감면 연도 아님 — 개정 서식의 코드는 공포 전이라 종전 코드로 표시)")
+        for 항목 in list(reductions) + list(credits):
+            코드 = 항목.get("code", "")
+            if 코드 in MINTAX_2027_UNSETTLED:
+                문제.append(f"코드 {코드}({코드표.get(코드, {}).get('구분', '')}) — 2027 사업연도에는 계산하지 않음: 조세특례제한법 제132조①3호에서 종전 제29조의2·제29조의3이 빠졌고"
+                            "(두 조는 2027.1.1.부터 다른 내용의 조문), 부칙 제34조②는 시행 전에 개시한 과세연도만 종전 규정에 따르도록 정함. "
+                            "종전 규정에 따라 이월된 이 공제가 2027.1.1. 이후 개시 과세연도에 최저한세 적용대상인지는 법률 원문만으로 정해지지 않음"
+                            "(부칙 제46조·제47조·제69조는 공제·이월공제를 종전 규정에 따르게 할 뿐) — 예규·개정 서식 확인 뒤 판단")
     참고코드 = {"183", "189", "1E5"}
     reductions = reductions or []
     credits = credits or []
@@ -1030,9 +1062,9 @@ def min_tax_adjust(
 
     # 산출세액
     base_tax = max(0, c118_2)
-    calc_tax = corp_tax(base_tax, year, months)
+    calc_tax = corp_tax(base_tax, 세율연도, months)
     # 최저한세
-    min_tax_amt = _min_tax_amount(c118_3, sme, grace_year, year, months)
+    min_tax_amt = _min_tax_amount(c118_3, sme, grace_year, 세율연도, months)
 
     # 대상 감면·공제 합계
     대상감면합계 = 0
@@ -1178,7 +1210,7 @@ def min_tax_adjust(
                 found = False
                 while lo <= hi:
                     mid = (lo + hi) // 2
-                    시험세액 = corp_tax(max(0, c118_2 + 총소득배제 + mid), year, months)
+                    시험세액 = corp_tax(max(0, c118_2 + 총소득배제 + mid), 세율연도, months)
                     if 시험세액 - (대상감면합계 - 총감면배제) - (대상공제합계 - 총공제배제) >= min_tax_amt:
                         best = mid
                         found = True
@@ -1201,7 +1233,7 @@ def min_tax_adjust(
                 배제내역목록.append({"코드": 코드, "구분": 소득맵.get(코드, ct.get("구분", "")),
                                      "배제액": best, "처리": 처리})
                 # 남은미달 재계산 (한 번만)
-                현재세액 = corp_tax(max(0, c118_2 + 총소득배제), year, months)
+                현재세액 = corp_tax(max(0, c118_2 + 총소득배제), 세율연도, months)
                 현재후 = 현재세액 - (대상감면합계 - 총감면배제) - (대상공제합계 - 총공제배제)
                 남은미달 = max(0, min_tax_amt - 현재후)
             elif 종류 == "감면":
@@ -1259,11 +1291,11 @@ def min_tax_adjust(
 
         # ⑤ 조정 후
         adj_base = c118_2 + 총소득배제
-        adj_tax = corp_tax(max(0, adj_base), year, months)
+        adj_tax = corp_tax(max(0, adj_base), 세율연도, months)
         adj_reductions = 대상감면합계 - 총감면배제
         adj_credits = 대상공제합계 - 총공제배제
         adj_after = adj_tax - adj_reductions - adj_credits
-        조정 = {"과세표준": adj_base, "세율": _top_rate_for_base(adj_base, year, months),
+        조정 = {"과세표준": adj_base, "세율": _top_rate_for_base(adj_base, 세율연도, months),
                 "산출세액": adj_tax, "감면세액": adj_reductions, "세액공제": adj_credits,
                 "차감세액": adj_after}
         조정감 = {"준비금": 조정감["준비금"], "특별상각": 조정감["특별상각"],
@@ -1357,12 +1389,12 @@ def min_tax_adjust(
     else:
         공제감면세액총계 += 대상감면합계 + 대상공제합계
 
-    감면전_산출세액 = corp_tax(max(0, c118_3), year, months)
+    감면전_산출세액 = corp_tax(max(0, c118_3), 세율연도, months)
     결과 = {
         "최저한세_미달": 미달,
         "과세표준": {"감면후": c118_2, "최저한세": c118_3},
-        "세율": {"감면후": _top_rate_for_base(c118_2, year, months),
-                 "최저한세": _min_tax_rate(sme, grace_year, year) if (sme or grace_year) else _min_tax_top_rate(c118_3, year, months)},
+        "세율": {"감면후": _top_rate_for_base(c118_2, 세율연도, months),
+                 "최저한세": _min_tax_rate(sme, grace_year, 세율연도) if (sme or grace_year) else _min_tax_top_rate(c118_3, 세율연도, months)},
         "산출세액": {"감면후": calc_tax, "최저한세": min_tax_amt},
         "최저한세": min_tax_amt,
         "감면전_산출세액": 감면전_산출세액,

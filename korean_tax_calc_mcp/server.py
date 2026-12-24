@@ -2012,8 +2012,15 @@ def minimum_tax(base_before_incentives: WON, year: YEAR_TO_2027,
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    "조세특례제한법 제132조제1항 각 호 외의 부분(최저한세율)·제144조 이월공제기간, 시행령 제126조, 법인세법 제55조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(법률 제22152호·제22148호, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "제132조제1항제4호 개정(부칙 제34조①: 2027.1.1. 이후 개시 과세연도부터) 반영 — 제63조의2·제104조의24 감면(코드 109·11F·11H)은 100% 감면 과세연도가 아니면 최저한세 적용대상(full_exemption으로 구분). "
+    "개정 서식(법인세법 시행규칙 별지 제4호·제8호서식)의 새 코드는 공포 전이라 종전 코드로 표시",
+    "제132조제1항제2호에 제85조의8·제121조의34 추가 — 그 익금불산입액은 2027 개시분부터 114(최저한세 적용대상 익금불산입·손금산입)에 넣을 것. "
+    "제3호에 추가된 제7조의3(게임콘텐츠 제작비용 세액공제), 제4호의 제121조의36 감면은 서식 코드가 공포 전이라 이 도구에 넣을 수 없음",
+    "제132조제1항제3호에서 빠진 종전 제29조의2·제29조의3 세액공제(코드 14S·14X·18J)의 이월분은 2027 사업연도에 계산하지 않음(부칙 제34조②가 시행 전 개시 과세연도만 정함)"])
 def minimum_tax_adjustment(
-    year: YEAR,
+    year: YEAR_TO_2027,
     sme: Annotated[bool, Field(description="중소기업 여부")] = True,
     grace_year: Annotated[int, Field(description="중소기업 졸업 후 경과 연차 0~5 (127). sme=True면 0이어야 함")] = 0,
     months: Annotated[int, Field(description="사업연도 월수 1~12")] = 12,
@@ -2031,7 +2038,7 @@ def minimum_tax_adjustment(
     exclusion_mt: Annotated[int, Field(description="114 최저한세 적용대상 익금불산입·손금산입(103에 포함)")] = 0,
     income_deduction: Annotated[int, Field(description="116 소득공제")] = 0,
     income_deduction_mt: Annotated[int, Field(description="117 그중 최저한세 적용대상")] = 0,
-    reductions: Annotated[list, Field(description="세액감면 [{code, amount}]")] = None,
+    reductions: Annotated[list, Field(description="세액감면 [{code, amount, full_exemption(2027년 코드 109·11F·11H만: 법인세 100% 감면 과세연도면 true)}]")] = None,
     credits: Annotated[list, Field(description="세액공제 [{code, current(당기발생, 기본 0), carryforward([{year, amount, period(종전 이월공제기간 5·7·10, 기본 5)}], 기본 [])}]")] = None,
     exclusion_order: Annotated[list, Field(description="신고 때 납세의무자가 고른 배제 순서(코드 또는 \"105\"·\"106\"·\"114\"·\"113\"·\"117\"). 빈 목록이면 시행령 제126조제5항 순서")] = None,
     fy_start: Annotated[str | None, Field(description=_FY_START_DESC)] = None,
@@ -2040,7 +2047,7 @@ def minimum_tax_adjustment(
 ) -> dict:
     """Corporate minimum tax adjustment: credits and reductions excluded and carried forward (최저한세 조정).
     언제: 법인세 감면·공제 후 세액이 최저한세에 미달할 때 배제 순서와 이월액을 구한다.
-    입력: 2016~2026년 사업연도. 감면·공제별 코드와 발생연도를 구분한다. 10년 이월은 2021.1.1. 이후 신고분부터이며 이미 만료된 금액은 제외한다. 비역년·기한후 신고는 사업연도 개시일·종료일과 실제 신고일을 넣는다."""
+    입력: 2016~2027년 사업연도(2027: 본사 지방이전·국내복귀 감면 코드 109·11F·11H는 full_exemption 필요, 종전 제29조의2·제29조의3 공제 코드는 계산하지 않음). 감면·공제별 코드와 발생연도를 구분한다. 10년 이월은 2021.1.1. 이후 신고분부터이며 이미 만료된 금액은 제외한다. 비역년·기한후 신고는 사업연도 개시일·종료일과 실제 신고일을 넣는다."""
     reductions = reductions or []
     credits = credits or []
     exclusion_order = exclusion_order or []
@@ -2100,8 +2107,8 @@ def minimum_tax_adjustment(
                           "근거": "조세특례제한법 제132조①"})
     감면전_산출세액 = r.get("감면전_산출세액", 0)
     if 감면전_산출세액 < r["최저한세"]:
-        r1 = C.YEAR[year]["세율"][0][1]
-        m1 = C.YEAR[year]["최저한세"]["일반"][0][1]
+        r1 = C.YEAR[_rate_year(year)]["세율"][0][1]
+        m1 = C.YEAR[_rate_year(year)]["최저한세"]["일반"][0][1]
         if not sme and grace_year == 0 and r1 < m1:
             이유 = (f" {year} 사업연도 법인세율(과세표준 2억원 이하 {r1:.0%})이 "
                     f"최저한세율(100억원 이하 {m1:.0%})보다 낮기 때문"
@@ -6387,8 +6394,15 @@ def _income_basis(source, shareholder_type, has_self_stock_shift):
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    "법인세법 제16조제1항제2호(잉여금 자본전입)는 같고 제3호는 '자기주식 또는 자기출자지분'을 '자기주식등'으로 고친 문구 정리뿐(법률 제22148호, 대조일 " + _V27.VERIFIED_ON_TEXT + "). "
+    "제1호 단서·제1호의2 신설(자기주식등 취득·소각 — 부칙 제2조: 2027.1.1. 이후 취득분부터)은 이 도구가 다루지 않는 유형",
+    "소득세법 제17조제2항제2호는 같고 제5호는 문구 정리뿐(법률 제22151호, 대조일 " + _V27.VERIFIED_ON_TEXT + "). "
+    "제17조제3항 배당가산율은 100분의 11로 개정 — 이 도구는 Gross-up 대상 여부만 알리고 가산액은 계산하지 않음(dividend_tax_credit)",
+    "법인세법 시행령 제12조, 소득세법 시행령 제27조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "법인세법 제17조제1항제7호 신설(자기주식등 처분이익 익금불산입 — 부칙 제3조: 2027.1.1. 이후 처분분부터)로 재원 '자기주식처분이익'의 2027년 자본전입은 계산하지 않음"])
 def deemed_dividend_bonus_shares(
-    year: YEAR,
+    year: YEAR_TO_2027,
     source: Annotated[str, Field(description="재원 — 어휘 '의제배당_잉여금자본전입.판단.재원별' 키: 주식발행초과금·자본준비금·재평가적립금·자기주식처분이익·이익잉여금·재평가적립금_토지1%·상환주식_주식발행초과금·자기주식소각이익_2년내·자기주식소각이익")],
     capitalized_amount: WON,
     par_value: Annotated[int, Field(description="액면가(원/주), 신주 1주의 액면금액")],
@@ -6400,7 +6414,7 @@ def deemed_dividend_bonus_shares(
     """Deemed dividend per shareholder on capitalization of reserves (bonus shares) (의제배당).
     잉여금을 자본에 전입(무상증자)할 때 주주별 의제배당 금액. 언제: 법인이 잉여금을 자본에 전입해 무상주를 발행할 때 주주별 의제배당을 계산한다.
 입력:
-  year — 사업연도(2016~2026).
+  year — 사업연도(2016~2027). 2027년에 재원이 자기주식처분이익이면 계산하지 않음(아래).
   source — 재원(어휘 '의제배당_잉여금자본전입.판단.재원별' 키): 주식발행초과금·자본준비금·재평가적립금(과세 제외), 이익잉여금·자기주식처분이익·상환주식_주식발행초과금·자기주식소각이익_2년내(과세 대상), 재평가적립금_토지1%(과세 대상·Gross-up 비대상), 자기주식소각이익(과세 제외).
   capitalized_amount — 자본전입액(원).
   par_value — 액면가(원/주).
@@ -6410,7 +6424,9 @@ def deemed_dividend_bonus_shares(
 결과: 주주별 {배정주식수, 전입전지분율, 전입후지분율, 의제배당, 과세여부, 근거}, 전입후총주식수, 재원구분, 과세대상합계, 산식.
   재원 어휘에 없으면 'error' 반환(계산하지 않음).
   상환주식_주식발행초과금(이익잉여금으로 상환된 상환주식의 주식발행액면초과액)은 2024.2.29. 이후 자본에 전입하는 분부터 과세(법인세법 시행령 제12조제1항제5호, 2024.2.29. 부칙 제4조) — 그 전 전입분은 의제배당 아님.
-  재평가적립금을 일부만 전입하면 1% 토지분은 전입액 × (1% 토지 재평가차액 ÷ 재평가차액 전체)로 나눠 넣을 것(법인세법 시행령 제12조제4항, 소득세법 시행령 제27조제5항)."""
+  재평가적립금을 일부만 전입하면 1% 토지분은 전입액 × (1% 토지 재평가차액 ÷ 재평가차액 전체)로 나눠 넣을 것(법인세법 시행령 제12조제4항, 소득세법 시행령 제27조제5항).
+  2027년 자기주식처분이익 전입: 2027.1.1. 이후 처분한 자기주식의 처분이익은 익금불산입(법인세법 제17조제1항제7호 신설)이라, 그 처분이익이 시행령 제12조제1항의
+  '법 제17조제1항 각 호의 금액'(전입해도 의제배당 아님)에 드는지가 처분 시점과 시행령 개정에 달림 — 계산하지 않고 사유를 알림."""
     _e = _neg_err(("par_value", par_value, "1주당 액면가"),
                   *[(f"shareholders[{_i}].shares", _x.get("shares"), "보유 주식 수") for _i, _x in _rows(shareholders)])
     if _e:
@@ -6424,6 +6440,13 @@ def deemed_dividend_bonus_shares(
 
     from fractions import Fraction
 
+    if year >= 2027 and source == "자기주식처분이익":
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["2027 사업연도의 자기주식처분이익 자본전입은 계산하지 않음 — 2026.12.22. 개정(법률 제22148호)으로 2027.1.1. 이후 처분하는 자기주식등의 처분이익이 "
+                        "익금불산입 금액(법인세법 제17조제1항제7호, 부칙 제3조)이 됨. 자본전입 때 의제배당에서 빼는 자본준비금은 시행령 제12조제1항이 "
+                        "'법 제17조제1항 각 호의 금액'으로 정하므로, 2027.1.1. 이후 처분분의 처분이익을 전입하면 의제배당이 아닌 것으로 읽히나 "
+                        "(2026.12.31. 이전 처분분은 종전대로 과세 대상) 이에 맞춘 시행령 개정은 대조일(2026-12-24) 현재 공포 전",
+                        "필요한 것: 전입 재원이 된 자기주식의 처분일(2027.1.1. 전·후)과 개정 시행령 제12조제1항(공포 뒤) — korean-tax-mcp law_article(as_of=자본전입일)로 확인"]}
     _chk.need(par_value > 0, f"par_value={par_value} — 신주 1주의 액면금액(원)은 1 이상")
     taxable_source = source in _TAXABLE_SOURCES or source in _TAXABLE_SOURCES_GU_FALSE
     전입시기_주의 = None
@@ -10577,9 +10600,22 @@ def _소형주택_제외기준(year: int) -> tuple[int, int] | None:
         return (85, 300_000_000)
     if year <= 2018:
         return (60, 300_000_000)
-    if year <= 2026:
+    if year <= 2027:      # 2026.12.22. 개정(법률 제22151호)으로 기한이 2026.12.31. → 2029.12.31. — 2027까지만 대조해 엶
         return (40, 200_000_000)
     return None
+
+
+_RENT_RATE_2027 = ("2027년 귀속 정기예금이자율(소득세법 시행규칙 제23조제1항)은 대조일(2026-12-24) 현재 공포 전 — 통상 그 해 3월 시행규칙 개정으로 정함. "
+                   "간주임대료가 생기는 경우라 계산하지 않음. 이자율이 공포된 뒤 rate에 넣으면 계산")
+_RENT_2027 = [
+    "소득세법 제12조제2호나목 — '1개의 주택을 소유하는 자'가 '1개의 주택을 소유하는 거주자'로 개정(법률 제22151호 부칙 제2조제1항: 2027.1.1. 이후 발생하는 주택임대소득부터, 대조일 "
+    + _V27.VERIFIED_ON_TEXT + "). 이 도구는 거주자 기준으로 계산",
+    "소득세법 제25조제1항 — 소형주택(40㎡ 이하·기준시가 2억원 이하)을 주택 수에서 빼는 기한이 2026.12.31. → 2029.12.31.로 연장, 그 밖은 같음(법률 제22151호, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    _V27.same("소득세법", "제14조제3항제7호·제64조의2·제55조제1항"),
+    "소득세법 시행령 제8조의2·제53조·제122조의2 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "소득세법 시행규칙 제23조제1항(정기예금이자율) — 2027년 귀속분 이자율은 공포 전. 간주임대료가 생기는 경우에는 rate를 넣어야 계산",
+    "조세특례제한법 제96조(소형주택 임대사업자 세액감면)는 감면율이 개정됨(법률 제22152호) — 이 도구는 그 감면을 계산하지 않음",
+]
 
 
 commercial_rental_income = _guard(_commercial_rental_income)
@@ -10617,7 +10653,7 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["houses는 [{기준시가, 면적, 보증금, 일수?}] 목록"]}
     days_in_year = 366 if calendar.isleap(year) else 365
     r = rate if rate is not None else 주택간주임대료_이자율.get(year)
-    if r is None:
+    if r is None and year != 2027:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{year}년 정기예금이자율 연도표 없음 — rate 입력"]}
     소형 = _소형주택_제외기준(year)
     판단, 대상 = [], []
@@ -10645,6 +10681,9 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
         why = f"주택 수 {주택수}(소형 제외), 보증금 합계 {보증금합계:,}원 — 3주택 이상·3억 초과" + (" 또는 기준시가 12억 초과 2주택·12억 초과" if year >= 2026 else "") + " 요건 미충족"
         return _ok({"과세": False, "총수입금액_산입액": 0, "주택_수": 주택수}, "소득세법 제25조①",
                    판단=판단 + [{"항목": "간주임대료 과세 여부", "결론": why, "근거": "소득세법 제25조①"}])
+    if r is None:      # 2027 귀속: 과세 요건을 넘어 이자율이 결과를 좌우하는 경우만 막음
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["간주임대료 과세 대상(" + 사유 + ") — " + _RENT_RATE_2027],
+                "필요 입력": {"rate": "정기예금이자율(소수, 예: 0.031)"}}
     남은공제 = 300_000_000
     적수합 = 0
     계산 = []
@@ -10688,21 +10727,23 @@ def excess_withdrawal_interest(borrowings: Annotated[list[dict], Field(descripti
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_RENT_2027[1:2] + _RENT_2027[3:5])
 def housing_deemed_rent_income(
-    year: YEAR,
+    year: YEAR_TO_2027,
     houses: Annotated[list, Field(description=(
         "소유 주택 전부 [{이름?, 기준시가(원), 면적?(㎡, 주거 전용 — 소형주택 판정용, 모르면 생략하면 소형 아님으로 봄), 보증금(원, 임대 안 하면 0), 일수?(보증금 받은 일수, 기본 그 해 일수)}] — "
         "임대하지 않는 주택도 주택 수 판정에 넣는다(부부 합산 등 주택 수 계산은 시행령 제8조의2 — 합산한 목록을 넣을 것)"))],
     financial_income: Annotated[int, Field(description="임대사업 부분에서 생긴 수입이자·할인료·배당금(장부로 보증금 운용이 확인되는 것, 원). 추계면 무시", ge=0)] = 0,
     estimated: Annotated[bool, Field(description="추계신고·결정이면 True — 금융수익을 빼지 않음(시행령 제53조제4항)")] = False,
-    rate: Annotated[float | None, Field(description="정기예금이자율(소수). 생략 시 연도표(소득세법 시행규칙 제23조제1항 2016~2026 시행본 — 개정된 해의 귀속분 전체에 적용)")] = None,
+    rate: Annotated[float | None, Field(description="정기예금이자율(소수). 생략 시 연도표(소득세법 시행규칙 제23조제1항 2016~2026 시행본 — 개정된 해의 귀속분 전체에 적용). 2027년 귀속은 공포 전이라 간주임대료가 생기면 필수")] = None,
 ) -> dict:
     """Housing deemed rent on lease deposits as individual business income (주택 간주임대료).
     주택 임대 보증금 간주임대료 — 개인 사업소득 총수입금액 산입액(소득세법 제25조제1항, 시행령 제53조제3항·제4항).
     언제: 개인이 주택을 전세·보증금으로 임대할 때 종합소득세(사업소득) 간주임대료를 계산한다. 부가가치세 간주임대료는 vat_deemed_rent, 법인은 corporate_deemed_rent_income.
     입력: 귀속연도 → year, 소유 주택 전부(기준시가·면적·보증금·일수) → houses, 임대 금융수익 → financial_income, 추계 여부 → estimated, 정기예금이자율 → rate(생략 시 연도표).
     판정(연도별): 3주택 이상 + 보증금 합계 3억 초과(전 기간) / 2026~: 2주택(기준시가 12억 이하 주택은 주택 수 제외) + 보증금 합계 12억 초과.
-      소형주택(면적·기준시가 기준 이하)은 주택 수에서 뺀다 — 2016 85㎡·3억, 2017~2018 60㎡·3억, 2019~2026 40㎡·2억.
+      소형주택(면적·기준시가 기준 이하)은 주택 수에서 뺀다 — 2016 85㎡·3억, 2017~2018 60㎡·3억, 2019~2027 40㎡·2억.
+      2027년 귀속: 과세 요건에 들지 않으면 그대로 답하고, 간주임대료가 생기면 정기예금이자율(rate)을 넣어야 계산(2027년 이자율 공포 전).
     산식: (보증금 − 3억, 적수가 큰 주택부터 차감)의 적수 × 60% × 1/365(윤년 366) × 정기예금이자율 − 금융수익(추계면 빼지 않음). 0보다 작으면 0.
     결과: 과세 여부·주택 수(제외 사유)·총수입금액 산입액·주택별 적수·근거."""
     return _주택간주임대료(year, houses, financial_income, estimated, rate)
@@ -10726,7 +10767,7 @@ def housing_deemed_rent_income(
 #    2020 귀속(2020.12.31. 현재 시행본)부터 개정 문언을 적용한다. 개정 문언 자체가 2020.7.10. 이전 신청분을 등록임대주택으로 남겨 둔다.
 #  · 의무임대기간(제64조의2③2호): 4년 → 10년(2020.12.29. 개정) — 부칙 제13조② "2020년 8월 18일 이후 등록을 신청하는
 #    민간임대주택부터 적용", 제36조 그 전 신청분은 종전(4년). ③ 단서(자동말소 등 추징 제외)는 부칙 제13조① 2020.8.18. 이후 말소분.
-_주택임대_고가기준 = {**{y: 900_000_000 for y in range(2016, 2023)}, **{y: 1_200_000_000 for y in range(2023, 2027)}}
+_주택임대_고가기준 = {**{y: 900_000_000 for y in range(2016, 2023)}, **{y: 1_200_000_000 for y in range(2023, 2028)}}   # 2027: 제12조2호나목 괄호(12억) 그대로
 
 
 def _등록임대_판정(year: int, h: dict, nm: str) -> tuple[bool | None, str]:
@@ -10756,8 +10797,9 @@ def _등록임대_판정(year: int, h: dict, nm: str) -> tuple[bool | None, str]
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_RENT_2027)
 def housing_rental_income(
-    year: YEAR,
+    year: YEAR_TO_2027,
     houses: Annotated[list, Field(description=(
         "본인과 배우자가 소유한 주택 전부(주택 수는 부부 합산, 시행령 제8조의2제3항제4호) — "
         "[{이름?, 소유자?('본인'|'배우자', 기본 본인), 소재?('국내'|'국외', 기본 국내), 기준시가(원, 국내 주택), 면적?(㎡, 주거 전용 — 보증금 있으면 필요), "
@@ -10774,14 +10816,14 @@ def housing_rental_income(
     """Individual housing rental income taxation: exemption and separate taxation (주택임대소득).
     개인 주택임대소득 과세 판정 — 1주택 비과세, 총수입금액 2천만원 이하 비과세(~2018)·분리과세 선택(2019~), 분리과세 세액과 종합과세 참고값(소득세법 제12조2호나목, 제14조제3항제7호, 제64조의2).
     언제: 개인이 주택을 월세·전세로 임대할 때 과세 여부와 분리과세(14%) 세액을 구하고, 분리과세와 종합과세 중 무엇을 고를지 비교한다. 간주임대료만 필요하면 housing_deemed_rent_income.
-    입력: 귀속연도 → year(2016~2026), 부부 합산 소유 주택 전부(월세·보증금·기준시가·등록임대 여부) → houses, 다른 종합소득금액 → other_income_amount(2019~ 분리과세 계산 시 필요),
+    입력: 귀속연도 → year(2016~2027 — 2027은 간주임대료가 생기면 rate 필요), 부부 합산 소유 주택 전부(월세·보증금·기준시가·등록임대 여부) → houses, 다른 종합소득금액 → other_income_amount(2019~ 분리과세 계산 시 필요),
           종합과세 비교용 다른 과세표준 → other_taxable_base, 종합과세 시 주택임대 소득금액 → comprehensive_rental_income, 간주임대료 금융수익·추계·이자율 → financial_income·estimated·rate.
     판정(연도별): 주택 수 1개(부부 합산·국외 포함)이고 국내·기준시가 기준 이하면 전액 비과세 — 기준 2016~2022 9억, 2023~ 12억(2022.12.31. 개정 부칙 제11조).
       총수입금액(월세 + 간주임대료, 시행령 제8조의2제6항) 2천만원 이하: 2016~2018 비과세 / 2019~ 분리과세 선택 가능. 초과면 종합과세.
     분리과세 산식: (총수입금액 − 필요경비 50%, 등록임대 60% − 다른 종합소득금액 2천만원 이하면 200만원, 등록임대 400만원 — 섞이면 수입금액 비율 안분) × 14%.
       등록임대: 2019 공공지원·장기일반·단기 / 2020~ 아파트 매입 장기일반·단기는 2020.7.10. 이전 등록 신청분만(대통령령 제31083호, 2020.10.7. 시행). 의무임대기간 4년, 2020.8.18. 이후 등록 신청분 10년.
     지원하지 않음(입력 확인 필요로 멈춤): 겸용주택 주택 부분 판정(제8조의2제4항), 공동소유 주택의 주택 수 판정(제8조의2제3항제2호 — 주택수_산입을 직접 입력하면 계산),
-      국외주택 보증금 간주임대료, 조특법 제96조 소형주택 임대 감면, 2016 전·2027 이후 연도.
+      국외주택 보증금 간주임대료, 조특법 제96조 소형주택 임대 감면, 비거주자(2027년 발생분부터 1주택 비과세는 거주자만), 2016 전·2028 이후 연도.
     결과: 과세 여부·구분(비과세|분리과세 선택 가능|종합과세)·주택 수·총수입금액(월세·간주임대료)·분리과세 세액·종합과세 참고 세액·의무임대기간·근거."""
     if not houses or not all(isinstance(h, dict) for h in houses):
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["houses는 [{기준시가, 월세?, 보증금?, ...}] 목록"]}
@@ -10836,6 +10878,9 @@ def housing_rental_income(
         if h["소재"] == "국내" and h["기준시가"] <= 고가기준:
             판단.append({"항목": "1주택 비과세", "결론": f"1주택·국내·기준시가 {h['기준시가']:,}원 ≤ {고가기준:,}원 — 주택임대소득 전액 비과세",
                          "근거": "소득세법 제12조2호나목, 시행령 제8조의2⑤" + (" (2022.12.31. 개정 부칙 제11조: 2023 귀속부터 12억)" if year >= 2023 else "")})
+            if year >= 2027:
+                판단.append({"항목": "거주자 요건", "결론": "2027.1.1. 이후 발생하는 주택임대소득부터 1주택 비과세는 '1개의 주택을 소유하는 거주자'만 — 이 도구는 거주자로 보고 판정함(비거주자면 과세)",
+                             "근거": "소득세법 제12조2호나목(2026.12.22. 개정), 법률 제22151호 부칙 제2조①"})
             return _ok({"과세": False, "구분": "비과세(1주택)", "주택_수": 1, "총수입금액": 0, "비과세_수입금액": h["월세"]},
                        "소득세법 제12조2호나목", 판단=판단)
         사유 = "국외주택" if h["소재"] == "국외" else f"기준시가 {h['기준시가']:,}원 > {고가기준:,}원(고가주택)"
@@ -10890,15 +10935,15 @@ def housing_rental_income(
                      {"이름": "종합_주택임대소득금액", "값": comprehensive_rental_income, "설명": "종합과세 때 주택임대 사업소득금액(입력)"}])
         식단계.extend([
             {"이름": "종합_합산과세표준", "식": "다른과세표준+종합_주택임대소득금액", "값": other_taxable_base + comprehensive_rental_income, "설명": "합산 과세표준"},
-            {"이름": "종합_합산세액", "식": I.income_tax_expr("종합_합산과세표준", year),
-             "값": I.income_tax(other_taxable_base + comprehensive_rental_income, year), "설명": "기본세율(제55조①)"},
-            {"이름": "종합_기존세액", "식": I.income_tax_expr("다른과세표준", year), "값": I.income_tax(other_taxable_base, year), "설명": "기본세율(제55조①)"},
+            {"이름": "종합_합산세액", "식": I.income_tax_expr("종합_합산과세표준", _rate_year(year)),
+             "값": I.income_tax(other_taxable_base + comprehensive_rental_income, _rate_year(year)), "설명": "기본세율(제55조①)"},
+            {"이름": "종합_기존세액", "식": I.income_tax_expr("다른과세표준", _rate_year(year)), "값": I.income_tax(other_taxable_base, _rate_year(year)), "설명": "기본세율(제55조①)"},
             {"이름": "종합과세_주택임대분_세액_참고", "식": "종합_합산세액-종합_기존세액", "값": 결과["종합과세_주택임대분_세액_참고"],
              "설명": "종합과세 증가 세액(참고 — 소득공제·세액공제 차이 제외)"}])
 
     def 종합참고(결과: dict) -> None:
         if other_taxable_base is not None and comprehensive_rental_income is not None:
-            종합 = I.income_tax(other_taxable_base + comprehensive_rental_income, year) - I.income_tax(other_taxable_base, year)
+            종합 = I.income_tax(other_taxable_base + comprehensive_rental_income, _rate_year(year)) - I.income_tax(other_taxable_base, _rate_year(year))
             결과["종합과세_주택임대분_세액_참고"] = 종합
             계산["종합과세_참고"] = (f"기본세율(과세표준 {other_taxable_base:,} + 주택임대 소득금액 {comprehensive_rental_income:,}) − "
                                  f"기본세율({other_taxable_base:,}) = {종합:,}원 — 소득공제·세액공제 차이는 반영하지 않은 참고값")

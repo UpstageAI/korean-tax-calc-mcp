@@ -35,6 +35,7 @@ def test_deleted_article_is_refused_in_2027_only():
     assert "error" in out and "삭제" in out["문제"][0]
 
 
-def test_minimum_tax_adjustment_still_refuses_2027():
-    with pytest.raises(Exception, match="2026"):
-        call("minimum_tax_adjustment", {"year": 2027, "net_income": 1, "income_add": 0, "income_deduct": 0})
+def test_minimum_tax_adjustment_refuses_2028():
+    # 2027은 목록 개정(법률 제22152호 부칙 제34조)을 반영해 받음 — tests/test_newyear_2027_min_tax_adjustment.py
+    with pytest.raises(Exception, match="2027"):
+        call("minimum_tax_adjustment", {"year": 2028, "net_income": 1, "income_add": 0, "income_deduct": 0})
