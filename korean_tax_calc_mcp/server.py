@@ -1735,12 +1735,18 @@ def reduction_income_segments(segments: Annotated[list, Field(description="사�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def rural_special_tax(year: YEAR,
+@_open_2027(records=[
+    _V27.same("농어촌특별세법", "제3조·제5조제1항제1호(세율 100분의 20)"),
+    "농어촌특별세법 제4조 — 제4호(저축 감면 조문 목록, 이 도구는 계산하지 않음)와 제11호의2(조세특례제한법 제20조 삭제에 따라 목록에서 뺌)만 개정"
+    "(법률 제22147호, 대조일 " + _V27.VERIFIED_ON_TEXT + "). 그 밖의 비과세 조문은 같음",
+    "농어촌특별세법 시행령 제4조 — 2027.1.1. 기준으로 조회한 시행본이 대조일 현재 시행본(2026.1.2. 시행)과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + "). "
+    "2026.12.22. 개정으로 새로 생긴 조세특례제한법 감면은 시행령 목록에 없어 과세(20%)로 계산 — 시행령 개정 뒤 확인"])
+def rural_special_tax(year: YEAR_TO_2027,
                       items: Annotated[list, Field(description="감면 항목 [{article(조세특례제한법 조문 — '제24조'·'제29조의8'·'제76조제1항'), amount(그 조문으로 그 과세연도에 실제 적용받은 세액공제·감면세액, 원), name?(항목 이름)}]")]) -> dict:
     """Special tax for rural development surtax on corporate and income tax reductions and credits (농어촌특별세).
     농어촌특별세 — 조세특례제한법에 따라 법인세·소득세를 감면받은 세액에 붙는 농어촌특별세와 조문별 비과세 여부(농어촌특별세법 제4조·제5조). 언제: 세액공제·세액감면을 받는 회사가 본세와 함께 낼 농어촌특별세를 구하거나, 창업감면과 투자·고용 세액공제 중 어느 쪽이 실제로 유리한지 비교할 때.
     입력: 과세연도 → year, 감면 조문과 감면세액 → items.
-    계산: 비과세 조문이 아니면 감면세액 × 20%. 비과세는 그 과세연도 말 시행본의 농어촌특별세법 제4조와 시행령 제4조 목록, 개정 부칙의 적용례로 판정(2016~2026 연도별, 12월 결산·기한 내 신고 기준).
+    계산: 비과세 조문이 아니면 감면세액 × 20%. 비과세는 그 과세연도 말 시행본의 농어촌특별세법 제4조와 시행령 제4조 목록, 개정 부칙의 적용례로 판정(2016~2026 연도별, 12월 결산·기한 내 신고 기준. 2027은 2026.12.24. 대조 시행본 기준).
       창업중소기업 감면(제6조)·중소기업 특별세액감면(제7조)·연구인력개발비 세액공제(제10조)는 비과세, 통합투자세액공제(제24조)·통합고용세액공제(제29조의8)는 과세.
     결과: 농어촌특별세 합계, 과세 대상·비과세 감면세액, 계산(항목별 과세 여부·세액·근거·확인할 것), 판단·근거·주의.
     범위 밖: 저축·이자·배당 감면(세율 10%), 소득공제·비과세의 감면세액 환산, 관세·취득세·등록면허세·지방세특례제한법 감면, 12월 결산이 아닌 과세연도·기한 후 신고의 적용례 판정."""
@@ -1969,16 +1975,22 @@ def foreign_subsidiary_liquidation(tax_basis: Annotated[int, Field(description="
 
 @mcp.tool(annotations=CALC)
 @_guard
-def minimum_tax(base_before_incentives: WON, year: YEAR,
+@_open_2027(records=[
+    "조세특례제한법 제132조제1항 각 호 외의 부분(최저한세율: 중소기업 100분의 7, 졸업 뒤 8·9, 일반 10·12·17) — 2027.1.1. 시행본이 2026 시행본과 같음"
+    "(대조: 법률 제22152호 2026.12.22. 공포, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "제132조제1항제2호~제4호의 최저한세 적용 대상 목록은 개정됨(제7조의3·제85조의8·제121조의34·제63조의2·제104조의24·제121조의36 추가, 제29조의2·제29조의3 제외 — "
+    "법률 제22152호 부칙 제34조: 2027.1.1. 이후 개시하는 과세연도부터) — 이 도구는 세율만 곱하며, 감면별 배제 계산(minimum_tax_adjustment)은 2027년을 받지 않음"])
+def minimum_tax(base_before_incentives: WON, year: YEAR_TO_2027,
                 sme: Annotated[bool, Field(description="중소기업 여부")] = True,
                 grace_year: Annotated[int, Field(description="중소기업 졸업 후 경과 연차(0=해당 없음, 0~5)")] = 0) -> dict:
     """Minimum tax: tax base before reductions times minimum tax rate, incl. SME grace years (최저한세).
     최저한세(감면 전 과세표준 × 최저한세율). 언제: 세액감면·공제를 받은 뒤에도 납부해야 할 최저한세를 확인할 때(중소기업 졸업 유예 연차 포함).
-입력: 감면 전 과세표준(원) → base_before_incentives, 사업연도(2016~2026) → year, 중소기업 여부 → sme, 졸업 후 경과 연차(0~5) → grace_year.
+입력: 감면 전 과세표준(원) → base_before_incentives, 사업연도(2016~2027) → year, 중소기업 여부 → sme, 졸업 후 경과 연차(0~5) → grace_year.
 결과: 최저한세액, 근거(조세특례제한법 제132조제1항). Minimum corporate tax = base before incentives × minimum tax rate.
 배제 순서·서식은 minimum_tax_adjustment."""
     _chk.int_range("grace_year", grace_year, 0, 5, "중소기업 졸업 후 경과 연차(0=해당 없음) ")
-    return _ok({"최저한세": C.min_tax(base_before_incentives, sme=sme, grace_year=grace_year, year=year)}, "조세특례제한법 제132조①")
+    # 2027: 세율이 그대로라 2026 표로 계산(법인세 연도표는 늘리지 않음)
+    return _ok({"최저한세": C.min_tax(base_before_incentives, sme=sme, grace_year=grace_year, year=min(year, 2026))}, "조세특례제한법 제132조①")
 
 
 @mcp.tool(annotations=CALC)
