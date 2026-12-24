@@ -4,7 +4,7 @@
 """
 from datetime import date
 
-from .calc_deadline import add_months, month_end_plus
+from .calc_deadline import after_months, month_end_plus
 from . import verified2027 as V27
 
 _EVENT_TYPES = frozenset({
@@ -87,7 +87,7 @@ def _reporting_deadline(event: str, event_date: date,
 
     if event == "유보금증자":
         if R["retained"] == "3개월":
-            return post(_fmt(add_months(event_date, 3)), "거래가 있은 날부터 3개월 이내(제9-5조② 제2호)")
+            return post(_fmt(after_months(event_date, 3)), "거래가 있은 날부터 3개월 이내(제9-5조② 제2호)")
         if R["retained"] == "사후보고":
             return post("사후(기한 규정 없음)", "유보금·자본잉여금 증액투자는 사후에 보고할 수 있음 — 2023.7.3.까지는 기한을 정한 문구 없음(제9-5조① 단서)")
         if largest_shareholder is False:
@@ -96,13 +96,13 @@ def _reporting_deadline(event: str, event_date: date,
                 "비고": ("2019.5.2.까지 유보금 증액투자의 사후보고는 거주자가 최대주주가 아닌 경우만(제9-5조① 단서)"
                         + (" — largest_shareholder 미입력이라 사전신고로 봄" if largest_shareholder is None else " — 최대주주라 사전신고"))}
     if event == "지분양수" and counterparty_resident and R["transfer_post"]:
-        return post(_fmt(add_months(event_date, 3)), "거주자로부터 지분 양수 — 거래가 있은 날부터 3개월 이내(제9-5조② 제1호, 2023.7.4. 이후)")
+        return post(_fmt(after_months(event_date, 3)), "거주자로부터 지분 양수 — 거래가 있은 날부터 3개월 이내(제9-5조② 제1호, 2023.7.4. 이후)")
     # 금융·보험업은 사전신고라도 별도 안내
     out = {"구분": "사전신고", "기관": main_bank_type, "기한": "거래 전(사전)", "서류": list(_DOCS)}
     # 누적 투자금액 미화 50만불 이내: 사후보고를 '할 수 있다'(선택) — 기본 답은 사전신고로 두고 선택지를 따로 표시
     if event in _SMALL_EVENTS and cumulative_usd <= 500_000 and R["small"]:
         n = 1 if R["small"] == "1개월" else 3
-        out["사후보고_가능"] = {"기한": _fmt(add_months(event_date, n)),
+        out["사후보고_가능"] = {"기한": _fmt(after_months(event_date, n)),
                            "기준": f"{'투자금 지급일' if n == 1 else '거래가 있은 날'}부터 {n}개월 이내",
                            "근거": f"누적 투자금액 미화 50만불 이내 — {'제9-5조① 단서(2023.7.3.까지 1개월)' if n == 1 else '제9-5조② 제3호(2023.7.4.~2025.2.9. 3개월)'}"}
     if event == "지분양수" and counterparty_resident:
@@ -123,7 +123,7 @@ def _aftercare_schedule(event: str, event_date: date, paid_in: bool,
     if paid_in and fdi and event in {"신설출자", "증액출자", "지분양수", "유보금증자", "금전대여"}:
         sched.append({
             "보고서": "외화증권취득보고서",
-            "기한": _fmt(add_months(event_date, 6)),
+            "기한": _fmt(after_months(event_date, 6)),
             "근거": "제9-9조① 제1호",
         })
 
@@ -169,7 +169,7 @@ def _aftercare_schedule(event: str, event_date: date, paid_in: bool,
         if R["change"] == "회계기간 후 5월":
             sched.append({"보고서": "신고 내용 변경 보고서", "기한": _fmt(month_end_plus(fiscal_year_end, 5)), "근거": "제9-9조① 제8호"})
         elif R["change"] == "3개월":
-            sched.append({"보고서": "신고 내용 변경 보고", "기한": _fmt(add_months(event_date, 3)), "근거": "제9-5조②(2018.1.1.~2023.7.3.)"})
+            sched.append({"보고서": "신고 내용 변경 보고", "기한": _fmt(after_months(event_date, 3)), "근거": "제9-5조②(2018.1.1.~2023.7.3.)"})
         else:
             sched.append({"보고서": "변경신고", "기한": "변경 전(사전)", "근거": "제9-5조②(2017.12.31.까지)",
                           "비고": "상호·대표자·소재지 변경, 자회사·손자회사 지분율 변경 등 일부 사유는 변경사유 발생 후 3개월 이내 사후보고"})
@@ -177,7 +177,7 @@ def _aftercare_schedule(event: str, event_date: date, paid_in: bool,
     # 다른 거주자에게 지분 매각: 2018.1.1. 즉시 → 2021.6.18. 7영업일 → 2022.1.3. 3개월(2023.7.4.부터 제9-9조①9호)
     if event == "지분매각" and counterparty_resident:
         if R["sale"] == "3개월":
-            sched.append({"보고서": "지분매각보고", "기한": _fmt(add_months(event_date, 3)), "근거": R["sale_basis"]})
+            sched.append({"보고서": "지분매각보고", "기한": _fmt(after_months(event_date, 3)), "근거": R["sale_basis"]})
         elif R["sale"] in ("즉시", "7영업일"):
             sched.append({"보고서": "지분매각보고", "기한": "즉시" if R["sale"] == "즉시" else "7영업일 이내", "근거": "제9-5조② 단서"})
         else:
