@@ -386,7 +386,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and interest</b> (23)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and interest</b> (24)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -413,6 +413,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `vat_supply_timing` | supply timing |
 | `amended_return_timing_compare` | Amended or late return timing table: reduced filing penalty, late payment penalty and relief cut-off dates per filing date |
 | `nofiling_penalty` | No-filing penalty tax with revenue-based floor, zero-rated base add-on and late-filing reduction |
+| `refund_claim_benefit` | Refund claim benefit sheet: deadline check, refund of tax, refund interest and linked local income tax refund |
 
 </details>
 <details>
