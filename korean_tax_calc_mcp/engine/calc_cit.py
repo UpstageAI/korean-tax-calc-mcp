@@ -1406,7 +1406,9 @@ def late_payment_penalty(tax, due, until, notice=False, pre2020=None):
       2020.1.1. 전 성립분: 구 제47조의4①1호 "납부기한의 다음 날부터 자진납부일 또는 납세고지일까지" — 끝날 포함(법률 제16097호 부칙 제11조).
       2020.1.1. 이후 성립분: 제47조의4①1호(법률 제16097호) "법정납부기한의 다음 날부터 납부일까지의 기간(납세고지일부터 납세고지서에 따른
         납부기한까지의 기간은 제외)" — 납부고지(notice=True)면 고지일 제외, 자진납부면 납부일 포함.
-      until이 2026.7.1. 이후(법률 제21212호): "납부고지일(납부고지일 전에 납부한 경우에는 그 납부일)의 전날까지" — 끝날 제외."""
+      until이 2026.7.1. 이후(법률 제21212호): "납부고지일(납부고지일 전에 납부한 경우에는 그 납부일)의 전날까지" — 끝날 제외.
+      법정납부기한이 2027.1.1. 이후(법률 제22143호, 부칙 제5조①): "납부고지일의 전날(납부고지일 전에 납부한 경우에는 그 납부일)까지"
+        — 자진납부는 납부일 포함, 납부고지는 고지일 전날까지."""
     from datetime import date as _d, timedelta
     from .calc_vat import late_payment_rate_segments
     d0, b = _d.fromisoformat(due), _d.fromisoformat(until)
@@ -1416,7 +1418,10 @@ def late_payment_penalty(tax, due, until, notice=False, pre2020=None):
         pre2020 = d0 < _d(2020, 1, 1)
     a = d0 + timedelta(days=1)
     days = max(0, (b - a).days + 1)
-    if not pre2020 and (b >= _d(2026, 7, 1) or notice):
+    if d0 >= _d(2027, 1, 1):
+        if notice:
+            days = max(0, days - 1)
+    elif not pre2020 and (b >= _d(2026, 7, 1) or notice):
         days = max(0, days - 1)
     seg = late_payment_rate_segments(a.isoformat(), days) if days else []
     n = {r: k for k, r in seg}

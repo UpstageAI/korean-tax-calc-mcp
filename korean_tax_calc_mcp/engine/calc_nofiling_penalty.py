@@ -5,9 +5,11 @@
   2019.12.31. 개정으로 '국제거래'가 '역외거래'로 바뀌었고, 제3항제1호(전자적 용역 공급자 제외)는 2020.12.22. 삭제됐다.
 - 제48조제2항제2호: 2020-01-01 시행본부터 50%·30%·20%(1·3·6개월)이고 그 전은 50%·20%(1·6개월)였다. 2019.12.31. 개정 부칙의
   적용례는 대조하지 않았으므로, 법정신고기한과 기한 후 신고일이 모두 2020-01-01 이후인 경우만 감면을 계산한다.
+- 법률 제22143호(2026.12.22. 공포, 2027-01-01 시행): 제48조제2항제2호에 '1주일 이내 75%'(가목)가 생기고 나머지가 한 목씩 밀렸다
+  (나목 1개월 50%·다목 3개월 30%·라목 6개월 20%). 부칙 제6조 — 시행 이후 기한 후 신고를 하는 경우부터 적용. 제47조의2는 그대로.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from .calc_deadline import after_months
 
@@ -19,6 +21,15 @@ E_SERVICE_EXCLUSION_UNTIL = date(2020, 12, 22)  # 제47조의2제3항제1호 삭
 VERIFIED_ON = date(2026, 12, 24)
 RATES = {"일반": (20, 7), "부정행위": (40, 14), "역외_부정행위": (60, 14)}  # (세액 대비 %, 수입금액 대비 1만분율)
 LATE_RELIEF = ((1, 50, "가목"), (3, 30, "나목"), (6, 20, "다목"))
+# 법률 제22143호 — 기한 후 신고일이 2027-01-01 이후인 경우(부칙 제6조). 첫 칸은 1주일.
+RELIEF_2027_FROM = date(2027, 1, 1)
+LATE_RELIEF_2027 = (("1주일", 75, "가목"), (1, 50, "나목"), (3, 30, "다목"), (6, 20, "라목"))
+
+
+def late_relief_table(due, filed_on):
+    """기한 후 신고 감면 구간 [(그 구간의 마지막 날, 감면율 %, 목)] — 신고일이 2027-01-01 이후면 개정 구간."""
+    table = LATE_RELIEF_2027 if filed_on >= RELIEF_2027_FROM else LATE_RELIEF
+    return [(due + timedelta(days=7) if span == "1주일" else after_months(due, span), rate, item) for span, rate, item in table]
 EXCLUSIONS = (
     "부가가치세법 제69조에 따라 납부의무가 면제되면 적용하지 않음(제47조의2제3항제2호)",
     "부가가치세법 제45조제3항 단서의 대손세액 상당 부분은 제외(제4항)",
@@ -92,13 +103,13 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
                               "개정 감면율 중 무엇이 적용되는지 부칙을 대조하지 않음. 감면 전 금액만 계산",
                               "근거": "국세기본법 제48조제2항제2호(2019.12.31. 개정 전후 시행본과 부칙을 조문에서 확인)"})
         else:
-            for months, rate, item in LATE_RELIEF:
-                if late_filed_on <= after_months(due, months):
+            for last_day, rate, item in late_relief_table(due, late_filed_on):
+                if late_filed_on <= last_day:
                     relief = before * rate // 100
                     penalty = before - relief
                     result.update({"감면전_가산세": before, "감면율": f"{rate}%", "감면액": relief})
                     steps.append(f"기한 후 신고 감면 {rate}%({item}) {relief:,}원 → {penalty:,}원")
-                    basis.append(f"제48조제2항제2호{item}")
+                    basis.append(f"제48조제2항제2호{item}" + ("(법률 제22143호, 부칙 제6조)" if late_filed_on >= RELIEF_2027_FROM else ""))
                     break
             else:
                 judgments.append({"항목": "기한 후 신고 감면", "결론": "법정신고기한이 지난 뒤 6개월을 넘겨 감면 없음",
