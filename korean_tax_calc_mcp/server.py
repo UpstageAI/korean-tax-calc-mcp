@@ -275,6 +275,27 @@ def _cit_2027(articles, decree=None):
     if decree:
         out.append(f"법인세법 시행령 {decree} — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {_V27.VERIFIED_ON_TEXT})")
     return out + [_V27.LIMIT]
+_CIT_RULE_2027 = ("법인세법 시행규칙 {0} — 2027.1.1. 시행본의 조문·별표가 대조일 현재 시행본(2026.12.24.)과 같음"
+                  "(달라진 것은 가상자산 거래 서식 2종뿐. 대조일 " + _V27.VERIFIED_ON_TEXT + ")")
+
+
+def _open_2027(articles, decree=None, rule=None):
+    """2027 사업연도 정상 결과에 대조 기록을 붙인다 — 쓰는 조문이 2027.1.1. 시행본에서 그대로인 것을 읽고 확인한 법인세 세무조정 도구만."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrap(*args, **kwargs):
+            r = fn(*args, **kwargs)
+            year = kwargs.get("year", args[0] if args else None)
+            if year == 2027 and isinstance(r, dict) and "error" not in r:
+                rec = _cit_2027(articles, decree)
+                if rule:
+                    rec.insert(len(rec) - 1, _CIT_RULE_2027.format(rule))
+                r = {**r, "대조": rec}
+            return r
+        return wrap
+    return deco
+
+
 WON = Annotated[int, Field(description="금액(원)", ge=0)]
 
 
@@ -3869,12 +3890,13 @@ def _thin_cap_issues_with_loans(issues: list) -> list:
 
 @mcp.tool(annotations=CALC)
 @_guard
-def missing_receipt_disallowance(year: YEAR, items: Annotated[list[ReceiptItem], Field(description="[{amount: 1회 지출액(원), qualified: 적격증빙 여부, congratulatory: 경조금 여부, spent_on?: 지출일 YYYY-MM-DD}]")],
+@_open_2027("제25조제2항(적격증빙 없는 기업업무추진비)", "제41조제1항")
+def missing_receipt_disallowance(year: YEAR_TO_2027, items: Annotated[list[ReceiptItem], Field(description="[{amount: 1회 지출액(원), qualified: 적격증빙 여부, congratulatory: 경조금 여부, spent_on?: 지출일 YYYY-MM-DD}]")],
                                  fy_start: Annotated[str | None, Field(description=_FY_START_DESC)] = None,
                                  fy_end: Annotated[str | None, Field(description=_FY_END_DESC)] = None) -> dict:
     """Missing qualified receipts: non-deductible entertainment expenses without valid evidence (적격증빙 미수취).
     적격증빙 미수취 기업업무추진비 손금불산입(건당 3만 원(2020.12.31. 이전 지출분 1만 원), 경조금 20만 원 초과 + 적격증빙 없음). 언제: 접대비 등을 지출했는데 적격증빙을 받지 못한 건이 있으면 손금불산입액을 구한다.
-입력: 사업연도(2016~2026, 개시일이 속하는 해) → year, 지출 건 목록 [{amount: 1회 지출액(원), qualified: 적격증빙 여부, congratulatory: 경조금 여부, spent_on?: 지출일}] → items, 사업연도 개시일·종료일 → fy_start·fy_end(선택).
+입력: 사업연도(2016~2027, 개시일이 속하는 해) → year, 지출 건 목록 [{amount: 1회 지출액(원), qualified: 적격증빙 여부, congratulatory: 경조금 여부, spent_on?: 지출일}] → items, 사업연도 개시일·종료일 → fy_start·fy_end(선택).
 기준일: 기준금액은 지출일로 고름(시행령 제41조제1항, 대통령령 제31443호 부칙 제9조·제19조 — 2021.1.1. 이후 지출분부터 3만 원). spent_on이 없으면 사업연도 표(개시연도)로 고르고,
   사업연도가 2021.1.1.을 걸치거나(fy_start·fy_end) 2020 사업연도인데 결론이 갈리는 금액이면 주의를 붙임.
 결과: 손금불산입 합계액, 근거(법인세법 제25조제2항, 시행령 제41조제1항). 적격증빙 미수취 기업업무추진비 손금불산입."""
@@ -5363,7 +5385,8 @@ _BAD_DEBT_WRITEOFFS_DESC = (
 
 @mcp.tool(annotations=CALC)
 @_guard
-def bad_debt_adjustment(year: YEAR, sme: Annotated[bool, Field(description="중소기업 여부")],
+@_open_2027("제19조의2(대손금)·제34조(대손충당금)", "제19조의2·제61조")
+def bad_debt_adjustment(year: YEAR_TO_2027, sme: Annotated[bool, Field(description="중소기업 여부")],
                         book: Annotated[dict, Field(description='장부상 대손충당금 {opening: 기초, offset: 당기상계, provision: 당기설정, closing: 기말, reversal?: 회사 환입액}(원)')],
                         receivables_prev_end_book: WON,
                         receivables_end_book: WON,
@@ -5376,7 +5399,7 @@ def bad_debt_adjustment(year: YEAR, sme: Annotated[bool, Field(description="중�
                         fy_end: Annotated[str | None, Field(description="사업연도 종료일 YYYY-MM-DD(선택, 생략하면 역년) — 화해·확정판결 확정일이 이 사업연도 안인지 판정")] = None) -> dict:
     """Corporate bad debt tax adjustment for bad debts and bad debt allowance (대손금 세무조정).
     언제: 법인세 신고에서 대손금 인정액과 대손충당금 한도초과액을 함께 조정할 때.
-    입력: 2016~2026년 사업연도. 장부상 채권과 설정 제외 채권을 전기말·당기말로 구분하고, 대손 사유와 발생·확정 시점을 넣는다. 보증채무의 예외 요건은 확인한 값만 입력한다."""
+    입력: 2016~2027년 사업연도. 장부상 채권과 설정 제외 채권을 전기말·당기말로 구분하고, 대손 사유와 발생·확정 시점을 넣는다. 보증채무의 예외 요건은 확인한 값만 입력한다."""
 
     원래_종류 = [(w or {}).get("kind") if isinstance(w, dict) else None for w in (writeoffs or [])]   # 별칭(파산 등)을 표시용으로 보관
     화해_주의: list[str] = []
@@ -8684,8 +8707,9 @@ def bundled_supply_split(total_price: WON,
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027("제23조(감가상각비)", "제24조·제26조~제32조", "제12조~제15조·별표 2~6(내용연수·상각률)")
 def depreciation_adjustment(
-    year: YEAR,
+    year: YEAR_TO_2027,
     method: Annotated[Literal["정액법", "정률법", "생산량비례법", "무신고"], Field(description="신고한 상각방법. 신고하지 않았으면 '무신고'(asset_class로 법정 방법 결정)")],
     acquisition_cost: Annotated[int, Field(description="기말 재무상태표상 취득가액(원, 자산으로 처리한 자본적 지출 포함)", ge=0)],
     booked_depreciation: Annotated[int, Field(description="당기 손익계산서 감가상각비(회사계상, 원)", ge=0)],
@@ -8712,7 +8736,7 @@ def depreciation_adjustment(
 ) -> dict:
     """Corporate tax depreciation adjustment: depreciation limit vs book depreciation per asset (감가상각 시부인).
     언제: 법인 자산별 감가상각 시부인·부인액 추인·의제상각을 계산하거나 수선비를 역산할 때.
-    입력: 2016~2026년 12개월 사업연도 기준. 방법·내용연수 변경은 승인 여부와 변경 후 값을 입력한다. 기타무형자산은 2025.2.28.이 속하는 사업연도부터, 무신고 기중 취득 월할은 제외한다. 수선비 역산은 직전 장부가액이 필요하다."""
+    입력: 2016~2027년 12개월 사업연도 기준. 방법·내용연수 변경은 승인 여부와 변경 후 값을 입력한다. 기타무형자산은 2025.2.28.이 속하는 사업연도부터, 무신고 기중 취득 월할은 제외한다. 수선비 역산은 직전 장부가액이 필요하다."""
     if observed_disallowed is not None:
         if (
             method == "생산량비례법"
@@ -8889,8 +8913,9 @@ def depreciation_adjustment(
 # 본문은 tools_cit.py
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027("제33조(퇴직급여충당금)", "제44조의2·제60조", "제31조")
 def retirement_allowance_adjustment(
-    year: YEAR,
+    year: YEAR_TO_2027,
     allowance: Annotated[dict, Field(description="장부상 퇴직급여충당금(원) {opening: 기초, closing: 기말, provision?: 당기 설정(손비 계상), paid_cash?: 회사가 직접 지급하고 충당금과 상계, paid_pension?: 퇴직연금운용자산에서 지급하고 충당금과 상계, other_increase?: 합병·사업양수 승계 등 설정 아닌 증가, dc_conversion?: 확정기여형 전환자의 설정 전 계상 충당금 {prior_estimate_total, prior_estimate_dc} 또는 {amount}, 선택 related_disallowed·paid} — 생략 키는 0, 기초+증가−감소=기말이어야 함")],
     prior_disallowed: Annotated[int, Field(description="기초 퇴직급여충당금 부인누계(유보 잔액, 원)", ge=0)],
     estimate: Annotated[dict | None, Field(description="기말 퇴직급여추계액(원) {lump_sum: 일시퇴직기준, actuarial?: 보험수리기준(영 제44조의2제4항제1호의2 금액)} — 설정액이나 퇴직연금이 있으면 필수")] = None,
@@ -8901,7 +8926,7 @@ def retirement_allowance_adjustment(
 ) -> dict:
     """Retirement allowance reserve and defined benefit pension tax adjustment (퇴직급여충당금).
     언제: 법인의 퇴직급여충당금과 확정급여형 퇴직연금 부담금 손금산입 한도를 조정할 때.
-    입력: 2016~2026년. 연금운용자산 지급분은 book_paid와 paid_pension으로 나눈다. 확정기여형 전환(시행규칙 제31조제2항)은 allowance.dc_conversion에 전환자·전체 추계액과 상계액을 넣는다."""
+    입력: 2016~2027년. 연금운용자산 지급분은 book_paid와 paid_pension으로 나눈다. 확정기여형 전환(시행규칙 제31조제2항)은 allowance.dc_conversion에 전환자·전체 추계액과 상계액을 넣는다."""
     _e = _neg_err(*[(f"pension.{_k}", pension.get(_k), "퇴직연금 금액") for _k in ("asset_closing", "asset_opening", "deposited", "prior_deducted",
                                                                               "book_paid", "book_provision", "dc_transferred_allowance")]
                   if isinstance(pension, dict) else [])
@@ -9921,8 +9946,9 @@ def inheritance_gift_valuation(
 # ── 수입배당금 익금불산입 ──────────────────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027("제18조의2(내국법인 수입배당금액 익금불산입)", "제17조의2")
 def dividend_received_deduction(
-    year: YEAR,
+    year: YEAR_TO_2027,
     investees: Annotated[list, Field(description="[{name, listed?, ratio|shares|lots, dividend, book_value_jeoksu?, exclusion?}]")],
     interest_paid: WON = 0,
     interest_excluded: WON = 0,
@@ -10883,8 +10909,9 @@ def disaster_loss_credit(
 # ── 일시상각충당금·압축기장충당금 ──────────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027("제36조·제37조·제38조(국고보조금·공사부담금·보험차익)", "제64조·제65조·제66조·제98조제2항")
 def asset_grant_reserve(
-    year: YEAR,
+    year: YEAR_TO_2027,
     kind: Annotated[Literal["국고보조금", "공사부담금", "보험차익"], Field(description="재원 구분")],
     received: Annotated[int, Field(description="수령액(금전·현물 가액)")],
     assets: Annotated[list, Field(description="[{asset, cost, used?(그 자산에 쓴 보조금·공사부담금·보험차익 금액, 원), depreciable, depreciation_this_year(그해 세무상 손금으로 인정되는 감가상각비 — 회사계상액이 상각범위액을 넘으면 상각범위액, depreciation_adjustment로 먼저 계산), disposed?, disposed_ratio?, book_provision?, book_reversal?}]")],
@@ -10911,8 +10938,9 @@ def asset_grant_reserve(
 # ── 재고자산 평가 세무조정 ──────────────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027("제42조(자산·부채의 평가)", "제73조·제74조")
 def inventory_valuation_adjustment(
-    year: YEAR,
+    year: YEAR_TO_2027,
     items: Annotated[list, Field(description="재고자산 구분별 목록 (1개 이상). 각 항목: category, reported_method, used_method, book_value, valuations, change_report(선택), reported_lcm/used_lcm·name·prior_adjustment(선택)")],
     fy_start: Annotated[str | None, Field(description="사업연도 개시일(YYYY-MM-DD). 생략 시 year-01-01")] = None,
     fy_end: Annotated[str | None, Field(description="사업연도 종료일(YYYY-MM-DD). 생략 시 year-12-31")] = None,
@@ -10922,7 +10950,7 @@ def inventory_valuation_adjustment(
     재고자산 평가 세무조정(세법상 평가방법 결정·평가차 유보). 언제: 법인세 세무조정에서 재고자산 기말평가액과 장부가액 차이를 유보로 조정할 때.
 
 입력:
-  year — 사업연도 개시 연도(2016~2026)
+  year — 사업연도 개시 연도(2016~2027)
   fy_start/fy_end — 사업연도 개시일·종료일(YYYY-MM-DD). 생략 시 year-01-01/year-12-31
   new_corp — 설립(수익사업 개시) 첫 사업연도인지 (최초 신고기한: 종료일 달 말일 + 3개월)
   items — [{category: '제품·상품'|'반제품·재공품'|'원재료'|'저장품'|'매매목적부동산',
