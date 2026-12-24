@@ -1514,13 +1514,13 @@ def _신고납부기한(지급일):
 
 def vat_reverse_charge(year, items, taxable_supply=None, exempt_supply=None):
     """국외사업자 용역등 대리납부(부가가치세법 제52조제1항·제2항, 시행령 제95조제1항·제2항).
-    year: 사업연도·귀속연도(2016~2026). items: [{이름, 공급자, 대가, 지급일, 용도, ...}].
+    year: 사업연도·귀속연도(2016~2027). items: [{이름, 공급자, 대가, 지급일, 용도, ...}].
     taxable_supply·exempt_supply: 용도 '공통' 안분용 과세기간 공급가액.
     반환: {대리납부세액_합계, 항목별: [{이름, 대상, 사유, 과세표준, 세액, 기한_법정, 기한_적용}], 판단, 주의, 근거}"""
     from .exact import trunc_won as _trunc
 
-    if not (2016 <= year <= 2026):
-        raise ValueError(f"year={year} — 2016~2026 필요")
+    if not (2016 <= year <= 2027):      # 2027: 제52조·영 제95조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
+        raise ValueError(f"year={year} — 2016~2027 필요")
 
     결과_항목별 = []
     합계 = 0
