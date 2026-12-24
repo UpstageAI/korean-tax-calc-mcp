@@ -4436,8 +4436,18 @@ def _simplified_annualize(supply, year, business_start=None, closed_on=None):
         months += 1
     return int(supply * 12 // months), months
 
+_VAT_RETURN_2027 = [
+    _V27.same("부가가치세법", "제30조·제36조·제37조·제38조·제39조·제45조·제48조·제49조·제60조·제61조·제63조·제65조·제66조·제67조·제68조의2·제69조"),
+    "부가가치세법 제46조제1항제3호 — 신용카드매출전표 등 발행세액공제 1.3퍼센트·연 1천만원 기한이 2027.12.31.까지로 연장(법률 제22149호 2026.12.22. 공포, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    _V27.no_pending("부가가치세법 시행령", "제89조·제109조·제111조·제114조"),
+    "조세특례제한법 제104조의8제2항(전자신고 세액공제)·시행령 제104조의5 — 2027.1.1. 시행본이 2026 시행본과 같음(제104조의8제5항·제6항 전자송달 공제만 삭제, 법률 제22152호, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "신고서 서식(부가가치세법 시행규칙 별지 서식)은 대조일 현재 시행본 기준 — 2027년 서식 개정은 공포 뒤 확인",
+]
+
+
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_VAT_RETURN_2027)
 def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="공급대가(부가세 포함, 원)")] = 0,
                             value_added_rate: Annotated[float, Field(description="업종별 부가가치율(소수, 예: 0.15 = 15%, 0 초과 1 미만)")] = 0.15,
                             invoice_purchase_incl_vat: Annotated[int, Field(description="세금계산서 등 수취 매입 공급대가(원)")] = 0,
@@ -4446,7 +4456,7 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
                             no_invoice_purchase_incl_vat: Annotated[int, Field(description="세금계산서 발급 의무자로부터 미수취한 매입 공급대가(원)")] = 0,
                             prior_year_supply_incl_vat: Annotated[int, Field(description="직전 연도 공급대가(원) — 납부의무 면제 판정 참조")] = 0,
                             prepaid_tax: Annotated[int, Field(description="예정부과 고지·예정신고 납부·수시부과세액(원) — 제67조2항에 따라 차가감 납부세액에서 공제, 음수면 환급세액")] = 0,
-                            year: Annotated[int, Field(description="적용 연도(2016~2026)")] = 2026,
+                            year: Annotated[int, Field(description="적용 연도(2016~2027)")] = 2026,
                             business_start: Annotated[str | None, Field(description="사업 개시일(YYYY-MM-DD) — 제69조3항 12개월 환산 면제 판정에 사용")] = None,
                             closed_on: Annotated[str | None, Field(description="휴업·폐업·유형전환일(YYYY-MM-DD) — 제69조3항 12개월 환산 면제 판정에 사용")] = None,
                             industries: Annotated[list | None, Field(description="겸영 업종 목록 [{value_added_rate, supply_incl_vat}] — 제63조2항 후문, 공급대가·부가가치율 대신 업종별로 납부세액 계산")] = None,
@@ -4460,7 +4470,7 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
                             e_invoice_credit_used: Annotated[int, Field(ge=0, description="해당 발급 연도에 이미 적용받은 전자세금계산서 발급세액공제액(원)")] = 0) -> dict:
     """VAT simplified taxpayer VAT payable step by step, incl. exemption from payment (간이과세자 납부세액).
     언제: 간이과세자의 업종별 공급대가·부가가치율에서 납부세액과 납부의무 면제를 계산할 때.
-    입력: 2016~2026년. 공급대가는 부가세 포함, 겸영은 industries와 공급대가 합계 중 하나만 넣는다. 2021년은 7.1. 전후 업종과 매입·카드 발급분을 나누고 개업·휴폐업일을 명시한다."""
+    입력: 2016~2027년. 공급대가는 부가세 포함, 겸영은 industries와 공급대가 합계 중 하나만 넣는다. 2021년은 7.1. 전후 업종과 매입·카드 발급분을 나누고 개업·휴폐업일을 명시한다."""
     _e = _neg_err(("supply_incl_vat", supply_incl_vat, "공급대가"), ("invoice_purchase_incl_vat", invoice_purchase_incl_vat, "세금계산서 등 수취 매입 공급대가"),
                   ("mileage_supply_incl_vat", mileage_supply_incl_vat, "마일리지 결제분 공급대가"),
                   ("card_cash_receipt_supply_incl_vat", card_cash_receipt_supply_incl_vat, "카드·현금영수증 발급분 공급대가"),
@@ -4476,7 +4486,7 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
 
     # ── 2021.7.1. 전후 구분(법률 제17653호 부칙 제8조·제10조·제12조: 2021.7.1. 전에 공급하거나 공급받은 분은 종전 규정) ──
     try:
-        _chk.supported_year("year", year)
+        _chk.supported_year("year", year, max_year=2027)
     except ValueError as _e:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(_e)]}
     _splits = {"invoice_purchase": (invoice_purchase_incl_vat, invoice_purchase_before_202107),
@@ -7808,7 +7818,8 @@ def _attach_vat_filing(result, filing):
 @mcp.tool(annotations=CALC)
 @_omit_missing_filing
 @_guard
-def simplified_vat_return(year: YEAR,
+@_open_2027(records=_VAT_RETURN_2027)
+def simplified_vat_return(year: YEAR_TO_2027,
                          business_type: Annotated[str, Field(description="업종 — 어휘 간이과세자_납부세액.적용[].판단.부가가치율 키(소매업·음식점업·제조업·숙박업·건설업·부동산임대업·그 밖의 서비스업 등)")],
                          prior_year_supplies: Annotated[int | None, Field(description="직전연도 공급대가 합계(원) — 세금계산서 미수취 가산세 판정에만 씀. 미수취 매입이 없으면 생략 가능")] = None,
                          bad_debt_confirmed: Annotated[int, Field(description="대손 확정액(기본 0, 납부세액에 영향 없음 — 판단에 명시)")] = 0,
@@ -7825,7 +7836,7 @@ def simplified_vat_return(year: YEAR,
                          e_filing_source: Annotated[str | None, Field(description="직접 전자신고 여부의 출처 위치(접수증·신고자료 쪽 등). 출처만 주면 여부는 미확인")] = None) -> dict:
     """VAT simplified taxpayer final VAT return net tax payable (간이과세자 확정신고).
     언제: 간이과세자 확정신고의 차가감 납부세액을 매출·매입 원장에서 구할 때.
-    입력: year(2016~2026), business_type, ledger, prior_year_supplies, bad_debt_confirmed, prepaid_assessed. 개업·휴폐업은 business_start·closed_on. 2021년 원장 각 행에 반기 또는 공급일을 적고 종전 업종은 business_type_before_202107, 과세유흥장소는 entertainment_venue에 넣는다. 전자 공제는 e_filing·e_filing_source·filed_on·e_invoice_count·e_invoice_credit_used로 구분한다."""
+    입력: year(2016~2027), business_type, ledger, prior_year_supplies, bad_debt_confirmed, prepaid_assessed. 개업·휴폐업은 business_start·closed_on. 2021년 원장 각 행에 반기 또는 공급일을 적고 종전 업종은 business_type_before_202107, 과세유흥장소는 entertainment_venue에 넣는다. 전자 공제는 e_filing·e_filing_source·filed_on·e_invoice_count·e_invoice_credit_used로 구분한다."""
 
     from .engine.calc_vat import (
         SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, default_filed_on, simplified_electronic_credits,
@@ -8178,8 +8189,9 @@ def vat_inventory_input_credit(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_VAT_RETURN_2027)
 def vat_return_general(
-    year: YEAR,
+    year: YEAR_TO_2027,
     period: Annotated[Literal["1", "2"], Field(description="과세기간('1'=제1기, '2'=제2기)")],
     kind: Annotated[Literal["확정", "예정"], Field(description="확정신고/예정신고")] = "확정",
     sales_invoice: Annotated[int, Field(description="세금계산서 발급분 공급가액(원) — 매출처별 세금계산서합계표 합계")] = 0,
@@ -8218,7 +8230,7 @@ def vat_return_general(
 ) -> dict:
     """General taxpayer VAT return aggregation up to net payable or refundable tax (일반과세자 부가가치세 신고서).
     언제: 일반과세자 부가가치세 예정·확정신고에서 별지 제21호서식의 납부·환급세액을 집계할 때.
-    입력: 2016~2026년 기별 매출·매입과 공제·가산세를 입력한다. ledger에 넣은 금액을 개별 칸에 중복 입력하지 않는다. 전자신고 공제는 실제 신고일 기준이며 예정신고는 0이다."""
+    입력: 2016~2027년 기별 매출·매입과 공제·가산세를 입력한다. ledger에 넣은 금액을 개별 칸에 중복 입력하지 않는다. 전자신고 공제는 실제 신고일 기준이며 예정신고는 0이다."""
     from .engine.calc_vat import vat_return_general as _eng, validate_ledger_entries, e_filing_credit_amount, default_filed_on  # 엔진이 ledger를 집계하므로 서버는 검사만
 
     # ledger 검사(먼저) + scalar 중복 검사
