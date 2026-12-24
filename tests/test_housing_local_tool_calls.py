@@ -112,7 +112,7 @@ def test_local_rounding_after_prepayment(call):
 
 
 @pytest.mark.parametrize("fields", [
-    {"year": 2020}, {"year": 2027}, {"income_type": "양도소득"},
+    {"year": 2020}, {"year": 2028}, {"income_type": "양도소득"},
     {"tax_base": None}, {"prepayments": [{"year": 2024, "kind": "수시부과", "amount": 500}]},
     {"prepayments": [{"year": 2025, "kind": "특별징수", "amount": 5.5}]},
 ])
