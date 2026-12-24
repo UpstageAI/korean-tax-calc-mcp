@@ -105,7 +105,7 @@ flowchart LR
 {"command": "uvx", "args": ["korean-tax-calc-mcp", "--tool-profile", "full"]}
 ```
 
-프로필은 `default`(검색만)와 `full`(전체) 두 가지입니다.
+프로필은 `default`(검색만)와 `full`(전체) 두 가지입니다. 시작할 때 보일 묶음은 `--tool-profile` 인자 → 환경변수 `KTCM_TOOL_GROUPS`(묶음 이름을 쉼표로 구분) → `KTCM_TOOL_PROFILE` 순으로 먼저 지정한 값을 씁니다.
 
 **링크:** [English README](README-EN.md) · [사용 사례](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [소개 페이지](https://upstageai.github.io/korean-tax-mcp/) · [국영문 용어집](docs/glossary_ko_en.md) · [llms.txt](llms.txt) · [변경 이력](CHANGELOG.md) · 짝 서버 [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)(근거) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx)(공문서 HWPX)
 
