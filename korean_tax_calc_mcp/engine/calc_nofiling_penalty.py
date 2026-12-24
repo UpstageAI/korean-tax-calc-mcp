@@ -106,8 +106,8 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
             notes.append("예정·중간신고 무신고분을 확정신고기한까지 기한 후 신고한 경우의 50% 감면(제48조제2항제3호라목)은 따로 계산하지 않음")
     if kind == "역외_부정행위" and due < OFFSHORE_TERM_FROM:
         notes.append("2019.12.31. 개정 전 문언은 '국제거래에서 발생한 부정행위'(60%) — 역외거래와 범위가 같은지 당시 조문에서 확인")
-    if zero_rated_base is not None and due < E_SERVICE_EXCLUSION_UNTIL:
-        notes.append("2020.12.22. 전에는 부가가치세법 제53조의2에 따라 전자적 용역을 공급하는 자의 부가가치세에 무신고가산세를 적용하지 않았음(당시 제47조의2제3항제1호)")
+    if not books_or_corporation and due < E_SERVICE_EXCLUSION_UNTIL:
+        notes.append("부가가치세 무신고라면: 2020.12.22. 전에는 부가가치세법 제53조의2에 따라 전자적 용역을 공급하는 자의 부가가치세에 무신고가산세를 적용하지 않았음(당시 제47조의2제3항제1호)")
     if isinstance(due, date) and max(due, late_filed_on or due) > VERIFIED_ON:
         notes.append("조문 대조일(2026-12-24) 뒤의 날짜임 — 그 사이 개정 여부를 조문에서 확인")
     result = {"가산세": penalty, **result}

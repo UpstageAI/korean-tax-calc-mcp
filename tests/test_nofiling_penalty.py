@@ -91,9 +91,12 @@ def test_older_wording_notes():
     offshore = run(unfiled_tax=10_000_000, due="2019-05-31", kind="역외_부정행위")
     assert offshore["결과"]["가산세"] == 6_000_000
     assert any("국제거래" in note for note in offshore["주의"])
-    vat = run(unfiled_tax=1_000_000, due="2020-07-27", zero_rated_base=0)
-    assert any("전자적 용역" in note for note in vat["주의"])
-    assert not any("전자적 용역" in note for note in run(unfiled_tax=1_000_000, due="2021-01-25", zero_rated_base=0)["주의"])
+    has_note = lambda **kw: any("전자적 용역" in note for note in run(unfiled_tax=1_000_000, **kw)["주의"])
+    assert has_note(due="2020-07-27", zero_rated_base=0)
+    assert has_note(due="2020-07-27")                       # 영세율과세표준을 넣지 않은 부가가치세 무신고
+    assert has_note(due="2020-12-21") and not has_note(due="2020-12-22")
+    assert not has_note(due="2021-01-25", zero_rated_base=0)
+    assert not has_note(due="2020-06-01", books_or_corporation=True, revenue=1)   # 소득세·법인세 무신고
 
 
 @pytest.mark.parametrize("kw", [
