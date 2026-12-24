@@ -456,7 +456,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>지방세</b> (13)</summary>
+<summary><b>지방세</b> (14)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -472,6 +472,7 @@ flowchart LR
 | `local_tax_penalty` | 지방세 무신고·과소신고·납부지연 가산세와 기한 후 신고·수정신고 감면 |
 | `local_tax_refund_interest` | 지방세환급가산금 — 착오·이중납부, 경정·취소 환급의 납부일 다음 날부터 이율 구간별 계산, 불복 환급 지연 시 1.5배 |
 | `nonresidential_property_tax` | 일반 상가 건물분 및 토지 재산세(2026·2027년) — 시가표준액, 토지 과세 구분별 세율, 세부담상한 전후 본세 |
+| `vehicle_tax_prepaid_refund` | 자동차세 연납 환급 — 한꺼번에 낸 뒤 이전·말소 때 일할 환급액, 지방세환급가산금, 지급결정일 기준 합계 |
 | `vehicle_tax_proration` | 자동차세 일할 계산 — 신규·이전·말소 때 확인된 귀속기간과 기납부 본세로 부과액·추가납부액·환급액 정산 |
 
 </details>
