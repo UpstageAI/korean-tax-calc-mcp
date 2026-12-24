@@ -46,8 +46,8 @@ def _int(x, name, 문제, allow_none=False):
 def actual_dividend(year, actual_dividend, ledger, intermediate=None, entity="법인", cfc_name=None):
     """year = 실제 배당을 받은 과세연도. ledger = [{year: 배당간주 사업연도(익금 귀속), amount: 배당간주금액, used: 이미 실제 배당으로 소진한 금액}]."""
     문제 = []
-    if not isinstance(year, int) or not (2016 <= year <= 2026):
-        문제.append("year — 실제 배당을 받은 과세연도(2016~2026)")
+    if not isinstance(year, int) or isinstance(year, bool) or not (2016 <= year <= 2027):
+        문제.append("year — 실제 배당을 받은 과세연도(2016~2027)")
     d = _int(actual_dividend, "actual_dividend", 문제)
     if entity not in ("법인", "개인"):
         문제.append("entity — '법인' 또는 '개인'")
@@ -109,7 +109,10 @@ def actual_dividend(year, actual_dividend, ledger, intermediate=None, entity="�
         if year >= 2023 and entity == "법인":
             판단.append({"항목": "나머지 배당", "결론": f"나머지 {일반배당:,}원은 이번 익금불산입 대상이 아님. 배당간주로 과세된 유보소득에서 나온 부분이 아니라면 일반 수입배당금 — "
                                                   "다만 국제조세조정에 관한 법률 제27조제1항 각 호의 요건을 모두 갖춘 특정외국법인에서 받은 배당 중 대통령령으로 정하는 것은 법인세법 제18조의4④1호로 익금산입, "
-                                                  "배당간주 대상 유보소득의 실제 배당분은 제18조의4③로 95% 익금불산입을 적용하지 않음", "근거": "법인세법 제18조의4③④"})
+                                                  "배당간주 대상 유보소득의 실제 배당분은 제18조의4③로 95% 익금불산입을 적용하지 않음"
+                                                  + ("" if year < 2027 else ". 2027.1.1. 이후 받는 수입배당금액부터 완전 외국자회사가 완전 외국손자회사 주식 전부를 현물배당하는 경우의 "
+                                                     "100% 익금불산입(제18조의4⑤, 2026.12.22. 신설 — 법률 제22148호 부칙 제4조)이 생겼으나 이 도구는 판정하지 않음"),
+                       "근거": "법인세법 제18조의4③④"})
         else:
             판단.append({"항목": "나머지 배당", "결론": (f"나머지 {일반배당:,}원은 이번 익금불산입 대상이 아님 — 일반 수입배당금으로 과세(외국납부세액공제 등은 따로)" if entity == "법인"
                                                   else f"나머지 {일반배당:,}원은 배당소득에서 빼는 대상이 아님 — 배당소득으로 과세(외국납부세액공제 등은 따로)"),
@@ -128,8 +131,8 @@ def actual_dividend(year, actual_dividend, ledger, intermediate=None, entity="�
 def share_disposal(year, deemed_total, actual_paid, gain, entity="법인", sold_ratio=None, cfc_name=None):
     """양도한 주식에 대한 배당간주금액 합계(deemed_total)와 그 주식에 실제로 배당한 금액(actual_paid), 양도차익(gain, 음수면 차손)."""
     문제 = []
-    if not isinstance(year, int) or not (2016 <= year <= 2026):
-        문제.append("year — 양도한 과세연도(2016~2026)")
+    if not isinstance(year, int) or isinstance(year, bool) or not (2016 <= year <= 2027):
+        문제.append("year — 양도한 과세연도(2016~2027)")
     dt = _int(deemed_total, "deemed_total", 문제)
     ap = _int(actual_paid, "actual_paid", 문제)
     if isinstance(gain, bool) or not isinstance(gain, (int, float)):
@@ -167,4 +170,7 @@ def share_disposal(year, deemed_total, actual_paid, gain, entity="법인", sold_
         판단.append({"항목": "양도차익 한도", "결론": f"계산 금액 {차:,}원이 양도차익 {한도:,}원을 넘어 넘는 부분은 없는 것으로 봄", "근거": b["양도"]})
     주의 = ["양도한 주식분의 배당간주 유보 잔액 중 익금불산입하지 못한 부분(양도차익 한도 초과분)의 처리는 판정하지 않음",
           "세무조정의 △유보는 배당간주 때 둔 유보를 줄이는 처리 — 이 처분을 직접 다룬 해석례는 근거 없음(국세법령정보시스템 해석·판례 검색 '특정외국법인 배당간주 유보 소득처분' 등, 2026-11-14·11-15), 서면질의 필요. 가까운 회신: 국업46017-76(2000.2.10., 요지 — 실제 배당 전 주식을 매각해도 이미 과세된 간주배당분은 세무조정 없이 비망계정으로 관리)"]
+    if year >= 2027:
+        주의.append("주식을 그 주식을 발행한 특정외국법인에 넘기는 거래(자기주식등 취득)는 2027.1.1. 이후 취득분부터 받는 금액에서 취득가액을 뺀 금액이 의제배당"
+                   "(법인세법 제16조①1호의2·법률 제22148호 부칙 제2조, 소득세법 제17조②1호의2) — 이 도구는 양도로 보는 경우만 계산하며 그 구분은 판정하지 않음")
     return {"결과": 결과, "판단": 판단, "단계별_계산": 단계, "근거": b["양도"], "주의": 주의}
