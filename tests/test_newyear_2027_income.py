@@ -111,3 +111,9 @@ def test_income_tax_rate_table_2027_same_as_2026():
         assert "법률 제22151호" in text(r27["대조"]) and VERIFIED in text(r27["대조"]) and "대조" not in r26
     with pytest.raises(Exception):
         call("income_tax", {"base": 1, "year": 2028})
+
+
+def test_no_empty_judgement_key_is_added():
+    # 판단할 것이 없는 호출에는 빈 '판단' 칸을 만들지 않는다(2026년까지의 응답 모양 그대로)
+    for kind, year in (("사업", 2026), ("이자", 2026), ("배당", 2020), ("이자", 2027)):
+        assert "판단" not in _wh(kind, year)
