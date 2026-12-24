@@ -4468,7 +4468,7 @@ def vat_bad_debt_credit(bad_debt_incl_vat: Annotated[int, Field(description="대
                    "부가가치세법 제45조① — 대손 사유·확정일을 확인하지 않음 — reason·reason_date를 주면 공제 과세기간을 판정")
 
     from datetime import date, timedelta
-    from .engine.calc_deadline import add_months
+    from .engine.calc_deadline import after_months
 
     # 범위 밖·서로 맞지 않는 날짜(0.59.1): 신고 과세기간은 지원 범위(2016년) 이후 — 2026년 사유가 2027년에 확정되면 2027년 과세기간도 맞으므로 뒤쪽은 막지 않음.
     # 공급일은 대손 사유 발생일보다 앞(공급 전에는 그 공급대가 채권이 없음)
@@ -4484,7 +4484,8 @@ def vat_bad_debt_credit(bad_debt_incl_vat: Annotated[int, Field(description="대
     # 대손확정일 계산
     if reason == "부도":
         부도발생일 = date.fromisoformat(reason_date)
-        대손확정일 = add_months(부도발생일, 6) + timedelta(days=1)  # 6개월 이상 지난 다음 날(법인령 제19조의2①9호)
+        # 부도발생일 다음 날부터 센 6개월의 말일(민법 제157조·제160조)이 지난 다음 날(법인령 제19조의2①9호) — 6.30. 부도면 12.31. 만료, 다음 해 1.1.
+        대손확정일 = after_months(부도발생일, 6) + timedelta(days=1)
     else:
         대손확정일 = date.fromisoformat(reason_date)
 
@@ -12600,7 +12601,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "기부금": ["donation_limit"], "최저한세": ["minimum_tax", "minimum_tax_adjustment"], "외국납부세액": ["foreign_tax_credit"],
     "사실과 다른 회계처리": ["corporate_tax"], "재해손실": ["disaster_loss_credit"], "부당행위": ["unfair_transaction", "deemed_interest"], "특수관계": ["related_judge", "kinship_check"],
     "친족": ["kinship_check"], "일감몰아주기": ["tunnelling_gift_nts", "tunnelling_gift", "dominant_shareholder"],
-    "가산세": ["underreporting_penalty", "late_payment_penalty", "invoice_penalty", "nofiling_penalty"], "무신고": ["nofiling_penalty"], "기한후신고": ["nofiling_penalty"], "납부지연": ["late_payment_penalty"],
+    "가산세": ["underreporting_penalty", "late_payment_penalty", "invoice_penalty", "nofiling_penalty"], "무신고": ["nofiling_penalty"], "기한후신고": ["nofiling_penalty", "amended_return_timing_compare"], "수정신고": ["amended_return_timing_compare", "underreporting_penalty"], "수정신고 시점": ["amended_return_timing_compare"], "수정신고 시점 비교": ["amended_return_timing_compare"], "납부지연": ["late_payment_penalty"],
     "원천징수 납부지연": ["withholding_late_payment_penalty"], "원천징수 납부지연가산세": ["withholding_late_payment_penalty"],
     "원천징수 가산세": ["withholding_late_payment_penalty"], "원천징수납부 불성실": ["withholding_late_payment_penalty"],
     "원천세 가산세": ["withholding_late_payment_penalty"], "원천세 납부지연": ["withholding_late_payment_penalty"],
@@ -12622,7 +12623,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "초과인출금": ["excess_withdrawal_interest"], "가사관련경비": ["excess_withdrawal_interest"], "개인사업자 지급이자": ["excess_withdrawal_interest"], "부채 초과": ["excess_withdrawal_interest"],
     "적격합병": ["qualified_merger_asset_adjustment"], "자산조정계정": ["qualified_merger_asset_adjustment"], "합병 자산": ["qualified_merger_asset_adjustment"],
     "소급공제": ["loss_carryback_refund", "personal_loss_carryback_refund", "loss_carryback_reassessment"], "결손금 환급": ["loss_carryback_refund", "personal_loss_carryback_refund"], "결손금 소급": ["loss_carryback_refund", "personal_loss_carryback_refund"],
-    "개인 결손금 소급공제": ["personal_loss_carryback_refund"], "소급공제 경정": ["loss_carryback_reassessment"], "환급취소세액": ["loss_carryback_reassessment"],
+    "개인 결손금 소급공제": ["personal_loss_carryback_refund"], "소급공제 이월공제 비교": ["loss_carryback_vs_carryforward"], "결손금 유불리": ["loss_carryback_vs_carryforward"], "소급공제 유불리": ["loss_carryback_vs_carryforward"], "소급공제 경정": ["loss_carryback_reassessment"], "환급취소세액": ["loss_carryback_reassessment"],
     "이월결손금 추적": ["loss_carryforward_ledger"], "결손금 잔액": ["loss_carryforward_ledger"], "결손금 소멸": ["loss_carryforward_ledger"], "이월결손금": ["loss_carryforward_ledger", "loss_carryforward_limit"],
     "해외법인 청산": ["foreign_subsidiary_liquidation", "foreign_exchange_reporting"], "자회사 청산 손실": ["foreign_subsidiary_liquidation"], "투자주식 손실": ["foreign_subsidiary_liquidation"],
     "정상가격 범위": ["arm_length_range"], "사분위": ["arm_length_range"], "사분위 계산법": ["arm_length_range", "tp_comparable_screen"], "quartile": ["arm_length_range"], "이전가격 조정액": ["arm_length_range"], "비교대상 이익률": ["arm_length_range", "tp_comparable_screen"], "비교대상 선정": ["tp_comparable_screen"], "비교기업": ["kr_comparable_candidates", "tp_comparable_screen"], "국내 비교기업": ["kr_comparable_candidates", "kr_comparable_profile_compare"], "프로필 비교": ["kr_comparable_profile_compare"], "기능 자산 위험 비교": ["kr_comparable_profile_compare"], "비교가능성 비교": ["kr_comparable_profile_compare"], "후보 비교": ["kr_comparable_profile_compare"], "비교기업 후보": ["kr_comparable_candidates"], "업종 코드": ["ksic_lookup"], "산업분류": ["ksic_lookup"], "표준산업분류": ["ksic_lookup"], "업종코드 찾기": ["ksic_lookup"], "전자공시 재무": ["kr_comparable_candidates"], "공시 재무제표": ["kr_comparable_candidates"], "감사보고서 재무": ["kr_comparable_candidates"], "특정외국법인 배당": ["cfc_actual_dividend"], "배당간주 실제 배당": ["cfc_actual_dividend"], "특정외국법인 주식 양도": ["cfc_share_disposal"], "통고처분": ["tax_crime_settlement_amount"], "벌금상당액": ["tax_crime_settlement_amount"], "조세범칙": ["tax_crime_settlement_amount"], "스크리닝": ["tp_comparable_screen"], "탈락 사유": ["tp_comparable_screen"], "벤치마크": ["tp_comparable_screen"],

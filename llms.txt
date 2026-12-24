@@ -39,13 +39,13 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Deductibility limits (entertainment, donations, bad debts, business cars, depreciation, retirement allowances) | `entertainment_limit`, `entertainment_adjustment`, `donation_limit`, `bad_debt_allowance`, `bad_debt_adjustment`, `business_car_expense`, `depreciation_adjustment`, `retirement_allowance_adjustment` |
 | Related-party loans and unfair transactions | `deemed_interest`, `unfair_transaction`, `nonbusiness_interest_disallowance`, `related_judge` |
 | Tax credits and reductions (R&D, investment, employment, startup, SME) | `rnd_tax_credit`, `integrated_investment_credit`, `integrated_employment_credit`, `employment_increase_credit`, `startup_tax_reduction`, `sme_special_tax_reduction`, `sme_status` |
-| Loss carryforward / carryback | `loss_carryforward_limit`, `loss_carryforward_ledger`, `loss_carryback_refund`, `personal_loss_carryback_refund`, `loss_carryback_reassessment` |
+| Loss carryforward / carryback | `loss_carryforward_limit`, `loss_carryforward_ledger`, `loss_carryback_refund`, `personal_loss_carryback_refund`, `loss_carryback_reassessment`, `loss_carryback_vs_carryforward` |
 | Individual income tax, wage income, year-end settlement | `income_tax`, `wage_income_tax`, `earned_income_gross_pay`, `personal_deduction`, `special_tax_credit`, `child_tax_credit` |
 | Financial income, dividends received, deemed dividends | `financial_income_aggregate`, `dividend_tax_credit`, `dividend_received_deduction`, `deemed_dividend_bonus_shares`, `deemed_dividend_capital_reduction` |
 | VAT return items and the general VAT return | `vat_input_tax_deduction`, `common_input_tax`, `vat_supply_timing`, `vat_return_general`, `simplified_vat_return`, `vat_inventory_input_credit` |
 | Capital gains on real estate and shares | `capital_gains_income`, `capital_gains_tax`, `stock_capital_gains_tax`, `stock_major_shareholder` |
 | Inheritance and gift tax, valuation | `inheritance_tax`, `gift_tax`, `inheritance_gift_valuation`, `unlisted_stock_valuation` |
-| Penalties, assessment period, refund claim deadline | `underreporting_penalty`, `nofiling_penalty`, `late_payment_penalty`, `withholding_late_payment_penalty`, `invoice_penalty`, `assessment_limitation`, `refund_claim_deadline`, `refund_claim_benefit`, `national_tax_refund_interest` |
+| Penalties, assessment period, refund claim deadline | `underreporting_penalty`, `nofiling_penalty`, `amended_return_timing_compare`, `late_payment_penalty`, `withholding_late_payment_penalty`, `invoice_penalty`, `assessment_limitation`, `refund_claim_deadline`, `refund_claim_benefit`, `national_tax_refund_interest` |
 | Passenger vehicle ownership tax (2026–2027), including electric cars and 2026 prepayment discounts | `vehicle_ownership_tax` |
 | Prorate vehicle tax for one owner after registration, transfer or deregistration, using confirmed dates, principal and payments | `vehicle_tax_proration` |
 | Vehicle acquisition tax on standard sales (2026), including value-basis selection and surtax status | `vehicle_acquisition_tax` |

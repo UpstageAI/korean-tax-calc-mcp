@@ -258,7 +258,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 <!-- 도구표 시작 -->
 <details>
-<summary><b>Corporate tax</b> (22)</summary>
+<summary><b>Corporate tax</b> (23)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -284,6 +284,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `liquidation_income` | liquidation income |
 | `disaster_loss_credit` | disaster loss credit |
 | `loss_carryback_reassessment` | Loss carryback after reassessment: additional refund or clawback with interest (corporate and individual) |
+| `loss_carryback_vs_carryforward` | Loss carryback versus carryforward: refund, year-by-year carryforward savings, total and present value per option (corporate and individual) |
 
 </details>
 <details>
@@ -385,7 +386,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and interest</b> (23)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and interest</b> (24)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -410,6 +411,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `vat_deemed_supply_items` | deemed supply check |
 | `vat_tax_base_adjustments` | VAT tax base adjustments — returns, allowances, discounts, incentives, bad debts, and sales paid with mileage/points (VAT Act art.29, Decree art.61) |
 | `vat_supply_timing` | supply timing |
+| `amended_return_timing_compare` | Amended or late return timing table: reduced filing penalty, late payment penalty and relief cut-off dates per filing date |
 | `nofiling_penalty` | No-filing penalty tax with revenue-based floor, zero-rated base add-on and late-filing reduction |
 | `refund_claim_benefit` | Refund claim benefit sheet: deadline check, refund of tax, refund interest and linked local income tax refund |
 
