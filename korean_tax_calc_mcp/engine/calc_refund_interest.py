@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from .date_basis import days_overlap
 from .inputs import need
 from .rounding import LOCAL_ROUNDING_BASIS, pay_amount
+from . import verified2027 as V27
 
 _DAY = timedelta(days=1)
 # 시행규칙 제19조의3 시행본별 기본이율(연 천분율 정수)과 이율이 바뀐 시행일.
@@ -20,8 +21,8 @@ _RATE_PERIODS = (
     (date(2021, 3, 16), date(2023, 3, 19), 12),
     (date(2023, 3, 20), date(2024, 3, 21), 29),
     (date(2024, 3, 22), date(2025, 3, 20), 35),
-    (date(2025, 3, 21), date(2026, 12, 31), 31),
-    (date(2027, 1, 1), date.max, None),
+    (date(2025, 3, 21), V27.YEAR_2027_END, 31),
+    (date(2028, 1, 1), date.max, None),
 )
 RATE_FIRST = next(start for start, _, rate in _RATE_PERIODS if rate is not None)
 RATE_LAST = max(end for _, end, rate in _RATE_PERIODS if rate is not None)
@@ -29,6 +30,30 @@ RATE_RANGE = f"{RATE_FIRST.isoformat()}~{RATE_LAST.isoformat()}"
 UNKNOWN_NOTE = f"○○○는 이율 적용표 범위({RATE_RANGE}) 밖의 구간입니다."
 # 1년은 365일로 계산한다(시행규칙 제19조의3은 연 이율만 정함). 윤년 2월 29일이 든 구간을 366일로 나눈 판결 계산례가 있다.
 YEAR_DAYS_NOTE = "1년을 365일로 계산함 — 윤년 2월 29일이 든 이율 구간을 366일로 나눈 판결 계산례가 있어 그 구간은 금액이 조금 다를 수 있음"
+# 2027년 구간: 이율은 시행규칙이 정하고 연도별 값이 아니라 개정될 때까지 그대로 적용된다.
+# 대조일 현재 시행규칙 제19조의3(연 1천분의 31)에 공포된 시행 예정 개정이 없어 2027.12.31.까지 같은 이율로 계산하고,
+# 2027.1.1. 이후 일수가 들어가면 결과에 한계를 붙인다(그동안 이율 개정 시행일: 2023.3.20.·2024.3.22.·2025.3.21.).
+_RATE_2027_NOTE = (
+    "2027.1.1. 이후 기간은 대조일 현재 시행 중인 이율(연 1천분의 31)로 계산함 — "
+    + "; ".join([V27.same("국세기본법", "제52조"), V27.no_pending("국세기본법 시행령", "제43조의3"),
+                 V27.no_pending("국세기본법 시행규칙", "제19조의3")]) + ". 이율은 시행규칙 개정 시행일부터 달라지므로 "
+    + V27.LIMIT
+)
+
+
+_LOCAL_2027_NOTE = "지방세환급가산금은 같은 이율을 그대로 씀 — " + "; ".join([
+    V27.no_pending("지방세기본법", "제62조"), V27.no_pending("지방세기본법 시행령", "제43조")])
+
+
+def _note_2027(result: dict, allocations: list, *, local: bool = False) -> None:
+    """2027.1.1. 이후 일수가 들어간 계산이면 한계를 붙인다."""
+    for allocation in allocations:
+        for segment in allocation["구간"]:
+            if segment["종료일"] >= V27.YEAR_2027_START.isoformat() and segment["연이율"] != _UNKNOWN:
+                result["한계"] = [_RATE_2027_NOTE] + ([_LOCAL_2027_NOTE] if local else [])
+                return
+
+
 BASIS = (
     "국세기본법 제52조제1항·제2항",
     "국세기본법 시행령 제43조의3제1항제1호 및 제2항 본문",
@@ -101,6 +126,7 @@ def national_tax_refund_interest(
     if end_date < NATIONAL_CLAIM_RULE_FROM:
         result["기산일 주의"] = ("경정청구에 따른 환급의 기산일은 2021.2.17. 개정(시행령 제43조의3제1항제5호 삭제)으로 납부일 기준이 됨 — "
                              "그 전에 산정한 경정청구 환급은 종전 규정을 확인")
+    _note_2027(result, allocations)
     return result
 
 
@@ -141,4 +167,5 @@ def local_tax_refund_interest(
     if end_date < LOCAL_CLAIM_RULE_FROM:
         result["기산일 주의"] = ("경정청구에 따른 환급의 기산일은 2022.1.1. 시행 개정(시행령 제43조제1항제1호 전단)으로 납부일 기준이 됨 — "
                              "그 전에 산정한 경정청구 환급은 종전 규정을 확인")
+    _note_2027(result, allocations, local=True)
     return result

@@ -130,10 +130,10 @@ def test_row8_late_payment_penalty_until_before_due():
 
 # ── #9 증여세 지원 연도 밖 ───────────────────────────────────────
 
-@pytest.mark.parametrize("d", ["2015-05-01", "2027-05-01"])
+@pytest.mark.parametrize("d", ["2015-05-01", "2028-05-01"])
 def test_row9_gift_tax_outside_years(d):
     r = calc.gift_tax(gift_date=d, gift_value=200_000_000, relation='직계존속')
-    assert _err(r) and "2016~2026" in json.dumps(r, ensure_ascii=False)
+    assert _err(r) and "2016~2027" in json.dumps(r, ensure_ascii=False)
 
 
 def test_row9_gift_tax_2016_rate_unchanged():

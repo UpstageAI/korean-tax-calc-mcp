@@ -112,8 +112,9 @@ def refund_claim_benefit(
         가산금 = interest["국세환급가산금"]
         국세.update({"환급 본세": refund_amount, "국세환급가산금": 가산금, "환급 합계": _total(refund_amount, 가산금),
                    "가산금 계산종료일": end_date.isoformat(), "납부별내역": interest["납부별내역"]})
-        if "확인 필요" in interest:
-            국세["확인 필요"] = interest["확인 필요"]
+        for key in ("확인 필요", "한계"):
+            if key in interest:
+                국세[key] = interest[key]
         합계.append(국세["환급 합계"])
         근거 += ["국세기본법 제52조제1항, 시행령 제43조의3제1항제1호·제2항 본문, 시행규칙 제19조의3", "국고금 관리법 제47조제1항"]
     else:
@@ -151,8 +152,9 @@ def refund_claim_benefit(
                     지방.update({"환급 본세": local_refund_amount, "지방세환급가산금": 가산금,
                                "환급 합계": _total(local_refund_amount, 가산금),
                                "가산금 계산종료일": local_end.isoformat(), "납부별내역": li["납부별내역"]})
-                    if "확인 필요" in li:
-                        지방["확인 필요"] = li["확인 필요"]
+                    for key in ("확인 필요", "한계"):
+                        if key in li:
+                            지방[key] = li[key]
                     합계.append(지방["환급 합계"])
                     근거 += ["지방세기본법 제62조제1항, 시행령 제43조제1항제1호·제2항", "지방세기본법 제59조"]
                 else:

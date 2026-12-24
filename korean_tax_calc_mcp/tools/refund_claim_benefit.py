@@ -47,7 +47,7 @@ def refund_claim_benefit(
     """Refund claim benefit in one sheet: deadline check, tax refund, refund interest, linked local income tax (경정청구 실익).
     언제: 경정청구를 하면 언제까지 가능하고 본세·환급가산금·지방소득세까지 모두 얼마를 돌려받는지 한 번에 볼 때.
     입력: 세목, 줄어드는 본세, 납부 내역, 법정신고기한, 청구일, 예상 지급결정일. 지방소득세는 감소액·납부 내역·신고기한을 넣으면 함께 계산한다.
-    기한이 지났으면 청구 불가와 까닭을 낸다. 이율표 범위는 2015-03-06~2026-12-31이며 그 밖의 구간은 ○○○로 둔다. 청구 요건은 판정하지 않는다."""
+    기한이 지났으면 청구 불가와 까닭을 낸다. 이율표 범위는 2015-03-06~2027-12-31이며(2027년 구간은 한계 표시) 그 밖의 구간은 ○○○로 둔다. 청구 요건은 판정하지 않는다."""
     try:
         return _benefit.refund_claim_benefit(
             tax, refund_amount, _pairs(payments), due_date, claim_date, end_date, kind, event_date,

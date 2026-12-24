@@ -68,7 +68,7 @@ def local_tax_refund_interest(
     """Local tax refund interest by effective rate period (지방세환급가산금).
     언제: 착오납부·이중납부, 신고·부과의 경정·취소로 지방세를 돌려받을 때 붙는 가산금을 구할 때.
     입력: 환급 원금, 납부일·납부액 목록, 충당일 또는 지급결정일을 넣는다. 마지막 납부부터 원금을 배정해 각 납부일 다음 날부터 계산한다.
-    이율표 범위는 2015-03-06~2026-12-31이다. 특별징수 환급, 자동차세 일할 환급, 감면·법령 개정·환급신고·지방소득세 결정 환급(시행령 제43조제1항제2호~제6호)과 고충민원 환급의 가산 제외(제62조제3항) 판정은 범위 밖이다. 국세는 national_tax_refund_interest."""
+    이율표 범위는 2015-03-06~2027-12-31이다(2027년 구간은 대조일 2026-12-24 현재 시행 이율 기준, 결과에 한계 표시). 특별징수 환급, 자동차세 일할 환급, 감면·법령 개정·환급신고·지방소득세 결정 환급(시행령 제43조제1항제2호~제6호)과 고충민원 환급의 가산 제외(제62조제3항) 판정은 범위 밖이다. 국세는 national_tax_refund_interest."""
     try:
         result = _interest.local_tax_refund_interest(
             refund_amount, [(p.paid_on, p.amount) for p in payments], end_date, one_and_half=appeal_paid_after_40_days)

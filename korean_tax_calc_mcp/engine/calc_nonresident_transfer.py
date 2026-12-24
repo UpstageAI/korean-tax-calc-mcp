@@ -18,6 +18,7 @@ import math
 
 from . import calc_inhgift as IG
 from . import calc_deadline as DL
+from . import verified2027 as V27
 
 M = 1_000_000
 _LISTED_THRESHOLD = Fraction(25, 100)   # 소득령 제179조⑪1호 단서·법인령 제132조⑧2호 단서 — 100분의 25 미만(2016·2026 시행본 같음)
@@ -187,8 +188,9 @@ def inheritance_gift(kind, event_date, value, **kw):
         d = date.fromisoformat(str(event_date)[:10])
     except ValueError:
         return _err(f"event_date={event_date!r} — 상속개시일·증여일 YYYY-MM-DD")
-    if not 2016 <= d.year <= 2026:
-        return _err(f"event_date={event_date} — 2016~2026 상속개시·증여분만")
+    if not 2016 <= d.year <= 2027:
+        return _err(f"event_date={event_date} — 2016~2027 상속개시·증여분만(2028.1.1. 이후는 상속세 및 증여세법 제67조~제69조 개정 규정 적용 — "
+                    "법률 제22150호 부칙 제10조~제12조, 이 도구는 대조 전)")
     if kind == "상속":
         foreign = kw.pop("foreign_address", True)
         r = IG.inheritance_tax(year=d.year, estate_value=value, resident=False, **kw)
@@ -201,6 +203,9 @@ def inheritance_gift(kind, event_date, value, **kw):
                                     + (" — 피상속인이나 상속인이 외국에 주소를 둔 경우 9개월" if foreign else " — 피상속인·상속인 모두 국내 주소면 6개월"),
                               "근거": "상속세 및 증여세법 제67조제1항·제4항(2016~2026 같음), 국세기본법 제5조(기한이 공휴일 등이면 다음 날)"}
         r["결과"]["신고기한"] = due.isoformat()
+        if d.year == 2027:
+            r["판단"]["2027년_적용_규정"]["결론"] = (V27.same("상속세 및 증여세법", "제3조·제13조·제14조·제18조·제67조") + "; "
+                                             + r["판단"]["2027년_적용_규정"]["결론"])
         r["한계"] = ["상속재산·사전증여·공과금·채무는 국내 소재분·제14조제2항 해당분만 입력(제3조제2호·제13조제2항) — 국내 소재 판정(제5조)은 하지 않음",
                     "추정상속재산(제15조)·재해손실공제·세대생략 할증 계산은 이 도구에서 받지 않음 — 할증은 generation_skip_surcharge 입력값",
                     "원 미만: 산출세액 등 기존 상속세 계산과 같은 처리(세율 곱의 원 미만 버림)",
@@ -230,6 +235,10 @@ def inheritance_gift(kind, event_date, value, **kw):
         r["근거"] = [["상속세 및 증여세법", "제4조의2", "①2호", "비거주자 수증자 과세대상"],
                    ["상속세 및 증여세법", "제4조의2", "⑥3호" if d.year >= 2019 else "⑤3호", "증여자 연대납부"]] + \
                   [x for x in r["근거"] if x[1] not in ("제53조", "제53조의2")] + [["상속세 및 증여세법", "제68조", "①", "신고기한"]]
+        if d.year == 2027:
+            판단["2027년_적용_규정"]["결론"] = (
+                "상속세 및 증여세법 제4조의2제1항·제6항 — 2027.1.1. 시행본에서 바뀌지 않음(같은 조 제9항만 '가산금' 문구 삭제, 법률 제22150호); "
+                + V27.same("국제조세조정에 관한 법률", "제35조") + "; " + 판단["2027년_적용_규정"]["결론"])
         국조 = "제21조" if d.year <= 2020 else "제35조"
         r["한계"] = [f"국외 재산을 거주자가 비거주자에게 증여하면 증여자가 증여세를 냄(「국제조세조정에 관한 법률」 {국조} 국외 증여에 대한 증여세 과세특례 — 2020년까지 제21조, 2021년부터 제35조. "
                     "수증자가 특수관계인이 아니고 외국에서 증여세가 부과되면 면제, 외국 납부 증여세는 공제) — 이 도구는 계산하지 않음",
