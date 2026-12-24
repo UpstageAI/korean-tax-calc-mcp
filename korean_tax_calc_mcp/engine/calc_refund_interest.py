@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from .date_basis import days_overlap
 from .inputs import need
 from .rounding import LOCAL_ROUNDING_BASIS, pay_amount
+from . import verified2027 as V27
 
 _DAY = timedelta(days=1)
 # 시행규칙 제19조의3과 제967호·제1044호·제1122호 부칙 제1조·제3조.
@@ -12,9 +13,31 @@ _RATE_PERIODS = (
     (date.min, date(2023, 3, 19), None),
     (date(2023, 3, 20), date(2024, 3, 21), 29),
     (date(2024, 3, 22), date(2025, 3, 20), 35),
-    (date(2025, 3, 21), date(2026, 12, 31), 31),
-    (date(2027, 1, 1), date.max, None),
+    (date(2025, 3, 21), V27.YEAR_2027_END, 31),
+    (date(2028, 1, 1), date.max, None),
 )
+# 2027년 구간: 이율은 시행규칙이 정하고 연도별 값이 아니라 개정될 때까지 그대로 적용된다.
+# 대조일 현재 시행규칙 제19조의3(연 1천분의 31)에 공포된 시행 예정 개정이 없어 2027.12.31.까지 같은 이율로 계산하고,
+# 2027.1.1. 이후 일수가 들어가면 결과에 한계를 붙인다(그동안 이율 개정 시행일: 2023.3.20.·2024.3.22.·2025.3.21.).
+_RATE_TABLE_RANGE = "2023-03-20~2027-12-31"
+_RATE_2027_NOTE = (
+    "2027.1.1. 이후 기간은 대조일 현재 시행 중인 이율(연 1천분의 31)로 계산함 — "
+    + V27.no_pending("국세기본법 시행규칙", "제19조의3") + ". 이율은 시행규칙 개정 시행일부터 달라지므로 "
+    + V27.LIMIT
+)
+
+
+_LOCAL_2027_NOTE = "지방세환급가산금은 같은 이율을 그대로 씀 — " + "; ".join([
+    V27.no_pending("지방세기본법", "제62조"), V27.no_pending("지방세기본법 시행령", "제43조")])
+
+
+def _note_2027(result: dict, allocations: list, *, local: bool = False) -> None:
+    """2027.1.1. 이후 일수가 들어간 계산이면 한계를 붙인다."""
+    for allocation in allocations:
+        for segment in allocation["구간"]:
+            if segment["종료일"] >= V27.YEAR_2027_START.isoformat() and segment["연이율"] != _UNKNOWN:
+                result["한계"] = [_RATE_2027_NOTE] + ([_LOCAL_2027_NOTE] if local else [])
+                return
 BASIS = (
     "국세기본법 제52조제1항·제2항",
     "국세기본법 시행령 제43조의3제1항제1호 및 제2항 본문",
@@ -80,7 +103,8 @@ def national_tax_refund_interest(
         "산식": "구간별 환급원금 × 연이율 × 일수 ÷ 365를 합산한 뒤 10원 미만 버림",
     }
     if unknown_rate:
-        result["확인 필요"] = "○○○는 이율 적용표 범위(2023-03-20~2026-12-31) 밖의 구간입니다."
+        result["확인 필요"] = f"○○○는 이율 적용표 범위({_RATE_TABLE_RANGE}) 밖의 구간입니다."
+    _note_2027(result, allocations)
     return result
 
 
@@ -117,5 +141,6 @@ def local_tax_refund_interest(
         "산식": "구간별 환급원금 × 연이율 × 일수 ÷ 365를 합산(1.5배 적용 시 합계 × 1.5)한 뒤 원 미만 버림",
     }
     if unknown_rate:
-        result["확인 필요"] = "○○○는 이율 적용표 범위(2023-03-20~2026-12-31) 밖의 구간입니다."
+        result["확인 필요"] = f"○○○는 이율 적용표 범위({_RATE_TABLE_RANGE}) 밖의 구간입니다."
+    _note_2027(result, allocations, local=True)
     return result

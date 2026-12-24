@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from .. import vocab
 from .calc_inhgift import _감정평가수수료, 증여세_산출세액
 from .exact import floor_won as _floor
+from . import verified2027 as V27
 
 _L = "상속세 및 증여세법"
 D2019 = date(2019, 1, 1)
@@ -69,8 +70,9 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
                 dd = calc_dd
         elif dd is None:
             문제.append("deemed_gift_date — 명의자 명의로 등기등·명의개서를 한 날")
-    if not 문제 and not (date(2016, 1, 1) <= dd <= date(2026, 12, 31)):
-        문제.append(f"증여의제일 {dd} — 2016-01-01~2026-12-31 의제분만 지원(연도표 없는 해는 계산하지 않음)")
+    if not 문제 and not (date(2016, 1, 1) <= dd <= V27.YEAR_2027_END):
+        문제.append(f"증여의제일 {dd} — 2016-01-01~2027-12-31 의제분만 지원(연도표 없는 해는 계산하지 않음. "
+                  "2028.1.1. 이후 증여분은 제68조·제69조 개정 규정 적용 — 법률 제22150호 부칙 제11조·제12조)")
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
     reg, why = regime(dd, trust_type, acq)
@@ -132,4 +134,11 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
                                             f"가산한 증여에 대한 증여세 산출세액 {prior_gift_tax_paid:,} → 공제 {납부세액공제:,}", "근거": f"{_L} 제58조"})
         주의.append("가산한 증여가 일반 증여일 때 그 증여의 증여재산공제를 합산 과세표준에서 빼는지는 해석을 찾지 못함(국세법령정보시스템 검색 2026-11-15) — "
                   "prior_gifts_deduction에 넣은 금액만 뺌(가산분이 명의신탁 의제분이면 0)")
+    if V27.in_2027(dd):
+        # 제4조의2제9항은 2027.1.1. 시행본에서 '증여세ㆍ가산금 또는 강제징수비'가 '증여세 또는 강제징수비'로 바뀜(가산금 문구 삭제) — 계산에는 영향 없음.
+        판단.append(V27.judgement([
+            V27.same("상속세 및 증여세법", "제45조의2·제47조·제55조·제56조·제68조·제69조"),
+            "제4조의2제9항(명의자 물적납세의무)은 2027.1.1. 시행본에서 '가산금' 문구만 삭제(법률 제22150호) — 납세의무자·세액 계산은 같음",
+            V27.no_pending("상속세 및 증여세법 시행령"),
+        ], "2027년 의제분 적용 규정"))
     return {"결과": 결과, "판단": 판단, "근거": 근거, "주의": 주의}
