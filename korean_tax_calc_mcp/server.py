@@ -10027,7 +10027,7 @@ def special_tax_credit(
         "age: 과세기간 종료일(12/31) 현재 만 나이(정수). disabled: 장애인 여부(bool). "
         "age_at_year_start: 과세기간 개시일(1/1) 현재 만 나이 — 의료비 6세 이하 특정지출(2024~)에서 age=7이면 필요, "
         "birth_date(YYYY-MM-DD)로 대신 가능. school_grade: 초등학교 학년(예체능학원_초등저학년에서 age 9 이상일 때 필요). "
-        "income_ok: 연 소득금액 100만원 이하(근로소득만 있으면 총급여 500만원 이하)면 true — 문항의 '소득 없음'은 true로 입력. "
+        "income_ok: 그해 기본공제 소득 요건(2026 귀속까지 연 소득금액 100만원 이하, 근로소득만 있으면 총급여 500만원 이하)을 충족하면 true — 문항의 '소득 없음'은 true로 입력. "
         "severe_illness: 중증질환자·희귀난치성질환자·결핵환자 여부(bool) — 2018년부터 의료비 특정지출, 2016~2017은 일반(700만원 한도). "
         "예시: [{'name':'본인','relation':'본인','age':50,'income_ok':true}, {'name':'딸','relation':'직계비속','age':16,'income_ok':true}]"
     ))],
@@ -10112,7 +10112,7 @@ def credit_card_deduction(
 @mcp.tool(annotations=CALC)
 @_guard
 def personal_deduction(
-    year: YEAR,
+    year: YEAR_TO_2027,
     taxpayer: Annotated[dict, Field(description=(
         "{sex, birth_year, has_spouse, comprehensive_income, disabled?, household_head?} — "
         "sex: '남'|'여'. birth_year: 출생연도(정수). has_spouse: 배우자 유무(bool). "
@@ -10134,12 +10134,23 @@ def personal_deduction(
 ) -> dict:
     """Personal deduction for global income tax: basic and additional (인적공제).
     종합소득 인적공제(기본공제·추가공제). 언제: 종합소득세 신고에서 기본공제·추가공제 금액을 구할 때.
-    입력: 귀속연도 → year, 납세자 정보 → taxpayer, 부양가족 목록 → persons.
+    입력: 귀속연도(2016~2027) → year, 납세자 정보 → taxpayer, 부양가족 목록 → persons.
+    기준: 배우자·부양가족 소득 요건은 2026 귀속까지 소득금액 100만원(근로소득만 있으면 총급여 500만원) 이하,
+      2027 귀속부터 300만원(총급여 750만원) 이하(제50조제1항제2호·제3호, 법률 제22151호 부칙 제20조). 2027 귀속 결과에는 대조 기록을 붙인다.
     결과: 기본공제·추가공제·인적공제·사람별 내역·근거. 기본공제 1인당 150만원, 추가공제(경로우대 100만·장애인 200만·부녀자 50만·한부모 100만)."""
     r = I.personal_deduction(year=year, taxpayer=taxpayer, persons=persons)
     if "error" in r:
         return r
-    return _ok(r["결과"], "소득세법 제50조·제51조·제53조", 사람별=r["결과"]["사람별"])
+    extra = {}
+    if year == 2027:
+        extra["대조"] = [
+            "소득세법 제50조제1항제2호·제3호 — 배우자·부양가족 소득 요건이 소득금액 합계액 300만원(총급여액 750만원 이하의 근로소득만 있는 사람 포함) 이하로 바뀜. "
+            "시행 전의 과세기간(2026 귀속까지)은 종전 100만원·500만원(부칙 제20조)"
+            f"(대조: {_V27.ACTS['소득세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
+            _V27.same("소득세법", "제50조제1항제1호·제2항·제3항(기본공제 150만원·나이 요건)·제51조(추가공제)·제53조·제47조·제47조의2·제14조제3항제6호·제9호(부양가족 소득금액 계산에 쓰는 조문)"),
+            "소득세법 제14조제3항제8호가목에 제21조제1항제22호의3(퇴직 임원 등 할인 구매 이익, 신설)이 더해짐 — 기타소득금액 300만원 이하 분리과세 기준은 그대로이고 금액은 입력값",
+            _V27.LIMIT]
+    return _ok(r["결과"], "소득세법 제50조·제51조·제53조", 사람별=r["결과"]["사람별"], **extra)
 
 
 # ── 자녀세액공제(소득세법 제59조의2) ────────────────────────────────────────
