@@ -254,7 +254,7 @@ def test_inheritance_valuation_supplementary_matches_input():
 def test_retirement_year_range_consistent():
     t = tool_def("retirement_income_tax")
     p = t.input_schema["properties"]["retire_year"]
-    assert (p.get("minimum"), p.get("maximum")) == (2016, 2026)
+    assert (p.get("minimum"), p.get("maximum")) == (2016, 2027)
     for text in (p.get("description", ""), t.description):
         assert "2016~2019" in text, text
     # 2016~2019년 퇴직: 법률 제12852호 부칙 제25조 특례로 계산(2026-11-15)
