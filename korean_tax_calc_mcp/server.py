@@ -3975,8 +3975,19 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
                                 "한도는 확정신고 때 과세기간 전체로 정산(부가가치세법 시행령 제84조제2항)"))] = "확정") -> dict:
     """VAT deemed input tax credit on tax-exempt agricultural products purchased (의제매입세액공제).
     언제: 음식점·제조업 등의 면세농산물 매입에 대한 부가가치세 의제매입세액공제를 계산할 때.
-    입력: 과세기간은 YYYY-1 또는 YYYY-2. 운임 등 제외 금액과 과세·면세 사용분을 구분한다. 업종·사업자 구분과 과세기간에 따라 공제율·한도가 달라진다."""
+    입력: 과세기간은 YYYY-1 또는 YYYY-2(2016~2027년 — 2027년은 법 제42조제1항 표·시행령 제84조제2항 대조 기록을 붙임). 운임 등 제외 금액과 과세·면세 사용분을 구분한다. 업종·사업자 구분과 과세기간에 따라 공제율·한도가 달라진다."""
     from .engine.calc_vat import deemed_input, deemed_input_rate, deemed_input_limit_ratio
+
+    # 2027년 과세기간: 법 제42조① 표(음식점 개인 과세표준 2억원 이하 109분의 9 — 2028.12.31.까지로 연장, 법률 제22149호)와
+    # 시행령 제84조②(한도 특례 2027.12.31.까지)가 2026년 과세기간과 같은 값 — 2026년 표로 계산한다(부가가치세 연도표는 늘리지 않음)
+    calc_period = period
+    extra_2027 = {}
+    if period in ("2027-1", "2027-2"):
+        calc_period = "2026-" + period[-1]
+        extra_2027["대조"] = [
+            "부가가치세법 제42조제1항 표 — 2027.1.1. 시행본: 음식점 개인사업자 과세표준 2억원 이하 109분의 9의 기한이 2026.12.31. → 2028.12.31.로 연장, "
+            f"나머지 율은 2026 시행본과 같음(대조: {_V27.ACTS['부가가치세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
+            _V27.no_pending("부가가치세법 시행령", "제84조제2항(한도 특례 2027.12.31.까지)"), _V27.LIMIT]
 
     _e = _neg_err(("purchase", purchase, "공제대상 매입가액"), ("base", base, "과세표준"), ("purchase_total", purchase_total, "면세농산물 등 총 구입액"),
                   ("freight_included", freight_included, "운반비"), ("used_taxable", used_taxable, "과세사업 사용액"), ("used_exempt", used_exempt, "면세사업 사용액"),
@@ -4098,12 +4109,12 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
                     "문제": [f"used_taxable({used_taxable:,}원) > 매입가액({매입가액:,}원) — used_taxable이 매입가액보다 클 수 없음"]}
 
     # 기존 방식(purchase, base 사용)의 공제율·한도율
-    num, den = deemed_input_rate(industry, period, individual, effective_base, sme)
+    num, den = deemed_input_rate(industry, calc_period, individual, effective_base, sme)
     # effective_base가 0이면 한도 계산 생략 (한도 무한대)
     if filing == "예정":
         limit_ratio = float("inf")  # 예정신고는 한도 없이 공제, 확정신고 때 과세기간 전체로 정산
     elif effective_base > 0:
-        limit_ratio = deemed_input_limit_ratio(period, individual, industry == "음식점", effective_base)
+        limit_ratio = deemed_input_limit_ratio(calc_period, individual, industry == "음식점", effective_base)
     else:
         limit_ratio = None  # 한도 없음
 
@@ -4112,7 +4123,7 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
         eligible_purchase if eligible_purchase > 0 else purchase,
         effective_base,
         rate_num=num, rate_den=den, limit_ratio=limit_ratio,
-        period=period, industry=industry, individual=individual, sme=sme
+        period=calc_period, industry=industry, individual=individual, sme=sme
     )
     if filing == "예정":
         limit_ratio = None  # 출력용 — JSON에 Infinity를 내보내지 않음
@@ -4208,9 +4219,9 @@ def vat_deemed_input_credit(period: Annotated[str, Field(description="과세기�
     if 품목별_결과 is not None:
         return _ok(result, _b_all,
                    계산={"품목별": 품목별_결과},
-                   산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율")
+                   산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율", **extra_2027)
     return _ok(result, _b_all,
-               산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율")
+               산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율", **extra_2027)
 
 
 @mcp.tool(annotations=CALC)
@@ -4472,14 +4483,15 @@ def vat_card_sales_credit(amount: Annotated[int, Field(description="신용카드
     신용카드매출전표 등 발행세액공제(공제율 1.3%, 연 한도 1,000만 원). 언제: 개인사업자가 신용카드·현금영수증 매출에 대해 발행세액공제를 얼마나 받는지 계산한다.
 입력: 신용카드·현금영수증 발급분 공급대가(원) → amount, 공급일(YYYY-MM-DD, 세율·한도 연도표 기준) → supplied_on, 같은 해 이미 공제받은 금액(원) → used_this_year, 개인사업자 여부 → individual(기본 True), 직전 연도 공급가액 합계(원) → prior_year_supply(직전연도_공급가액_한도 초과 시 공제 0).
   음식점업·숙박업 간이과세자 여부 → simplified_food_lodging(2021.6.30.까지 공급분 2.6%), 간이과세자 여부 → simplified(2018년 한도 적용 시점).
-결과: 공제액·공제율(법인·한도 초과 시 0, 판단 문구 포함), 근거(부가가치세법 제46조제1항). 신용카드매출전표 등 발행세액공제; 공제율 1.3%(간이 음식·숙박 2.6%는 2021.7.1. 전), 연 한도 500만 원(2017년까지) → 1,000만 원(2018년 제2기 확정부터, 간이과세자는 2018년 과세기간부터), 개인사업자만 해당·직전 연도 공급가액 한도 이하. 공급일 2016~2026만 지원."""
+결과: 공제액·공제율(법인·한도 초과 시 0, 판단 문구 포함), 근거(부가가치세법 제46조제1항). 신용카드매출전표 등 발행세액공제; 공제율 1.3%(간이 음식·숙박 2.6%는 2021.7.1. 전), 연 한도 500만 원(2017년까지) → 1,000만 원(2018년 제2기 확정부터, 간이과세자는 2018년 과세기간부터), 개인사업자만 해당·직전 연도 공급가액 한도 이하. 공급일 2016~2027만 지원(2027년 공급분: 1.3%·연 1,000만원 기한이 2027.12.31.까지로 연장 — 법률 제22149호)."""
     # 법인 또는 직전 연도 공급가액 한도 초과: 공제 0 (부가가치세법 제46조①)
     공급가액_한도 = vocab.rule("직전연도_공급가액_한도", int(supplied_on[:4]))["한도"]
     if not individual or (prior_year_supply is not None and prior_year_supply > 공급가액_한도):
         return _ok({"공제액": 0},
                    f"부가가치세법 제46조① — 개인사업자 아님 또는 직전 연도 공급가액 {공급가액_한도:,}원 초과로 발행세액공제 대상 아님")
     try:
-        _chk.supported_year("supplied_on", supplied_on)
+        # 2027년 공급분: 제46조①3호의 1.3%·연 1천만원 기한이 2027.12.31.까지로 연장(법률 제22149호) — 이 도구만 2027을 받는다
+        _chk.supported_year("supplied_on", supplied_on, 2027)
     except ValueError as e:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
     if simplified_food_lodging:
@@ -4487,12 +4499,18 @@ def vat_card_sales_credit(amount: Annotated[int, Field(description="신용카드
     _on = supplied_on
     if simplified and supplied_on[:4] == "2018":
         _on = "2018-12-31"       # 간이과세자는 과세기간이 1년 — 2018년분 전체가 2019.1. 신고분이라 한도 1,000만원(2018.12.31. 개정 부칙 제4조)
+    if supplied_on[:4] == "2027":
+        _on = "2026-12-31"       # 2027년 공급분은 2026년 공급분과 같은 율·한도(제46조①3호 기한 연장) — 부가가치세 연도표는 늘리지 않음
     공제액 = V.card_sales_credit(amount, _on, simplified_food_lodging=simplified_food_lodging, used_this_year=used_this_year)
     out = _ok({"공제액": 공제액, "공제율": 0.026 if (simplified_food_lodging and supplied_on < "2021-07-01") else 0.013}, "부가가치세법 제46조①")
     if simplified_food_lodging:
         out["판단"] = [{"항목": "공제율", "결론": ("음식점업·숙박업 간이과세자 2.6% — 2021.6.30.까지 공급분" if supplied_on < "2021-07-01"
                                                else "1.3% — 2021.7.1. 이후 공급분은 음식점업·숙박업 간이과세자도 1.3%"),
                        "근거": "부가가치세법 제46조①(2020.12.22. 개정), 법률 제17653호 부칙 제8조"}]
+    if supplied_on[:4] == "2027":
+        out["대조"] = [
+            "부가가치세법 제46조제1항제3호 — 2027.1.1. 시행본: 공제율 1.3%·연 한도 1천만원의 기한이 2026.12.31. → 2027.12.31.로 연장, 그 밖의 문언은 2026 시행본과 같음"
+            f"(대조: {_V27.ACTS['부가가치세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})", _V27.LIMIT]
     return out
 
 
