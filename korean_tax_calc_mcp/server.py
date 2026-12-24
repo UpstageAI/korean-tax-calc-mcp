@@ -3919,16 +3919,16 @@ def missing_receipt_disallowance(year: YEAR_TO_2027, items: Annotated[list[Recei
         span = DB.spans(fs, fe, date(2021, 1, 1))
     lo = vocab.rule_on("기업업무추진비_적격증빙미수취", 20201231)["기준"]
     hi = vocab.rule_on("기업업무추진비_적격증빙미수취", 20210101)["기준"]
-    yr = vocab.rule("기업업무추진비_적격증빙미수취", year)["기준"]
+    yr = vocab.rule("기업업무추진비_적격증빙미수취", min(year, 2026))["기준"]
     total, 미정, 밖 = 0, [], []
     _fs, _fe, _ = DB.fiscal_year(year, fy_start, fy_end)
     for n, i in enumerate(items):
         if i.spent_on:
             d = _chk.to_date(f"items[{n}].spent_on", i.spent_on)
-            _chk.supported_year(f"items[{n}].spent_on", i.spent_on)     # 기준금액 표(2016~2026) 밖 지출일은 계산하지 않음(0.59.1)
+            _chk.supported_year(f"items[{n}].spent_on", i.spent_on, 2027)     # 기준금액 표 밖 지출일은 계산하지 않음(0.59.1). 2027: 영 제41조제1항이 그대로라 2026 표
             if not (_fs <= d <= _fe):
                 밖.append(f"items[{n}].spent_on {d.isoformat()}")
-            std = vocab.rule_on("기업업무추진비_적격증빙미수취", DB.ymd(d))["기준"]
+            std = vocab.rule_on("기업업무추진비_적격증빙미수취", min(DB.ymd(d), 20261231))["기준"]
         else:
             std = yr
             if span and not i.congratulatory and not i.qualified and lo["일반"] < int(i.amount) <= hi["일반"]:
