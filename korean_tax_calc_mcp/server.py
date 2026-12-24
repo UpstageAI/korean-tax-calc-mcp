@@ -1521,8 +1521,14 @@ def kr_comparable_profile_compare(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _V27.same("국제조세조정에 관한 법률", "제16조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제36조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행규칙", "제27조·별지 제16호서식(갑) 등"),
+    "국제조세조정에 관한 법률 제87조제1항 — 과태료 대상인 거짓 제출에 '주요내용을 누락하거나 주요내용에 오류가 있는 경우로서 대통령령으로 정하는 경우'를 포함하도록 개정"
+    "(법률 제22146호, 2027.1.1. 시행, 대조일 " + _V27.VERIFIED_ON_TEXT + "). 범위를 정하는 대통령령은 공포 전 — 이 도구는 과태료를 계산하지 않음"])
 def international_transaction_statement(
-        year: Annotated[int, Field(description="사업연도 — 개시일이 속하는 해(2016~2026). 2020년까지는 제출기한 날 시행 중인 서식 판(구 시행규칙 별지 제8호서식(갑) 2016·2017·2018판, 2021.3.16. 전부개정 별지 제16호서식(갑))으로 국외특수관계인별 한 장씩 엑셀 틀을 만듦")],
+        year: Annotated[int, Field(description="사업연도 — 개시일이 속하는 해(2016~2027). 2020년까지는 제출기한 날 시행 중인 서식 판(구 시행규칙 별지 제8호서식(갑) 2016·2017·2018판, 2021.3.16. 전부개정 별지 제16호서식(갑))으로 국외특수관계인별 한 장씩 엑셀 틀을 만듦")],
         parties: Annotated[list[dict], Field(description="국외특수관계인별 거래 [{name(법인명·상호, 필수), country, local_id(현지기업 고유번호), tax_id(현지 납세자번호), fiscal_year(상대방 사업연도 문구), "
                                                          "industry_code(주업종코드), established(설립일 'YYYY-MM'), relationship('지배'|'피지배'|'자매'|'실질 지배'|'본점ㆍ지점' — 서식 작성방법 4), "
                                                          "sales: 매출거래, purchases: 매입거래, transfer_pricing: {transaction(대상 거래), method(정상가격 산출방법), reason(선택 이유)}, "
@@ -1537,7 +1543,7 @@ def international_transaction_statement(
                                                               "정상가격 산출방법 신고서 면제 가목(국제거래 전체 재화 50억·용역 10억·무형자산 10억)에만 더함. 생략하면 국외특수관계인 거래만으로 판정")] = None) -> dict:
     """Transfer pricing statement of international transactions with foreign related parties and filing duty (국제거래명세서).
     언제: 법인의 국외특수관계인 거래를 국제거래명세서와 부속 서식에 집계하고 제출 여부를 판정할 때.
-    입력: 2016~2026년 개시 사업연도. 2023년부터 무형자산 거래를 구분한다. 상대방별 거래와 비특수관계인 거래(third_party)를 나눠 넣는다. 이전 서식 적용은 사업연도와 제출 시점 기준이다."""
+    입력: 2016~2027년 개시 사업연도. 2023년부터 무형자산 거래를 구분한다. 상대방별 거래와 비특수관계인 거래(third_party)를 나눠 넣는다. 이전 서식 적용은 사업연도와 제출 시점 기준이다."""
     from .engine import calc_intl_statement as ITS
     r = ITS.statement({"year": year, "parties": parties, "fy_start": fy_start, "fy_end": fy_end, "revenue": revenue, "filer": filer,
                        "third_party": third_party})
@@ -10571,9 +10577,22 @@ def _소형주택_제외기준(year: int) -> tuple[int, int] | None:
         return (85, 300_000_000)
     if year <= 2018:
         return (60, 300_000_000)
-    if year <= 2026:
+    if year <= 2027:      # 2026.12.22. 개정(법률 제22151호)으로 기한이 2026.12.31. → 2029.12.31. — 2027까지만 대조해 엶
         return (40, 200_000_000)
     return None
+
+
+_RENT_RATE_2027 = ("2027년 귀속 정기예금이자율(소득세법 시행규칙 제23조제1항)은 대조일(2026-12-24) 현재 공포 전 — 통상 그 해 3월 시행규칙 개정으로 정함. "
+                   "간주임대료가 생기는 경우라 계산하지 않음. 이자율이 공포된 뒤 rate에 넣으면 계산")
+_RENT_2027 = [
+    "소득세법 제12조제2호나목 — '1개의 주택을 소유하는 자'가 '1개의 주택을 소유하는 거주자'로 개정(법률 제22151호 부칙 제2조제1항: 2027.1.1. 이후 발생하는 주택임대소득부터, 대조일 "
+    + _V27.VERIFIED_ON_TEXT + "). 이 도구는 거주자 기준으로 계산",
+    "소득세법 제25조제1항 — 소형주택(40㎡ 이하·기준시가 2억원 이하)을 주택 수에서 빼는 기한이 2026.12.31. → 2029.12.31.로 연장, 그 밖은 같음(법률 제22151호, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    _V27.same("소득세법", "제14조제3항제7호·제64조의2·제55조제1항"),
+    "소득세법 시행령 제8조의2·제53조·제122조의2 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "소득세법 시행규칙 제23조제1항(정기예금이자율) — 2027년 귀속분 이자율은 공포 전. 간주임대료가 생기는 경우에는 rate를 넣어야 계산",
+    "조세특례제한법 제96조(소형주택 임대사업자 세액감면)는 감면율이 개정됨(법률 제22152호) — 이 도구는 그 감면을 계산하지 않음",
+]
 
 
 commercial_rental_income = _guard(_commercial_rental_income)
@@ -10611,7 +10630,7 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["houses는 [{기준시가, 면적, 보증금, 일수?}] 목록"]}
     days_in_year = 366 if calendar.isleap(year) else 365
     r = rate if rate is not None else 주택간주임대료_이자율.get(year)
-    if r is None:
+    if r is None and year != 2027:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{year}년 정기예금이자율 연도표 없음 — rate 입력"]}
     소형 = _소형주택_제외기준(year)
     판단, 대상 = [], []
@@ -10639,6 +10658,9 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
         why = f"주택 수 {주택수}(소형 제외), 보증금 합계 {보증금합계:,}원 — 3주택 이상·3억 초과" + (" 또는 기준시가 12억 초과 2주택·12억 초과" if year >= 2026 else "") + " 요건 미충족"
         return _ok({"과세": False, "총수입금액_산입액": 0, "주택_수": 주택수}, "소득세법 제25조①",
                    판단=판단 + [{"항목": "간주임대료 과세 여부", "결론": why, "근거": "소득세법 제25조①"}])
+    if r is None:      # 2027 귀속: 과세 요건을 넘어 이자율이 결과를 좌우하는 경우만 막음
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["간주임대료 과세 대상(" + 사유 + ") — " + _RENT_RATE_2027],
+                "필요 입력": {"rate": "정기예금이자율(소수, 예: 0.031)"}}
     남은공제 = 300_000_000
     적수합 = 0
     계산 = []
@@ -10682,21 +10704,23 @@ def excess_withdrawal_interest(borrowings: Annotated[list[dict], Field(descripti
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_RENT_2027[1:2] + _RENT_2027[3:5])
 def housing_deemed_rent_income(
-    year: YEAR,
+    year: YEAR_TO_2027,
     houses: Annotated[list, Field(description=(
         "소유 주택 전부 [{이름?, 기준시가(원), 면적?(㎡, 주거 전용 — 소형주택 판정용, 모르면 생략하면 소형 아님으로 봄), 보증금(원, 임대 안 하면 0), 일수?(보증금 받은 일수, 기본 그 해 일수)}] — "
         "임대하지 않는 주택도 주택 수 판정에 넣는다(부부 합산 등 주택 수 계산은 시행령 제8조의2 — 합산한 목록을 넣을 것)"))],
     financial_income: Annotated[int, Field(description="임대사업 부분에서 생긴 수입이자·할인료·배당금(장부로 보증금 운용이 확인되는 것, 원). 추계면 무시", ge=0)] = 0,
     estimated: Annotated[bool, Field(description="추계신고·결정이면 True — 금융수익을 빼지 않음(시행령 제53조제4항)")] = False,
-    rate: Annotated[float | None, Field(description="정기예금이자율(소수). 생략 시 연도표(소득세법 시행규칙 제23조제1항 2016~2026 시행본 — 개정된 해의 귀속분 전체에 적용)")] = None,
+    rate: Annotated[float | None, Field(description="정기예금이자율(소수). 생략 시 연도표(소득세법 시행규칙 제23조제1항 2016~2026 시행본 — 개정된 해의 귀속분 전체에 적용). 2027년 귀속은 공포 전이라 간주임대료가 생기면 필수")] = None,
 ) -> dict:
     """Housing deemed rent on lease deposits as individual business income (주택 간주임대료).
     주택 임대 보증금 간주임대료 — 개인 사업소득 총수입금액 산입액(소득세법 제25조제1항, 시행령 제53조제3항·제4항).
     언제: 개인이 주택을 전세·보증금으로 임대할 때 종합소득세(사업소득) 간주임대료를 계산한다. 부가가치세 간주임대료는 vat_deemed_rent, 법인은 corporate_deemed_rent_income.
     입력: 귀속연도 → year, 소유 주택 전부(기준시가·면적·보증금·일수) → houses, 임대 금융수익 → financial_income, 추계 여부 → estimated, 정기예금이자율 → rate(생략 시 연도표).
     판정(연도별): 3주택 이상 + 보증금 합계 3억 초과(전 기간) / 2026~: 2주택(기준시가 12억 이하 주택은 주택 수 제외) + 보증금 합계 12억 초과.
-      소형주택(면적·기준시가 기준 이하)은 주택 수에서 뺀다 — 2016 85㎡·3억, 2017~2018 60㎡·3억, 2019~2026 40㎡·2억.
+      소형주택(면적·기준시가 기준 이하)은 주택 수에서 뺀다 — 2016 85㎡·3억, 2017~2018 60㎡·3억, 2019~2027 40㎡·2억.
+      2027년 귀속: 과세 요건에 들지 않으면 그대로 답하고, 간주임대료가 생기면 정기예금이자율(rate)을 넣어야 계산(2027년 이자율 공포 전).
     산식: (보증금 − 3억, 적수가 큰 주택부터 차감)의 적수 × 60% × 1/365(윤년 366) × 정기예금이자율 − 금융수익(추계면 빼지 않음). 0보다 작으면 0.
     결과: 과세 여부·주택 수(제외 사유)·총수입금액 산입액·주택별 적수·근거."""
     return _주택간주임대료(year, houses, financial_income, estimated, rate)
@@ -10720,7 +10744,7 @@ def housing_deemed_rent_income(
 #    2020 귀속(2020.12.31. 현재 시행본)부터 개정 문언을 적용한다. 개정 문언 자체가 2020.7.10. 이전 신청분을 등록임대주택으로 남겨 둔다.
 #  · 의무임대기간(제64조의2③2호): 4년 → 10년(2020.12.29. 개정) — 부칙 제13조② "2020년 8월 18일 이후 등록을 신청하는
 #    민간임대주택부터 적용", 제36조 그 전 신청분은 종전(4년). ③ 단서(자동말소 등 추징 제외)는 부칙 제13조① 2020.8.18. 이후 말소분.
-_주택임대_고가기준 = {**{y: 900_000_000 for y in range(2016, 2023)}, **{y: 1_200_000_000 for y in range(2023, 2027)}}
+_주택임대_고가기준 = {**{y: 900_000_000 for y in range(2016, 2023)}, **{y: 1_200_000_000 for y in range(2023, 2028)}}   # 2027: 제12조2호나목 괄호(12억) 그대로
 
 
 def _등록임대_판정(year: int, h: dict, nm: str) -> tuple[bool | None, str]:
@@ -10750,8 +10774,9 @@ def _등록임대_판정(year: int, h: dict, nm: str) -> tuple[bool | None, str]
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_RENT_2027)
 def housing_rental_income(
-    year: YEAR,
+    year: YEAR_TO_2027,
     houses: Annotated[list, Field(description=(
         "본인과 배우자가 소유한 주택 전부(주택 수는 부부 합산, 시행령 제8조의2제3항제4호) — "
         "[{이름?, 소유자?('본인'|'배우자', 기본 본인), 소재?('국내'|'국외', 기본 국내), 기준시가(원, 국내 주택), 면적?(㎡, 주거 전용 — 보증금 있으면 필요), "
@@ -10768,14 +10793,14 @@ def housing_rental_income(
     """Individual housing rental income taxation: exemption and separate taxation (주택임대소득).
     개인 주택임대소득 과세 판정 — 1주택 비과세, 총수입금액 2천만원 이하 비과세(~2018)·분리과세 선택(2019~), 분리과세 세액과 종합과세 참고값(소득세법 제12조2호나목, 제14조제3항제7호, 제64조의2).
     언제: 개인이 주택을 월세·전세로 임대할 때 과세 여부와 분리과세(14%) 세액을 구하고, 분리과세와 종합과세 중 무엇을 고를지 비교한다. 간주임대료만 필요하면 housing_deemed_rent_income.
-    입력: 귀속연도 → year(2016~2026), 부부 합산 소유 주택 전부(월세·보증금·기준시가·등록임대 여부) → houses, 다른 종합소득금액 → other_income_amount(2019~ 분리과세 계산 시 필요),
+    입력: 귀속연도 → year(2016~2027 — 2027은 간주임대료가 생기면 rate 필요), 부부 합산 소유 주택 전부(월세·보증금·기준시가·등록임대 여부) → houses, 다른 종합소득금액 → other_income_amount(2019~ 분리과세 계산 시 필요),
           종합과세 비교용 다른 과세표준 → other_taxable_base, 종합과세 시 주택임대 소득금액 → comprehensive_rental_income, 간주임대료 금융수익·추계·이자율 → financial_income·estimated·rate.
     판정(연도별): 주택 수 1개(부부 합산·국외 포함)이고 국내·기준시가 기준 이하면 전액 비과세 — 기준 2016~2022 9억, 2023~ 12억(2022.12.31. 개정 부칙 제11조).
       총수입금액(월세 + 간주임대료, 시행령 제8조의2제6항) 2천만원 이하: 2016~2018 비과세 / 2019~ 분리과세 선택 가능. 초과면 종합과세.
     분리과세 산식: (총수입금액 − 필요경비 50%, 등록임대 60% − 다른 종합소득금액 2천만원 이하면 200만원, 등록임대 400만원 — 섞이면 수입금액 비율 안분) × 14%.
       등록임대: 2019 공공지원·장기일반·단기 / 2020~ 아파트 매입 장기일반·단기는 2020.7.10. 이전 등록 신청분만(대통령령 제31083호, 2020.10.7. 시행). 의무임대기간 4년, 2020.8.18. 이후 등록 신청분 10년.
     지원하지 않음(입력 확인 필요로 멈춤): 겸용주택 주택 부분 판정(제8조의2제4항), 공동소유 주택의 주택 수 판정(제8조의2제3항제2호 — 주택수_산입을 직접 입력하면 계산),
-      국외주택 보증금 간주임대료, 조특법 제96조 소형주택 임대 감면, 2016 전·2027 이후 연도.
+      국외주택 보증금 간주임대료, 조특법 제96조 소형주택 임대 감면, 비거주자(2027년 발생분부터 1주택 비과세는 거주자만), 2016 전·2028 이후 연도.
     결과: 과세 여부·구분(비과세|분리과세 선택 가능|종합과세)·주택 수·총수입금액(월세·간주임대료)·분리과세 세액·종합과세 참고 세액·의무임대기간·근거."""
     if not houses or not all(isinstance(h, dict) for h in houses):
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["houses는 [{기준시가, 월세?, 보증금?, ...}] 목록"]}
@@ -10830,6 +10855,9 @@ def housing_rental_income(
         if h["소재"] == "국내" and h["기준시가"] <= 고가기준:
             판단.append({"항목": "1주택 비과세", "결론": f"1주택·국내·기준시가 {h['기준시가']:,}원 ≤ {고가기준:,}원 — 주택임대소득 전액 비과세",
                          "근거": "소득세법 제12조2호나목, 시행령 제8조의2⑤" + (" (2022.12.31. 개정 부칙 제11조: 2023 귀속부터 12억)" if year >= 2023 else "")})
+            if year >= 2027:
+                판단.append({"항목": "거주자 요건", "결론": "2027.1.1. 이후 발생하는 주택임대소득부터 1주택 비과세는 '1개의 주택을 소유하는 거주자'만 — 이 도구는 거주자로 보고 판정함(비거주자면 과세)",
+                             "근거": "소득세법 제12조2호나목(2026.12.22. 개정), 법률 제22151호 부칙 제2조①"})
             return _ok({"과세": False, "구분": "비과세(1주택)", "주택_수": 1, "총수입금액": 0, "비과세_수입금액": h["월세"]},
                        "소득세법 제12조2호나목", 판단=판단)
         사유 = "국외주택" if h["소재"] == "국외" else f"기준시가 {h['기준시가']:,}원 > {고가기준:,}원(고가주택)"
@@ -10884,15 +10912,15 @@ def housing_rental_income(
                      {"이름": "종합_주택임대소득금액", "값": comprehensive_rental_income, "설명": "종합과세 때 주택임대 사업소득금액(입력)"}])
         식단계.extend([
             {"이름": "종합_합산과세표준", "식": "다른과세표준+종합_주택임대소득금액", "값": other_taxable_base + comprehensive_rental_income, "설명": "합산 과세표준"},
-            {"이름": "종합_합산세액", "식": I.income_tax_expr("종합_합산과세표준", year),
-             "값": I.income_tax(other_taxable_base + comprehensive_rental_income, year), "설명": "기본세율(제55조①)"},
-            {"이름": "종합_기존세액", "식": I.income_tax_expr("다른과세표준", year), "값": I.income_tax(other_taxable_base, year), "설명": "기본세율(제55조①)"},
+            {"이름": "종합_합산세액", "식": I.income_tax_expr("종합_합산과세표준", _rate_year(year)),
+             "값": I.income_tax(other_taxable_base + comprehensive_rental_income, _rate_year(year)), "설명": "기본세율(제55조①)"},
+            {"이름": "종합_기존세액", "식": I.income_tax_expr("다른과세표준", _rate_year(year)), "값": I.income_tax(other_taxable_base, _rate_year(year)), "설명": "기본세율(제55조①)"},
             {"이름": "종합과세_주택임대분_세액_참고", "식": "종합_합산세액-종합_기존세액", "값": 결과["종합과세_주택임대분_세액_참고"],
              "설명": "종합과세 증가 세액(참고 — 소득공제·세액공제 차이 제외)"}])
 
     def 종합참고(결과: dict) -> None:
         if other_taxable_base is not None and comprehensive_rental_income is not None:
-            종합 = I.income_tax(other_taxable_base + comprehensive_rental_income, year) - I.income_tax(other_taxable_base, year)
+            종합 = I.income_tax(other_taxable_base + comprehensive_rental_income, _rate_year(year)) - I.income_tax(other_taxable_base, _rate_year(year))
             결과["종합과세_주택임대분_세액_참고"] = 종합
             계산["종합과세_참고"] = (f"기본세율(과세표준 {other_taxable_base:,} + 주택임대 소득금액 {comprehensive_rental_income:,}) − "
                                  f"기본세율({other_taxable_base:,}) = {종합:,}원 — 소득공제·세액공제 차이는 반영하지 않은 참고값")
@@ -12397,8 +12425,15 @@ def expat_cost_recharge(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _V27.no_pending("주식회사 등의 외부감사에 관한 법률", "제4조"),
+    _V27.no_pending("주식회사 등의 외부감사에 관한 법률 시행령", "제5조"),
+    _V27.same("법인세법", "제60조제9항"),
+    "법인세법 시행령 제97조의2 — 2027.1.1. 기준으로 조회한 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    _V27.same("국제조세조정에 관한 법률", "제16조·제58조제1항"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제34조·제36조")])
 def corporate_filing_obligations(
-    year: YEAR,
+    year: YEAR_TO_2027,
     corp_type: Annotated[str, Field(description="법인 유형('주식회사'|'유한회사', 기본 '주식회사')")] = "주식회사",
     revenue: Annotated[int, Field(description="당기 수입금액(원)")] = 0,
     revenue_prev: Annotated[int, Field(description="직전 사업연도 수입금액(원) — 외부감사 매출액 기준, 외부세무조정 제1~3호 기준")] = 0,
@@ -12429,7 +12464,7 @@ def corporate_filing_obligations(
 ) -> dict:
     """External audit and external tax adjustment obligations plus transfer pricing filing duties (외부감사·외부세무조정 의무).
     언제: 법인의 외부감사·외부세무조정·국제거래 및 해외투자 자료 제출 의무를 함께 확인할 때.
-    입력: 2016~2026년 개시 사업연도. 외부감사 규모는 직전 연도 기준이며 2019.10.31. 전 개시분은 구 기준이다. 비역년은 개시·종료일을 넣고 국제거래는 2023년부터 무형자산을 별도 구분한다."""
+    입력: 2016~2027년 개시 사업연도. 외부감사 규모는 직전 연도 기준이며 2019.10.31. 전 개시분은 구 기준이다. 비역년은 개시·종료일을 넣고 국제거래는 2023년부터 무형자산을 별도 구분한다."""
     r = C.corporate_filing_obligations({
         "year": year, "corp_type": corp_type,
         "revenue": revenue, "revenue_prev": revenue_prev,
@@ -12546,8 +12581,13 @@ def individual_foreign_tax_credit(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _V27.same("국제조세조정에 관한 법률", "제52조~제54조·제90조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제92조~제94조·제147조"),
+    "국제조세조정에 관한 법률 제91조제4항(해외신탁명세 과태료) — 제90조(해외금융계좌 신고의무 불이행) 과태료 부과대상 금액에 포함된 해외신탁재산을 제외하고 한도를 10억원으로 개정"
+    "(법률 제22146호, 부칙 제4조: 시행 전 위반행위는 종전 규정, 대조일 " + _V27.VERIFIED_ON_TEXT + ") — 이 도구가 계산하는 제90조 과태료 산식은 그대로"])
 def overseas_account_reporting(
-    year: YEAR,
+    year: YEAR_TO_2027,
     month_end_totals_krw: Annotated[list | None, Field(description="1~12월 말일 합산 잔액(원) 목록, 길이 12 — 호출자가 영 제93조(1항) 방법으로 환산한 값")] = None,
     accounts: Annotated[list | None, Field(description="[{name, month_end_krw: 길이 12}] — 월별 합산(둘 다 주면 오류, 둘 다 없어도 오류)")] = None,
     holder: Annotated[Literal["거주자", "내국법인"], Field(description="'거주자'(기본) | '내국법인'")] = "거주자",
@@ -12565,7 +12605,7 @@ def overseas_account_reporting(
     언제: 거주자·내국법인이 보유한 해외금융계좌 매월 말일 잔액 합계가 기준금액(2018년 보유분부터 5억 원, 2017년까지 10억 원)을 초과하는지,
     신고의무 유무·기한, 미신고·과소신고 과태료, 수정신고 감경, 소명 불이행 과태료를 계산한다.
     입력:
-      year — 신고대상 연도(2016~2026).
+      year — 신고대상 연도(2016~2027).
       month_end_totals_krw — 1~12월 말일 합산 잔액(원) 목록(길이 12). 또는 accounts.
       accounts — [{name, month_end_krw: 길이 12}] (둘 다 주면 오류, 둘 다 없어도 오류).
       holder — '거주자'(기본) | '내국법인'.
@@ -12774,8 +12814,14 @@ def cfc_share_disposal(year: Annotated[int, Field(description="특정외국법�
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _V27.same("국제조세조정에 관한 법률", "제58조제1항·제91조제1항"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제98조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행규칙", "별지 제47호·제48호서식"),
+    "국제조세조정에 관한 법률 제91조제4항(해외신탁명세 과태료) — 한도 1억원 → 10억원, 제90조 과태료 부과대상 금액에 포함된 해외신탁재산 제외로 개정"
+    "(법률 제22146호, 부칙 제4조: 시행 전 위반행위는 종전 규정, 대조일 " + _V27.VERIFIED_ON_TEXT + ") — 이 도구는 해외신탁명세·과태료를 계산하지 않음"])
 def overseas_subsidiary_statement(
-    year: Annotated[int, Field(description="거주자 과세기간 또는 모법인 사업연도 개시연도(2016~2026). 2020년까지 개시분은 종전 제출기한이 2021.1.1. 전에 지났으면 구 법인세법 제121조의2·구 소득세법 제165조의2로 판정")],
+    year: Annotated[int, Field(description="거주자 과세기간 또는 모법인 사업연도 개시연도(2016~2027). 2020년까지 개시분은 종전 제출기한이 2021.1.1. 전에 지났으면 구 법인세법 제121조의2·구 소득세법 제165조의2로 판정")],
     filer: Annotated[Literal["법인", "개인"], Field(description="제출인 — 법인(내국법인) 또는 개인(거주자). 손실거래명세서 금액 기준이 다름")] = "법인",
     fy_end: Annotated[str | None, Field(description="모법인 사업연도(거주자 과세기간) 종료일 YYYY-MM-DD — 없으면 year-12-31. 제출기한 계산용")] = None,
     subsidiary: Annotated[dict | None, Field(description="해외현지법인 기본사항(서식 문구용, 선택): name(영문 전체 이름)·country(거주지국)·industry(업종)·industry_code(기준경비율 코드)·investment_date(투자일 YYYY-MM-DD)·local_id(해외현지기업 고유번호)·tin(현지납세자번호)·address(소재지)·fiscal_year(현지법인 사업연도 표기)·fx_bs(재무상태표 적용환율 표기)·fx_pl(손익 적용환율 표기)·shares(주식 수)·dividend_income(배당금수입)·loan_interest(대부수입이자)")] = None,
@@ -12791,7 +12837,7 @@ def overseas_subsidiary_statement(
 ) -> dict:
     """Overseas subsidiary statement and financial status report filing duty (해외현지법인 명세서).
     언제: 법인·개인의 해외현지법인 명세서·재무상황표·손실거래명세서 제출 의무와 기한을 확인할 때.
-    입력: 2016~2026년 사업연도와 실제 종료일, 투자비율·금액·손실을 넣는다. 2021년 전 개시분은 종전 제출기한이 2021.1.1. 전에 지났는지도 반영한다. 재무상황표는 서식 코드별 원 단위로 입력한다."""
+    입력: 2016~2027년 사업연도와 실제 종료일, 투자비율·금액·손실을 넣는다. 2021년 전 개시분은 종전 제출기한이 2021.1.1. 전에 지났는지도 반영한다. 재무상황표는 서식 코드별 원 단위로 입력한다."""
     from .engine import calc_overseas_sub as OS
     r = OS.statement(year, filer, fy_end, subsidiary, ownership_direct, ownership_indirect, equity_investment,
                      loan_investment, related_party, loss_single_year, loss_cumulative_5y, financials)
