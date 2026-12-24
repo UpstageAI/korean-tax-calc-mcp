@@ -454,7 +454,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Local taxes</b> (13)</summary>
+<summary><b>Local taxes</b> (14)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -470,6 +470,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `local_tax_penalty` | Local tax penalties for nonfiling, underreporting and late payment, including filing relief |
 | `local_tax_refund_interest` | Local tax refund interest by rate period from the day after payment, with 1.5x rate for late refunds after appeal |
 | `nonresidential_property_tax` | Property tax on commercial buildings and land (2026–2027), using assessed values, land classifications and the tax burden cap |
+| `vehicle_tax_prepaid_refund` | Refund of prepaid annual vehicle tax after transfer or deregistration with local tax refund interest |
 | `vehicle_tax_proration` | Prorated vehicle ownership tax, additional payment and refund for confirmed dates and principal paid |
 
 </details>
