@@ -3607,7 +3607,7 @@ def business_car_expense(year: YEAR, upkeep: Annotated[int, Field(description="�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def donation_limit(year: YEAR, base_income: WON,
+def donation_limit(year: YEAR_TO_2027, base_income: WON,
                    special: WON = 0, general: WON = 0,
                    carried_loss: WON = 0,
                    special_carry: WON = 0, general_carry: WON = 0,
@@ -3618,13 +3618,16 @@ def donation_limit(year: YEAR, base_income: WON,
                    filing_date: Annotated[str | None, Field(description=_FILING_DESC)] = None) -> dict:
     """Corporate donation limit (special 50%, general 10%), excess and carryforward (기부금 한도).
     기부금 손금산입 한도(특례기부금 50%, 일반기부금 10%)와 한도초과·이월. 언제: 기부금을 손금산입할 때 한도와 한도초과액을 구한다.
-입력: 기준소득(과세표준 계산 전 소득금액, 원) → base_income, 특례기부금 지출액(원) → special, 일반기부금 지출액(원) → general, 결손금(원) → carried_loss, 특례 이월액(원) → special_carry, 일반 이월액(원) → general_carry, 중소기업 여부 → sme, 사회적기업 여부 → social_enterprise, 사업연도(2016~2026, 개시일이 속하는 해) → year,
+입력: 기준소득(과세표준 계산 전 소득금액, 원) → base_income, 특례기부금 지출액(원) → special, 일반기부금 지출액(원) → general, 결손금(원) → carried_loss, 특례 이월액(원) → special_carry, 일반 이월액(원) → general_carry, 중소기업 여부 → sme, 사회적기업 여부 → social_enterprise, 사업연도(2016~2027, 개시일이 속하는 해) → year,
   사업연도 개시일·종료일 → fy_start·fy_end, 신고일 → filing_date(선택).
 기준일: 이월분 먼저 공제(제24조제6항)는 2020.1.1. 이후 과세표준 신고분(법률 제16833호 부칙 제4조), 사회적기업 20%는 2019.1.1. 이후 신고분(법률 제16008호 부칙 제4조제1항),
   30%는 2026.1.1. 이후 개시 사업연도 지출분(법률 제21217호 부칙 제3조), 결손금 차감 한도는 2021.1.1. 이후 개시 사업연도 지출분(법률 제17652호 부칙 제6조).
   신고일은 filing_date, 없으면 fy_end(없으면 역년 종료일)의 신고기한으로 봄. 날짜를 주지 않고 경계 연도면 주의를 붙임.
+  2027 사업연도는 제24조의 한도 계산식이 2026.12.22. 개정(법률 제22148호)에서 그대로라 2026과 같은 식으로 계산하고 대조 기록을 붙인다(특례기부금 대상 병원에 국립소방병원 추가 — 부칙 제5조).
 결과: 한도·한도초과·이월 손금산입, 근거(법인세법 제24조)."""
     from .engine import date_basis as DB
+    # 2027 사업연도: 제24조제2항제2호·제3항제2호 한도 계산식과 제5항·제6항이 그대로 — 2026 연도표 값으로 계산(법인세 연도표는 늘리지 않음)
+    table_year = min(year, 2026)
     over = {}
     주의, 기준 = [], None
     if fy_start is not None or fy_end is not None or filing_date is not None:
@@ -3645,7 +3648,7 @@ def donation_limit(year: YEAR, base_income: WON,
             _matters = (over_d["carry_first"] != over["carry_first"] and (special_carry or general_carry)) or \
                        (social_enterprise and over_d.get("social_ratio") != over.get("social_ratio"))
             if _matters:
-                _alt = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=year, **over_d)
+                _alt = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=table_year, **over_d)
                 주의.append(_LATE_NOTE.format(filed=filed.isoformat(), due=_due.isoformat(), key="신고기한기준_결과")
                           + " (법률 제16833호 부칙 제4조·제16008호 부칙 제4조제1항)")
                 over["_alt"] = {"이월분_먼저": over_d["carry_first"], **({"사회적기업_비율": over_d.get("social_ratio") or None} if social_enterprise else {}), "결과": _alt}
@@ -3655,10 +3658,15 @@ def donation_limit(year: YEAR, base_income: WON,
         if year in (2017, 2018) and social_enterprise:
             주의.append("사회적기업 20%는 2019.1.1. 이후 신고분부터(법률 제16008호 부칙 제4조①) — 역년 사업연도로 보고 판정. 사업연도가 역년과 다르면 fy_start·fy_end 또는 filing_date를 넣는다")
     _alt_d = over.pop("_alt", None)
-    r = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=year, **over)
+    r = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=table_year, **over)
     extra = {k: v for k, v in (("기준", 기준), ("주의", 주의)) if v}
     if _alt_d:
         extra["신고기한기준_결과"] = _alt_d
+    if year == 2027:
+        extra["대조"] = [
+            "법인세법 제24조제2항제2호·제3항제2호(손금산입한도액 계산식)·제5항·제6항 — 2027.1.1. 시행본이 2026 시행본과 같음. "
+            "제2항제1호마목에 국립소방병원 추가(부칙 제5조: 시행 이후 과세표준을 신고하는 경우부터) — 기부금 구분은 입력값"
+            f"(대조: {_V27.ACTS['법인세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})", _V27.LIMIT]
     return _ok(r, "법인세법 제24조" + (", 법률 제16833호 부칙 제4조·제16008호 부칙 제4조(신고일 기준)" if 기준 else ""),
                산식="특례 = (기준소득 − 결손금) × 50%, 일반 = (기준소득 − 결손금 − 특례 손금산입) × 10%(사회적기업: 2019.1.1. 이후 신고분 20%, 2026 개시 사업연도부터 30%)", **extra)
 
