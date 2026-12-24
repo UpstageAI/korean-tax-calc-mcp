@@ -264,6 +264,11 @@ YEAR = Annotated[int, Field(description="사업연도·귀속연도(2016~2026)",
 YEAR_TO_2027 = Annotated[int, Field(description="연도(2016~2027)", ge=2016, le=2027)]
 
 
+def _rate_year(year: int) -> int:
+    """소득세 기본세율표를 고를 해 — 2027 귀속은 제55조제1항이 2026.12.22. 개정(법률 제22151호)에서 그대로라 2026 표(세율표는 늘리지 않음)."""
+    return min(year, 2026)
+
+
 def _cit_2027(articles, decree=None):
     """2027 사업연도(2027.1.1. 이후 개시) 법인세 계산에 붙이는 대조 기록 — 조문이 그대로인 것을 읽고 확인한 도구만 쓴다."""
     out = [_V27.same("법인세법", articles)]
@@ -6399,9 +6404,9 @@ def _직장공제회_원천(amt: int, 납입연수, year: int) -> str:
         연수공제 = 12_000_000 + 1_200_000 * (n - 20)
     과표 = max(0, amt - _floor_won(amt, 0.4) - 연수공제)
     연평균 = 과표 // n
-    세액 = I.income_tax(연평균, year) * n
+    세액 = I.income_tax(연평균, _rate_year(year)) * n
     return (방법 + f" — 납입연수 {n}년: ({amt:,} − {_floor_won(amt, 0.4):,} − {연수공제:,}) ÷ {n} = {연평균:,}원,"
-            f" 기본세율 세액 {I.income_tax(연평균, year):,}원 × {n} = 산출세액 {세액:,}원, 금융소득 합계·합산액 모두 제외")
+            f" 기본세율 세액 {I.income_tax(연평균, _rate_year(year)):,}원 × {n} = 산출세액 {세액:,}원, 금융소득 합계·합산액 모두 제외")
 
 
 # 조세특례제한법 제104조의27제2항 특례배당소득 세율표(법률 제21223호 신설, 2026.9.18. 시행본 MST 284389 원문 대조 2026-11-14)
@@ -6423,7 +6428,7 @@ def _high_dividend_formula(x: int) -> str:
 
 @mcp.tool(annotations=CALC)
 @_guard
-def financial_income_aggregate(year: YEAR,
+def financial_income_aggregate(year: YEAR_TO_2027,
                                items: Annotated[list, Field(description="금융소득 항목 [{kind, amount, withheld?, ...}]. "
                                    "kind: 예금이자·비영업대금이익·소비대차전환이자·외상매출금지급기일연장이자·저축성보험차익·투자신탁환매이익·파생결합사채이익·장내파생상품이익·"
                                    "상장법인현금배당·비상장법인현금배당·의제배당_잉여금자본전입·인정배당·의제배당_감자·재평가적립금감액배당·자본준비금감액배당·고배당기업배당·출자공동사업자배당·외국법인배당·환매조건부매매차익·법원보증금이자·비실명이자·비실명배당·직장공제회초과반환금·통합발행채권할인액·손해배상법정이자·공익신탁이익. "
@@ -6817,7 +6822,7 @@ _DTC_비영업대금 = ("비영업대금이익", "소비대차전환이자")   #
 
 @mcp.tool(annotations=CALC)
 @_guard
-def dividend_tax_credit(year: YEAR,
+def dividend_tax_credit(year: YEAR_TO_2027,
                         items: Annotated[list | None, Field(description="금융소득 항목 — financial_income_aggregate의 items와 같은 형식 [{kind, amount, withheld?, ...}]. 비영업대금이익·소비대차전환이자는 온라인투자연계금융업자 경유면 p2p=true. items를 주면 아래 숫자 입력(grossup·financial_14·financial_25·partner_dividend)은 비움")] = None,
                         other_base: Annotated[int | None, Field(description="이자소득등(금융소득, Gross-up 포함)을 뺀 나머지 종합소득 과세표준(원) — 출자공동사업자배당은 여기에 포함. taxable_base와 둘 중 하나만", ge=0)] = None,
                         taxable_base: Annotated[int | None, Field(description="종합소득 과세표준 전체(원, 금융소득·Gross-up 포함). other_base 대신 줄 때만", ge=0)] = None,
@@ -6915,13 +6920,13 @@ def dividend_tax_credit(year: YEAR,
 
     # 제62조2호: 가목(이자소득등 × 원천징수세율) + 나목(다른 종합소득 산출세액, 출자공동사업자배당 비교세액 하한)
     가목 = _trunc_won(f14, rate_14) + _trunc_won(f25, rate_25)
-    나목_본문 = I.income_tax(other_base, year)
-    나목_비교 = _trunc_won(partner, rate_14) + I.income_tax(other_base - partner, year) if partner else 0   # 제129조①1호라목 14%
+    나목_본문 = I.income_tax(other_base, _rate_year(year))
+    나목_비교 = _trunc_won(partner, rate_14) + I.income_tax(other_base - partner, _rate_year(year)) if partner else 0   # 제129조①1호라목 14%
     나목 = max(나목_본문, 나목_비교)
     비교산출 = 가목 + 나목
     if 종합과세:
         # 제62조1호: (이자소득등 − 2천만 + 다른 종합소득) × 기본세율 + 2천만 × 14%
-        일반산출 = I.income_tax(F - M + other_base, year) + int(M * rate_14)
+        일반산출 = I.income_tax(F - M + other_base, _rate_year(year)) + int(M * rate_14)
         산출 = max(일반산출, 비교산출)
         방식 = "1호(종합과세)" if 일반산출 >= 비교산출 else "2호(비교과세)"
     else:
@@ -6959,7 +6964,7 @@ def dividend_tax_credit(year: YEAR,
         계산식 += [
             {"이름": "일반_과세표준", "식": "이자소득등-종합과세기준금액+다른과세표준", "값": F - M + other_base,
              "설명": "제62조1호: 이자소득등 − 2천만원 + 다른 과세표준"},
-            {"이름": "일반_기본세율세액", "식": I.income_tax_expr("일반_과세표준", year), "값": I.income_tax(F - M + other_base, year),
+            {"이름": "일반_기본세율세액", "식": I.income_tax_expr("일반_과세표준", _rate_year(year)), "값": I.income_tax(F - M + other_base, _rate_year(year)),
              "설명": f"기본세율(제55조①, {year} 귀속 구간표)"},
             {"이름": "일반산출세액", "식": "일반_기본세율세액+ROUNDDOWN(종합과세기준금액*원천징수세율_14,0)", "값": 일반산출,
              "설명": "제62조1호: 기본세율 세액 + 2천만원 × 14%"},
@@ -6967,14 +6972,14 @@ def dividend_tax_credit(year: YEAR,
     계산식 += [
         {"이름": "비교_가목", "식": "ROUNDDOWN(이자소득등_14*원천징수세율_14,0)+ROUNDDOWN(이자소득등_25*원천징수세율_25,0)", "값": 가목,
          "설명": "제62조2호 가목: 이자소득등(Gross-up 제외) × 원천징수세율"},
-        {"이름": "비교_나목_본문", "식": I.income_tax_expr("다른과세표준", year), "값": 나목_본문,
+        {"이름": "비교_나목_본문", "식": I.income_tax_expr("다른과세표준", _rate_year(year)), "값": 나목_본문,
          "설명": "제62조2호 나목: 다른 과세표준 × 기본세율"},
     ]
     if partner:
         계산식 += [
             {"이름": "다른과세표준_출자공동제외", "식": "다른과세표준-출자공동사업자배당", "값": other_base - partner, "설명": "다른 과세표준 − 출자공동사업자배당"},
-            {"이름": "출자공동_기본세율세액", "식": I.income_tax_expr("다른과세표준_출자공동제외", year),
-             "값": I.income_tax(other_base - partner, year), "설명": "기본세율(제55조①)"},
+            {"이름": "출자공동_기본세율세액", "식": I.income_tax_expr("다른과세표준_출자공동제외", _rate_year(year)),
+             "값": I.income_tax(other_base - partner, _rate_year(year)), "설명": "기본세율(제55조①)"},
             {"이름": "비교_나목_출자공동", "식": "ROUNDDOWN(출자공동사업자배당*원천징수세율_14,0)+출자공동_기본세율세액", "값": 나목_비교,
              "설명": "제62조2호 나목 단서: 출자공동사업자배당 × 14% + 나머지 × 기본세율"},
             {"이름": "비교_나목", "식": "MAX(비교_나목_본문,비교_나목_출자공동)", "값": 나목, "설명": "제62조2호 나목(큰 금액)"},
