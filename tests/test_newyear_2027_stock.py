@@ -50,12 +50,21 @@ TAX_CASES = [
 @pytest.mark.parametrize("args", TAX_CASES)
 def test_stock_tax_2027_same_as_2026(args):
     r27 = call("stock_capital_gains_tax", swap(args, "2027-03-15"))
-    r26 = call("stock_capital_gains_tax", swap(args, "2026-03-15"))
+    args26 = dict(args)
+    if "acquisition_date" in args26:   # 보유기간이 같게 취득일도 한 해 당김
+        args26["acquisition_date"] = str(int(args26["acquisition_date"][:4]) - 1) + args26["acquisition_date"][4:]
+    r26 = call("stock_capital_gains_tax", swap(args26, "2026-03-15"))
     for k in ("과세대상", "양도차익", "기본공제", "과세표준", "적용세율", "산출세액", "지방소득세"):
         assert r27["결과"][k] == r26["결과"][k]
     assert r27["결과"]["예정신고기한"] == (None if args["market"] == "국외" else "2027-08-31")
     t = json.dumps(r27["대조"], ensure_ascii=False)
     assert "법률 제22151호" in t and "제94조제1항제3호" in t and "의제배당" in t and "대조" not in r26
+
+
+def test_stock_tax_2027_under_one_year_rate():
+    # 대주주·비중소·1년 미만 보유(2026-09-01 취득 → 2027-03-15 양도): 30% — (1억 − 250만) × 30% = 2,925만
+    r = call("stock_capital_gains_tax", swap(TAX_CASES[1], "2027-03-15"))["결과"]
+    assert r["산출세액"] == 29_250_000 and "30%" in r["적용세율"]
 
 
 def test_stock_tax_2027_hand_value():
