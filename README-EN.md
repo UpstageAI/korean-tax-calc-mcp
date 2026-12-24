@@ -258,7 +258,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 <!-- 도구표 시작 -->
 <details>
-<summary><b>Corporate tax</b> (22)</summary>
+<summary><b>Corporate tax</b> (23)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -284,6 +284,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `liquidation_income` | liquidation income |
 | `disaster_loss_credit` | disaster loss credit |
 | `loss_carryback_reassessment` | Loss carryback after reassessment: additional refund or clawback with interest (corporate and individual) |
+| `loss_carryback_vs_carryforward` | Loss carryback versus carryforward: refund, year-by-year carryforward savings, total and present value per option (corporate and individual) |
 
 </details>
 <details>

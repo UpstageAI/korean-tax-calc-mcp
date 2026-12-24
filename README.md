@@ -258,7 +258,7 @@ flowchart LR
 
 <!-- 도구표 시작 -->
 <details>
-<summary><b>법인세</b> (22)</summary>
+<summary><b>법인세</b> (23)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -284,6 +284,7 @@ flowchart LR
 | `liquidation_income` | 청산소득 |
 | `disaster_loss_credit` | 재해손실세액공제 |
 | `loss_carryback_reassessment` | 결손금 소급공제 뒤 경정 — 결손금 감소나 직전 연도 과세표준 변경에 따른 추가 환급·징수세액과 이자상당액(법인·개인) |
+| `loss_carryback_vs_carryforward` | 결손금 소급공제 대 이월공제 비교 — 전액 이월·최대 소급·일부 소급 후보별 환급세액, 연도별 이월공제 절감액, 합계와 현재가치(법인·개인) |
 
 </details>
 <details>
