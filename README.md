@@ -383,7 +383,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (21)</summary>
+<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (22)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -408,6 +408,7 @@ flowchart LR
 | `vat_deemed_supply_items` | 간주공급 판정 |
 | `vat_tax_base_adjustments` | 과세표준 조정 — 반품(환입)·에누리·할인·장려금·대손금, 마일리지·포인트 결제 거래의 공급가액(부가가치세법 제29조, 시행령 제61조) |
 | `vat_supply_timing` | 공급시기 판정(예정·확정 귀속) |
+| `nofiling_penalty` | 무신고가산세 — 일반 20%·부정행위 40%·역외 부정행위 60%, 수입금액 기준 비교, 영세율과세표준 가산, 기한 후 신고 감면 |
 
 </details>
 <details>

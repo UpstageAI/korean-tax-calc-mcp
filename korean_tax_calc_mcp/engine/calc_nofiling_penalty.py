@@ -1,0 +1,110 @@
+"""국세기본법 제47조의2(무신고가산세)·제48조제2항제2호(기한 후 신고 감면).
+법률 제21987호(2026-10-02 시행본) 원문으로 2026-12-24 대조.
+제47조의2 제1항·제2항은 2019.12.31. 개정이 마지막이고 제3항제1호는 2020.12.22. 삭제됐다.
+그 전 시행본과 각 개정 부칙의 적용례는 대조하지 않았으므로 법정신고기한 2021-01-01 이후분만 계산한다.
+"""
+
+from datetime import date
+
+from .calc_deadline import add_months
+
+FIRST_DUE = date(2021, 1, 1)
+# 제48조제2항은 2025.12.23. 개정 표시가 있다. 감면율은 위 시행본의 시행일 이후 기한 후 신고에만 적용한다.
+RELIEF_VERIFIED_FROM = date(2026, 10, 2)
+VERIFIED_ON = date(2026, 12, 24)
+RATES = {"일반": (20, 7), "부정행위": (40, 14), "역외_부정행위": (60, 14)}  # (세액 대비 %, 수입금액 대비 1만분율)
+LATE_RELIEF = ((1, 50, "가목"), (3, 30, "나목"), (6, 20, "다목"))
+EXCLUSIONS = (
+    "부가가치세법 제69조에 따라 납부의무가 면제되면 적용하지 않음(제47조의2제3항제2호)",
+    "부가가치세법 제45조제3항 단서의 대손세액 상당 부분은 제외(제4항)",
+    "예정신고·중간신고와 관련해 이미 가산세가 부과된 부분은 확정신고분에서 제외(제5항)",
+    "소득세법 제81조의5·제115조, 법인세법 제75조의3 가산세와 겹치면 큰 금액 하나만(제6항)",
+    "교육세법 제9조 신고 중 금융·보험업자가 아닌 자의 신고, 농어촌특별세법·종합부동산세법 신고는 대상이 아님(제1항)",
+)
+
+
+def _won(name, value, problems, required=True):
+    if value is None:
+        if required:
+            problems.append(f"{name}: 값이 필요합니다(원 단위 정수).")
+        return 0
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        problems.append(f"{name}: 0 이상의 원 단위 정수로 입력하세요.")
+        return 0
+    return value
+
+
+def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=False, revenue=None,
+                     zero_rated_base=None, late_filed_on=None, foreknown=False):
+    problems = []
+    tax = _won("unfiled_tax", unfiled_tax, problems)
+    if kind not in RATES:
+        problems.append("kind: '일반', '부정행위', '역외_부정행위' 가운데 하나를 입력하세요.")
+    if not isinstance(due, date):
+        problems.append("due: 법정신고기한(YYYY-MM-DD)이 필요합니다.")
+    elif due < FIRST_DUE:
+        problems.append("due: 법정신고기한 2021-01-01 이후분만 계산합니다. 그 전은 당시 시행본과 부칙 적용례를 조문에서 확인하세요.")
+    rev = _won("revenue", revenue, problems, required=bool(books_or_corporation))
+    if revenue is not None and not books_or_corporation:
+        problems.append("revenue: 복식부기의무자·법인의 소득세·법인세 무신고일 때만 입력합니다(books_or_corporation=true).")
+    zero = _won("zero_rated_base", zero_rated_base, problems, required=False)
+    if books_or_corporation and zero_rated_base is not None:
+        problems.append("zero_rated_base: 부가가치세 무신고에만 입력합니다. 수입금액 기준(books_or_corporation)과 함께 쓸 수 없습니다.")
+    if late_filed_on is not None and isinstance(due, date):
+        if not isinstance(late_filed_on, date):
+            problems.append("late_filed_on: 기한 후 신고일(YYYY-MM-DD)을 입력하세요.")
+        elif late_filed_on <= due:
+            problems.append("late_filed_on: 법정신고기한 다음 날 이후여야 합니다.")
+    if problems:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+
+    pct, per_10k = RATES[kind]
+    by_tax = tax * pct // 100
+    steps = [f"무신고납부세액 {tax:,}원 × {pct}% = {by_tax:,}원"]
+    basis = ["국세기본법 제47조의2제1항제" + ("2호" if kind == "일반" else "1호")]
+    before = by_tax
+    result = {"세액_기준_금액": by_tax, "적용_비율": f"{pct}%"}
+    if books_or_corporation:
+        by_revenue = rev * per_10k // 10_000
+        before = max(by_tax, by_revenue)
+        result["수입금액_기준_금액"] = by_revenue
+        steps.append(f"수입금액 {rev:,}원 × 1만분의 {per_10k} = {by_revenue:,}원 → 큰 금액 {before:,}원")
+        basis.append("제2항제1호" + ("나목" if kind == "일반" else "가목"))
+    elif zero_rated_base is not None:
+        add = zero * 5 // 1_000
+        before = by_tax + add
+        result["영세율과세표준_가산액"] = add
+        steps.append(f"영세율과세표준 {zero:,}원 × 1천분의 5 = {add:,}원 → 합계 {before:,}원")
+        basis.append("제2항제2호")
+
+    penalty, notes, judgments = before, [], []
+    if late_filed_on is not None:
+        if foreknown:
+            judgments.append({"항목": "기한 후 신고 감면", "결론": "결정할 것을 미리 알고 낸 기한 후 신고로 입력되어 감면하지 않음",
+                              "근거": "국세기본법 제48조제2항제2호"})
+        elif late_filed_on < RELIEF_VERIFIED_FROM:
+            judgments.append({"항목": "기한 후 신고 감면", "결론": "확인 필요 — 이 도구는 2026-10-02 이후 기한 후 신고의 감면율만 대조함. 감면 전 금액만 계산",
+                              "근거": "국세기본법 제48조제2항제2호(신고일 시행본을 조문에서 확인)"})
+        else:
+            for months, rate, item in LATE_RELIEF:
+                if late_filed_on <= add_months(due, months):
+                    relief = before * rate // 100
+                    penalty = before - relief
+                    result.update({"감면전_가산세": before, "감면율": f"{rate}%", "감면액": relief})
+                    steps.append(f"기한 후 신고 감면 {rate}%({item}) {relief:,}원 → {penalty:,}원")
+                    basis.append(f"제48조제2항제2호{item}")
+                    break
+            else:
+                judgments.append({"항목": "기한 후 신고 감면", "결론": "법정신고기한이 지난 뒤 6개월을 넘겨 감면 없음",
+                                  "근거": "국세기본법 제48조제2항제2호"})
+            notes.append("예정·중간신고 무신고분을 확정신고기한까지 기한 후 신고한 경우의 50% 감면(제48조제2항제3호라목)은 따로 계산하지 않음")
+    if isinstance(due, date) and max(due, late_filed_on or due) > VERIFIED_ON:
+        notes.append("조문 대조일(2026-12-24) 뒤의 날짜임 — 그 사이 개정 여부를 조문에서 확인")
+    result = {"가산세": penalty, **result}
+    out = {"결과": result, "근거": ", ".join(basis), "계산": {"산식": steps},
+           "한계": list(EXCLUSIONS), "주의": notes + [
+               "무신고납부세액은 가산세와 이자 상당 가산액을 뺀, 그 신고로 납부해야 할 세액임",
+               "부정행위·역외거래 해당 여부와 복식부기의무자 여부는 입력한 대로 계산함(이 도구는 판정하지 않음)"]}
+    if judgments:
+        out["판단"] = judgments
+    return out
