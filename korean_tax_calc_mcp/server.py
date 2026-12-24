@@ -2006,8 +2006,15 @@ def minimum_tax(base_before_incentives: WON, year: YEAR_TO_2027,
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    "조세특례제한법 제132조제1항 각 호 외의 부분(최저한세율)·제144조 이월공제기간, 시행령 제126조, 법인세법 제55조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(법률 제22152호·제22148호, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "제132조제1항제4호 개정(부칙 제34조①: 2027.1.1. 이후 개시 과세연도부터) 반영 — 제63조의2·제104조의24 감면(코드 109·11F·11H)은 100% 감면 과세연도가 아니면 최저한세 적용대상(full_exemption으로 구분). "
+    "개정 서식(법인세법 시행규칙 별지 제4호·제8호서식)의 새 코드는 공포 전이라 종전 코드로 표시",
+    "제132조제1항제2호에 제85조의8·제121조의34 추가 — 그 익금불산입액은 2027 개시분부터 114(최저한세 적용대상 익금불산입·손금산입)에 넣을 것. "
+    "제3호에 추가된 제7조의3(게임콘텐츠 제작비용 세액공제), 제4호의 제121조의36 감면은 서식 코드가 공포 전이라 이 도구에 넣을 수 없음",
+    "제132조제1항제3호에서 빠진 종전 제29조의2·제29조의3 세액공제(코드 14S·14X·18J)의 이월분은 2027 사업연도에 계산하지 않음(부칙 제34조②가 시행 전 개시 과세연도만 정함)"])
 def minimum_tax_adjustment(
-    year: YEAR,
+    year: YEAR_TO_2027,
     sme: Annotated[bool, Field(description="중소기업 여부")] = True,
     grace_year: Annotated[int, Field(description="중소기업 졸업 후 경과 연차 0~5 (127). sme=True면 0이어야 함")] = 0,
     months: Annotated[int, Field(description="사업연도 월수 1~12")] = 12,
@@ -2025,7 +2032,7 @@ def minimum_tax_adjustment(
     exclusion_mt: Annotated[int, Field(description="114 최저한세 적용대상 익금불산입·손금산입(103에 포함)")] = 0,
     income_deduction: Annotated[int, Field(description="116 소득공제")] = 0,
     income_deduction_mt: Annotated[int, Field(description="117 그중 최저한세 적용대상")] = 0,
-    reductions: Annotated[list, Field(description="세액감면 [{code, amount}]")] = None,
+    reductions: Annotated[list, Field(description="세액감면 [{code, amount, full_exemption(2027년 코드 109·11F·11H만: 법인세 100% 감면 과세연도면 true)}]")] = None,
     credits: Annotated[list, Field(description="세액공제 [{code, current(당기발생, 기본 0), carryforward([{year, amount, period(종전 이월공제기간 5·7·10, 기본 5)}], 기본 [])}]")] = None,
     exclusion_order: Annotated[list, Field(description="신고 때 납세의무자가 고른 배제 순서(코드 또는 \"105\"·\"106\"·\"114\"·\"113\"·\"117\"). 빈 목록이면 시행령 제126조제5항 순서")] = None,
     fy_start: Annotated[str | None, Field(description=_FY_START_DESC)] = None,
@@ -2034,7 +2041,7 @@ def minimum_tax_adjustment(
 ) -> dict:
     """Corporate minimum tax adjustment: credits and reductions excluded and carried forward (최저한세 조정).
     언제: 법인세 감면·공제 후 세액이 최저한세에 미달할 때 배제 순서와 이월액을 구한다.
-    입력: 2016~2026년 사업연도. 감면·공제별 코드와 발생연도를 구분한다. 10년 이월은 2021.1.1. 이후 신고분부터이며 이미 만료된 금액은 제외한다. 비역년·기한후 신고는 사업연도 개시일·종료일과 실제 신고일을 넣는다."""
+    입력: 2016~2027년 사업연도(2027: 본사 지방이전·국내복귀 감면 코드 109·11F·11H는 full_exemption 필요, 종전 제29조의2·제29조의3 공제 코드는 계산하지 않음). 감면·공제별 코드와 발생연도를 구분한다. 10년 이월은 2021.1.1. 이후 신고분부터이며 이미 만료된 금액은 제외한다. 비역년·기한후 신고는 사업연도 개시일·종료일과 실제 신고일을 넣는다."""
     reductions = reductions or []
     credits = credits or []
     exclusion_order = exclusion_order or []
@@ -2094,8 +2101,8 @@ def minimum_tax_adjustment(
                           "근거": "조세특례제한법 제132조①"})
     감면전_산출세액 = r.get("감면전_산출세액", 0)
     if 감면전_산출세액 < r["최저한세"]:
-        r1 = C.YEAR[year]["세율"][0][1]
-        m1 = C.YEAR[year]["최저한세"]["일반"][0][1]
+        r1 = C.YEAR[_rate_year(year)]["세율"][0][1]
+        m1 = C.YEAR[_rate_year(year)]["최저한세"]["일반"][0][1]
         if not sme and grace_year == 0 and r1 < m1:
             이유 = (f" {year} 사업연도 법인세율(과세표준 2억원 이하 {r1:.0%})이 "
                     f"최저한세율(100억원 이하 {m1:.0%})보다 낮기 때문"
