@@ -22,12 +22,12 @@ CalendarDate = Annotated[date, BeforeValidator(_calendar_date)]
 
 def nofiling_penalty(
     unfiled_tax: Annotated[StrictInt, Field(description="무신고납부세액(원) — 그 신고로 납부해야 할 세액, 가산세·이자 상당액 제외")],
-    due: Annotated[CalendarDate, Field(description="법정신고기한(YYYY-MM-DD), 2021-01-01 이후")],
+    due: Annotated[CalendarDate, Field(description="법정신고기한(YYYY-MM-DD), 2019-01-01 이후")],
     kind: Annotated[Literal["일반", "부정행위", "역외_부정행위"], Field(description="일반 20%, 부정행위 40%, 역외거래 부정행위 60%")] = "일반",
     books_or_corporation: Annotated[StrictBool, Field(description="소득세·법인세 무신고자가 복식부기의무자 또는 법인이면 true — 수입금액 기준과 비교")] = False,
     revenue: Annotated[StrictInt | None, Field(description="수입금액(원). books_or_corporation=true일 때 필수")] = None,
     zero_rated_base: Annotated[StrictInt | None, Field(description="부가가치세 무신고의 영세율과세표준(원)")] = None,
-    late_filed_on: Annotated[CalendarDate | None, Field(description="기한 후 신고일(YYYY-MM-DD). 넣으면 감면 계산")] = None,
+    late_filed_on: Annotated[CalendarDate | None, Field(description="기한 후 신고일(YYYY-MM-DD). 법정신고기한이 2020-01-01 이후면 감면 계산")] = None,
     foreknown: Annotated[StrictBool, Field(description="결정할 것을 미리 알고 낸 기한 후 신고인지")] = False,
 ) -> dict:
     """No-filing penalty tax (20%, fraud 40%, offshore fraud 60%) with late-filing reduction (무신고가산세).

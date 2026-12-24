@@ -1,4 +1,4 @@
-"""무신고가산세 — 국세기본법 제47조의2·제48조제2항제2호(법률 제21987호, 2026-10-02 시행본 대조)."""
+"""무신고가산세 — 국세기본법 제47조의2·제48조제2항제2호(2017·2020·2026 시행본 대조)."""
 
 from datetime import date
 
@@ -62,14 +62,45 @@ def test_no_relief_after_six_months_or_when_foreknown():
         assert out["판단"]
 
 
-def test_relief_before_verified_text_is_not_calculated():
-    out = run(unfiled_tax=3_000_000, due="2026-07-25", late_filed_on="2026-08-10")
+def test_relief_is_not_calculated_when_due_before_2020():
+    # 2019.12.31. 개정 전후 감면율이 다르고 부칙 적용례를 대조하지 않은 구간
+    out = run(unfiled_tax=3_000_000, due="2019-05-31", late_filed_on="2020-02-10")
     assert out["결과"]["가산세"] == 600_000
     assert "확인 필요" in out["판단"][0]["결론"]
 
 
+@pytest.mark.parametrize(("due", "filed", "penalty"), [
+    ("2020-01-28", "2020-02-28", 300_000),     # 1개월 이내 50%
+    ("2020-01-28", "2020-04-28", 420_000),     # 3개월 이내 30%
+    ("2021-05-31", "2021-11-30", 480_000),     # 6개월 이내 20%
+    ("2026-07-25", "2026-08-10", 300_000),
+])
+def test_relief_from_2020_text(due, filed, penalty):
+    out = run(unfiled_tax=3_000_000, due=due, late_filed_on=filed)
+    assert out["결과"]["가산세"] == penalty
+
+
+@pytest.mark.parametrize("due", ["2019-01-01", "2019-05-31", "2020-06-01"])
+def test_rates_same_for_older_due_dates(due):
+    assert run(unfiled_tax=10_000_000, due=due)["결과"]["가산세"] == 2_000_000
+    out = run(unfiled_tax=10_000_000, due=due, kind="부정행위", books_or_corporation=True, revenue=5_000_000_000)
+    assert out["결과"]["가산세"] == 7_000_000
+
+
+def test_older_wording_notes():
+    offshore = run(unfiled_tax=10_000_000, due="2019-05-31", kind="역외_부정행위")
+    assert offshore["결과"]["가산세"] == 6_000_000
+    assert any("국제거래" in note for note in offshore["주의"])
+    has_note = lambda **kw: any("전자적 용역" in note for note in run(unfiled_tax=1_000_000, **kw)["주의"])
+    assert has_note(due="2020-07-27", zero_rated_base=0)
+    assert has_note(due="2020-07-27")                       # 영세율과세표준을 넣지 않은 부가가치세 무신고
+    assert has_note(due="2020-12-21") and not has_note(due="2020-12-22")
+    assert not has_note(due="2021-01-25", zero_rated_base=0)
+    assert not has_note(due="2020-06-01", books_or_corporation=True, revenue=1)   # 소득세·법인세 무신고
+
+
 @pytest.mark.parametrize("kw", [
-    {"unfiled_tax": 1_000_000, "due": "2020-12-31"},
+    {"unfiled_tax": 1_000_000, "due": "2018-12-31"},
     {"unfiled_tax": -1},
     {"unfiled_tax": 1_000_000, "books_or_corporation": True},
     {"unfiled_tax": 1_000_000, "revenue": 5},
