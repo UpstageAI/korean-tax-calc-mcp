@@ -136,7 +136,7 @@ def test_local_interest_one_and_half():
 
 
 def test_local_interest_outside_rate_table_is_not_calculated():
-    out = interest.local_tax_refund_interest(1_000_000, [(D("2022-12-31"), 1_000_000)], D("2024-01-01"))
+    out = interest.local_tax_refund_interest(1_000_000, [(D("2015-03-04"), 1_000_000)], D("2024-01-01"))
     assert out["지방세환급가산금"] == "○○○"
     assert "확인 필요" in out
 

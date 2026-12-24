@@ -2770,7 +2770,7 @@ def national_tax_refund_interest(
     언제: 착오·이중납부 및 납부 후 경정·취소로 발생한 환급에 기본이율을 적용할 때.
     입력: 환급 원금은 refund_amount, 납부일·납부액 목록은 payments, 충당일 또는 지급결정일은 end_date.
     마지막 납부부터 환급 원금을 배정하고, 각 납부일 다음 날부터 종료일까지 이율 구간별로 계산한다.
-    이율표 범위는 2023-03-20~2026-12-31이다. 시행령 제43조의3제2항 단서의 가중이율,
+    이율표 범위는 2015-03-06~2026-12-31이다. 시행령 제43조의3제2항 단서의 가중이율,
     제1항제2호~제4호의 별도 기산일, 국세기본법 제52조제3항의 가산 제외 판정은 이 도구의 적용 범위 밖이다.
     """
     from .engine import calc_refund_interest
@@ -12631,7 +12631,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "기타소득": ["other_income_aggregate"], "종교인소득": ["religious_income"], "종교인": ["religious_income"], "목사": ["religious_income"], "사례비": ["religious_income"], "승려": ["religious_income"], "복권": ["other_income_aggregate"], "강연료": ["other_income_aggregate"],
     "연금소득": ["pension_income"], "제척기간": ["assessment_limitation"], "과소자본": ["thin_capitalization"],
     "국세환급가산금": ["national_tax_refund_interest"], "환급가산금": ["national_tax_refund_interest"],
-    "경정청구": ["refund_claim_deadline", "assessment_limitation"], "후발적 경정청구": ["refund_claim_deadline"], "제45조의2": ["refund_claim_deadline"],
+    "경정청구": ["refund_claim_deadline", "refund_claim_benefit", "assessment_limitation"], "경정청구 실익": ["refund_claim_benefit"], "경정청구 환급액": ["refund_claim_benefit"], "후발적 경정청구": ["refund_claim_deadline"], "제45조의2": ["refund_claim_deadline"],
     "법정신고기한": ["refund_claim_deadline", "assessment_limitation"], "기한의 특례": ["refund_claim_deadline", "assessment_limitation"],
     "기한 특례": ["refund_claim_deadline", "assessment_limitation"], "신고기한 공휴일": ["refund_claim_deadline"],
     "수입배당금": ["dividend_received_deduction"], "엑셀": ["verify_workbook", "export_workbook"], "서식": ["export_workbook"], "법정서식": ["export_workbook"], "별지 서식": ["export_workbook"], "신고 서식": ["export_workbook"],

@@ -385,7 +385,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and interest</b> (22)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and interest</b> (23)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -411,6 +411,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `vat_tax_base_adjustments` | VAT tax base adjustments — returns, allowances, discounts, incentives, bad debts, and sales paid with mileage/points (VAT Act art.29, Decree art.61) |
 | `vat_supply_timing` | supply timing |
 | `nofiling_penalty` | No-filing penalty tax with revenue-based floor, zero-rated base add-on and late-filing reduction |
+| `refund_claim_benefit` | Refund claim benefit sheet: deadline check, refund of tax, refund interest and linked local income tax refund |
 
 </details>
 <details>
