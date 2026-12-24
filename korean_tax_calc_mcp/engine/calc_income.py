@@ -2300,7 +2300,19 @@ _CARD_YEAR_RULES = {
     2024: ((300, 250, 250), 40, 40, 10),
     2025: ((300, 250, 250), 40, 40, 0),
     2026: ((300, 250, 250), 40, 40, 0),
+    # 2027: 법률 제22152호(2026.12.22. 공포, 2027.1.1. 시행) — 제2항제2호(대중교통이용분 40%) 삭제, 문화체육사용분 30%의 총급여 7천만원 요건 삭제,
+    # 제11항제1호 추가한도는 전통시장·문화체육 합계 100만원(총급여 7천만원 이하 200만원). 제10항 기본한도는 그대로.
+    # 부칙 제68조: 시행 전 사용분은 종전 규정 — 2027.1.1. 이후 사용분(2027 귀속)부터.
+    2027: ((300, 250, 250), 40, None, 0),
 }
+CARD_YEAR_MAX = 2027
+CARD_TRANSIT_UNTIL = 2026     # 대중교통이용분 구분은 2026.12.31. 사용분까지
+CARD_VERIFIED_2027 = [
+    "조세특례제한법 제126조의2제2항·제11항 — 2027.1.1. 이후 사용분: 대중교통이용분 구분 삭제(결제수단별 15%·30%), 문화체육사용분 30%를 총급여와 관계없이 적용, "
+    "추가한도는 전통시장·문화체육 합계 100만원(총급여 7천만원 이하 200만원)(대조: 법률 제22152호 2026.12.22. 공포, 부칙 제68조, 대조일 2026-12-24)",
+    "제126조의2제1항(최저사용금액 25%)·제10항(기본한도·자녀등 가산) — 2027.1.1. 시행본이 2026 시행본과 같음(같은 대조)",
+    "대조일 뒤에 공포되는 개정(통상 2~3월의 시행령 개정 포함)은 반영 전 — korean-tax-mcp law_article(as_of=해당일)로 확인",
+]
 
 # (구분, 집계 키 접미사, 시작월, 종료월, 공제율). 원장과 집계의 기간 구획을 공유한다.
 _CARD_PERIODS = {
@@ -2388,7 +2400,9 @@ def _card_item_bucket(item, year, culture_allowed):
     )
     if month is None and month_required:
         raise ValueError(f"{year}년 {category} 사용분은 시기별 공제율·도입 시기가 달라 사용월(1~12)이 필수입니다")
-    if category not in ("전통시장", "대중교통") and (
+    if category == "대중교통" and year > CARD_TRANSIT_UNTIL:
+        group = "신용카드" if method == "신용카드" else "직불현금"
+    elif category not in ("전통시장", "대중교통") and (
         start is None or (year, month or 1) < start
     ):
         group = "신용카드" if method == "신용카드" else "직불현금"
@@ -2400,13 +2414,13 @@ def _card_item_bucket(item, year, culture_allowed):
 
 def credit_card_deduction(year, gross_pay, items=None, summary=None,
                           prior_year_total=None, prior_year_market=None, eligible_children=0):
-    """조특법 제126조의2의 신용카드등사용금액 소득공제(2016~2026)."""
+    """조특법 제126조의2의 신용카드등사용금액 소득공제(2016~2027)."""
     if type(year) is not int:
-        return _card_error("year는 정수여야 합니다", "귀속연도 (2016~2026)")
+        return _card_error("year는 정수여야 합니다", "귀속연도 (2016~2027)")
     try:
-        supported_year("year", year)
+        supported_year("year", year, CARD_YEAR_MAX)
     except ValueError as exc:
-        return _card_error(str(exc), "귀속연도 (2016~2026)")
+        return _card_error(str(exc), "귀속연도 (2016~2027)")
     for name, value in (
         ("gross_pay", gross_pay), ("eligible_children", eligible_children),
         ("prior_year_total", prior_year_total), ("prior_year_market", prior_year_market),
@@ -2424,8 +2438,10 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
 
     limits, market_rate, transit_rate, growth_rate = _CARD_YEAR_RULES[year]
     low_pay = gross_pay <= 70_000_000
-    culture_allowed = low_pay and year >= 2018
-    rates = {"신용카드": 15, "직불현금": 30, "전통시장": market_rate, "대중교통": transit_rate}
+    culture_allowed = (low_pay and year >= 2018) or year >= 2027
+    rates = {"신용카드": 15, "직불현금": 30, "전통시장": market_rate}
+    if transit_rate is not None:
+        rates["대중교통"] = transit_rate
     if year >= 2018:
         rates["문화체육"] = 30
     periods = _CARD_PERIODS.get(year, ())
@@ -2437,6 +2453,9 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
         if not isinstance(summary, dict):
             return _card_error("summary는 집계 객체여야 합니다", "summary")
         for key, value in summary.items():
+            if key == "대중교통" and year > CARD_TRANSIT_UNTIL:
+                return _card_error("2027년 사용분부터 대중교통이용분 구분이 없습니다(제126조의2제2항제2호 삭제, 법률 제22152호) — 결제수단에 따라 신용카드 또는 직불현금에 더해 입력하세요",
+                                   ", ".join(rates))
             if key not in rates:
                 return _card_error(f"{year}년 summary에서 사용할 수 없는 키입니다. {key}", ", ".join(rates))
             if type(value) is not int or value < 0:
@@ -2494,7 +2513,7 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
     base_limit = limits[pay_band] * 10_000
     if year <= 2017 or (year <= 2022 and low_pay):
         base_limit = min(base_limit, _floor(_x(gross_pay) * 20 / 100))
-    if year == 2026:
+    if year >= 2026:
         # 법률 제21223호 부칙 제47조에 따라 2026년 귀속부터 적용.
         base_limit += min(eligible_children, 2) * (500_000 if low_pay else 250_000)
     elif eligible_children:
@@ -2502,9 +2521,13 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
 
     special = {group: sum(value for key, value in calculated.items()
                           if key.split("_", 1)[0] == group)
-               for group in _CARD_SPECIAL if group != "문화체육" or culture_allowed}
+               for group in _CARD_SPECIAL if group in rates and (group != "문화체육" or culture_allowed)}
     growth_addition = min(growth, _CARD_MILLION)
-    if year >= 2023:
+    if year >= 2027:
+        # 제11항제1호(2026.12.22. 개정): 전통시장·문화체육 합계 100만원, 총급여 7천만원 이하 200만원
+        special_limit = (2 if low_pay else 1) * _CARD_MILLION
+        available_addition = min(sum(special.values()), special_limit)
+    elif year >= 2023:
         special_limit = (3 if low_pay else 2) * _CARD_MILLION
         available_addition = min(sum(special.values()), special_limit)
     else:
@@ -2522,7 +2545,12 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
     ]
     if year == 2016:
         limitations.append("2014~2016년 상반기 한시 추가공제율 특례는 과거 기간별 사용액이 필요해 반영하지 않습니다.")
+    verified = {"대조": list(CARD_VERIFIED_2027)} if year >= 2027 else {}
+    if year >= 2027 and items is not None and any(
+            isinstance(item, dict) and item.get("구분") == "대중교통" for item in items):
+        warnings.append("2027년 사용분부터 대중교통이용분 40% 구분이 없어 결제수단별 공제율(신용카드 15%, 그 밖 30%)로 계산했습니다.")
     return {
+        **verified,
         "결과": {
             "신용카드등_소득공제금액": basic + additional,
             "기본공제액": basic,
