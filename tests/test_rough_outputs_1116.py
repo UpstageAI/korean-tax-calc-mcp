@@ -75,8 +75,8 @@ def test_withholding_tax_paid_date_must_be_in_year():
 
 
 def test_missing_receipt_spent_on_range_and_outside_fiscal_year():
-    r = call_raw("missing_receipt_disallowance", {"year": 2020, "items": [{"amount": 50_000, "spent_on": "2027-12-31"}]})
-    assert "error" in r and "2016~2026만 지원" in r["error"]
+    r = call_raw("missing_receipt_disallowance", {"year": 2020, "items": [{"amount": 50_000, "spent_on": "2028-12-31"}]})
+    assert "error" in r and "2016~2027만 지원" in r["error"]   # 2027 지출일은 영 제41조제1항 대조 뒤 받음
     w = call_raw("missing_receipt_disallowance", {"year": 2020, "items": [{"amount": 50_000, "spent_on": "2022-03-02"}]})
     assert w["결과"]["손금불산입"] == 50_000 and any("사업연도(2020-01-01~2020-12-31) 밖" in n for n in w["주의"])
     assert "주의" not in call_raw("missing_receipt_disallowance", {"year": 2021, "items": [{"amount": 50_000, "spent_on": "2021-03-02"}]})

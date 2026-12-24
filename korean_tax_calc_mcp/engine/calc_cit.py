@@ -1884,7 +1884,7 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
     from .inputs import supported_year
 
     try:
-        supported_year("year", year)
+        supported_year("year", year, 2027)   # 제23조·영 제24조~제32조·규칙 별표가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
     except ValueError as exc:
         return _depreciation_error("year", str(exc))
 
@@ -3108,8 +3108,8 @@ def dividend_received_deduction(
     problems = []
     needed = []
 
-    if year < 2016 or year > 2026:
-        problems.append(f"year({year})가 2016~2026 범위 밖")
+    if year < 2016 or year > 2027:   # 2027: 제18조의2·영 제17조의2가 2027.1.1. 시행본에서 그대로
+        problems.append(f"year({year})가 2016~2027 범위 밖")
 
     if not investees:
         problems.append("investees 목록이 비어 있음")
@@ -3612,7 +3612,7 @@ def inventory_valuation_adjustment(
     """재고자산 평가 세무조정(세법상 평가방법 결정·평가차 유보). 근거: 법인세법 제42조, 시행령 제73조·제74조.
 
     입력:
-      year — 사업연도 개시 연도(2016~2026)
+      year — 사업연도 개시 연도(2016~2027)
       fy_start/fy_end — 사업연도 개시일·종료일(YYYY-MM-DD). 생략 시 year-01-01/year-12-31
       new_corp — 설립(수익사업 개시) 첫 사업연도인지 (최초 신고기한 적용)
       items — [{'category': '제품·상품'|..., 'name'?, 'reported_method': ...,
@@ -3621,9 +3621,9 @@ def inventory_valuation_adjustment(
                 'valuations': {방법별: int, 시가?}, 'prior_adjustment'?: int}]
     """
     # ── 입력 검사 ──────────────────────────────────────────────────────────
-    if not (2016 <= year <= 2026):
+    if not (2016 <= year <= 2027):   # 2027: 제42조·영 제73조·제74조가 2027.1.1. 시행본에서 그대로
         return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"year={year}은(는) 2016~2026 범위를 벗어남"]}
+                "문제": [f"year={year}은(는) 2016~2027 범위를 벗어남"]}
 
     if fy_start is None:
         fy_start = f"{year}-01-01"
