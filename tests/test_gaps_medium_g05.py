@@ -163,7 +163,7 @@ def test_tool_search_and_input_bounds(call):
     assert income["간주임대료"] == 350
     assert income["총수입금액_합계"] == 1_000_350
     for result in [
-        server.commercial_rental_income(2027, [{}]),
+        server.commercial_rental_income(2028, [{}]),
         server.commercial_rental_income(2025, []),
         server.commercial_rental_income(2025, [{}], rate="101%"),
     ]:
