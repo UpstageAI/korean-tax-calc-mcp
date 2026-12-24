@@ -331,8 +331,8 @@ def income_loss_offset(year, incomes, carryforwards=None, estimated=False, finan
            "공제 내역": [{"결손금", "공제한 소득", "금액"}], "소멸": [...],
            "이력_계산": [{year, 종합소득금액, 남은_결손금}]}
     """
-    if year < 2016 or year > 2026:
-        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2026) 밖"]}
+    if year < 2016 or year > 2027:   # 2027: 제45조제3항제2호가 주거용 건물 임대업 제외를 명시(이 계산과 같은 처리) — engine/verified2027.py
+        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2027) 밖"]}
 
     if carryforwards is None:
         carryforwards = []

@@ -1,0 +1,4 @@
+- 소득세 도구 8종이 2027년을 받습니다: `other_income_aggregate`·`religious_income`·`earned_income_gross_pay`·`income_loss_offset`·`individual_donation_expense`·`special_tax_credit`·`daily_worker_withholding`·`withholding_return`. 쓰는 조문을 2027.1.1. 시행본과 대조했고(법률 제22151호·제22152호, 대조일 2026-12-24) 2026년까지의 결과는 그대로입니다. 2027년 결과에는 `대조` 기록이 붙습니다.
+- `earned_income_gross_pay`: 2027.1.1. 이후 지급받는 출산 급여는 출산 전 임신기간에 받은 것도 전액 비과세 대상입니다(소득세법 제12조제3호머목1), 부칙 제2조제2항). 임신기간 지급분은 `facts.during_pregnancy=true`로 넣습니다. 보육 급여의 6세 이하 자녀에는 위탁아동이 포함됩니다.
+- `special_tax_credit`: 2027년 `교육비_취학전`은 지급처 `institution`(유치원·어린이집·체육시설·학원)을 받습니다. 학원 지급분은 공제 대상 학원을 정하는 대통령령이 공포되기 전이라 계산하지 않고 사유를 알립니다(제59조의4제3항제1호라목). 2026.12.31.까지 지급한 교육비는 `paid_before_2027=true`로 종전 규정을 적용합니다.
+- `other_income_aggregate`: 2027년부터 생긴 퇴직 임원등 할인 구매 이익(제21조제1항제22호의3)은 받지 않는다고 알립니다. `religious_income`: 보육 비과세 자녀 수에 위탁아동을 포함합니다(2027.1.1. 이후 지급받는 분).

@@ -85,8 +85,8 @@ def withholding_return(year, month, lines, paid_month=None, prior_unrefunded=0, 
         문제.append(f"filed_on={filed_on!r} — 신고·제출일 YYYY-MM-DD")
         fd = None
     assumed = False
-    if not isinstance(year, int) or isinstance(year, bool) or not 2016 <= year <= 2026:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제 + [f"year={year!r} — 귀속연도 2016~2026"]}
+    if not isinstance(year, int) or isinstance(year, bool) or not 2016 <= year <= 2027:      # 2027: 서식은 신고일 기준(대조일 현재 <개정 2026. 3. 20.>이 최신)
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제 + [f"year={year!r} — 귀속연도 2016~2027"]}
     if fd is None and year != 2025 and isinstance(month, int) and 1 <= month <= 12:
         # 신고일이 없으면 법정 신고기한(지급월의 다음 달 10일)에 신고한 것으로 보고 서식을 고른다 — 2025년 귀속은 종전처럼 <개정 2025. 3. 21.> 서식
         _pm = paid_month if isinstance(paid_month, int) and 1 <= paid_month <= 12 else month

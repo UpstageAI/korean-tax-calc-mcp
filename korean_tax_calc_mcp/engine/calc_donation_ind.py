@@ -40,8 +40,8 @@ def individual_donation(year: int, base_income: int, carried_loss: int = 0, poli
                         special: int = 0, general: int = 0, religious: int = 0, carried_special: int = 0, carried_general: int = 0,
                         volunteer: dict | None = None, in_kind: list | None = None) -> dict[str, Any]:
     판단: list[dict] = []
-    if not (2016 <= int(year) <= 2026):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2016~2026만 지원"]}
+    if not (2016 <= int(year) <= 2027):      # 2027: 소득세법 제34조·영 제79조·제81조 그대로, 조특법 제58조제1항 단서(사업자) 그대로
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2016~2027만 지원"]}
     if hometown and int(year) <= 2022:
         # 고향사랑 기부금 세액공제·필요경비(조세특례제한법 제58조)는 2023.1.1. 시행 — 20221231·20230101 시행본에는 제58조가 삭제 상태(2023년 중 시행본부터 있음)
         return {"error": "입력 확인 필요 — 계산하지 않음",
