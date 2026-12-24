@@ -343,7 +343,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Income, withholding, transfer, inheritance</b> (36)</summary>
+<summary><b>Income, withholding, transfer, inheritance</b> (37)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -382,6 +382,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `individual_donation_expense` | donation expense limit for sole proprietors |
 | `capital_gains_unfair_transaction` | capital-gains unfair transaction: low-price transfer / high-price acquisition at market value (KRW 300m or 5%), gift-then-transfer within 10 years (art. 101) |
 | `commercial_rental_income` | Individual non-residential rental income, including allocated prepaid rent and deemed rent on deposits |
+| `payment_withholding_rows` | Withholding on several payment rows at once (sponsorship or service fees), each computed by the existing withholding tool, with totals |
 | `personal_loss_carryback_refund` | Loss carryback refund of prior-year income tax for a sole proprietor SME, with loss left to carry forward |
 
 </details>

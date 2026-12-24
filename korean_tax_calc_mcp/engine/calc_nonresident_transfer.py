@@ -46,8 +46,10 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
         return _err(f"seller_type={seller_type!r} — 개인(비거주자) 또는 법인(외국법인)")
     if asset_kind not in ("부동산등", "주식", "기타유가증권"):
         return _err(f"asset_kind={asset_kind!r} — 부동산등·주식·기타유가증권")
-    if not isinstance(year, int) or isinstance(year, bool) or not 2016 <= year <= 2026:
-        return _err(f"year={year!r} — 지급 연도 2016~2026")
+    # 2027 지급분: 소득세법 제119·126·156조, 법인세법 제93·98조의4, 소득령 제179조⑪, 법인령 제132조⑧이 2027.1.1. 시행본에서 그대로(engine/verified2027.py).
+    # 법인세법 제92조②1호는 가목(유가증권)·나목(가상자산)으로 나뉘고 제98조①7호의 인용만 '제1호 단서' → '제1호가목'으로 바뀜(세율·산식 같음)
+    if not isinstance(year, int) or isinstance(year, bool) or not 2016 <= year <= 2027:
+        return _err(f"year={year!r} — 지급 연도 2016~2027")
     for n, v in (("gross_price", gross_price), ("transfer_expenses", transfer_expenses)):
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
             return _err(f"{n}={v!r} — 0 이상 정수(원)")
@@ -141,7 +143,8 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
         if asset_kind == "부동산등":
             신고안내.append({"내용": "국내원천 부동산등양도소득은 거주자와 같은 방법으로 분류과세 — 원천징수와 별개로 양도소득 과세표준 신고가 필요한지 거주자 신고 규정으로 확인(원천징수세액의 기납부 공제 포함). "
                                      "대통령령으로 정하는 비거주자에게는 1세대1주택 비과세(제89조제1항제3호)·장기보유특별공제 표 외 부분 단서를 적용하지 않음",
-                         "근거": "소득세법 제121조제2항(2026 시행본은 제89조제1항제3호·제4호, 2016 시행본은 제3호만)"})
+                         "근거": "소득세법 제121조제2항(2026 시행본은 제89조제1항제3호·제4호, 2016 시행본은 제3호만"
+                                 + (" — 2027.1.1. 시행본은 제103조제1항 단서(양도소득 기본공제 단서)도 적용하지 않는 것으로 추가, 법률 제22151호)" if year >= 2027 else ")")})
         else:
             신고안내.append({"내용": "국내사업장이 없는 비거주자는 소득별 분리과세(제121조제3항), 국내사업장이 있어도 귀속되지 않는 원천징수 소득은 분리과세(제121조제4항) — 원천징수로 과세가 끝나는 구조. "
                                      "국내사업장에 귀속되면 종합과세(제121조제2항)",
@@ -160,6 +163,9 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
     신고안내.append({"내용": "조세조약상 양도소득 면제·과세 여부는 거주지국 조약의 양도소득 조항으로 확인 — korean-tax-mcp(조문 MCP)의 tax_treaty·treaty_withholding_rates 도구",
                  "근거": treaty_art})
 
+    if year >= 2027 and seller_type == "법인" and asset_kind != "부동산등":
+        한계.append("2027년 지급분: 취득가액·양도비용 공제 근거가 법인세법 제92조제2항제1호 단서에서 제1호가목으로 옮겨짐(문언 같음, 법률 제17652호 2027.1.1. 시행) — "
+                  "같은 호 나목 가상자산소득(제98조제1항제8호나목)은 이 도구로 계산하지 않음")
     if year <= 2018:
         한계.append(f"{year}년 지급분: 원천징수 호는 2019.1.1. 시행 개정 전 번호({wh_art}) — 세율·산식 문언은 2019년 이후와 같음")
     if acquisition_cost is not None:   # 취득가액을 넣었을 때만 — 넣지 않았으면 지급금액 × 10%라 양도차익을 쓰지 않음

@@ -3132,8 +3132,19 @@ def _wh_small(out: dict, kind: str, year: int, paid_date, cps: bool) -> dict:
     return out
 
 
+_NONRES_2027 = [
+    _V27.same("소득세법", "제119조(비거주자의 국내원천소득)·제126조·제156조제1항(원천징수 세율)·제156조의2·제156조의8"),
+    _V27.same("법인세법", "제93조·제98조제1항제1호~제6호·제98조의4·제98조의7"),
+    "법인세법 제98조제1항제7호·제8호, 제92조제2항제1호 — 2027.1.1. 시행본에서 가상자산소득 규정이 들어오며 목이 나뉨(법률 제17652호, 법률 제22148호 부칙 제9조). "
+    "유가증권양도소득 10%·양도차익 20%와 그 밖의 기타소득 20%의 율·산식은 같음(대조일 " + _V27.VERIFIED_ON_TEXT + "). 가상자산소득은 계산하지 않음",
+    "소득세법 시행령 제179조제11항·법인세법 시행령 제132조제8항(상장주식 25%), 지방세법 제103조의18·제103조의52(특별징수 10%) — "
+    "2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+]
+
+
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_NONRES_2027)
 def nonresident_withholding(income_kind: Annotated[Literal["이자", "배당", "사용료", "인적용역", "기타"],
                                                    Field(description="소득 종류(비거주자·외국법인 국내원천) — 이자·배당·사용료·인적용역·기타")],
                             amount: WON,
@@ -3144,14 +3155,14 @@ def nonresident_withholding(income_kind: Annotated[Literal["이자", "배당", "
                             related_party: Annotated[bool, Field(description="수취인이 국외지배주주일 가능성 — 이자 소득에서 과소자본 쟁점 표시 시 사용")] = False,
                             treaty_includes_local_tax: Annotated[bool | None, Field(description="조세조약의 대상조세 조문에 한국 지방소득세(주민세)가 포함되는지(조문 번호는 조약마다 다름 — 한미 조약은 제1조). 생략 시 내장 표(일본·중국·독일·영국·프랑스·싱가포르·네덜란드·캐나다·호주·베트남 포함, 미국 미포함), 표에 없으면 미포함으로 계산하고 확인 표시")] = None,
                             service_location: Annotated[Literal["국내", "국외"] | None, Field(description="인적용역 제공 장소 — 인적용역 소득에서만 의미, '국내'면 20%, '국외'면 국내원천소득 아님(0%), None이면 현행(20%+쟁점)")] = None,
-                            year: Annotated[int | None, Field(description="지급 연도(2016~2026) — 세율은 같고 근거 조문의 호만 달라짐: 2018년까지 이자·배당·사용료·기타는 제1항제3호, 인적용역은 제2호. 생략하면 현행 호")] = None,
+                            year: Annotated[int | None, Field(description="지급 연도(2016~2027) — 세율은 같고 근거 조문의 호만 달라짐: 2018년까지 이자·배당·사용료·기타는 제1항제3호, 인적용역은 제2호. 생략하면 현행 호")] = None,
                             net_of_tax: Annotated[bool, Field(description="순액(세금부담) 약정 — true면 amount를 '국내 세법에 의한 제세를 공제한 금액'으로 약정한 순액으로 보고 과세표준 = 약정액 ÷ (1 − 원천징수세율)로 역산(법인세법 기본통칙 98-0…2)")] = False,
                             payer_bears_local_tax: Annotated[bool, Field(description="순액 약정에서 지급자가 지방소득세까지 부담 — true면 세율에 지방소득세분(국세분의 10%)을 더해 역산(유추 — 국이22601-403 요지에서 추론). true면 net_of_tax도 true로 봄")] = False,
                             treaty_covered_taxes_article: Annotated[str | None, Field(description="근거 문구에 쓸 조약 대상조세 조문 번호(예: '제2조') — 조문 MCP tax_treaty로 확인한 값. 생략하면 확인된 나라(미국 제1조)만 번호를 쓰고 그 밖은 번호 없이 표기")] = None) -> dict:
     """Nonresident withholding on Korean-source income and net-of-tax gross-up; royalty eligibility: royalty_withholding_guide (비거주자 원천징수).
     언제: 비거주자·외국법인의 국내원천 이자·배당·사용료·인적용역·기타소득의 원천징수와 세후 약정액 역산이 필요할 때.
-    입력: 2016~2026년. 소득 구분과 조약 제한세율을 확인한다. 세후 순액(net_of_tax)은 지급자의 지방세 부담(payer_bears_local_tax), 조약 대상조세 조항(treaty_covered_taxes_article)과 지방세 포함 여부를 구분한다."""
-    _e = _range_err(("year", year))
+    입력: 2016~2027년. 소득 구분과 조약 제한세율을 확인한다. 세후 순액(net_of_tax)은 지급자의 지방세 부담(payer_bears_local_tax), 조약 대상조세 조항(treaty_covered_taxes_article)과 지방세 포함 여부를 구분한다."""
+    _e = _range_err(("year", year), max_year=2027)
     if _e: return _e
     if treaty_rate is not None and not (0 <= treaty_rate <= 1):
         hint = f" — {_num_text(treaty_rate, 6)}%라면 {_num_text(treaty_rate / 100, 6)}" if 1 < treaty_rate <= 100 else ""
@@ -3168,10 +3179,11 @@ def nonresident_withholding(income_kind: Annotated[Literal["이자", "배당", "
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_NONRES_2027)
 def nonresident_capital_gains_withholding(
         seller_type: Annotated[Literal["개인", "법인"], Field(description="양도자 — 개인(비거주자) / 법인(외국법인)")],
         asset_kind: Annotated[Literal["부동산등", "주식", "기타유가증권"], Field(description="양도 자산 — 부동산등(국내 토지·건물·부동산 권리·비상장 부동산주식등: 소득세법 제119조제9호·법인세법 제93조제7호), 주식(상장 부동산주식등 포함: 제119조제11호·제93조제9호), 기타유가증권(채권 등)")],
-        year: Annotated[int, Field(description="지급 연도(2016~2026) — 2018년까지는 원천징수 근거가 제1항제4호·제5호, 2019년부터 제5호·제7호", ge=2016, le=2026)],
+        year: Annotated[int, Field(description="지급 연도(2016~2027) — 2018년까지는 원천징수 근거가 제1항제4호·제5호, 2019년부터 제5호·제7호", ge=2016, le=2027)],
         gross_price: Annotated[int, Field(ge=0, description="지급금액(양도가액, 원)")],
         acquisition_cost: Annotated[int | None, Field(ge=0, description="확인되는 취득가액(원) — 확인되면 지급금액 10%와 양도차익 20% 중 적은 금액. 확인되지 않으면 비움")] = None,
         transfer_expenses: Annotated[int, Field(ge=0, description="확인되는 양도비용(원) — acquisition_cost와 함께")] = 0,
@@ -3185,7 +3197,7 @@ def nonresident_capital_gains_withholding(
         residence_country: Annotated[str | None, Field(description="거주지국(ISO 2자 코드 또는 국명) — treaty_exempt와 함께 기록용")] = None) -> dict:
     """Nonresident/foreign corporation capital gains withholding on Korean real estate and securities (비거주자·외국법인 양도소득 원천징수).
     언제: 비거주자·외국법인의 국내 부동산·주식 양도대금에 대한 원천징수세액을 구할 때.
-    입력: 2016~2026년. 지급자 유형, 국내사업장 귀속, 조약 면제 및 상장주식 지분 요건을 확인하고 취득가액·양도비용 확인 여부를 구분한다."""
+    입력: 2016~2027년. 지급자 유형, 국내사업장 귀속, 조약 면제 및 상장주식 지분 요건을 확인하고 취득가액·양도비용 확인 여부를 구분한다."""
     from .engine import calc_nonresident_transfer as NRT
     r = NRT.capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquisition_cost, transfer_expenses, normal_price,
                                       payer_is_individual, attributable_to_pe, has_domestic_pe, listed_via_exchange, max_ownership_ratio,
@@ -12923,7 +12935,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "공급시기": ["vat_supply_timing"], "직매장반출": ["vat_supply_timing"], "사업상증여": ["vat_supply_timing", "vat_deemed_supply_items"], "장기할부": ["vat_supply_timing"], "중간지급조건부": ["vat_supply_timing"],
     "완성도기준": ["vat_supply_timing"], "선발급": ["vat_supply_timing"], "세금계산서 먼저": ["vat_supply_timing"],
     "예정신고 귀속": ["vat_supply_timing"], "과세기간 귀속": ["vat_supply_timing"],
-    "비거주자": ["nonresident_withholding"], "원천징수": ["withholding_tax", "nonresident_withholding", "daily_worker_withholding"],
+    "비거주자": ["nonresident_withholding"], "원천징수": ["withholding_tax", "nonresident_withholding", "daily_worker_withholding"], "협찬비 원천징수": ["payment_withholding_rows"], "여러 명 원천징수": ["payment_withholding_rows"], "지급 행 묶음": ["payment_withholding_rows"],
     "일용": ["daily_worker_withholding"], "추계": ["estimated_business_income"], "경비율": ["estimated_business_income"],
     "인적공제": ["personal_deduction"], "자녀세액공제": ["child_tax_credit"], "자녀공제": ["child_tax_credit", "personal_deduction", "inheritance_tax"],
     "출산공제": ["child_tax_credit"], "출생": ["child_tax_credit"], "입양": ["child_tax_credit"], "손자녀": ["child_tax_credit"],
