@@ -553,20 +553,42 @@ WITHHOLDING_RATES = {
 # 도구 설명에 쓰인 짧은 이름 → 세율표 키
 WITHHOLDING_ALIASES = {"일용": "일용근로"}
 
+# 제129조①3호 단서 가목·나목(법률 제22151호, 2026.12.22. 공포·2027.1.1. 시행) — 2027.1.1. 이후 지급분부터 사업소득 본문은 2%,
+# 아래 네 가지는 3%(부칙 제16조: "이 법 시행 이후 원천징수의무자가 소득을 지급하는 경우부터"). 2026년까지 지급분은 모두 사업소득 3%.
+WITHHOLDING_BUSINESS_3PCT = {
+    "의료보건": "제129조①3호가목(대통령령으로 정하는 의료보건 용역)",
+    "보험모집": "제129조①3호나목1)(보험가입자 모집 실적에 따른 모집수당 등)",
+    "방문판매": "제129조①3호나목2)(방문판매·후원방문판매 판매수당·후원수당 등)",
+    "음료배달": "제129조①3호나목3)(음료품 계약배달 판매수당 등)",
+}
+WITHHOLDING_BUSINESS_2PCT_FROM = 2027
+# 지급연도 범위. 2027: 2027.1.1. 시행본의 제129조는 ①3호만 바뀌었고 나머지 호·②는 2026 시행본과 같음(시행본 대조 2026-12-24)
+WITHHOLDING_YEARS = range(2016, 2028)
+
+
+def withholding_kinds():
+    return list(WITHHOLDING_RATES) + list(WITHHOLDING_BUSINESS_3PCT) + list(WITHHOLDING_ALIASES)
+
 
 def withholding_rate(kind, year=2025):
-    """원천징수세율 지급연도별(소득세법 제129조). 2016~2026 중 변경:
+    """원천징수세율 지급연도별(소득세법 제129조). 2016~2027 중 변경:
     비실명 38%(~2017) → 40%(2018, 2017.12.19. 개정) → 42%(2019, 2018.12.31. 개정) → 45%(2023, 2022.12.31. 개정) — 모두 '시행 이후 지급분'.
     외국인직업운동가 20%: 2019.1.1. 이후 지급분(2018.12.31. 신설, 그 전은 사업소득 3%).
     온투업이자 14%: 2020.1.1. 이후 지급분(2018.12.31. 신설, 부칙 제14조①; 그 전은 비영업대금 25%).
-    이자·배당 14%, 비영업대금 25%, 사업 3%, 기타 20%, 봉사료 5%, 일용 6%는 변동 없음."""
-    y = _y(year)
+    사업 3% → 2%: 2027.1.1. 이후 지급분(2026.12.22. 개정, 부칙 제16조). 의료보건·보험모집·방문판매·음료배달은 2027년에도 3%(그 전에는 사업 3%와 같음).
+    이자·배당 14%, 비영업대금 25%, 기타 20%, 봉사료 5%, 일용 6%는 변동 없음."""
+    if year not in WITHHOLDING_YEARS:
+        raise NoYearTable(f"원천징수세율 연도표 없음: {year} (지원 2016~2027)")
+    y = year
     kind = WITHHOLDING_ALIASES.get(kind, kind)
+    if kind in WITHHOLDING_BUSINESS_3PCT:
+        return 0.03
     if kind not in WITHHOLDING_RATES:
-        raise ValueError(f"입력 확인 필요 — 소득 종류 '{kind}'은(는) 지원하지 않음. 허용: {', '.join(list(WITHHOLDING_RATES) + list(WITHHOLDING_ALIASES))}")
+        raise ValueError(f"입력 확인 필요 — 소득 종류 '{kind}'은(는) 지원하지 않음. 허용: {', '.join(withholding_kinds())}")
     if kind == "비실명": return 0.38 if y <= 2017 else 0.40 if y == 2018 else 0.42 if y <= 2022 else 0.45
     if kind == "외국인직업운동가" and y <= 2018: return WITHHOLDING_RATES["사업"]
     if kind == "온투업이자" and y <= 2019: return WITHHOLDING_RATES["비영업대금"]
+    if kind == "사업" and y >= WITHHOLDING_BUSINESS_2PCT_FROM: return 0.02
     return WITHHOLDING_RATES[kind]
 
 
@@ -2013,7 +2035,12 @@ def _pension_deduction(total_pension):
 #  · 2026: 본문 13세 이상 (2026.4.21 개정, 부칙 제2조① "시행일이 속하는 과세기간분부터"), 다만 부칙 제2조②1호
 #          "2026년 … 과세기간분: 9세 이상", 제2조③ "2017년 … 출생한 공제대상자녀 및 손자녀에 대해서는 제2항을 적용하지 아니한다"
 #          → 2017년생은 본문 13세 기준.
-CHILD_CREDIT_YEARS = range(2016, 2027)
+#  · 2027: ③ 출산·입양 공제 삭제 (2026.12.22 개정 법률 제22151호, 부칙 제1조 2027.1.1 시행·제21조 "이 법 시행 전에 출산하거나
+#          입양 신고한 공제대상자녀에 대한 세액공제에 관하여는 … 종전의 규정" → 2027 귀속부터 출산·입양 공제 없음). ①은 그대로이고
+#          연령은 2026.4.21 부칙 제2조②2호 "2027년 … 과세기간분: 10세 이상"(2017년생은 제2조③으로 본문 13세 이상).
+#          2028 귀속(11세)·2029 귀속(12세)은 부칙에 있으나 그해 적용 개정을 대조하기 전이라 연도표에 넣지 않음.
+CHILD_CREDIT_YEARS = range(2016, 2028)
+CHILD_BIRTH_CREDIT_UNTIL = 2026
 
 _CHILD_REL = {"자녀": "자녀", "아들": "자녀", "딸": "자녀", "직계비속": "자녀", "입양자": "자녀", "위탁아동": "자녀",
               "손자녀": "손자녀", "손자": "손자녀", "손녀": "손자녀"}
@@ -2048,10 +2075,15 @@ def _child_age_rule(year, birth_year):
         return 7, "2020~2022 귀속: ① 7세 이상 — 2019.12.31 개정(취학아동 문구 삭제)"
     if year <= 2025:
         return 8, "2023~2025 귀속: ① 8세 이상 — 2022.12.31 개정, 부칙 제16조"
-    if birth_year == 2017:
+    if year == 2026 and birth_year == 2017:
         return 13, ("2026 귀속 2017년생: 본문 13세 이상 적용 — 2026.4.21 개정 부칙 제2조③"
                     "(2017년 출생 공제대상자녀·손자녀는 제2조② 경과 연령 미적용)")
-    return 9, "2026 귀속: 부칙(2026.4.21) 제2조②1호 9세 이상(본문 13세 이상의 경과 기준)"
+    if year == 2026:
+        return 9, "2026 귀속: 부칙(2026.4.21) 제2조②1호 9세 이상(본문 13세 이상의 경과 기준)"
+    if birth_year == 2017:
+        return 13, ("2027 귀속 2017년생: 본문 13세 이상 적용 — 2026.4.21 개정 부칙 제2조③"
+                    "(2017년 출생 공제대상자녀·손자녀는 제2조② 경과 연령 미적용)")
+    return 10, "2027 귀속: 부칙(2026.4.21) 제2조②2호 10세 이상(본문 13세 이상의 경과 기준)"
 
 
 def child_tax_credit(year, children, settlement_date=None):
@@ -2062,7 +2094,7 @@ def child_tax_credit(year, children, settlement_date=None):
     settlement_date: 신고·결정·연말정산일(YYYY-MM-DD) — 2023년 이전 귀속분에 손자녀가 있을 때만 필요(2023.12.31 부칙 제3조①).
     """
     if year not in CHILD_CREDIT_YEARS:
-        raise NoYearTable(f"자녀세액공제 연도표 없음: {year} (지원 2016~2026)")
+        raise NoYearTable(f"자녀세액공제 연도표 없음: {year} (지원 2016~2027)")
     if not isinstance(children, list):
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["children은 목록이어야 함"]}
     문제 = []
@@ -2120,7 +2152,7 @@ def child_tax_credit(year, children, settlement_date=None):
                 문제.append(f"{name}: order 허용값 아님(1·2·3 또는 첫째·둘째·셋째 이상)"); continue
         if order is not None and (isinstance(order, bool) or not isinstance(order, int) or order < 1):
             문제.append(f"{name}: order는 1 이상 정수"); continue
-        if born and bd and rel == "자녀" and year >= 2017 and order is None:
+        if born and bd and rel == "자녀" and 2017 <= year <= CHILD_BIRTH_CREDIT_UNTIL and order is None:
             문제.append(f"{name}: 해당 과세기간 출생·입양 자녀 — order(첫째 1·둘째 2·셋째 이상 3) 필요(제59조의2③, 2017 귀속~)")
             continue
         school = ch.get("school_enrolled")
@@ -2176,6 +2208,9 @@ def child_tax_credit(year, children, settlement_date=None):
         if r["born"]:
             if r["rel"] != "자녀":
                 이유.append("출산·입양 공제(③)는 공제대상자녀만 — 손자녀 제외")
+            elif year > CHILD_BIRTH_CREDIT_UNTIL:
+                이유.append("출산·입양 공제(③) 없음 — 제59조의2③ 삭제(2026.12.22 개정 법률 제22151호, 2027.1.1 시행). "
+                          "부칙 제21조는 시행 전 출산·입양 신고분만 종전 규정")
             else:
                 if year == 2016:
                     출산금액 = 300_000
@@ -2197,8 +2232,13 @@ def child_tax_credit(year, children, settlement_date=None):
         근거.append("소득세법 제59조의2②(6세 이하 2명 이상, 1명 초과 1명당 15만 — 2017.12.19 삭제, 2018 귀속부터 없음)")
     else:
         근거.append("제59조의2② 6세 이하 추가공제: 2017.12.19 삭제(부칙 제1조 2018.1.1 시행) — 적용 없음")
-    근거.append("소득세법 제59조의2③ 출산·입양: " + ("1명당 30만(2015.5.13 개정)" if year == 2016 else
-                                             "첫째 30만·둘째 50만·셋째 이상 70만(2016.12.20 개정, 부칙 제13조)"))
+    if year > CHILD_BIRTH_CREDIT_UNTIL:
+        근거.append("소득세법 제59조의2③ 출산·입양: 삭제(2026.12.22 개정 법률 제22151호, 부칙 제1조 2027.1.1 시행·제21조 시행 전 출산·입양 신고분은 종전) "
+                  "— 2027 귀속 출산·입양분 적용 없음")
+        근거.append("2027 귀속 대조: 제59조의2①은 2027.1.1. 시행본이 2026 시행본과 같음(법률 제22151호 2026.12.22. 공포, 대조일 2026-12-24)")
+    else:
+        근거.append("소득세법 제59조의2③ 출산·입양: " + ("1명당 30만(2015.5.13 개정)" if year == 2016 else
+                                                 "첫째 30만·둘째 50만·셋째 이상 70만(2016.12.20 개정, 부칙 제13조)"))
     if year >= 2024:
         근거.append("손자녀 포함(2023.12.31 개정 제59조의2① 각 호 외의 부분)")
     근거.append("나이: 과세기간 종료일 현재, 그 나이에 해당하는 날이 있으면 해당(제53조④·⑤)")
