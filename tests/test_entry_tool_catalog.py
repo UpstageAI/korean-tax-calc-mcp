@@ -303,3 +303,25 @@ def test_invalid_startup_selection_exits_with_usage_error(monkeypatch, capsys, v
         server.main()
     assert exc.value.code == 2
     assert variable in capsys.readouterr().err
+
+
+def test_listing_drops_generated_titles_but_keeps_meaning():
+    from korean_tax_calc_mcp.tool_catalog import without_auto_titles
+
+    schema = {"title": "fooArguments", "type": "object", "properties": {
+        "title": {"title": "Title", "type": "string", "description": "문서 제목", "default": {"title": "보존"}},
+        "amount": {"anyOf": [{"title": "X", "type": "integer"}, {"type": "null"}], "enum": [{"title": "보존"}]},
+    }}
+    assert without_auto_titles(schema) == {"type": "object", "properties": {
+        "title": {"type": "string", "description": "문서 제목", "default": {"title": "보존"}},
+        "amount": {"anyOf": [{"type": "integer"}, {"type": "null"}], "enum": [{"title": "보존"}]},
+    }}
+    with stdio_peer("--tool-profile", "full") as peer:
+        listing = peer.listing()
+    registered = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    assert listing.keys() == registered.keys()
+    for name, tool in listing.items():
+        original = registered[name].model_dump(mode="json", by_alias=True, exclude_none=True)["inputSchema"]
+        assert tool["inputSchema"] == without_auto_titles(original)
+        assert tool["inputSchema"].get("required", []) == original.get("required", [])
+        assert tool["inputSchema"]["properties"].keys() == original["properties"].keys()

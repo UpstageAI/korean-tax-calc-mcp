@@ -105,7 +105,7 @@ To list every tool from the start, add `--tool-profile full` to the arguments.
 {"command": "uvx", "args": ["korean-tax-calc-mcp", "--tool-profile", "full"]}
 ```
 
-The two profiles are `default` (finder only) and `full` (all tools).
+The two profiles are `default` (finder only) and `full` (all tools). The startup selection is taken from the first of: the `--tool-profile` argument, the `KTCM_TOOL_GROUPS` environment variable (comma-separated group names), then `KTCM_TOOL_PROFILE`.
 
 **Links:** [Korean README](README.md) · [Use cases](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [Site](https://upstageai.github.io/korean-tax-mcp/) · [Korean–English glossary](docs/glossary_ko_en.md) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md) · companions [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) (legal basis) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx) (government documents as HWPX)
 

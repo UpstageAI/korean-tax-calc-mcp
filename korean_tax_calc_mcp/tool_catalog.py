@@ -16,6 +16,24 @@ def registered_groups(discovered):
     return groups
 
 
+_LITERAL_KEYS = frozenset({"default", "const", "enum", "examples"})
+
+
+def without_auto_titles(schema):
+    """Drop generated `title` strings from a tool's input schema.
+
+    The SDK derives them from parameter names, so they add no meaning.
+    A property that is itself named "title" maps to a schema object and is kept.
+    """
+    if isinstance(schema, list):
+        return [without_auto_titles(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    return {key: value if key in _LITERAL_KEYS else without_auto_titles(value)
+            for key, value in schema.items()
+            if not (key == "title" and isinstance(value, str))}
+
+
 def request_connection(ctx):
     # The SDK's per-request session proxy may not expose a persistent connection.
     return getattr(getattr(ctx, "session", None), "_connection", None)
@@ -82,13 +100,15 @@ class ToolCatalog:
         if ctx.method == "tools/list":
             result = await call_next(ctx)
             group = self.selected(request_connection(ctx))
+            tools = result["tools"]
             if group != "full":
                 selected_groups = (group,) if isinstance(group, str) else group
-                result = {**result, "tools": [
-                    tool for tool in result["tools"]
-                    if tool["name"] == "find_tool" or self.by_name[tool["name"]] in selected_groups
-                ]}
-            return result
+                tools = [tool for tool in tools
+                         if tool["name"] == "find_tool" or self.by_name[tool["name"]] in selected_groups]
+            return {**result, "tools": [
+                {**tool, "inputSchema": without_auto_titles(tool["inputSchema"])} if "inputSchema" in tool else tool
+                for tool in tools
+            ]}
         if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "find_tool":
             connection = request_connection(ctx)
             previous = self.selected(connection)
