@@ -162,3 +162,20 @@ def test_local_refund_interest_across_new_year_adds_local_basis():
     assert r["결과"]["지방세환급가산금"] == 3_100
     limits = r["결과"]["한계"]
     assert VERIFIED in limits[0] and "대통령령 제36728호" in limits[1]
+
+
+def test_2027_basis_note_is_not_mutated_by_nonresident_calls():
+    """비거주자 도구가 2027 대조 문구에 덧붙인 내용이 거주자 도구 결과나 다음 호출에 남지 않는다."""
+    from korean_tax_calc_mcp.engine import calc_inhgift as G
+    before_inh, before_gift = dict(G._2027_상속), dict(G._2027_증여)
+    for kind in ("상속", "증여"):
+        args = {"kind": kind, "event_date": "2027-01-01", "value": 1_000_000_000}
+        first, second = call("nonresident_inheritance_gift", args), call("nonresident_inheritance_gift", args)
+        assert "error" not in first
+        assert first["판단"] == second["판단"]
+    assert G._2027_상속 == before_inh and G._2027_증여 == before_gift
+
+
+def test_national_refund_interest_2027_note_names_the_act_and_decree():
+    note = _refund("2027-01-09", "2026-12-30")["한계"][0]
+    assert "법률 제22143호" in note and "제52조" in note and "대통령령 제36125호" in note and "제19조의3" in note
