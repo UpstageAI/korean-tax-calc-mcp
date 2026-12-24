@@ -12588,7 +12588,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "기부금": ["donation_limit"], "최저한세": ["minimum_tax", "minimum_tax_adjustment"], "외국납부세액": ["foreign_tax_credit"],
     "사실과 다른 회계처리": ["corporate_tax"], "재해손실": ["disaster_loss_credit"], "부당행위": ["unfair_transaction", "deemed_interest"], "특수관계": ["related_judge", "kinship_check"],
     "친족": ["kinship_check"], "일감몰아주기": ["tunnelling_gift_nts", "tunnelling_gift", "dominant_shareholder"],
-    "가산세": ["underreporting_penalty", "late_payment_penalty", "invoice_penalty"], "납부지연": ["late_payment_penalty"],
+    "가산세": ["underreporting_penalty", "late_payment_penalty", "invoice_penalty", "nofiling_penalty"], "무신고": ["nofiling_penalty"], "기한후신고": ["nofiling_penalty"], "납부지연": ["late_payment_penalty"],
     "원천징수 납부지연": ["withholding_late_payment_penalty"], "원천징수 납부지연가산세": ["withholding_late_payment_penalty"],
     "원천징수 가산세": ["withholding_late_payment_penalty"], "원천징수납부 불성실": ["withholding_late_payment_penalty"],
     "원천세 가산세": ["withholding_late_payment_penalty"], "원천세 납부지연": ["withholding_late_payment_penalty"],
