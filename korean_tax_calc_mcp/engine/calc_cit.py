@@ -4232,7 +4232,7 @@ def _국조_정상가격_조문(year):
 def expat_cost_recharge(args: dict):
     """해외 파견 인건비 청구액·손금·비과세 계산.
 
-    입력(dict): year(2016~2026), items: [{이름?, 급여(원≥0), 사회보험(원≥0, 기본0), 체재비(원≥0, 기본0),
+    입력(dict): year(2016~2027), items: [{이름?, 급여(원≥0), 사회보험(원≥0, 기본0), 체재비(원≥0, 기본0),
       귀속:'본사'|'현지법인'|'공통'(필수), 공통비율(0~1, 공통일 때 필수), 마크업(소수 기본0.05),
       청구액(원≥0 기본0), 국외근로_개월(0~12 기본0), 국외근로_유형:'일반'|'건설·선박'(기본'일반'),
       거주자(bool 기본True)}].
@@ -4244,8 +4244,9 @@ def expat_cost_recharge(args: dict):
     """
     year = args.get("year", 0)
     items = args.get("items", None)
-    if not isinstance(year, int) or year < 2016 or year > 2026:
-        return {"error": "입력 오류: year은 2016~2026"}
+    # 2027: 법인세법 제15조·제19조, 영 제19조제3호·제106조, 국조법 제7조, 소득세법 제12조제3호 거목·영 제16조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
+    if not isinstance(year, int) or year < 2016 or year > 2027:
+        return {"error": "입력 오류: year은 2016~2027"}
     if not isinstance(items, list) or not items:
         return {"error": "입력 오류: items(목록) 필요"}
     sme_or_midsize = args.get("sme_or_midsize", None)
