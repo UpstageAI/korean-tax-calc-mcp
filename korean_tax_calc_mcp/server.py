@@ -1755,9 +1755,9 @@ def rnd_tax_credit(year: YEAR,
 
 @mcp.tool(annotations=CALC)
 @_guard
-def startup_tax_reduction(founded_on: Annotated[str, Field(description="창업일(법인 설립등기일) YYYY-MM-DD — 2016.1.1.~2026.12.31.")],
+def startup_tax_reduction(founded_on: Annotated[str, Field(description="창업일(법인 설립등기일) YYYY-MM-DD — 2016.1.1.~2026.12.31.(2027년 창업은 제6조 전부개정·권역 시행령 미공포로 계산하지 않음)")],
                           region: Annotated[str, Field(description="창업 지역: 수도권과밀억제권역 | 수도권(과밀억제권역도 인구감소지역도 아닌 수도권) | 수도권 인구감소지역 | 수도권 밖")],
-                          year: YEAR,
+                          year: Annotated[int, Field(description="과세연도(2016~2026 — 2027은 받되 계산하지 않고 사유를 알림)", ge=2016, le=2027)],
                           first_income_year: Annotated[int, Field(description="해당 사업에서 최초로 소득이 발생한 과세연도(벤처 확인으로 적용받으면 확인일 이후 최초 소득 과세연도)")],
                           tax: Annotated[int, Field(description="그 과세연도 법인세 산출세액(원)", ge=0)],
                           taxable_base: Annotated[int, Field(description="그 과세연도 과세표준(원)", gt=0)],
@@ -4469,7 +4469,7 @@ def vat_bad_debt_credit(bad_debt_incl_vat: Annotated[int, Field(description="대
                    "부가가치세법 제45조① — 대손 사유·확정일을 확인하지 않음 — reason·reason_date를 주면 공제 과세기간을 판정")
 
     from datetime import date, timedelta
-    from .engine.calc_deadline import add_months
+    from .engine.calc_deadline import after_months
 
     # 범위 밖·서로 맞지 않는 날짜(0.59.1): 신고 과세기간은 지원 범위(2016년) 이후 — 2026년 사유가 2027년에 확정되면 2027년 과세기간도 맞으므로 뒤쪽은 막지 않음.
     # 공급일은 대손 사유 발생일보다 앞(공급 전에는 그 공급대가 채권이 없음)
@@ -4485,7 +4485,8 @@ def vat_bad_debt_credit(bad_debt_incl_vat: Annotated[int, Field(description="대
     # 대손확정일 계산
     if reason == "부도":
         부도발생일 = date.fromisoformat(reason_date)
-        대손확정일 = add_months(부도발생일, 6) + timedelta(days=1)  # 6개월 이상 지난 다음 날(법인령 제19조의2①9호)
+        # 부도발생일 다음 날부터 센 6개월의 말일(민법 제157조·제160조)이 지난 다음 날(법인령 제19조의2①9호) — 6.30. 부도면 12.31. 만료, 다음 해 1.1.
+        대손확정일 = after_months(부도발생일, 6) + timedelta(days=1)
     else:
         대손확정일 = date.fromisoformat(reason_date)
 
@@ -4685,7 +4686,7 @@ _FW_VERIFIED = [
 @mcp.tool(annotations=CALC)
 @_guard
 def foreign_worker_flat_tax(
-    year: YEAR,
+    year: YEAR_TO_2027,
     first_work_date: Annotated[str, Field(description="국내에서 최초로 근로를 제공한 날(YYYY-MM-DD). 2014.1.1. 전이면 2023 귀속부터 기산일을 2014.1.1.(또는 reentry_date)로 바꿔 셈")],
     taxable_pay: Annotated[int, Field(description="총급여(원, 비과세 제외) — 누진세율 비교와 단일세율 과세대상에 모두 쓰임", ge=0)],
     nontaxable_pay: Annotated[int, Field(description="비과세 근로소득 합계(원) — 단일세율에서는 비과세를 적용하지 않으므로 과세대상에 더함(제18조의2제3항)", ge=0)] = 0,
@@ -4701,7 +4702,7 @@ def foreign_worker_flat_tax(
     monthly_pay: Annotated[int | None, Field(description="원천징수 비교용 월 지급 근로소득(원, 선택)", ge=0)] = None,
 ) -> dict:
     """Foreign worker flat-rate income tax option vs progressive tax (외국인근로자 단일세율 과세특례).
-    언제: 2016~2026년 외국인 근로자의 단일세율 선택과 일반 누진세액을 비교할 때.
+    언제: 2016~2027년 외국인 근로자의 단일세율 선택과 일반 누진세액을 비교할 때(2027 귀속은 세율 21%, 최초 근로 시작 기한 2029.12.31.).
     입력: 국내 최초 근로일, 특수관계 여부와 과세·비과세 급여를 구분한다. 사택 제공이익은 2024년 이후 지급분의 비과세 여부를 따로 입력한다."""
     D = _ymd("first_work_date", first_work_date)
     if D is None:
@@ -4734,7 +4735,7 @@ def foreign_worker_flat_tax(
     # 한계 중 입력과 관련 없는 줄은 뺀다 — 사택 줄은 사택 제공 이익을 넣었을 때만, 월 원천징수 줄은 monthly_pay를 넣었을 때만
     한계 = [x for x in _FW_LIMITS
             if not ((x.startswith("사택") and not housing_benefit_nontaxable) or (x.startswith("원천징수(") and monthly_pay is None))]
-    return _ok(결과, " · ".join(근거), 주의=주의, 한계=한계, 대조=_FW_VERIFIED, 시행본=el["시행본"])
+    return _ok(결과, " · ".join(근거), 주의=주의, 한계=한계, 대조=_FW_VERIFIED + (FW.NOTE_2027 if year == 2027 else []), 시행본=el["시행본"])
 
 
 _FE_LIMITS = [
@@ -4760,7 +4761,7 @@ _FE_VERIFIED = [
 @mcp.tool(annotations=CALC)
 @_guard
 def foreign_expert_income_reduction(
-    year: YEAR,
+    year: YEAR_TO_2027,
     first_work_date: Annotated[str, Field(description="국내에서 최초로 근로를 제공한 날(YYYY-MM-DD, 2015-01-01 이후)")],
     gross_pay: Annotated[int, Field(description="해당 귀속연도 총급여(원, 비과세 제외)", ge=0)],
     category: Annotated[Literal["엔지니어링기술도입계약", "연구원", "우수해외인재"], Field(description="시행령 제16조제1항 해당 호: 엔지니어링기술도입계약(제1호), 연구원(제2호), 우수해외인재(제3호, 2025 시행본부터)")],
@@ -4777,7 +4778,7 @@ def foreign_expert_income_reduction(
     other_credits: Annotated[int | None, Field(description="근로소득세액공제 외 세액공제 합계(원, 선택). 생략하면 과세표준·산출세액을 모두 생략한 경우에만 표준세액공제 13만 원", ge=0)] = None,
 ) -> dict:
     """Foreign engineer/researcher income tax reduction by first-work-start date (외국인기술자 소득세 감면).
-    언제: 2016~2026년 외국인 기술자·연구원의 소득세 감면 기간·세액을 구하거나 단일세율과 비교할 때.
+    언제: 2016~2027년 외국인 기술자·연구원의 소득세 감면 기간·세액을 구하거나 단일세율과 비교할 때(최초 근로 시작 기한 2029.12.31.).
     입력: 최초 국내 근로일과 확인된 자격 요건을 넣는다. 소재·부품·장비 특례는 2020~2022년 최초 근로분이며, 감면율이 바뀌는 해에는 해당 급여를 나누어 입력한다."""
     D = _ymd("first_work_date", first_work_date)
     if D is None:
@@ -4815,7 +4816,7 @@ def foreign_expert_income_reduction(
     t = computed_tax if computed_tax is not None else prog["산출세액"]
     red = FW.expert_reduction(year, gross_pay, w70, w50, t, other_income_amount)
     reduce_amt = min(red["감면세액"], t)
-    credit = I.earned_tax_credit(t, gross_pay, reduced_tax=reduce_amt, year=year)
+    credit = I.earned_tax_credit(t, gross_pay, reduced_tax=reduce_amt, year=FW.income_year(year))
     assumed = computed_tax is None and tax_base is None
     if other_credits is None:
         others = min(130_000, max(0, t - reduce_amt - credit)) if assumed else 0
@@ -4833,7 +4834,10 @@ def foreign_expert_income_reduction(
     주의 = win["주의"] + [배분, "단일세율과 비교하려면 foreign_worker_flat_tax로 같은 해를 계산해 결정세액을 견줌"]
     if assumed:
         주의.append("산출세액은 본인 기본공제만 뺀 과세표준으로 추정 — 실제 과세표준이나 산출세액을 주세요")
-    return _ok(결과, " · ".join(근거), 주의=주의, 한계=_FE_LIMITS, 대조=_FE_VERIFIED)
+    대조 = list(_FE_VERIFIED)
+    if year == 2027:
+        대조 += ["2027 귀속: 조세특례제한법 제18조제1항은 최초 근로 시작 기한만 2026.12.31. → 2029.12.31.로 바뀜(법률 제22152호, 2026.12.22. 공포) — 감면율 50%·10년은 같음"] + FW.NOTE_2027[1:]
+    return _ok(결과, " · ".join(근거), 주의=주의, 한계=_FE_LIMITS, 대조=대조)
 
 
 @mcp.tool(annotations=CALC)
@@ -12606,7 +12610,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "기부금": ["donation_limit"], "최저한세": ["minimum_tax", "minimum_tax_adjustment"], "외국납부세액": ["foreign_tax_credit"],
     "사실과 다른 회계처리": ["corporate_tax"], "재해손실": ["disaster_loss_credit"], "부당행위": ["unfair_transaction", "deemed_interest"], "특수관계": ["related_judge", "kinship_check"],
     "친족": ["kinship_check"], "일감몰아주기": ["tunnelling_gift_nts", "tunnelling_gift", "dominant_shareholder"],
-    "가산세": ["underreporting_penalty", "late_payment_penalty", "invoice_penalty", "nofiling_penalty"], "무신고": ["nofiling_penalty"], "기한후신고": ["nofiling_penalty"], "납부지연": ["late_payment_penalty"],
+    "가산세": ["underreporting_penalty", "late_payment_penalty", "invoice_penalty", "nofiling_penalty"], "무신고": ["nofiling_penalty"], "기한후신고": ["nofiling_penalty", "amended_return_timing_compare"], "수정신고": ["amended_return_timing_compare", "underreporting_penalty"], "수정신고 시점": ["amended_return_timing_compare"], "수정신고 시점 비교": ["amended_return_timing_compare"], "납부지연": ["late_payment_penalty"],
     "원천징수 납부지연": ["withholding_late_payment_penalty"], "원천징수 납부지연가산세": ["withholding_late_payment_penalty"],
     "원천징수 가산세": ["withholding_late_payment_penalty"], "원천징수납부 불성실": ["withholding_late_payment_penalty"],
     "원천세 가산세": ["withholding_late_payment_penalty"], "원천세 납부지연": ["withholding_late_payment_penalty"],
@@ -12628,7 +12632,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "초과인출금": ["excess_withdrawal_interest"], "가사관련경비": ["excess_withdrawal_interest"], "개인사업자 지급이자": ["excess_withdrawal_interest"], "부채 초과": ["excess_withdrawal_interest"],
     "적격합병": ["qualified_merger_asset_adjustment"], "자산조정계정": ["qualified_merger_asset_adjustment"], "합병 자산": ["qualified_merger_asset_adjustment"],
     "소급공제": ["loss_carryback_refund", "personal_loss_carryback_refund", "loss_carryback_reassessment"], "결손금 환급": ["loss_carryback_refund", "personal_loss_carryback_refund"], "결손금 소급": ["loss_carryback_refund", "personal_loss_carryback_refund"],
-    "개인 결손금 소급공제": ["personal_loss_carryback_refund"], "소급공제 경정": ["loss_carryback_reassessment"], "환급취소세액": ["loss_carryback_reassessment"],
+    "개인 결손금 소급공제": ["personal_loss_carryback_refund"], "소급공제 이월공제 비교": ["loss_carryback_vs_carryforward"], "결손금 유불리": ["loss_carryback_vs_carryforward"], "소급공제 유불리": ["loss_carryback_vs_carryforward"], "소급공제 경정": ["loss_carryback_reassessment"], "환급취소세액": ["loss_carryback_reassessment"],
     "이월결손금 추적": ["loss_carryforward_ledger"], "결손금 잔액": ["loss_carryforward_ledger"], "결손금 소멸": ["loss_carryforward_ledger"], "이월결손금": ["loss_carryforward_ledger", "loss_carryforward_limit"],
     "해외법인 청산": ["foreign_subsidiary_liquidation", "foreign_exchange_reporting"], "자회사 청산 손실": ["foreign_subsidiary_liquidation"], "투자주식 손실": ["foreign_subsidiary_liquidation"],
     "정상가격 범위": ["arm_length_range"], "사분위": ["arm_length_range"], "사분위 계산법": ["arm_length_range", "tp_comparable_screen"], "quartile": ["arm_length_range"], "이전가격 조정액": ["arm_length_range"], "비교대상 이익률": ["arm_length_range", "tp_comparable_screen"], "비교대상 선정": ["tp_comparable_screen"], "비교기업": ["kr_comparable_candidates", "tp_comparable_screen"], "국내 비교기업": ["kr_comparable_candidates", "kr_comparable_profile_compare"], "프로필 비교": ["kr_comparable_profile_compare"], "기능 자산 위험 비교": ["kr_comparable_profile_compare"], "비교가능성 비교": ["kr_comparable_profile_compare"], "후보 비교": ["kr_comparable_profile_compare"], "비교기업 후보": ["kr_comparable_candidates"], "업종 코드": ["ksic_lookup"], "산업분류": ["ksic_lookup"], "표준산업분류": ["ksic_lookup"], "업종코드 찾기": ["ksic_lookup"], "전자공시 재무": ["kr_comparable_candidates"], "공시 재무제표": ["kr_comparable_candidates"], "감사보고서 재무": ["kr_comparable_candidates"], "특정외국법인 배당": ["cfc_actual_dividend"], "배당간주 실제 배당": ["cfc_actual_dividend"], "특정외국법인 주식 양도": ["cfc_share_disposal"], "통고처분": ["tax_crime_settlement_amount"], "벌금상당액": ["tax_crime_settlement_amount"], "조세범칙": ["tax_crime_settlement_amount"], "스크리닝": ["tp_comparable_screen"], "탈락 사유": ["tp_comparable_screen"], "벤치마크": ["tp_comparable_screen"],
