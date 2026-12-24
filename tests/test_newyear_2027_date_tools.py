@@ -178,4 +178,7 @@ def test_2027_basis_note_is_not_mutated_by_nonresident_calls():
 
 def test_national_refund_interest_2027_note_names_the_act_and_decree():
     note = _refund("2027-01-09", "2026-12-30")["한계"][0]
-    assert "법률 제22143호" in note and "제52조" in note and "대통령령 제36125호" in note and "제19조의3" in note
+    # 모법(국세기본법 제52조 — 법률 제22143호 대조), 시행령 제43조의3(현행 대통령령 제36125호), 시행규칙 제19조의3(현행 재정경제부령 제18호)
+    assert "국세기본법 제52조" in note and "법률 제22143호" in note
+    assert "국세기본법 시행령 제43조의3" in note and "대통령령 제36125호" in note
+    assert "국세기본법 시행규칙 제19조의3" in note and "재정경제부령 제18호" in note
