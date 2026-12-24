@@ -3549,7 +3549,7 @@ def nonbusiness_interest_disallowance(loans: Annotated[list[Loan], Field(descrip
 
 @mcp.tool(annotations=CALC)
 @_guard
-def business_car_expense(year: YEAR, upkeep: Annotated[int, Field(description="유지비(유류·보험·수선 등, 원)")],
+def business_car_expense(year: YEAR_TO_2027, upkeep: Annotated[int, Field(description="유지비(유류·보험·수선 등, 원)")],
                          depreciation: Annotated[int, Field(description="세법상 감가상각비(5년 정액, 원)")],
                          booked_depreciation: Annotated[int, Field(description="장부상 감가상각비(원)")],
                          log_kept: Annotated[bool, Field(description="운행기록부 작성 여부")],
@@ -3561,13 +3561,18 @@ def business_car_expense(year: YEAR, upkeep: Annotated[int, Field(description="�
                          fy_start: Annotated[str | None, Field(description=_FY_START_DESC)] = None,
                          fy_end: Annotated[str | None, Field(description=_FY_END_DESC)] = None,
                          share_from_2024: Annotated[float | None, Field(description="관련비용(유지비·감가상각비) 중 2024.1.1. 이후 지출분의 비율(0~1, 선택) — 사업연도가 2024.1.1.을 걸칠 때 번호판 요건 적용분. 없으면 사업연도 일수로 안분", ge=0, le=1)] = None,
-                         registered_on: Annotated[str | None, Field(description="차량 등록일(임차는 임차 개시일) YYYY-MM-DD(선택) — 2024.1.1. 전 등록·임차 차량은 법인업무용 번호판 부착 대상이 아님(국토교통부 고시 제2023-954호 부칙 제2조)")] = None) -> dict:
-    """Business passenger car expenses disallowance: business-use ratio, KRW 8M depreciation cap (업무용승용차 관련비용).
-    업무용승용차 관련비용 손금불산입(업무사용비율·사적사용·미작성 시 기준비율·감가상각 연 800만 원 한도). 언제: 임원·직원이 사용하는 승용차 관련비용을 어디까지 손금으로 인정할지 계산할 때.
-입력: 사업연도(2016~2026, 개시일이 속하는 해) → year, 유지비(유류·보험·수선 등, 원) → upkeep, 세법상 감가상각비(5년 정액, 원) → depreciation, 장부상 감가상각비(원) → booked_depreciation, 운행기록부 작성 여부 → log_kept, 업무사용비율(소수, 작성 시) → business_ratio, 보유 월수(1~12) → months, 부동산임대업 주업 등 특정법인 여부 → rental_corp, 법인 전용번호판 부착 여부 → plate_ok,
+                         registered_on: Annotated[str | None, Field(description="차량 등록일(임차는 임차 개시일) YYYY-MM-DD(선택) — 2024.1.1. 전 등록·임차 차량은 법인업무용 번호판 부착 대상이 아님(국토교통부 고시 제2023-954호 부칙 제2조)")] = None,
+                         acquired_on: Annotated[str | None, Field(description="차량 취득일(임차는 임차 개시일) YYYY-MM-DD — 감가상각비 연 한도를 고르는 기준. 2027.1.1. 전 취득·임차 차량은 800만원, 그 뒤 차량은 vehicle_type에 따라 1,000만원·700만원(법률 제22148호 부칙 제7조). 2027 사업연도는 필수(부동산임대업 주업 등 법인은 400만원이라 없어도 됨)")] = None,
+                         vehicle_type: Annotated[Literal["전기", "수소", "그밖"] | None, Field(description="차량 구분 — 2027.1.1. 이후 취득·임차 차량에 필수. 전기(환경친화적 자동차법 제2조제3호 전기자동차)·수소(같은 조 제6호 수소전기자동차)는 1,000만원, 그밖(하이브리드·내연기관 등)은 700만원")] = None) -> dict:
+    """Business passenger car expenses disallowance: business-use ratio and annual depreciation cap (업무용승용차 관련비용).
+    업무용승용차 관련비용 손금불산입(업무사용비율·사적사용·미작성 시 기준비율·감가상각 연 한도 — 2027.1.1. 전 취득·임차 차량 800만 원, 그 뒤 전기·수소차 1,000만 원·그 밖 700만 원). 언제: 임원·직원이 사용하는 승용차 관련비용을 어디까지 손금으로 인정할지 계산할 때.
+입력: 사업연도(2016~2027, 개시일이 속하는 해) → year, 유지비(유류·보험·수선 등, 원) → upkeep, 세법상 감가상각비(5년 정액, 원) → depreciation, 장부상 감가상각비(원) → booked_depreciation, 운행기록부 작성 여부 → log_kept, 업무사용비율(소수, 작성 시) → business_ratio, 보유 월수(1~12) → months, 부동산임대업 주업 등 특정법인 여부 → rental_corp, 법인 전용번호판 부착 여부 → plate_ok,
   사업연도 개시일·종료일 → fy_start·fy_end, 2024.1.1. 이후 지출분 비율 → share_from_2024(선택).
 기준일: 번호판 요건(영 제50조의2제4항 단서)은 2024.1.1. 이후 지출하는 관련비용부터(대통령령 제34266호 부칙 제7조). 사업연도가 2024.1.1.을 걸치면 그 뒤 지출분만 업무사용금액 0원 —
   share_from_2024가 없으면 사업연도 일수로 안분. 날짜가 없으면 사업연도 표(2024 개시부터)로 보고 2023 사업연도면 주의를 붙임.
+  감가상각비 연 한도(제27조의2제3항): 2027.1.1. 전에 취득·임차한 차량은 800만원, 그 뒤 차량은 전기·수소차 1,000만원·그 밖 700만원(법률 제22148호 부칙 제7조) —
+  취득·임차일 → acquired_on, 차량 구분 → vehicle_type. 2027 사업연도에 acquired_on이 없으면(임대법인 제외) 한도를 정할 수 없어 계산하지 않고 사유를 알림.
+  이월된 감가상각비 한도초과액의 손금 추인과 처분손실(시행령 제50조의2제11항·제13항의 800만원)은 이 도구가 계산하지 않음.
 결과: 업무사용비율·손금불산입·감가상각 한도 등, 근거(법인세법 제27조의2, 시행령 제50조의2)."""
     _e = _neg_err(("upkeep", upkeep, "유지비"), ("depreciation", depreciation, "세법상 감가상각비"), ("booked_depreciation", booked_depreciation, "장부상 감가상각비"))
     if _e:
@@ -3577,6 +3582,47 @@ def business_car_expense(year: YEAR, upkeep: Annotated[int, Field(description="�
                 "문제": ["log_kept=True(운행기록부 작성)면 business_ratio(운행기록상 업무사용비율, 소수 0~1) 필요 — 운행기록부를 쓰지 않았으면 log_kept=False"]}
     plate_applies = (acquisition_cost is None) or (acquisition_cost >= 80_000_000)
     주의, 기준 = [], None
+    # ── 감가상각비 연 한도(제27조의2③): 취득·임차일과 차량 구분으로 ──
+    table_year = min(year, 2026)   # 2027 사업연도: 업무사용비율 기준금액(영 제50조의2⑦)·번호판 요건은 그대로 — 2026 연도표(법인세 연도표는 늘리지 않음)
+    dep_cap, 한도_기준 = None, None
+    임대법인_400 = rental_corp and year >= 2017
+    acq = None
+    if acquired_on is not None:
+        try:
+            acq = date.fromisoformat(acquired_on)
+        except ValueError:
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"acquired_on='{acquired_on}' — YYYY-MM-DD 형식"]}
+        if acq.year > year + 1 or (acq >= C.CAR_CAP_NEW_FROM and year <= 2025):
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"acquired_on={acquired_on} — {year} 사업연도가 끝난 뒤의 날짜"]}
+    if 임대법인_400:
+        한도_기준 = "부동산임대업 주업 등 법인 — 연 400만원(제27조의2⑤, 취득·임차일·차량 구분과 무관)"
+    elif acq is not None:
+        if acq >= C.CAR_CAP_NEW_FROM and vehicle_type is None:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"acquired_on={acquired_on} — 2027.1.1. 이후 취득·임차한 업무용승용차는 감가상각비 연 한도가 전기·수소차 1,000만원, 그 밖 700만원으로 갈림"
+                             "(법인세법 제27조의2③2호, 법률 제22148호). vehicle_type('전기'|'수소'|'그밖') 필요"]}
+        dep_cap, 한도_기준 = C.car_depreciation_cap(acq, vehicle_type)
+        if acq >= C.CAR_CAP_NEW_FROM and year == 2026:
+            주의.append("2026 개시 사업연도에 2027.1.1. 이후 취득·임차한 차량 — 개정 한도를 적용했음(법률 제22148호 부칙 제1조 시행일·제7조: 시행 전 취득·임차 차량만 종전). "
+                      "사업연도가 2027년까지 걸치는 경우에만 해당하므로 fy_start·fy_end를 확인")
+    elif year == 2027:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["2027 사업연도는 감가상각비 연 한도가 차량마다 다름 — 2027.1.1. 전에 취득·임차한 차량은 800만원(법률 제22148호 부칙 제7조), "
+                         "그 뒤 차량은 전기·수소차 1,000만원·그 밖 700만원(법인세법 제27조의2③2호). acquired_on(취득일 또는 임차 개시일)과, 2027.1.1. 이후 차량이면 vehicle_type 필요"]}
+    _cap_now = 4_000_000 if 임대법인_400 else (dep_cap if dep_cap is not None else 8_000_000)
+    _산식_한도 = f"감가상각 업무사용분 연 {_cap_now // 10_000:,}만원 한도"
+    _extra27 = {}
+    if 한도_기준 and (year == 2027 or acq is not None):
+        _extra27["감가상각한도_기준"] = 한도_기준
+    if year == 2027:
+        _extra27["대조"] = [
+            "법인세법 제27조의2제3항·제4항·제5항 — 감가상각비(상당액)·처분손실 연 한도가 800만원에서 전기·수소차 1,000만원, 그 밖 700만원으로 바뀜(부동산임대업 주업 등 법인 400만원은 그대로). "
+            "시행 전에 취득하거나 임차한 차량은 종전(부칙 제7조)"
+            f"(대조: {_V27.ACTS['법인세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
+            _V27.same("법인세법", "제27조의2제1항·제2항(업무사용금액)"),
+            "법인세법 시행령 제50조의2 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(업무사용비율 기준금액 1,500만원·번호판 요건 그대로). "
+            f"같은 조 제11항·제13항의 이월액 손금 추인·처분손실 기준 800만원은 개정 전이라 이 도구가 계산하지 않음(대조일 {_V27.VERIFIED_ON_TEXT})",
+            _V27.LIMIT]
     등록_전차량 = False
     if registered_on is not None:
         try:
@@ -3599,15 +3645,16 @@ def business_car_expense(year: YEAR, upkeep: Annotated[int, Field(description="�
             share = share_from_2024 if share_from_2024 is not None else DB.days_overlap(fs, fe, date(2024, 1, 1), fe) / ((fe - fs).days + 1)
         기준 = {"사업연도": f"{fs.isoformat()}~{fe.isoformat()}", "번호판요건_적용분": round(share, 6),
                "안분": "share_from_2024 입력" if share_from_2024 is not None and 0 < share < 1 else ("사업연도 일수" if 0 < share < 1 else "전부" if share == 1 else "없음(2024.1.1. 전 지출)")}
-        base = C.business_car(year, upkeep, depreciation, booked_depreciation, log_kept, business_ratio, months, rental_corp, True)
+        base = C.business_car(table_year, upkeep, depreciation, booked_depreciation, log_kept, business_ratio, months, rental_corp, True, dep_cap=dep_cap)
         eff = base["업무사용비율"] * (1 - share)    # 2024.1.1. 이후 지출분은 업무사용금액 0원(영 제50조의2④ 단서), 그 전 지출분은 종전 비율
-        r = C.business_car(year, upkeep, depreciation, booked_depreciation, True, eff, months, rental_corp, True)
+        r = C.business_car(table_year, upkeep, depreciation, booked_depreciation, True, eff, months, rental_corp, True, dep_cap=dep_cap)
         r["번호판 요건"] = (f"2024.1.1. 이후 지출분 비율 {share:.4f} — 그 부분 업무사용금액 0원, 나머지는 업무사용비율 {base['업무사용비율']:.4f} 그대로(대통령령 제34266호 부칙 제7조)"
                          if 0 < share < 1 else ("사업연도 전체가 2024.1.1. 이후 지출 — 업무사용금액 0원" if share == 1 else "2024.1.1. 전 지출분만 — 번호판 요건 적용 안 함"))
-        return _ok(r, "법인세법 제27조의2, 시행령 제50조의2④ 단서, 대통령령 제34266호 부칙 제7조", 산식="업무사용비율 = 종전 비율 × (1 − 2024.1.1. 이후 지출분 비율), 감가상각 업무사용분 연 800만원 한도", 기준=기준)
+        return _ok(r, "법인세법 제27조의2, 시행령 제50조의2④ 단서, 대통령령 제34266호 부칙 제7조", 산식="업무사용비율 = 종전 비율 × (1 − 2024.1.1. 이후 지출분 비율), " + _산식_한도, 기준=기준,
+                   **({"주의": 주의} if 주의 else {}), **_extra27)
     if not plate_ok and plate_applies and year == 2023:
         주의.append("번호판 요건은 2024.1.1. 이후 지출분부터(대통령령 제34266호 부칙 제7조) — 2023 개시 사업연도를 역년으로 보고 적용하지 않았음. 사업연도가 2024년까지 걸치면 fy_start·fy_end를 넣는다")
-    r = C.business_car(year, upkeep, depreciation, booked_depreciation, log_kept, business_ratio, months, rental_corp, plate_ok or not plate_applies)
+    r = C.business_car(table_year, upkeep, depreciation, booked_depreciation, log_kept, business_ratio, months, rental_corp, plate_ok or not plate_applies, dep_cap=dep_cap)
     if not plate_ok and 등록_전차량:
         r["번호판 요건"] = (f"등록·임차일 {registered_on} — 2024.1.1. 전 차량이라 법인업무용 번호판 부착 대상 아님(국토교통부 고시 제2023-954호 부칙 제2조: "
                          "시행일 이후 등록·대여 자동차부터 적용, 그 전 차량은 교체할 수 있음) — 미부착이어도 업무사용비율 그대로 적용. "
@@ -3618,7 +3665,7 @@ def business_car_expense(year: YEAR, upkeep: Annotated[int, Field(description="�
                          "법인세법 시행규칙 제27조의2②가 넘기는 「자동차 등록번호판 등의 기준에 관한 고시」 본문에는 금액이 없음")
     elif not plate_ok and acquisition_cost is None:
         r["번호판 요건"] = "취득가액을 주지 않아 번호판 요건 대상으로 보고 업무사용금액 0원 적용 — 8천만원 미만 차량이면 acquisition_cost를 넣어 다시 계산"
-    return _ok(r, "법인세법 제27조의2, 시행령 제50조의2", 산식="미작성 시 업무사용비율 = min(1, 기준금액 ÷ 총비용), 감가상각 업무사용분 연 800만원 한도", **({"주의": 주의} if 주의 else {}))
+    return _ok(r, "법인세법 제27조의2, 시행령 제50조의2", 산식="미작성 시 업무사용비율 = min(1, 기준금액 ÷ 총비용), " + _산식_한도, **({"주의": 주의} if 주의 else {}), **_extra27)
 
 
 @mcp.tool(annotations=CALC)
