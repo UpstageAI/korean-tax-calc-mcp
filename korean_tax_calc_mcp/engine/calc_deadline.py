@@ -96,6 +96,15 @@ def add_months(d: date, months: int) -> date:
     return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
+def period_last_day(first_day: date, months: int) -> date:
+    """민법 제160조 — first_day 0시부터 시작하는 n개월(년) 기간의 마지막 날.
+    최후의 달에서 기산일에 해당한 날의 전날, 그 달에 해당일이 없으면 그 달 말일."""
+    m = first_day.month - 1 + months
+    y, m = first_day.year + m // 12, m % 12 + 1
+    last = calendar.monthrange(y, m)[1]
+    return date(y, m, last) if first_day.day > last else date(y, m, first_day.day) - timedelta(days=1)
+
+
 def month_end_plus(d: date, months: int) -> date:
     """'d가 속하는 달의 말일부터 n개월 이내' — 그 기간의 마지막 날(n개월 뒤 달의 말일)."""
     m = d.month - 1 + months

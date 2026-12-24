@@ -1,0 +1,144 @@
+"""지방세 부과 제척기간(지방세기본법 제38조)과 경정청구 기한(제50조).
+
+대조한 원문: 지방세기본법 제23조·제24조·제38조·제50조, 시행령 제19조(2021-01-01 시행본과 2026-10-02 시행본).
+두 시행본 사이에 제38조제1항의 기간(10년·7년·5년), 제50조제1항·제2항의 기간(5년·90일), 시행령 제19조제1항·제2항제1호·제2호는
+바뀌지 않았다. 그 전 기간과 대조하지 않은 뒤 시행본은 계산하지 않는다.
+"""
+from datetime import date, timedelta
+
+from . import calc_deadline as DL
+from .inputs import need
+
+FIRST = date(2021, 1, 1)          # 이 날 이후 기준일만 계산(그 전 시행본은 대조하지 않음)
+VERIFIED_ON = date(2026, 12, 24)  # 원문 대조일
+_DAY = timedelta(days=1)
+
+LIMITATION_YEARS = {"일반": 5, "무신고": 7, "부정행위": 10}
+START_KINDS = ("신고납부", "납세의무성립일", "특별징수", "추징사유발생일")
+
+
+def _skips(rolled: dict) -> str:
+    return ", ".join(x["사유"] for x in rolled["건너뜀"])
+
+
+def assessment_limitation(base_date: date, start: str = "신고납부", case: str = "일반",
+                          inherited_gift_or_nominee: bool = False) -> dict:
+    need(start in START_KINDS, f"start는 {', '.join(START_KINDS)} 중 하나여야 합니다.")
+    need(case in LIMITATION_YEARS, "case는 일반·무신고·부정행위 중 하나여야 합니다.")
+    need(base_date >= FIRST, f"base_date={base_date.isoformat()} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
+    need(not (case == "무신고" and start != "신고납부"),
+         "무신고는 신고납부하도록 규정된 지방세(start='신고납부')에만 해당합니다. 그 밖에는 case='일반' 또는 '부정행위'로 넣으세요.")
+    need(not inherited_gift_or_nominee or case == "무신고",
+         "상속·증여·명의신탁·과점주주 간주취득 10년은 무신고(제38조제1항제2호 단서)일 때만 해당합니다.")
+
+    years = 10 if inherited_gift_or_nominee else LIMITATION_YEARS[case]
+    판단, 근거 = [], ["지방세기본법 제38조제1항제" + {"일반": "3", "무신고": "2", "부정행위": "1"}[case] + "호"
+                    + (" 단서" if inherited_gift_or_nominee else "")]
+    outside: list[int] = []
+    if start in ("신고납부", "특별징수"):
+        due = DL.roll(base_date)                     # 제24조제1항 — 신고·납부 기한의 특례
+        applied = due["날짜"]
+        outside += due["표_밖_연도"]
+        if due["건너뜀"]:
+            판단.append({"항목": "기한", "결론": f"{DL.fmt(base_date)}은 {_skips(due)} — 기한은 {DL.fmt(applied)}",
+                         "근거": "지방세기본법 제24조제1항"})
+            근거.append("제24조제1항")
+        first_day = applied + _DAY
+        근거.append("시행령 제19조제" + ("1항제1호" if start == "신고납부" else "2항제1호"))
+    else:
+        first_day = base_date                        # 성립일·추징사유 발생일이 곧 부과할 수 있는 날
+        근거.append("시행령 제19조제" + ("1항제2호" if start == "납세의무성립일" else "2항제3호나목"))
+    raw_end = DL.period_last_day(first_day, 12 * years)     # 부과할 수 있는 날부터 n년이 끝나는 날(민법 제160조)
+    end = DL.roll(raw_end, labor_day=False)                  # 제23조(민법 제161조)
+    outside += end["표_밖_연도"]
+    if end["건너뜀"]:
+        판단.append({"항목": "만료일", "결론": f"역법상 만료일 {DL.fmt(raw_end)}이 {_skips(end)} — {DL.fmt(end['날짜'])} 만료",
+                     "근거": "지방세기본법 제23조(민법 제161조)"})
+        근거.append("제23조(민법 제161조)")
+    주의 = [
+        "결정·판결 확정일이나 상호합의 종결일부터 1년, 경정청구일·지방소득세 자료 통보일부터 2개월은 제척기간이 지나도 처분할 수 있음(제38조제2항·제3항) — 이 도구는 계산하지 않음",
+        "신고납부기한·납부기한이 연장됐으면 연장된 기한을 base_date로 넣음(시행령 제19조제2항제2호)",
+        "부정행위·무신고 해당 여부와 납세의무성립일은 입력한 대로 계산하며 판정하지 않음 — 요건은 조문 원문으로 확인",
+    ]
+    if inherited_gift_or_nominee and base_date < date(2023, 3, 14):
+        주의.append("부담부 증여를 포함한다는 문구는 2023.3.14. 개정으로 들어감 — 그 전 부담부 증여 취득분은 부칙을 확인")
+    if start == "추징사유발생일" and base_date < date(2026, 2, 5):
+        주의.append("중과세 예외 적용분 추징은 2026.2.5. 개정으로 명시됨 — 그 전 사유 발생분은 비과세·감면 추징만 이 기산일에 해당")
+    if outside:
+        주의.append(DL.outside_note(sorted(set(outside))))
+    out = {"결과": {"제척기간(년)": years, "부과할 수 있는 날": DL.fmt(first_day), "만료일": end["날짜"].isoformat(),
+                    "만료일(역법)": DL.fmt(raw_end)},
+           "근거": ", ".join(근거), "주의": 주의, "원문 대조일": VERIFIED_ON.isoformat()}
+    if 판단:
+        out["판단"] = 판단
+    return out
+
+
+def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, known_on: date | None = None,
+                          special_collection: bool = False) -> dict:
+    need(kind in ("통상", "결정경정", "후발적"), "kind는 통상·결정경정·후발적 중 하나여야 합니다.")
+    need(kind == "후발적" or due_date is not None, "due_date(법정신고기한, 특별징수분은 납부기한)가 필요합니다.")
+    need(kind == "통상" or known_on is not None, "known_on(결정·경정을 안 날 또는 사유 발생을 안 날)이 필요합니다.")
+    for name, value in (("due_date", due_date), ("known_on", known_on)):
+        need(value is None or value >= FIRST, f"{name}={value} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
+
+    기한명 = "특별징수세액 납부기한" if special_collection else "법정신고기한"
+    판단, 결과, outside = [], {}, []
+    근거 = ["지방세기본법 제50조제" + ("2항" if kind == "후발적" else "1항") + ("·제6항" if special_collection else "")]
+
+    def limit(start: date, label: str, months: int = 0, days: int = 0) -> date:
+        # 5년: 기한 다음 날 0시부터 기산(민법 제160조) / 90일: 안 날의 다음 날부터 90일째(제157조)
+        raw = DL.period_last_day(start + _DAY, months) if months else start + timedelta(days=days)
+        rolled = DL.roll(raw)
+        outside.extend(rolled["표_밖_연도"])
+        if rolled["건너뜀"]:
+            판단.append({"항목": label, "결론": f"{DL.fmt(raw)}은 {_skips(rolled)} — {DL.fmt(rolled['날짜'])}까지",
+                         "근거": "지방세기본법 제24조제1항"})
+            if "제24조제1항" not in 근거:
+                근거.append("제24조제1항")
+        return rolled["날짜"]
+
+    five_year = None
+    if due_date is not None:
+        due = DL.roll(due_date)
+        outside.extend(due["표_밖_연도"])
+        if due["건너뜀"]:
+            판단.append({"항목": 기한명, "결론": f"{DL.fmt(due_date)}은 {_skips(due)} — 기한은 {DL.fmt(due['날짜'])}",
+                         "근거": "지방세기본법 제24조제1항"})
+            if "제24조제1항" not in 근거:
+                근거.append("제24조제1항")
+        결과[f"{기한명}(적용)"] = DL.fmt(due["날짜"])
+        five_year = limit(due["날짜"], "5년 기한", months=60)
+        결과["5년 기한"] = five_year.isoformat()
+
+    if kind == "통상":
+        결과["경정청구_기한"] = five_year.isoformat()
+    else:
+        ninety = limit(known_on, "90일 기한", days=90)       # 안 날의 다음 날부터 90일(제23조, 민법 제157조)
+        결과["안 날"] = DL.fmt(known_on)
+        결과["90일 기한"] = ninety.isoformat()
+        if kind == "후발적":
+            결과["경정청구_기한"] = ninety.isoformat()
+        elif known_on > five_year:
+            결과["경정청구_기한"] = None
+            판단.append({"항목": "결정·경정분", "결론": f"안 날이 5년 기한({DL.fmt(five_year)}) 뒤 — 제1항의 90일 청구는 5년 이내로 한정되어 청구할 수 없음",
+                         "근거": "지방세기본법 제50조제1항 괄호"})
+        else:
+            end = min(ninety, five_year)
+            결과["경정청구_기한"] = end.isoformat()
+            if end == five_year and ninety > five_year:
+                판단.append({"항목": "결정·경정분", "결론": f"90일 기한 {DL.fmt(ninety)}이 5년 기한을 넘어 {DL.fmt(five_year)}까지",
+                             "근거": "지방세기본법 제50조제1항 괄호"})
+    if 결과.get("경정청구_기한"):
+        결과["요일"] = "월화수목금토일"[date.fromisoformat(결과["경정청구_기한"]).weekday()]
+    주의 = [
+        "통상 청구는 법정신고기한까지 신고서를 낸 자와 납기 후 신고서를 낸 자만 가능(제50조제1항) — 요건은 판정하지 않음",
+        "후발적 사유(판결·결정으로 거래가 달리 확정, 상호합의, 시행령으로 정한 사유) 해당 여부는 판정하지 않음",
+        "청구를 받은 지방자치단체의 장은 2개월 이내에 결정·경정하거나 이유 없음을 통지함(제50조제3항) — 통지가 없으면 그 다음 날부터 불복 가능(제4항)",
+    ]
+    if outside:
+        주의.append(DL.outside_note(sorted(set(outside))))
+    out = {"결과": 결과, "근거": ", ".join(근거), "주의": 주의, "원문 대조일": VERIFIED_ON.isoformat()}
+    if 판단:
+        out["판단"] = 판단
+    return out

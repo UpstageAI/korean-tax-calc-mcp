@@ -451,7 +451,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Local taxes</b> (10)</summary>
+<summary><b>Local taxes</b> (13)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -461,8 +461,11 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `vehicle_acquisition_tax` | Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Shows tax before and after confirmed multiple-child relief. |
 | `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
 | `housing_holding_tax` | Housing comprehensive real estate holding tax and rural surtax for individuals (2023–2026, KRW) |
+| `local_assessment_limitation` | Local tax assessment limitation period (5, 7 or 10 years) with start date and expiry date |
 | `local_comprehensive_income_tax` | Individual local income tax on comprehensive income, including local relief, prepayments and refunds (2021–2026, KRW). For final returns filed on or after January 1, 2023, set `request` to `분납` or `분할납부` to see each installment when the amount payable exceeds KRW 1,000,000. At or below that amount, the tool returns the full final return calculation with `분납 대상 아님` (ineligible for installments). |
+| `local_refund_claim_deadline` | Local tax refund claim deadline: 5 years, 90 days after assessment notice, 90-day subsequent claim |
 | `local_tax_penalty` | Local tax penalties for nonfiling, underreporting and late payment, including filing relief |
+| `local_tax_refund_interest` | Local tax refund interest by rate period from the day after payment, with 1.5x rate for late refunds after appeal |
 | `nonresidential_property_tax` | Property tax on commercial buildings and land (2026–2027), using assessed values, land classifications and the tax burden cap |
 | `vehicle_tax_proration` | Prorated vehicle ownership tax, additional payment and refund for confirmed dates and principal paid |
 

@@ -12593,6 +12593,8 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "원천징수 가산세": ["withholding_late_payment_penalty"], "원천징수납부 불성실": ["withholding_late_payment_penalty"],
     "원천세 가산세": ["withholding_late_payment_penalty"], "원천세 납부지연": ["withholding_late_payment_penalty"],
     "제47조의5": ["withholding_late_payment_penalty"],
+    "지방세 제척기간": ["local_assessment_limitation"], "지방세 부과제척기간": ["local_assessment_limitation"],
+    "지방세 경정청구": ["local_refund_claim_deadline"], "지방세환급가산금": ["local_tax_refund_interest"], "지방세 환급가산금": ["local_tax_refund_interest"],
     "지방세 가산세": ["local_tax_penalty"], "취득세 가산세": ["local_tax_penalty"],
     "재산세 가산세": ["local_tax_penalty"], "지방세 무신고": ["local_tax_penalty"],
     "지방세 과소신고": ["local_tax_penalty"], "지방세 납부지연": ["local_tax_penalty"],
