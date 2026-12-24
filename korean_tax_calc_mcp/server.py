@@ -292,9 +292,10 @@ _CIT_RULE_2027 = ("법인세법 시행규칙 {0} — 2027.1.1. 시행본의 조�
                   "(달라진 것은 가상자산 거래 서식 2종뿐. 대조일 " + _V27.VERIFIED_ON_TEXT + ")")
 
 
-def _open_2027(articles=None, decree=None, rule=None, records=None):
+def _open_2027(articles=None, decree=None, rule=None, records=None, year_of=None):
     """2027 사업연도 정상 결과에 대조 기록을 붙인다 — 쓰는 조문이 2027.1.1. 시행본에서 그대로인 것을 읽고 확인한 도구만.
-    records를 주면 법인세법 문구 대신 그 목록(다른 법률의 대조 기록)을 붙인다."""
+    records를 주면 법인세법 문구 대신 그 목록(다른 법률의 대조 기록)을 붙인다.
+    year_of: year 없이 날짜로 사업연도를 정하는 도구용 — 넘겨받은 인자 dict에서 사업연도를 구하는 함수."""
     def deco(fn):
         sig = inspect.signature(fn)
 
@@ -304,8 +305,8 @@ def _open_2027(articles=None, decree=None, rule=None, records=None):
             try:
                 bound = sig.bind_partial(*args, **kwargs)
                 bound.apply_defaults()
-                year = bound.arguments.get("year")
-            except TypeError:
+                year = year_of(bound.arguments) if year_of else bound.arguments.get("year")
+            except (TypeError, ValueError):
                 year = kwargs.get("year")
             if year == 2027 and isinstance(r, dict) and "error" not in r:
                 if records is not None:
@@ -3545,7 +3546,8 @@ def vat_deemed_supply_items(period: Annotated[str, Field(description="과세기�
 # ───────── 0.2 추가: 법인세 세무조정 ─────────
 @mcp.tool(annotations=CALC)
 @_guard
-@_open_2027("제28조(지급이자의 손금불산입)", "제51조·제53조·제55조·제106조", "제28조·제44조")
+@_open_2027("제28조(지급이자의 손금불산입)", "제51조·제53조·제55조·제106조", "제28조·제44조",
+            year_of=lambda a: int(str(a["fiscal_start"])[:4]) if a.get("fiscal_start") else a.get("year"))   # 엔진과 같이 개시일이 먼저
 def nonbusiness_interest_disallowance(loans: Annotated[list[Loan], Field(description="차입금별 [{interest: 지급이자(원), jeoksu?: 차입금 적수(원·일) | principal·days | rate, kind?: 일반|채권자불분명|비실명|건설자금|기업구매자금|금융회사제외차입금, withholding?: 원천징수세액}]")],
                                       nonbusiness_jeoksu: Annotated[int, Field(description="업무무관자산(영 제49조제1항) 적수 + 직접 계산한 가지급금 적수 합(원·일). advances로 가지급금을 넣으면 그 적수는 여기서 빼고 넣는다", ge=0)] = 0,
                                       advances: Annotated[list[dict] | None, Field(description="가지급금 등 [{대상: 대표이사|대표자|임원|직원|주주|특수관계법인|기타특수관계인|비특수관계인, 이름?(동일인 상계용), 사유: 업무무관대여|미지급소득세대납|국외투자법인비용대납|우리사주취득자금|퇴직금전환금|대표자상여소득세대납|급료가불|경조사비대여|학자금대여|주택자금대여|자산관리공사출자법인대여, 금액, 지급일, 회수일? | movements [{일자, 증감}], 총결정세액·미지급소득·종합소득금액?(미지급소득세대납), 월정급여?(급료가불), 해당법인주식?(우리사주), 중소기업·지배주주등?(주택자금)}]")] = None,
