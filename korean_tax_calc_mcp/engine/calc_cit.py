@@ -627,11 +627,27 @@ def depreciation_recover(prior_disallowed, limit, booked):
     return {"추인(△유보)": min(prior_disallowed, short), "차기이월": prior_disallowed - min(prior_disallowed, short)}
 
 
+# 법인세법 제27조의2③2호(법률 제22148호, 2026.12.22. 공포·2027.1.1. 시행) — 감가상각비(상당액) 연 한도.
+#   부칙 제7조: 시행 전에 취득하거나 임차한 업무용승용차는 종전(800만원). 부동산임대업 주업 등 법인은 400만원(같은 조 ⑤, 종전과 같음).
+CAR_CAP_NEW_FROM = date(2027, 1, 1)
+CAR_CAP_NEW = {"전기": 10_000_000, "수소": 10_000_000, "그밖": 7_000_000}
+
+
+def car_depreciation_cap(acquired_on, vehicle_type):
+    """취득·임차일과 차량 구분 → (연 한도, 설명). 2027.1.1. 전 취득·임차 차량은 종전 800만원."""
+    if acquired_on < CAR_CAP_NEW_FROM:
+        return 8_000_000, f"취득·임차일 {acquired_on.isoformat()} — 2027.1.1. 전 차량은 종전 800만원(법률 제22148호 부칙 제7조)"
+    cap = CAR_CAP_NEW[vehicle_type]
+    kind = "전기자동차·수소전기자동차 1,000만원(제27조의2③2호가목)" if cap == 10_000_000 else "그 밖의 업무용승용차 700만원(제27조의2③2호나목)"
+    return cap, f"취득·임차일 {acquired_on.isoformat()} — 2027.1.1. 이후 취득·임차 차량: {kind}"
+
+
 def business_car(year, upkeep, depreciation_amt, booked_depreciation, log_kept, business_ratio=None, months=12, rental_corp=False,
-                 plate_ok=True):
+                 plate_ok=True, dep_cap=None):
     """업무용승용차(법인세법 제27조의2, 2016.1.1. 이후 개시 사업연도). 감가상각 5년 정액 강제.
     운행기록 작성: 업무사용비율 그대로. 미작성: min(1, 기준 ÷ 총비용) — 기준 2019 이전 1,000만·2020 이후 1,500만, 임대법인(2017~) 500만.
-    plate_ok=False: 2024.1.1. 이후 지출분은 전용번호판 미부착 시 업무사용금액 0원(영 제50조의2④ 단서)."""
+    plate_ok=False: 2024.1.1. 이후 지출분은 전용번호판 미부착 시 업무사용금액 0원(영 제50조의2④ 단서).
+    dep_cap: 감가상각비 연 한도를 취득·임차일·차량 구분으로 고른 값(car_depreciation_cap) — None이면 연도표(800만원). 임대법인 400만원은 그대로."""
     y = YEAR[year]
     total = upkeep + depreciation_amt
     cap_key = "승용차_유지한도_임대" if rental_corp and "승용차_유지한도_임대" in y else "승용차_유지한도"
@@ -642,6 +658,8 @@ def business_car(year, upkeep, depreciation_amt, booked_depreciation, log_kept, 
     out["감가상각 사적사용 손금불산입(상여)"] = won(depreciation_amt * (1 - ratio))
     biz_dep = depreciation_amt * ratio
     cap = y["승용차_상각한도_임대" if rental_corp and "승용차_상각한도_임대" in y else "승용차_상각한도"]
+    if dep_cap is not None and not (rental_corp and "승용차_상각한도_임대" in y):
+        cap = dep_cap
     out["감가상각 한도초과(유보)"] = won(biz_dep - min(biz_dep, cap * months / 12))
     return out
 
