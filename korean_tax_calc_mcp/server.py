@@ -1015,6 +1015,17 @@ def _late_due(fe, filing_date):
     return due if DB.to_date("filing_date", filing_date) > due else None
 
 
+def _ent_2027():
+    """2027 사업연도 기업업무추진비 계산에 붙이는 대조 기록 — 한도 조문이 그대로인 것을 읽고 확인."""
+    return [
+        "법인세법 제25조제2항·제4항(적격증빙·기본한도·수입금액별 한도)·제5항 — 2027.1.1. 시행본이 2026 시행본과 같음"
+        f"(제4항제1호 계산식 그림의 줄바꿈만 다름. 대조: {_V27.ACTS['법인세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
+        _V27.same("조세특례제한법", "제136조(문화비·전통시장등 추가한도 각 100분의 20, 2028.12.31. 이전 지출분)"),
+        "법인세법 시행령 제41조·제42조, 조세특례제한법 시행령 제130조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음"
+        f"(대조일 {_V27.VERIFIED_ON_TEXT})",
+        _V27.LIMIT]
+
+
 def _ent_dates(year, fy_start, fy_end, filing_date, market_used: bool, revenue_used: bool) -> dict:
     """기업업무추진비 도구 공통 — 날짜가 있으면 신고일·지출일로 전통시장등 비율·대상과 2020 일할을 고르고, 없으면 종전(사업연도 표) 그대로 + 경계 연도 주의."""
     from .engine import date_basis as DB
@@ -1051,7 +1062,7 @@ def _ent_dates(year, fy_start, fy_end, filing_date, market_used: bool, revenue_u
 
 @mcp.tool(annotations=CALC)
 @_guard
-def entertainment_limit(year: YEAR, sme: Annotated[bool, Field(description="중소기업 여부")],
+def entertainment_limit(year: YEAR_TO_2027, sme: Annotated[bool, Field(description="중소기업 여부")],
                         general_revenue: WON,
                         expensed: WON,
                         related_revenue: WON = 0,
@@ -1063,22 +1074,25 @@ def entertainment_limit(year: YEAR, sme: Annotated[bool, Field(description="중�
                         filing_date: Annotated[str | None, Field(description=_FILING_DESC)] = None) -> dict:
     """Entertainment expense limit and non-deductible excess for corporate tax (기업업무추진비 한도).
     기업업무추진비(접대비) 한도와 한도초과액. 언제: 법인세 세무조정에서 기업업무추진비 손금불산입액을 구할 때.
-입력: 사업연도(2016~2026, 개시일이 속하는 해, 2023년까지는 '접대비') → year, 수입금액(일반, 중단사업부문 매출 포함 기업회계 매출액) → general_revenue, 특수관계인 수입 → related_revenue, 중소기업 여부 → sme, 지출액(접대비) → expensed, 문화비 → culture, 전통시장등 지출 → market, 사업연도 월수 → months,
+입력: 사업연도(2016~2027, 개시일이 속하는 해, 2023년까지는 '접대비') → year, 수입금액(일반, 중단사업부문 매출 포함 기업회계 매출액) → general_revenue, 특수관계인 수입 → related_revenue, 중소기업 여부 → sme, 지출액(접대비) → expensed, 문화비 → culture, 전통시장등 지출 → market, 사업연도 월수 → months,
   사업연도 개시일·종료일 → fy_start·fy_end, 신고일 → filing_date(선택).
 기준일: 전통시장등 추가한도는 2024.1.1. 이후 신고분 10%(전통시장, 법률 제19936호 부칙 제35조), 2026.1.1. 이후 신고분 20%(지역사랑상품권 포함, 법률 제21223호 부칙 제31조),
   온누리상품권은 2026.5.12.이 속하는 사업연도 지출분부터(법률 제21612호 부칙 제4조). 2020 수입금액 특례는 2020년에 속하는 일수로 일할(조특법 제136조제5항).
   날짜를 주지 않으면 사업연도 표(역년 가정)로 고르고 경계 연도면 주의를 붙인다.
+  2027 사업연도는 법인세법 제25조와 조특법 제136조가 2026.12.22. 개정(법률 제22148호·제22152호)에서 그대로라 2026과 같은 한도로 계산하고 대조 기록을 붙인다.
 결과: 한도·한도초과액(손금불산입)·근거(법인세법 제25조, 시행령 제42조), 날짜를 주면 기준(신고일·비율·대상·2020년 일수). 기업업무추진비 한도와 한도초과액 계산; 접대비가 한도를 넘는가 확인할 때 쓴다."""
     _chk.int_range("months", months, 1, 12, "사업연도 월수 ")
     dd = _ent_dates(year, fy_start, fy_end, filing_date, market > 0, (general_revenue + related_revenue) > 0)
     reg = dd["regime"]
-    r = C.entertain(year, sme, general_revenue, related_revenue, expensed, culture=culture, months=months, market=market,
+    # 2027 사업연도: 제25조제4항(기본한도·수입금액별 한도)·조특법 제136조제3항·제6항이 그대로 — 2026 연도표 값으로 계산(법인세 연도표는 늘리지 않음)
+    table_year = min(year, 2026)
+    r = C.entertain(table_year, sme, general_revenue, related_revenue, expensed, culture=culture, months=months, market=market,
                     days_2020=dd["days_2020"], market_ratio=None if reg is None else reg["비율"])
     basis = "법인세법 제25조, 시행령 제42조" + (f", 조세특례제한법 제136조⑥({reg['부칙']})" if reg and market else "") + (", 조세특례제한법 제136조④⑤(2020년 일수 일할)" if dd["days_2020"] else "")
     extra = {}
     if dd.get("regime_due"):
         _rd = dd["regime_due"]
-        _alt = C.entertain(year, sme, general_revenue, related_revenue, expensed, culture=culture, months=months, market=market,
+        _alt = C.entertain(table_year, sme, general_revenue, related_revenue, expensed, culture=culture, months=months, market=market,
                            days_2020=dd["days_2020"], market_ratio=_rd["비율"])
         extra["신고기한기준_결과"] = {"전통시장등_비율": _rd["비율"], "부칙": _rd["부칙"], **({k: _alt[k] for k in ("한도", "한도초과액") if k in _alt})}
     if dd["기준"]:
@@ -1086,6 +1100,8 @@ def entertainment_limit(year: YEAR, sme: Annotated[bool, Field(description="중�
         extra["기준"] = dd["기준"]
     if dd["주의"]:
         extra["주의"] = dd["주의"]
+    if year == 2027:
+        extra["대조"] = _ent_2027()
     return _ok(r, basis, **extra)
 
 
@@ -5753,7 +5769,7 @@ def bad_debt_adjustment(year: YEAR, sme: Annotated[bool, Field(description="중�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def entertainment_adjustment(year: YEAR, sme: Annotated[bool, Field(description="중소기업 여부")],
+def entertainment_adjustment(year: YEAR_TO_2027, sme: Annotated[bool, Field(description="중소기업 여부")],
                              months: Annotated[int, Field(description="사업연도 월수(1~12)")] = 12,
                              include_vat: Annotated[bool, Field(description="현물 접대비 평가 시 부가가치세 포함 여부(기본 True — 사업상 증여는 매출세액 포함, 영 제42조제6항·법 제36조제1항제3호 준용)")] = True,
                              ledger: Annotated[list, Field(description="원장형 입력 [{항목, 금액, 증빙:'없음'|'영수증 등'|'적격'(기본 '적격'), 성격?:'교제목적'|'직원단체_법인'|'직원단체_비법인'|'임직원부담'|'현물'|'경조금'|'문화'|'사적사용', 시가?, 장부가액?, 건당기준초과?}] — 성격별 포함·제외는 어휘 기업업무추진비_포함항목으로 판단. '사적사용'은 시부인 대상 제외, 직접 손금불산입(상여") ] = ...,
@@ -5764,8 +5780,9 @@ def entertainment_adjustment(year: YEAR, sme: Annotated[bool, Field(description=
                              filing_date: Annotated[str | None, Field(description=_FILING_DESC)] = None) -> dict:
     """Entertainment expense tax adjustment for corporate tax, incl. pre-2024 years (기업업무추진비 세무조정).
     언제: 법인세 신고에서 접대비(2024년부터 기업업무추진비)의 증빙과 한도초과액을 원장별로 조정할 때.
-    입력: year(2016~2026)·sme·months, ledger·revenue와 장부 합계 ledger_total, 부가세 포함 여부 include_vat. fy_start·fy_end와 filing_date는 부칙 적용 기준이다. 증빙은 지출일, 전통시장 등 추가한도는 실제 신고일과 해당 지출 사업연도로 구분한다."""
+    입력: year(2016~2027)·sme·months, ledger·revenue와 장부 합계 ledger_total, 부가세 포함 여부 include_vat. fy_start·fy_end와 filing_date는 부칙 적용 기준이다. 증빙은 지출일, 전통시장 등 추가한도는 실제 신고일과 해당 지출 사업연도로 구분한다. 2027 사업연도는 법인세법 제25조·조특법 제136조가 2026.12.22. 개정에서 그대로라 2026과 같은 한도로 계산하고 대조 기록을 붙인다."""
 
+    _table_year = min(year, 2026)   # 2027 사업연도: 제25조·조특법 제136조가 그대로 — 2026 연도표 값(법인세 연도표는 늘리지 않음)
     _용어 = C.ent_term(year)   # 2024.1.1. 이후 개시 사업연도부터 '기업업무추진비'(법률 제19193호), 그 전은 '접대비'
 
     # ── 빈 원장 거부 ──
@@ -5811,7 +5828,7 @@ def entertainment_adjustment(year: YEAR, sme: Annotated[bool, Field(description=
     if dd["regime"] is not None:
         시장비율, 시장대상, 시장부칙 = dd["regime"]["비율"], tuple(dd["regime"]["대상"]), dd["regime"]["부칙"]
     elif 2023 <= year <= 2028:      # 날짜가 없으면 종전대로 사업연도 표(역년 가정)
-        시장비율 = C.YEAR[year].get("전통시장등_비율", 0)
+        시장비율 = C.YEAR[_table_year].get("전통시장등_비율", 0)
         시장대상 = _시장성격[:1] if year in (2023, 2024) else (_시장성격[:2] if year == 2025 else _시장성격)
         시장부칙 = "법률 19936 부칙§35" if year in (2023, 2024) else ("법률 21223 부칙§31" if year == 2025 else "법률 21612 부칙§4")
     else:
@@ -5972,7 +5989,7 @@ def entertainment_adjustment(year: YEAR, sme: Annotated[bool, Field(description=
     _대상밖 = [k for k in _시장성격 if k not in 시장대상 and _성격별합[k] > 0]
 
     # ── 한도 계산 (계산식 단계보다 먼저 실행하여 ent 결과를 계산식 값으로 사용) ──
-    ent = C.entertain(year, sme, revenue_general, revenue_related, si_bu_shin, culture=culture_total,
+    ent = C.entertain(_table_year, sme, revenue_general, revenue_related, si_bu_shin, culture=culture_total,
                       market=전통시장등_총액, months=months, days_2020=dd["days_2020"], market_ratio=시장비율)
     if dd["days_2020"] and dd["days_2020"][0] < dd["days_2020"][1]:
         주의.append(f"수입금액 한도는 2020년 일수 {dd['days_2020'][0]}/{dd['days_2020'][1]}로 조특법 제136조④ 특례율과 법 제25조④ 율을 일할한 값 — 계산식(엑셀)의 수입금액 구간 식은 사업연도 표 하나로 적혀 결과값과 다를 수 있음")
@@ -5986,7 +6003,7 @@ def entertainment_adjustment(year: YEAR, sme: Annotated[bool, Field(description=
     ent_한도초과 = ent["한도초과(기타사외유출)"]
 
     # 수입금액 구간 tiers (식 안의 숫자로 표현) — 연도표 원문 전부(3구간) 사용
-    tiers = C.YEAR[year]["접대비_수입"]
+    tiers = C.YEAR[_table_year]["접대비_수입"]
     t1_cap, t1_r = tiers[0]
     t2_cap, t2_r = tiers[1]
     t3_cap, t3_r = tiers[2]  # math.inf 가능 (식에서는 그대로 숫자 처리)
@@ -6129,6 +6146,8 @@ def entertainment_adjustment(year: YEAR, sme: Annotated[bool, Field(description=
         extra["기준"] = dd["기준"]
     if 주의:
         extra["주의"] = 주의
+    if year == 2027:
+        extra["대조"] = _ent_2027()
     return _ok(unified, 근거_문자열, 세무조정=settlements, 판단=judgments, 계산=calc_dict,
                산식=f"기본한도 = 중소 {기본한도_중소:,}원·일반 {기본한도_일반:,}원 × 월수/12, 수입금액 한도 = 수입금액 구간별 비율을 적용한 금액(+ 특수관계 10%), 문화한도 = min(문화비, 일반한도 × 20%), 전통시장등한도 = min(전통시장등 지출, (기본한도+수입금액한도) × {시장비율}) [신고일 기준 대상·비율], 한도 = 기본 + 수입금액 + 문화 + 전통시장등, 한도초과 = 시부인 대상 − 한도",
                계산식_입력=계산식_입력, 계산식=계산식, **extra,
