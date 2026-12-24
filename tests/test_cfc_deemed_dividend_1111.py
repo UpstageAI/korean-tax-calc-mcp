@@ -21,7 +21,8 @@ def test_full_inclusion_paper_company():
     g = r["결과"]
     assert g["특정외국법인_해당"] is True and g["배당간주_적용"] is True and g["적용방식"] == "전부"
     assert g["실제발생소득_연평균"] == 1_000 * M and g["실제부담세액_연평균"] == 100 * M
-    assert g["기준세율_만분율"] == 1750 and g["실제부담세율_만분율"] == 1000
+    # 기준일 2027-03-01 → 신고가 2027.1.1. 뒤 → 2026.12.22. 개정 기준(15% 미만, 법률 제22146호 부칙 제2조). 종전에는 1750
+    assert g["기준세율_만분율"] == 1500 and g["실제부담세율_만분율"] == 1000 and g["저세율_개정기준_적용"] is True
     assert g["배당가능_유보소득"] == 1_800 * M
     assert g["주식보유비율_만분율"] == 10000
     assert g["배당간주금액"] == 1_800 * M
@@ -38,26 +39,30 @@ def test_fy_end_june_60th_day():
 
 
 # ── 저세율 기준: 법인세법 제55조 최고세율 × 70% 연도표 ─────────────────────────────
+OLD26 = {"fy_end": "2026-03-31", "filing_date": "2026-09-30"}     # 2026년 안에 신고한 경우(짧은 사업연도) — 종전 기준
+
+
 def test_threshold_2026_is_17_5_percent_inclusive():
-    assert run(pretax_incomes=[1_000 * M], taxes_paid=[175 * M])["결과"]["특정외국법인_해당"] is True     # 이하
-    r = run(pretax_incomes=[1_000 * M], taxes_paid=[175 * M + 1])
+    assert run(pretax_incomes=[1_000 * M], taxes_paid=[175 * M], **OLD26)["결과"]["특정외국법인_해당"] is True     # 이하
+    r = run(pretax_incomes=[1_000 * M], taxes_paid=[175 * M + 1], **OLD26)
     assert r["결과"]["특정외국법인_해당"] is False and r["결과"]["배당간주금액"] == 0
     assert "실제부담세액" in r["결과"]["적용제외_사유"] and r["결과"]["적용방식"] == "없음"
 
 
 def test_threshold_2023_2025_is_16_8_percent():
     for y in (2023, 2024, 2025):
-        g = run(year=y, pretax_incomes=[1_000 * M], taxes_paid=[168 * M])["결과"]
+        kw = {"fy_end": f"{y}-12-31", **({"filing_date": "2026-09-30"} if y == 2025 else {})}     # 2025분은 2026년 안 신고로 종전 기준
+        g = run(year=y, pretax_incomes=[1_000 * M], taxes_paid=[168 * M], **kw)["결과"]
         assert g["기준세율_만분율"] == 1680 and g["특정외국법인_해당"] is True
-        assert run(year=y, pretax_incomes=[1_000 * M], taxes_paid=[170 * M])["결과"]["특정외국법인_해당"] is False
+        assert run(year=y, pretax_incomes=[1_000 * M], taxes_paid=[170 * M], **kw)["결과"]["특정외국법인_해당"] is False
 
 
 def test_threshold_2022_is_17_5_and_before_2022_is_15_percent():
-    assert run(year=2022, pretax_incomes=[1_000 * M], taxes_paid=[175 * M])["결과"]["기준세율_만분율"] == 1750
-    g = run(year=2021, pretax_incomes=[1_000 * M], taxes_paid=[150 * M])["결과"]
+    assert run(year=2022, fy_end="2022-12-31", pretax_incomes=[1_000 * M], taxes_paid=[175 * M])["결과"]["기준세율_만분율"] == 1750
+    g = run(year=2021, fy_end="2021-12-31", pretax_incomes=[1_000 * M], taxes_paid=[150 * M])["결과"]
     assert g["기준세율_만분율"] == 1500 and g["특정외국법인_해당"] is True
-    assert run(year=2021, pretax_incomes=[1_000 * M], taxes_paid=[151 * M])["결과"]["특정외국법인_해당"] is False
-    assert run(year=2016, pretax_incomes=[1_000 * M], taxes_paid=[150 * M])["결과"]["기준세율_만분율"] == 1500
+    assert run(year=2021, fy_end="2021-12-31", pretax_incomes=[1_000 * M], taxes_paid=[151 * M])["결과"]["특정외국법인_해당"] is False
+    assert run(year=2016, fy_end="2016-12-31", pretax_incomes=[1_000 * M], taxes_paid=[150 * M])["결과"]["기준세율_만분율"] == 1500
 
 
 def test_loss_year_counts_as_zero_income():
