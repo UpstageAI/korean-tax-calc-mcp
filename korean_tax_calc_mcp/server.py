@@ -9949,7 +9949,7 @@ def special_tax_credit(
 @mcp.tool(annotations=CALC)
 @_guard
 def credit_card_deduction(
-    year: Annotated[YEAR, Field(strict=True)],
+    year: Annotated[YEAR_TO_2027, Field(strict=True)],
     gross_pay: Annotated[int, Field(ge=0, strict=True, description="해당 귀속연도 총급여액(원, 비과세 제외)")],
     items: Annotated[list[dict] | None, Field(description=(
         "항목별 원장. summary와 택일. 각 항목의 필수 키는 금액(원)과 수단(신용카드·직불카드·현금영수증·선불카드). "
@@ -9961,8 +9961,8 @@ def credit_card_deduction(
         "2018년 도서공연, 2019년 박물관미술관, 2023년 적격 문화 항목(영화관 포함), 2025년 체육시설도 필수."
     ))] = None,
     summary: Annotated[dict | None, Field(description=(
-        "적격 사용액(원) 집계. items와 택일. 기본 키는 신용카드·직불현금·전통시장·대중교통·문화체육"
-        "(2018년부터 총급여 7천만원 이하). 기간 키 금액은 기본 키에서 빼고 입력. "
+        "적격 사용액(원) 집계. items와 택일. 기본 키는 신용카드·직불현금·전통시장·대중교통(2026년 사용분까지)·문화체육"
+        "(2018년부터 총급여 7천만원 이하, 2027년부터 총급여와 관계없이). 기간 키 금액은 기본 키에서 빼고 입력. "
         "2020년 기본 키는 1~2월과 8~12월, 기간 키는 신용카드_3월·신용카드_4_7월·직불현금_3월·직불현금_4_7월·"
         "문화체육_3월·문화체육_4_7월·전통시장_3_7월·대중교통_3_7월. "
         "2022년 대중교통은 상반기, 대중교통_하반기는 하반기. 2023년 전통시장·문화체육은 1~3월, "
@@ -9974,12 +9974,14 @@ def credit_card_deduction(
     prior_year_market: Annotated[Annotated[int, Field(ge=0, strict=True)] | None, Field(
         description="2021년 전통시장사용분(원). 2022년 전통시장 증가분 공제용. 생략하면 이 증가분은 계산하지 않음"
     )] = None,
-    eligible_children: Annotated[int, Field(ge=0, strict=True, description="2026년 자녀등 기본한도 가산 요건을 충족하는 인원")] = 0,
+    eligible_children: Annotated[int, Field(ge=0, strict=True, description="2026년부터 자녀등 기본한도 가산 요건을 충족하는 인원")] = 0,
 ) -> dict:
     """Credit card deduction for employee income: credit/debit cards and cash receipts (신용카드 등 사용금액 소득공제).
     연말정산 신용카드 등 사용금액 소득공제. 언제: 근로자의 신용카드·체크카드·현금영수증 사용액으로 소득공제를 계산할 때.
-    입력: 귀속연도(2016~2026), 총급여, 원장 또는 집계와 해당 연도의 소비증가분·자녀등 한도 자료.
+    입력: 귀속연도(2016~2027), 총급여, 원장 또는 집계와 해당 연도의 소비증가분·자녀등 한도 자료.
     결과: 소득공제액, 최저사용금액, 구분별 사용액·산출공제액과 제외 항목.
+    2027년 사용분(법률 제22152호, 부칙 제68조): 대중교통 40% 구분 삭제(결제수단별 15%·30%), 문화체육 30%는 총급여와 관계없이,
+    추가한도는 전통시장·문화체육 합계 100만원(총급여 7천만원 이하 200만원). 결과에 대조 기록을 붙인다.
     """
     negative = _neg_err(
         ("gross_pay", gross_pay, "총급여"), ("eligible_children", eligible_children, "자녀등 수"),
