@@ -9,7 +9,7 @@
     "2026": "2023"
   },
   "daily_withholding": {
-    "payment_years": [2016, 2026],
+    "payment_years": [2016, 2027],
     "percent_of_withheld_income_tax": 10,
     "basis": "지방세법 제103조의13제1항",
     "source": "https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1031176737"

@@ -5081,15 +5081,18 @@ def foreign_expert_income_reduction(
 
 @mcp.tool(annotations=CALC)
 @_guard
-def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일급(원)")], year: Annotated[int, Field(description="지급연도(2016~2026)")] = 2025,
+@_open_2027(records=[_V27.same("소득세법", "제47조제2항·제59조제3항·제86조·제129조제1항제4호·제134조제3항"),
+                     "지방세법 제103조의13제1항"" — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
+def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일급(원)")], year: Annotated[int, Field(description="지급연도(2016~2027)")] = 2025,
                              work_date: Annotated[str | None, Field(description="근로 제공일(YYYY-MM-DD, 선택) — 일용 근로소득공제(1일 10만→15만원)는 2019.1.1. 이후 발생(근로 제공) 소득분부터라 지급연도와 다르면 이 날짜로 정함")] = None,
                              work_days: Annotated[int, Field(strict=True, gt=0, description="한 사람에게 동일한 일급·공제 기준으로 한 번에 지급하는 근로일수. 매일 지급하면 호출마다 1일")] = 1) -> dict:
     """Daily worker withholding tax on daily wages (6%, 55% credit) (일용근로자 원천징수).
     일용근로자 원천징수세액((일급 − 근로소득공제) × 6% × (1 − 55%), 1천 원 미만 소액부징수). 언제: 일용근로자에게 일급을 지급할 때 원천징수할 세액을 계산한다.
-입력: 일급(원) → daily_wage, 지급연도(2016~2026) → year, 근로 제공일(선택) → work_date, 한 번에 지급하는 근로일수(기본 1일) → work_days. 모든 날의 일급과 공제 기준이 같을 때 사용한다.
+입력: 일급(원) → daily_wage, 지급연도(2016~2027) → year, 근로 제공일(선택) → work_date, 한 번에 지급하는 근로일수(기본 1일) → work_days. 모든 날의 일급과 공제 기준이 같을 때 사용한다.
 연도: 일용 근로소득공제 1일 10만원(2018.12.31.까지 근로 제공분), 15만원(2019.1.1. 이후 발생 소득분 — 법률 제16104호 부칙 일반적 적용례). 근로 제공일 기준이라 2018.12.에 일하고 2019년에 받으면 10만원 — work_date로 구분.
 결과: 지급분 원천징수세액, 개인지방소득세 특별징수세액과 10원 미만을 버린 지방세 납부액. 일급 20만원을 7일분 한 번에 지급하면 지방세 납부액은 940원, 하루씩 지급하면 매회 130원이다(2019년 이후 근로 제공분). Withholding on daily workers' wages."""
-    national_tax = I.daily_worker_tax(daily_wage, year, work_days)   # 지급연도 범위 확인(연도표 밖이면 오류)
+    # 2027 지급분: 제47조②·제59조③·제129조①4호가 2027.1.1. 시행본에서 그대로 — 2026 표로 계산(소득세 연도표는 늘리지 않음). 그 밖의 연도표 밖은 오류
+    national_tax = I.daily_worker_tax(daily_wage, 2026 if year == 2027 else year, work_days)
     기준연도, 주의 = year, None
     if work_date:
         try:
@@ -5103,7 +5106,7 @@ def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일�
         주의 = "2018.12.31. 이전에 근로를 제공하고 2019년에 지급했다면 근로소득공제는 1일 10만원(2019.1.1. 이후 발생분부터 15만원) — work_date를 넣어 다시 계산"
     공제 = 100_000 if 기준연도 <= 2018 else 150_000   # 엔진 I.daily_worker_tax와 같은 연도표(제47조②)
     if 기준연도 != year:
-        national_tax = I.daily_worker_tax(daily_wage, 기준연도, work_days)
+        national_tax = I.daily_worker_tax(daily_wage, 2026 if 기준연도 == 2027 else 기준연도, work_days)
     out = _ok({"원천징수세액": national_tax, "근로소득공제(1일)": 공제,
                **daily_local_withholding(national_tax, year, work_days)},
               "소득세법 제134조③·제129조①4호·제47조②·제86조, 지방세법 제103조의13제1항, " + LOCAL_ROUNDING_BASIS,
@@ -5137,17 +5140,20 @@ def deemed_bonus_resettlement(gross_pay: Annotated[int, Field(description="귀�
 # ───────── 근로소득 총급여(본문·헬퍼는 tools_income.py) ─────────
 @mcp.tool(annotations=CALC)
 @_guard
-def earned_income_gross_pay(year: YEAR,
+@_open_2027(records=[_V27.same("소득세법", "제20조·제47조(근로소득공제)·제12조제3호(머목 외)"),
+                     "소득세법 제12조제3호머목 — 1) 출산 급여 기간에 출산 전 임신기간 추가, 2) 6세 이하 자녀에 위탁아동 포함(법률 제22151호 부칙 제2조제2항: 2027.1.1. 이후 지급받는 분부터). 임신기간 지급분은 facts.during_pregnancy=true(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+                     "소득세법 시행령 제11조·제12조·제17조·제17조의2~제17조의4·제38조·제49조"" — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
+def earned_income_gross_pay(year: YEAR_TO_2027,
                             items: Annotated[list, Field(description="근로소득 항목 [{kind, amount, facts}] — kind: 급여·상여·잉여금처분상여·인정상여·식사대·자가운전보조금·출산·보육수당·직무발명보상금·연장근로수당·사택제공이익·주택자금대여이익·단체보험료·학자금·실비변상여비·사회보험료_본인부담분_회사대납·사회보험료_사용자부담분. facts는 종류별 사실관계 dict(빠지면 필요한 입력을 돌려줌)")]) -> dict:
     """Employment earned income total salary: taxable vs non-taxable pay items and wage deduction (근로소득 총급여액).
     근로소득 항목별 과세·비과세를 판정하고 귀속연도를 확인해 총급여액·근로소득공제·근로소득금액을 계산한다(소득세법 제20조·제12조3호·제47조, 시행령 제11조·제12조·제17조·제17조의2~4·제38조·제49조).
     언제: 연말정산·종합소득세 신고에서 급여·상여·수당·복리후생 급여 자료로 총급여액과 근로소득금액을 구할 때.
-    입력: 귀속연도(2016~2026) → year, 항목 목록 [{kind, amount, facts}] → items.
+    입력: 귀속연도(2016~2027) → year, 항목 목록 [{kind, amount, facts}] → items.
       kind와 facts(필요한 사실):
         · 급여·상여 — 다른 해 근로분이면 service_year
         · 잉여금처분상여 — resolution_date(결의일 연도 귀속) / 인정상여 — service_year
         · 식사대 — months, meal_provided / 자가운전보조금 — months, vehicle(본인소유|본인명의임차|기타), business_use, actual_travel_reimbursed
-        · 출산·보육수당 — purpose(보육: months, child_age(과세기간 개시일 현재 만 나이, 6세 이하) / 출산: 2024~ within_2y_of_birth·payment_count(사용자별 지급 차수)·related_party, 그 전 months. 2024년 지급분은 2021.1.1. 이후 출생 자녀면 child_born_on(출생일)으로 2년 요건을 대신함. 2025~ 요건 미충족 출산 급여는 전액 과세).
+        · 출산·보육수당 — purpose(보육: months, child_age(과세기간 개시일 현재 만 나이, 6세 이하) / 출산: 2024~ within_2y_of_birth·payment_count(사용자별 지급 차수)·related_party, 그 전 months. 2027~ 지급분은 출산 전 임신기간에 받았으면 during_pregnancy=true. 2024년 지급분은 2021.1.1. 이후 출생 자녀면 child_born_on(출생일)으로 2년 요건을 대신함. 2025~ 요건 미충족 출산 급여는 전액 과세).
           보육 한도: 2016~2023 월 10만원(출산 포함), 2024~2025 월 20만원(근로자 1인당), 2026~ 자녀 1명당 월 20만원 —
           2026~는 child_ages(자녀별 개시일 나이 목록) 또는 child_count, 또는 자녀별 항목으로 나누고 facts.child(자녀 이름)를 다르게
         · 직무발명보상금 — retired(퇴직 후면 기타소득), 2024~ related_party
@@ -7173,12 +7179,15 @@ def _기타소득_분리_원천징수(소득: int, rule: dict) -> tuple:
 
 @mcp.tool(annotations=CALC)
 @_guard
-def other_income_aggregate(year: YEAR,
+@_open_2027(records=[_V27.same("소득세법", "제12조제5호라목·제37조제1항·제84조·제127조·제129조제1항제6호(기타소득 비과세·필요경비·과세최저한·원천징수)"),
+                     "소득세법 제37조제2항제2호(필요경비 의제 대상 문구 정비 — 계산 방법은 대통령령)·제14조제3항제8호가목·제21조제1항제22호의3(퇴직 임원등 할인 구매 이익 신설, 법률 제22151호 부칙 제3조: 2027.1.1. 이후 제공받거나 구입하는 분부터) — 이 도구가 받는 종류의 계산은 같음. 제22호의3 소득은 계산하지 않음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+                     "소득세법 시행령 제18조제2항·제21조·제87조"" — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
+def other_income_aggregate(year: YEAR_TO_2027,
                            items: Annotated[list, Field(description="기타소득 항목 [{kind, amount, ...}] — kind: 산업재산권대여·공익사업지상권대여·서화골동품양도·일시적인적용역·뇌물·위약금·배상금·주택입주지체상금·연금외수령·직무발명보상금_퇴직후·승마투표권환급금·슬롯머신당첨금")]) -> dict:
     """Resident other income: taxable classification, necessary expenses, withholding and aggregation (기타소득).
     거주자의 기타소득 항목을 원래 사실관계로 받아 (1) 항목별 과세 구분(종합/분리/비과세/제외) (2) 비과세·필요경비 (3) 소득금액·원천징수세액 (4) 종합소득 합산액과 기납부세액까지 계산한다(소득세법 제21조·제12조·제14조제3항·제37조·제84조·제127조·제129조, 시행령 제18조제2항·제21조·제87조).
     언제: 종합소득세 신고에서 기타소득의 과세 구분·필요경비·원천징수세액·종합소득 합산액을 계산할 때.
-    입력: 귀속연도(2016~2026) → year, 기타소득 항목 목록 [{kind, amount, ...}] → items.
+    입력: 귀속연도(2016~2027) → year, 기타소득 항목 목록 [{kind, amount, ...}] → items. 2027년부터 생긴 퇴직 임원등 할인 구매 이익(제21조제1항제22호의3)은 받지 않음.
       kind 허용값(어휘 기반, 별칭 포함):
         · 산업재산권대여 — 광업권·어업권·산업재산권·산업정보 등을 양도·대여하고 받는 금품
         · 공익사업지상권대여 — 공익사업 관련 지역권·지상권 설정·대여 대가(필요경비율은 산업재산권대여와 같음, 공익사업과 무관한 지상권 대여는 사업소득)
@@ -7562,7 +7571,10 @@ def _종교인_필요경비_표(받은금액: int) -> tuple[int, str]:
 
 @mcp.tool(annotations=CALC)
 @_guard
-def religious_income(year: YEAR,
+@_open_2027(records=[_V27.same("소득세법", "제21조제1항제26호·제37조·제145조의3"),
+                     "소득세법 제12조제5호아목4) — 6세 이하 자녀에 위탁아동(제50조제1항제3호마목)을 포함(법률 제22151호 부칙 제2조제2항: 2027.1.1. 이후 지급받는 분부터). childcare_children에 위탁아동을 포함해 넣음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+                     "소득세법 시행령 제19조·제87조제3호·제202조"" — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
+def religious_income(year: YEAR_TO_2027,
                      amount: Annotated[int, Field(strict=True, description="해당 과세기간에 종교단체로부터 받은 금액 총액(원, 아래 비과세 지급액 포함)", ge=0)],
                      scholarship: Annotated[int, Field(strict=True, description="학자금(원) — 종교 활동 관련 교육·훈련을 위한 학교·평생교육시설 입학금·수업료 등(시행령 제19조제1항), 전액 비과세", ge=0)] = 0,
                      meals_in_kind: Annotated[int, Field(strict=True, description="종교단체가 현물로 제공한 식사·음식물(원), 전액 비과세(시행령 제19조제2항제1호)", ge=0)] = 0,
@@ -7582,7 +7594,7 @@ def religious_income(year: YEAR,
                      withheld: Annotated[bool | None, Field(description="종교단체가 원천징수(간이세액표·연말정산)를 했는지 — 선택적 분리과세·신고의무 판단용, 모르면 생략")] = None,
                      route: Annotated[Literal["기타소득", "근로소득"], Field(description="기타소득(기본) | 근로소득(근로소득으로 원천징수·신고를 선택한 경우 — 이 도구는 계산하지 않고 안내)")] = "기타소득") -> dict:
     """Religious worker income as other income: exemptions, expenses, withholding (종교인소득).
-    언제: 2018~2026년 목사·신부·승려 등 종교인의 사례비를 기타소득으로 계산할 때.
+    언제: 2018~2027년 목사·신부·승려 등 종교인의 사례비를 기타소득으로 계산할 때.
     입력: 비과세 항목은 지급액과 지급 개월 수, 실제 필요경비는 별도로 넣는다. 식사대(2023년), 보육(2024·2026년), 본인 명의 임차차량(2025년)부터 기준이 달라진다. 근로소득 선택·월별 간이세액 계산은 지원하지 않음."""
     # 금액 칸은 strict int — bool(True=1원)·문자열은 검증 단계에서 거부
     문제: list[str] = []
@@ -10180,8 +10192,11 @@ def dividend_received_deduction(
 # ── 특별세액공제 ────────────────────────────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[_V27.same("소득세법", "제59조의4제1항·제2항·제3항(제1호라목 외)·제9항"),
+                     "소득세법 제59조의4제3항제1호라목 — 취학 전 아동 학원이 예능 학원으로서 대통령령으로 정하는 학원으로 좁아짐(법률 제22151호 부칙 제22조: 2027.1.1. 전 지급분은 종전). 대통령령 공포 전이라 2027 지급 학원 교육비는 계산하지 않음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+                     "소득세법 시행령 제118조의5~제118조의7"" — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
 def special_tax_credit(
-    year: YEAR,
+    year: YEAR_TO_2027,
     earner_type: Annotated[Literal["근로", "일용근로", "근로소득없음"], Field(description="근로소득 종류")],
     total_salary: Annotated[int, Field(description="총급여액(원). 문항에 총급여액이 없으면 0이 아니라 생략 — 0이면 의료비 문턱(total_salary×문턱비율)이 0이 되어 모든 의료비가 특정지출로 분류됨")],
     persons: Annotated[list, Field(description=(
@@ -10200,6 +10215,7 @@ def special_tax_credit(
         "[{kind, amount, person, reimbursed?}] — person은 persons의 name. "
         "1명당 연 한도는 같은 person의 지출을 합산해 적용: 안경 50만원, 교복 50만원, 체험학습 30만원(2017~), "
         "취학전·초중고 300만원(교복·체험학습 포함), 대학 900만원. 같은 사람의 지출은 같은 name으로 넣을 것. "
+        "kind 교육비_취학전은 2027년부터 institution(유치원|어린이집|체육시설|학원) 필요 — 학원 지급분은 대통령령 공포 전이라 계산하지 않음, 2026.12.31.까지 지급분은 paid_before_2027=true. "
         "kind 예체능학원_초등저학년(2026~, 제59조의4제3항제1호마목): 종료일 현재 9세 미만 또는 2학년 이하 초등학생의 "
         "예능학원·체육시설 월 단위·주 1회 이상 교습과정 수강료, 300만원 한도에 합산"))],
     wage_computed_tax: Annotated[int | None, Field(description="근로소득 종합소득산출세액")] = None,
@@ -10947,8 +10963,9 @@ def housing_rental_income(
 # ── 결손금·이월결손금 공제(소득세법 제45조) ──────────────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=["소득세법 제45조 — 제3항제2호에 '주거용 건물 임대업은 제외'를 명시하고 제6항 인용을 고침(법률 제22151호). 주거용 건물 임대업 결손금을 사업 결손금처럼 다루는 이 계산은 그대로(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
 def income_loss_offset(
-    year: YEAR,
+    year: YEAR_TO_2027,
     incomes: Annotated[dict, Field(description=(
         "{부동산임대, 주거용임대, 근로, 연금, 기타, 이자, 배당} — 각 소득금액(원), 음수=결손금. "
         "부동산임대 = 주거용 건물 임대업을 뺀 부동산임대업(결손금은 부동산임대 소득에서만 공제, 제45조제2항). "
@@ -12175,7 +12192,10 @@ def _link_income_calls(item: dict) -> tuple[dict, list[dict], list[str]]:
 
 @mcp.tool(annotations=CALC)
 @_guard
-def individual_donation_expense(year: YEAR,
+@_open_2027(records=[_V27.same("소득세법", "제34조(기부금의 필요경비 산입)"),
+                     "조세특례제한법 제58조 — 제1항 세액공제 계산식이 지역별로 나뉘고 제4항(둘 이상 지방자치단체 기부 시 합계 기준·적용순서는 대통령령) 신설(법률 제22152호). 사업자의 10만원 초과분 필요경비 산입(제1항 단서·제2항)은 그대로이고 세액공제액은 이 도구가 계산하지 않음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+                     "소득세법 시행령 제79조·제81조"" — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
+def individual_donation_expense(year: YEAR_TO_2027,
                                 base_income: Annotated[int, Field(description="기준소득금액 — 기부금을 필요경비에 산입하기 전의 해당 과세기간 사업소득금액(원). 이자·배당 등 다른 종합소득은 넣지 않음", ge=0)],
                                 carried_loss: Annotated[int, Field(description="소득세법 제45조 이월결손금(원)", ge=0)] = 0,
                                 political: Annotated[int, Field(description="정치자금 기부금 총액(원) — 10만원까지 세액공제, 초과분 필요경비", ge=0)] = 0,
@@ -12264,8 +12284,10 @@ def foreign_subsidiary_dividend(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=["소득세법 시행규칙 별지 제21호서식 — 2027.1.1. 시행본의 서식 내용이 대조일 현재 서식(<개정 2026. 5. 22.>, 제1쪽 집계는 <개정 2026. 3. 20.> 서식과 같음)과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + "). 서식은 신고·제출일로 고르므로 그 뒤 개정 서식은 반영 전",
+                     "소득세법 제129조제1항제3호 사업소득 원천징수세율 개정(2027.1.1. 이후 지급분 2%·일부 3%)은 세액 입력값에 반영해 넣음 — 이 도구는 세액을 계산하지 않음(withholding_tax로 계산)"])
 def withholding_return(
-    year: Annotated[int, Field(description="귀속연도(2016~2026)")],
+    year: Annotated[int, Field(description="귀속연도(2016~2027)")],
     month: Annotated[int, Field(description="귀속월(1~12)", ge=1, le=12)],
     lines: Annotated[list, Field(description="[{코드, 인원, 총지급액, 소득세, 농어촌특별세?, 가산세?, 비거주자?, 메모?}] — 코드: A01 간이세액·A02 중도퇴사·A03 일용근로·A04 연말정산 합계·A05 분납신청·A06 납부금액·A21·A22 퇴직·A25 사업 매월징수·A26 사업 연말정산·A41·A43·A44·A49·A59 인적용역·A42 기타 그 외·A48·A45·A46 연금·A50 이자·A60 배당·A71 금융투자소득(2022.3.18.~2024.12.31. 신고 서식만)·A69·A70·A80 법인원천·A90 수정신고. 신고일의 서식에 없는 칸은 받지 않음. 환급할 세액은 음수. 금액은 원")],
     paid_month: Annotated[int | None, Field(description="지급월(1~12) — 생략하면 귀속월과 같음", ge=1, le=12)] = None,
