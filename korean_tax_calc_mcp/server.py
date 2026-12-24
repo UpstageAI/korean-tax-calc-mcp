@@ -1521,8 +1521,14 @@ def kr_comparable_profile_compare(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _V27.same("국제조세조정에 관한 법률", "제16조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제36조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행규칙", "제27조·별지 제16호서식(갑) 등"),
+    "국제조세조정에 관한 법률 제87조제1항 — 과태료 대상인 거짓 제출에 '주요내용을 누락하거나 주요내용에 오류가 있는 경우로서 대통령령으로 정하는 경우'를 포함하도록 개정"
+    "(법률 제22146호, 2027.1.1. 시행, 대조일 " + _V27.VERIFIED_ON_TEXT + "). 범위를 정하는 대통령령은 공포 전 — 이 도구는 과태료를 계산하지 않음"])
 def international_transaction_statement(
-        year: Annotated[int, Field(description="사업연도 — 개시일이 속하는 해(2016~2026). 2020년까지는 제출기한 날 시행 중인 서식 판(구 시행규칙 별지 제8호서식(갑) 2016·2017·2018판, 2021.3.16. 전부개정 별지 제16호서식(갑))으로 국외특수관계인별 한 장씩 엑셀 틀을 만듦")],
+        year: Annotated[int, Field(description="사업연도 — 개시일이 속하는 해(2016~2027). 2020년까지는 제출기한 날 시행 중인 서식 판(구 시행규칙 별지 제8호서식(갑) 2016·2017·2018판, 2021.3.16. 전부개정 별지 제16호서식(갑))으로 국외특수관계인별 한 장씩 엑셀 틀을 만듦")],
         parties: Annotated[list[dict], Field(description="국외특수관계인별 거래 [{name(법인명·상호, 필수), country, local_id(현지기업 고유번호), tax_id(현지 납세자번호), fiscal_year(상대방 사업연도 문구), "
                                                          "industry_code(주업종코드), established(설립일 'YYYY-MM'), relationship('지배'|'피지배'|'자매'|'실질 지배'|'본점ㆍ지점' — 서식 작성방법 4), "
                                                          "sales: 매출거래, purchases: 매입거래, transfer_pricing: {transaction(대상 거래), method(정상가격 산출방법), reason(선택 이유)}, "
@@ -1537,7 +1543,7 @@ def international_transaction_statement(
                                                               "정상가격 산출방법 신고서 면제 가목(국제거래 전체 재화 50억·용역 10억·무형자산 10억)에만 더함. 생략하면 국외특수관계인 거래만으로 판정")] = None) -> dict:
     """Transfer pricing statement of international transactions with foreign related parties and filing duty (국제거래명세서).
     언제: 법인의 국외특수관계인 거래를 국제거래명세서와 부속 서식에 집계하고 제출 여부를 판정할 때.
-    입력: 2016~2026년 개시 사업연도. 2023년부터 무형자산 거래를 구분한다. 상대방별 거래와 비특수관계인 거래(third_party)를 나눠 넣는다. 이전 서식 적용은 사업연도와 제출 시점 기준이다."""
+    입력: 2016~2027년 개시 사업연도. 2023년부터 무형자산 거래를 구분한다. 상대방별 거래와 비특수관계인 거래(third_party)를 나눠 넣는다. 이전 서식 적용은 사업연도와 제출 시점 기준이다."""
     from .engine import calc_intl_statement as ITS
     r = ITS.statement({"year": year, "parties": parties, "fy_start": fy_start, "fy_end": fy_end, "revenue": revenue, "filer": filer,
                        "third_party": third_party})
@@ -12397,8 +12403,15 @@ def expat_cost_recharge(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _V27.no_pending("주식회사 등의 외부감사에 관한 법률", "제4조"),
+    _V27.no_pending("주식회사 등의 외부감사에 관한 법률 시행령", "제5조"),
+    _V27.same("법인세법", "제60조제9항"),
+    "법인세법 시행령 제97조의2 — 2027.1.1. 기준으로 조회한 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    _V27.same("국제조세조정에 관한 법률", "제16조·제58조제1항"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제34조·제36조")])
 def corporate_filing_obligations(
-    year: YEAR,
+    year: YEAR_TO_2027,
     corp_type: Annotated[str, Field(description="법인 유형('주식회사'|'유한회사', 기본 '주식회사')")] = "주식회사",
     revenue: Annotated[int, Field(description="당기 수입금액(원)")] = 0,
     revenue_prev: Annotated[int, Field(description="직전 사업연도 수입금액(원) — 외부감사 매출액 기준, 외부세무조정 제1~3호 기준")] = 0,
@@ -12429,7 +12442,7 @@ def corporate_filing_obligations(
 ) -> dict:
     """External audit and external tax adjustment obligations plus transfer pricing filing duties (외부감사·외부세무조정 의무).
     언제: 법인의 외부감사·외부세무조정·국제거래 및 해외투자 자료 제출 의무를 함께 확인할 때.
-    입력: 2016~2026년 개시 사업연도. 외부감사 규모는 직전 연도 기준이며 2019.10.31. 전 개시분은 구 기준이다. 비역년은 개시·종료일을 넣고 국제거래는 2023년부터 무형자산을 별도 구분한다."""
+    입력: 2016~2027년 개시 사업연도. 외부감사 규모는 직전 연도 기준이며 2019.10.31. 전 개시분은 구 기준이다. 비역년은 개시·종료일을 넣고 국제거래는 2023년부터 무형자산을 별도 구분한다."""
     r = C.corporate_filing_obligations({
         "year": year, "corp_type": corp_type,
         "revenue": revenue, "revenue_prev": revenue_prev,
@@ -12546,8 +12559,13 @@ def individual_foreign_tax_credit(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _V27.same("국제조세조정에 관한 법률", "제52조~제54조·제90조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제92조~제94조·제147조"),
+    "국제조세조정에 관한 법률 제91조제4항(해외신탁명세 과태료) — 제90조(해외금융계좌 신고의무 불이행) 과태료 부과대상 금액에 포함된 해외신탁재산을 제외하고 한도를 10억원으로 개정"
+    "(법률 제22146호, 부칙 제4조: 시행 전 위반행위는 종전 규정, 대조일 " + _V27.VERIFIED_ON_TEXT + ") — 이 도구가 계산하는 제90조 과태료 산식은 그대로"])
 def overseas_account_reporting(
-    year: YEAR,
+    year: YEAR_TO_2027,
     month_end_totals_krw: Annotated[list | None, Field(description="1~12월 말일 합산 잔액(원) 목록, 길이 12 — 호출자가 영 제93조(1항) 방법으로 환산한 값")] = None,
     accounts: Annotated[list | None, Field(description="[{name, month_end_krw: 길이 12}] — 월별 합산(둘 다 주면 오류, 둘 다 없어도 오류)")] = None,
     holder: Annotated[Literal["거주자", "내국법인"], Field(description="'거주자'(기본) | '내국법인'")] = "거주자",
@@ -12565,7 +12583,7 @@ def overseas_account_reporting(
     언제: 거주자·내국법인이 보유한 해외금융계좌 매월 말일 잔액 합계가 기준금액(2018년 보유분부터 5억 원, 2017년까지 10억 원)을 초과하는지,
     신고의무 유무·기한, 미신고·과소신고 과태료, 수정신고 감경, 소명 불이행 과태료를 계산한다.
     입력:
-      year — 신고대상 연도(2016~2026).
+      year — 신고대상 연도(2016~2027).
       month_end_totals_krw — 1~12월 말일 합산 잔액(원) 목록(길이 12). 또는 accounts.
       accounts — [{name, month_end_krw: 길이 12}] (둘 다 주면 오류, 둘 다 없어도 오류).
       holder — '거주자'(기본) | '내국법인'.
@@ -12752,8 +12770,14 @@ def cfc_share_disposal(year: Annotated[int, Field(description="특정외국법�
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _V27.same("국제조세조정에 관한 법률", "제58조제1항·제91조제1항"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제98조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행규칙", "별지 제47호·제48호서식"),
+    "국제조세조정에 관한 법률 제91조제4항(해외신탁명세 과태료) — 한도 1억원 → 10억원, 제90조 과태료 부과대상 금액에 포함된 해외신탁재산 제외로 개정"
+    "(법률 제22146호, 부칙 제4조: 시행 전 위반행위는 종전 규정, 대조일 " + _V27.VERIFIED_ON_TEXT + ") — 이 도구는 해외신탁명세·과태료를 계산하지 않음"])
 def overseas_subsidiary_statement(
-    year: Annotated[int, Field(description="거주자 과세기간 또는 모법인 사업연도 개시연도(2016~2026). 2020년까지 개시분은 종전 제출기한이 2021.1.1. 전에 지났으면 구 법인세법 제121조의2·구 소득세법 제165조의2로 판정")],
+    year: Annotated[int, Field(description="거주자 과세기간 또는 모법인 사업연도 개시연도(2016~2027). 2020년까지 개시분은 종전 제출기한이 2021.1.1. 전에 지났으면 구 법인세법 제121조의2·구 소득세법 제165조의2로 판정")],
     filer: Annotated[Literal["법인", "개인"], Field(description="제출인 — 법인(내국법인) 또는 개인(거주자). 손실거래명세서 금액 기준이 다름")] = "법인",
     fy_end: Annotated[str | None, Field(description="모법인 사업연도(거주자 과세기간) 종료일 YYYY-MM-DD — 없으면 year-12-31. 제출기한 계산용")] = None,
     subsidiary: Annotated[dict | None, Field(description="해외현지법인 기본사항(서식 문구용, 선택): name(영문 전체 이름)·country(거주지국)·industry(업종)·industry_code(기준경비율 코드)·investment_date(투자일 YYYY-MM-DD)·local_id(해외현지기업 고유번호)·tin(현지납세자번호)·address(소재지)·fiscal_year(현지법인 사업연도 표기)·fx_bs(재무상태표 적용환율 표기)·fx_pl(손익 적용환율 표기)·shares(주식 수)·dividend_income(배당금수입)·loan_interest(대부수입이자)")] = None,
@@ -12769,7 +12793,7 @@ def overseas_subsidiary_statement(
 ) -> dict:
     """Overseas subsidiary statement and financial status report filing duty (해외현지법인 명세서).
     언제: 법인·개인의 해외현지법인 명세서·재무상황표·손실거래명세서 제출 의무와 기한을 확인할 때.
-    입력: 2016~2026년 사업연도와 실제 종료일, 투자비율·금액·손실을 넣는다. 2021년 전 개시분은 종전 제출기한이 2021.1.1. 전에 지났는지도 반영한다. 재무상황표는 서식 코드별 원 단위로 입력한다."""
+    입력: 2016~2027년 사업연도와 실제 종료일, 투자비율·금액·손실을 넣는다. 2021년 전 개시분은 종전 제출기한이 2021.1.1. 전에 지났는지도 반영한다. 재무상황표는 서식 코드별 원 단위로 입력한다."""
     from .engine import calc_overseas_sub as OS
     r = OS.statement(year, filer, fy_end, subsidiary, ownership_direct, ownership_indirect, equity_investment,
                      loan_investment, related_party, loss_single_year, loss_cumulative_5y, financials)
