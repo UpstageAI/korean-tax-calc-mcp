@@ -73,7 +73,7 @@ def _process_income_items(year, income_items, rules):
     근로소득공제액 = 0
     근로소득공제후 = 0
     if 근로소득금액 > 0:
-        근로소득공제액 = earned_deduction(근로소득금액, year)
+        근로소득공제액 = earned_deduction(근로소득금액, min(year, 2026))   # 제47조①: 2027.1.1. 시행본도 2026과 같음
         근로소득공제후 = 근로소득금액 - 근로소득공제액
         total_other = sum(요약[k] for k in VALID_KINDS if k not in ("근로_총급여", "이자", "배당", "비과세", "공적연금_과세제외"))
         total_other += (이자합계 if not separate_이자배당 else 0) + (배당합계 if not separate_이자배당 else 0)
@@ -1644,19 +1644,31 @@ def special_tax_credit(
 # ── 종합소득 인적공제(소득세법 제50조·제51조·제53조, 영 제106조) ────────────────────
 
 
+# 배우자·부양가족 기본공제 소득 요건(소득세법 제50조①2호·3호): (소득금액 합계액 한도, 근로소득만 있을 때 총급여액 한도)
+#   2026 귀속까지 100만원·500만원, 2027.1.1. 이후 과세기간부터 300만원·750만원
+#   (법률 제22151호, 2026.12.22. 공포. 부칙 제20조: 시행 전의 과세기간에 대한 기본공제는 종전 규정)
+DEPENDENT_INCOME_LIMITS_FROM_2027 = (3_000_000, 7_500_000)
+
+
+def dependent_income_limits(year):
+    return DEPENDENT_INCOME_LIMITS_FROM_2027 if year >= 2027 else (1_000_000, 5_000_000)
+
+
 def personal_deduction(year, taxpayer, persons):
     """종합소득 인적공제(기본공제·추가공제). 소득세법 제50조·제51조·제53조.
 
     입력:
-      year: 귀속연도(2016~2026)
+      year: 귀속연도(2016~2027). 2027 귀속부터 배우자·부양가족 소득 요건이 소득금액 300만원(근로소득만 있으면 총급여 750만원) 이하
+        (제50조①2호·3호, 법률 제22151호 부칙 제20조 — 시행 전 과세기간은 종전 100만원·500만원)
       taxpayer: {sex, birth_year, has_spouse, household_head(False), comprehensive_income, disabled(False)}
       persons: [{name, relation, birth_year, income(0), wage_only_gross(없으면 생략), disabled(False), cohabiting(True),
                  income_items([{kind, amount}])}] — income_items가 있으면 income/wage_only_gross 대신 사용.
         relation: 배우자|직계존속|직계비속|입양자|형제자매|수급자|위탁아동 (동의어: 아들·딸·자녀→직계비속, 부친·모친·부모→직계존속 등)
     결과: {"기본공제", "추가공제", "공제 전 합계", "인적공제", "사람별": [{name, 기본공제(bool), 사유(str|null), 추가공제:[{항목, 금액}], 소득처리내역(선택)}]}
     """
-    if year < 2016 or year > 2026:
-        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2026) 밖"]}
+    if year < 2016 or year > 2027:
+        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2027) 밖"]}
+    소득한도, 총급여한도 = dependent_income_limits(year)
 
     # main의 RELATION_SYNONYMS로 정규화 후 허용값 검사
     for i, p in enumerate(persons):
@@ -1716,17 +1728,17 @@ def personal_deduction(year, taxpayer, persons):
         return year - p["birth_year"]
 
     def income_ok(p):
-        """소득 요건: _effective_income ≤ 100만. _wage_only_gross가 있으면 추가로 ≤ 500만 필요.
-        (근로소득만 있는 경우 총급여 500만원 이하는 소득금액이 0이더라도 요건 충족,
-        총급여 500만원 초과는 소득금액이 0이더라도 소득 요건 불충족)"""
+        """소득 요건: _effective_income ≤ 소득한도(2026까지 100만, 2027부터 300만). _wage_only_gross가 있으면 추가로 ≤ 총급여한도(500만 / 750만) 필요.
+        (근로소득만 있는 경우 총급여가 한도 이하면 소득금액과 관계없이 요건 충족,
+        총급여가 한도를 넘으면 소득금액이 한도 이하라도 소득 요건 불충족 — 종전 판정 그대로)"""
         inc = p.get("_effective_income", 0)
         wog = p.get("_wage_only_gross")
-        if inc <= 1_000_000:
+        if inc <= 소득한도:
             # income 요건 충족. wage_only_gross가 있으면 추가 확인
             if wog is not None:
-                return wog <= 5_000_000
+                return wog <= 총급여한도
             return True
-        if wog is not None and wog <= 5_000_000:
+        if wog is not None and wog <= 총급여한도:
             return True
         return False
 
@@ -1787,11 +1799,11 @@ def personal_deduction(year, taxpayer, persons):
                 inc = p.get("_effective_income", 0)
                 wog = p.get("_wage_only_gross")
                 if wog is not None:
-                    if inc > 1_000_000:
-                        사유_parts.append("소득금액 100만원 초과")
-                    사유_parts.append(f"총급여 {wog:,}원 > 500만원")
+                    if inc > 소득한도:
+                        사유_parts.append(f"소득금액 {소득한도 // 10_000:,}만원 초과")
+                    사유_parts.append(f"총급여 {wog:,}원 > {총급여한도 // 10_000:,}만원")
                 else:
-                    사유_parts.append("소득금액 100만원 초과")
+                    사유_parts.append(f"소득금액 {소득한도 // 10_000:,}만원 초과")
             if not ok_age and not p.get("disabled", False):
                 if rel == "직계존속":
                     사유_parts.append(f"직계존속 {a}세(60세 미만)")
