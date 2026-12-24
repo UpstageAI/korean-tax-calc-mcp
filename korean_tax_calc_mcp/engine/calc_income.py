@@ -1896,13 +1896,18 @@ def personal_deduction(year, taxpayer, persons):
 # ── 연금소득금액(소득세법 제20조의3·제14조③9호·제47조의2·제64조의4) ────────────────────
 
 
+# 연금소득금액 2027 귀속: 제20조의3·제14조제3항제9호·제47조의2·제64조의4·제40조와 시행령 제40조가 2027.1.1. 시행본에서 그대로
+# (법률 제22151호 대조, 대조일 2026-12-24 — 제14조제3항은 제8호가목만 바뀜). 그래서 이 함수만 2027을 받는다.
+PENSION_YEAR_MAX = 2027
+
+
 def pension_income(year, public_pension=0, private_pension=0,
                    retirement_source_pension=0, medical_withdrawal=0,
                    private_choice="분리", public_pension_detail=None):
     """연금소득금액 계산. 소득세법 제20조의3·제14조③9호·제47조의2·제64조의4·제40조.
 
     입력:
-      year: 귀속연도(2016~2026)
+      year: 귀속연도(2016~2027)
       public_pension: 공적연금 과세분(2002년 이후 기여분 기준 금액). public_pension_detail 사용 시 0이어야 함.
       private_pension: 연금계좌 연금수령분 중 퇴직소득 재원·의료목적 인출 외
       retirement_source_pension: 퇴직소득 재원 연금수령 (항상 분리과세)
@@ -1912,8 +1917,8 @@ def pension_income(year, public_pension=0, private_pension=0,
         공적연금 과세분 = max(0, int(수령액 × 환산소득_2002이후 ÷ 환산소득_전체) − 과세제외기여금) (소득세법 시행령 제40조①, 국민연금 기준).
     결과: {"총연금액", "분리과세연금소득", "연금소득공제", "연금소득금액", 안내(선택), 근거}
     """
-    if year < 2016 or year > 2026:
-        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2026) 밖"]}
+    if year < 2016 or year > PENSION_YEAR_MAX:
+        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~{PENSION_YEAR_MAX}) 밖"]}
 
     # public_pension_detail 처리
     if public_pension_detail is not None:
