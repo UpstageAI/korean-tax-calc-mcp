@@ -36,6 +36,10 @@ def test_paid_date_splits_rate_across_new_year():
     old = call("financial_income_aggregate", {"year": 2026, "items": [ITEMS[0], {**ITEMS[1], "paid_date": "2026-12-31"}]})
     new = call("financial_income_aggregate", {"year": 2027, "items": [ITEMS[0], {**ITEMS[1], "paid_date": "2027-01-01"}]})
     assert old["결과"]["Gross-up"] == 3_000_000 and new["결과"]["Gross-up"] == 3_300_000
+    # 귀속연도와 지급일이 해를 넘기면 지급일이 가산율을 가른다
+    late = call("financial_income_aggregate", {"year": 2026, "items": [ITEMS[0], {**ITEMS[1], "paid_date": "2027-01-01"}]})
+    early = call("financial_income_aggregate", {"year": 2027, "items": [ITEMS[0], {**ITEMS[1], "paid_date": "2026-12-31"}]})
+    assert late["결과"]["Gross-up"] == 3_300_000 and early["결과"]["Gross-up"] == 3_000_000
 
 
 def test_other_kinds_same_as_2026_except_rate():
