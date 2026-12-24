@@ -386,7 +386,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and interest</b> (22)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and interest</b> (23)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -411,6 +411,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `vat_deemed_supply_items` | deemed supply check |
 | `vat_tax_base_adjustments` | VAT tax base adjustments — returns, allowances, discounts, incentives, bad debts, and sales paid with mileage/points (VAT Act art.29, Decree art.61) |
 | `vat_supply_timing` | supply timing |
+| `amended_return_timing_compare` | Amended or late return timing table: reduced filing penalty, late payment penalty and relief cut-off dates per filing date |
 | `nofiling_penalty` | No-filing penalty tax with revenue-based floor, zero-rated base add-on and late-filing reduction |
 
 </details>
