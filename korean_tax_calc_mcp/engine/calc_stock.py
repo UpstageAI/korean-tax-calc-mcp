@@ -1,5 +1,6 @@
 """주식등 양도소득 — 대주주 판정(소득세법 시행령 제157조·제167조의8)과 세율·산출세액(법 제104조①11호·12호).
-규칙은 data/stock_gains_rules.json(양도일 구간별). 작성 Claude 2026-10-30, 조문 원문 대조."""
+규칙은 data/stock_gains_rules.json(양도일 구간별). 작성 Claude 2026-10-30, 조문 원문 대조.
+2027년 양도분 구간은 2027.1.1. 시행본과 대조해 2026-12-24에 더함(값은 직전 구간과 같음 — 구간마다 '대조' 기록)."""
 from __future__ import annotations
 
 import calendar
@@ -40,7 +41,30 @@ def _period(items: list[dict], d: date) -> dict:
     for it in items:
         if _d(it["from"]) <= d <= _d(it["to"]):
             return it
-    raise ValueError(f"{d.isoformat()} — 2016~2026 양도분만 지원")
+    raise ValueError(f"{d.isoformat()} — 2016~2027 양도분만 지원")
+
+
+def verified_2027(transfer_date: str, tax: bool) -> list[str] | None:
+    """2027년 양도분에 붙이는 대조 기록 — 2027.1.1. 시행본(법률 제22151호, 2026.12.22. 공포)과 조 단위로 대조한 결과. 2027년 양도가 아니면 None."""
+    from . import verified2027 as V
+    try:
+        td = _d(transfer_date)
+    except (ValueError, TypeError):
+        return None
+    if not V.in_2027(td):
+        return None
+    out = [f"소득세법 시행령 제157조·제157조의2·제165조·제167조의8 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {V.VERIFIED_ON_TEXT})",
+           V.no_pending("국세기본법 시행령", "제1조의2(특수관계인 범위)")]
+    if tax:
+        out.insert(0, V.same("소득세법", "제103조제1항제2호(주식등 기본공제 연 250만원)·제104조제1항제11호·제12호(세율)·제105조(예정신고)·제102조"))
+    out += [
+        "소득세법 제94조제1항제3호 후단 신설 — 법인의 자기주식등 취득으로 인한 양도는 제17조제2항제1호의2 각 목(증권시장·다자간매매체결회사를 통한 취득, "
+        "주식의 포괄적 교환·이전에 대한 주식매수청구권 행사에 따른 취득)에 해당해 의제배당으로 보지 않는 경우만 양도소득(부칙 제4조: 2027.1.1. 이후 자기주식등 취득분부터). "
+        f"그 밖에 발행법인에 넘기는 양도는 배당소득이라 이 도구로 계산하지 않음({V.ACTS['소득세법']} 2026.12.22. 공포)",
+        "같은 호 가목2) 단서 — 장외 양도 과세에서 빼는 범위에서 '주식의 포괄적 교환·이전에 대한 주식매수청구권 행사'가 빠지고 포괄적 교환·이전으로 양도하는 주식등만 남음",
+        f"조세특례제한법 제14조(창업기업 등 출자 주식 양도 비과세) 제7항 삭제·제8항 취득 기한 문구 삭제({V.ACTS['조세특례제한법']}) — 이 도구는 이 특례를 계산하지 않음",
+        V.LIMIT]
+    return out
 
 
 def normalize_market(market: str) -> tuple[str | None, str | None]:
