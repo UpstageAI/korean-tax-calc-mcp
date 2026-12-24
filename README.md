@@ -258,7 +258,7 @@ flowchart LR
 
 <!-- 도구표 시작 -->
 <details>
-<summary><b>법인세</b> (22)</summary>
+<summary><b>법인세</b> (23)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -284,6 +284,7 @@ flowchart LR
 | `liquidation_income` | 청산소득 |
 | `disaster_loss_credit` | 재해손실세액공제 |
 | `loss_carryback_reassessment` | 결손금 소급공제 뒤 경정 — 결손금 감소나 직전 연도 과세표준 변경에 따른 추가 환급·징수세액과 이자상당액(법인·개인) |
+| `loss_carryback_vs_carryforward` | 결손금 소급공제 대 이월공제 비교 — 전액 이월·최대 소급·일부 소급 후보별 환급세액, 연도별 이월공제 절감액, 합계와 현재가치(법인·개인) |
 
 </details>
 <details>
@@ -385,7 +386,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (23)</summary>
+<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (24)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -410,6 +411,7 @@ flowchart LR
 | `vat_deemed_supply_items` | 간주공급 판정 |
 | `vat_tax_base_adjustments` | 과세표준 조정 — 반품(환입)·에누리·할인·장려금·대손금, 마일리지·포인트 결제 거래의 공급가액(부가가치세법 제29조, 시행령 제61조) |
 | `vat_supply_timing` | 공급시기 판정(예정·확정 귀속) |
+| `amended_return_timing_compare` | 수정신고·기한 후 신고 시점 비교표 — 날짜마다 감면 후 가산세·납부지연가산세·합계와 감면율 경계일 |
 | `nofiling_penalty` | 무신고가산세 — 일반 20%·부정행위 40%·역외 부정행위 60%, 수입금액 기준 비교, 영세율과세표준 가산, 기한 후 신고 감면 |
 | `refund_claim_benefit` | 경정청구 실익 한 장 — 청구 기한 판정, 환급 본세, 국세환급가산금, 뒤따르는 지방소득세 환급과 가산금 합계 |
 

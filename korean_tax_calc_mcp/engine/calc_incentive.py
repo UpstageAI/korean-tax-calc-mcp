@@ -75,6 +75,18 @@ def _startup_rate(founded, region, youth, k):
     return (0.5, "수도권 밖·수도권 인구감소지역 창업 50%") if far else (0.25, "수도권(과밀억제권역·인구감소지역 제외) 창업 25%") if outside else (None, "2026.1.1. 이후 수도권과밀억제권역 안에서 창업한 일반(청년이 아닌) 창업중소기업은 제1항에 감면율이 없음")
 
 
+# 2027.1.1. 이후 창업: 법률 제22152호(2026.12.22. 공포, 2027.1.1. 시행)가 제6조를 전부 바꿨다(부칙 제40조제1항 — 시행 전 창업은 종전 규정).
+# 새 제1항제2호의 감면율은 '지방우대권역 중 대통령령으로 정하는 1권역~4권역'별 25~100%인데, 그 권역을 정하는 대통령령이 대조일 현재 공포되지 않았다.
+# 권역이 감면율을 정하므로 2027년 창업분은 계산하지 않고 사유를 알린다(값을 지어내지 않음).
+_STARTUP_2027_FOUNDED = (
+    "founded_on — 2016.1.1.~2026.12.31. 창업만 지원. 2027.1.1. 이후 창업은 조세특례제한법 제6조가 전부 개정되어(법률 제22152호, 2026.12.22. 공포) "
+    "감면율이 지방우대권역 1~4권역별로 정해지는데(제1항제2호), 권역을 정하는 대통령령이 대조일(2026-12-24) 현재 공포되지 않아 계산하지 않음 — "
+    "시행령 공포 뒤 korean-tax-mcp law_article(조세특례제한법 제6조·시행령 제5조, as_of=창업일)로 확인")
+_STARTUP_2027_YEAR = (
+    " (2027 과세연도: 2026.12.31. 이전 창업분은 종전 제6조를 그대로 적용하지만(법률 제22152호 부칙 제40조제1항) "
+    "이 도구가 함께 계산하는 최저한세(제132조 — 2027.1.1. 이후 개시 과세연도부터 개정, 부칙 제34조)와 법인세·소득세 2027 연도표는 대조 전이라 계산하지 않음)")
+
+
 def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxable_base, eligible_income=None, youth=False,
                           industry="제조업", oem=None, venture_confirmed_on="", business_started_on=""):
     문제 = []
@@ -86,7 +98,7 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
     if industry not in STARTUP_INDUSTRIES:
         문제.append(f"industry={industry!r} — {' | '.join(STARTUP_INDUSTRIES)}")
     if not isinstance(year, int) or not YEAR_MIN <= year <= YEAR_MAX:
-        문제.append(f"year={year!r} — {YEAR_MIN}~{YEAR_MAX}")
+        문제.append(f"year={year!r} — {YEAR_MIN}~{YEAR_MAX}" + (_STARTUP_2027_YEAR if year == 2027 else ""))
     if not isinstance(first_income_year, int) or isinstance(first_income_year, bool):
         문제.append("first_income_year — 해당 사업에서 최초로 소득이 발생한 과세연도(정수)")
     _won(tax, "tax(산출세액)", 문제); ok_b = _won(taxable_base, "taxable_base(과세표준)", 문제, allow_zero=False)
@@ -97,7 +109,9 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
         if bad:
             문제.append("oem — 위탁제조는 네 가지를 true/false로: " + ", ".join(f"{k}({_OEM_KEYS[k]})" for k in _OEM_KEYS))
     if founded:
-        if founded < date(2016, 1, 1) or founded > date(2026, 12, 31):
+        if founded > date(2026, 12, 31):
+            문제.append(_STARTUP_2027_FOUNDED)
+        elif founded < date(2016, 1, 1):
             문제.append("founded_on — 2016.1.1.~2026.12.31. 창업만 지원(지원 연도 2016~2026)")
         if isinstance(first_income_year, int) and first_income_year < founded.year:
             문제.append("first_income_year — 창업한 해보다 앞설 수 없음")
@@ -105,6 +119,9 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
             문제.append("business_started_on — 창업일보다 앞설 수 없음")
         if venture and venture < founded:
             문제.append("venture_confirmed_on — 창업일보다 앞설 수 없음")
+        if venture and venture > date(2026, 12, 31):
+            문제.append("venture_confirmed_on — 2027.1.1. 이후 벤처기업 확인분은 개정 제6조제1항제1호라목(권역별 50~80%)을 적용(법률 제22152호 부칙 제40조제2항 — "
+                      "시행 전 창업했더라도 시행 이후 확인받으면 개정규정). 권역을 정하는 대통령령이 대조일(2026-12-24) 현재 공포되지 않아 계산하지 않음")
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
 
