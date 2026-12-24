@@ -1,16 +1,21 @@
 """국세기본법 제47조의2(무신고가산세)·제48조제2항제2호(기한 후 신고 감면).
-법률 제21987호(2026-10-02 시행본) 원문으로 2026-12-24 대조.
-제47조의2 제1항·제2항은 2019.12.31. 개정이 마지막이고 제3항제1호는 2020.12.22. 삭제됐다.
-그 전 시행본과 각 개정 부칙의 적용례는 대조하지 않았으므로 법정신고기한 2021-01-01 이후분만 계산한다.
+2026-12-24에 2017-01-01·2020-01-01·2026-10-02 시행본(제47조의2)과 2019-01-01·2020-01-01·2026-10-02 시행본(제48조) 원문을 대조했다.
+- 제47조의2: 세 시행본의 비율(20%·40%·60%, 수입금액 1만분의 7·14, 영세율과세표준 1천분의 5)이 같다. 2016.12.20. 개정 부칙의
+  적용례는 대조하지 않았으므로, 그 개정 전에 시작한 과세기간이 섞일 수 없는 법정신고기한 2019-01-01 이후분만 계산한다.
+  2019.12.31. 개정으로 '국제거래'가 '역외거래'로 바뀌었고, 제3항제1호(전자적 용역 공급자 제외)는 2020.12.22. 삭제됐다.
+- 제48조제2항제2호: 2020-01-01 시행본부터 50%·30%·20%(1·3·6개월)이고 그 전은 50%·20%(1·6개월)였다. 2019.12.31. 개정 부칙의
+  적용례는 대조하지 않았으므로, 법정신고기한과 기한 후 신고일이 모두 2020-01-01 이후인 경우만 감면을 계산한다.
 """
 
 from datetime import date
 
 from .calc_deadline import add_months
 
-FIRST_DUE = date(2021, 1, 1)
-# 제48조제2항은 2025.12.23. 개정 표시가 있다. 감면율은 위 시행본의 시행일 이후 기한 후 신고에만 적용한다.
-RELIEF_VERIFIED_FROM = date(2026, 10, 2)
+FIRST_DUE = date(2019, 1, 1)
+# 제48조제2항제2호의 50%·30%·20%는 2020-01-01 시행본부터. 법정신고기한과 신고일이 모두 이 날 이후일 때만 감면을 계산한다.
+RELIEF_VERIFIED_FROM = date(2020, 1, 1)
+OFFSHORE_TERM_FROM = date(2020, 1, 1)        # 그 전 문언은 '국제거래에서 발생한 부정행위'
+E_SERVICE_EXCLUSION_UNTIL = date(2020, 12, 22)  # 제47조의2제3항제1호 삭제일
 VERIFIED_ON = date(2026, 12, 24)
 RATES = {"일반": (20, 7), "부정행위": (40, 14), "역외_부정행위": (60, 14)}  # (세액 대비 %, 수입금액 대비 1만분율)
 LATE_RELIEF = ((1, 50, "가목"), (3, 30, "나목"), (6, 20, "다목"))
@@ -43,7 +48,7 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
     if not isinstance(due, date):
         problems.append("due: 법정신고기한(YYYY-MM-DD)이 필요합니다.")
     elif due < FIRST_DUE:
-        problems.append("due: 법정신고기한 2021-01-01 이후분만 계산합니다. 그 전은 당시 시행본과 부칙 적용례를 조문에서 확인하세요.")
+        problems.append("due: 법정신고기한 2019-01-01 이후분만 계산합니다. 그 전은 당시 시행본과 부칙 적용례를 조문에서 확인하세요.")
     rev = _won("revenue", revenue, problems, required=bool(books_or_corporation))
     if revenue is not None and not books_or_corporation:
         problems.append("revenue: 복식부기의무자·법인의 소득세·법인세 무신고일 때만 입력합니다(books_or_corporation=true).")
@@ -82,9 +87,10 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
         if foreknown:
             judgments.append({"항목": "기한 후 신고 감면", "결론": "결정할 것을 미리 알고 낸 기한 후 신고로 입력되어 감면하지 않음",
                               "근거": "국세기본법 제48조제2항제2호"})
-        elif late_filed_on < RELIEF_VERIFIED_FROM:
-            judgments.append({"항목": "기한 후 신고 감면", "결론": "확인 필요 — 이 도구는 2026-10-02 이후 기한 후 신고의 감면율만 대조함. 감면 전 금액만 계산",
-                              "근거": "국세기본법 제48조제2항제2호(신고일 시행본을 조문에서 확인)"})
+        elif due < RELIEF_VERIFIED_FROM:
+            judgments.append({"항목": "기한 후 신고 감면", "결론": "확인 필요 — 법정신고기한이 2020-01-01 전이면 종전 감면율(1개월 50%·6개월 20%)과 "
+                              "개정 감면율 중 무엇이 적용되는지 부칙을 대조하지 않음. 감면 전 금액만 계산",
+                              "근거": "국세기본법 제48조제2항제2호(2019.12.31. 개정 전후 시행본과 부칙을 조문에서 확인)"})
         else:
             for months, rate, item in LATE_RELIEF:
                 if late_filed_on <= add_months(due, months):
@@ -98,6 +104,10 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
                 judgments.append({"항목": "기한 후 신고 감면", "결론": "법정신고기한이 지난 뒤 6개월을 넘겨 감면 없음",
                                   "근거": "국세기본법 제48조제2항제2호"})
             notes.append("예정·중간신고 무신고분을 확정신고기한까지 기한 후 신고한 경우의 50% 감면(제48조제2항제3호라목)은 따로 계산하지 않음")
+    if kind == "역외_부정행위" and due < OFFSHORE_TERM_FROM:
+        notes.append("2019.12.31. 개정 전 문언은 '국제거래에서 발생한 부정행위'(60%) — 역외거래와 범위가 같은지 당시 조문에서 확인")
+    if zero_rated_base is not None and due < E_SERVICE_EXCLUSION_UNTIL:
+        notes.append("2020.12.22. 전에는 부가가치세법 제53조의2에 따라 전자적 용역을 공급하는 자의 부가가치세에 무신고가산세를 적용하지 않았음(당시 제47조의2제3항제1호)")
     if isinstance(due, date) and max(due, late_filed_on or due) > VERIFIED_ON:
         notes.append("조문 대조일(2026-12-24) 뒤의 날짜임 — 그 사이 개정 여부를 조문에서 확인")
     result = {"가산세": penalty, **result}
