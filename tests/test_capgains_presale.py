@@ -33,7 +33,7 @@ def test_existing_land_tax_without_presale_inputs():
     assert result["지방소득세"] == 13_300_000
 
 
-@pytest.mark.parametrize("transfer_date", ["2017-12-31", "2021-05-31", "2027-01-01"])
+@pytest.mark.parametrize("transfer_date", ["2017-12-31", "2021-05-31", "2028-01-01"])
 def test_presale_unsupported_transfer_date(transfer_date):
     dates = dict(asset_type="분양권", acquisition_date="2017-01-01", transfer_date=transfer_date)
     tax = server.capital_gains_tax(base=72_500_000, **dates)

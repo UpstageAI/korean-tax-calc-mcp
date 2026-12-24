@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from .tool_catalog import ToolCatalog, request_connection
 from .engine import calc as K, calc_cit as C, calc_income as I, calc_vat as V, calc_capgains as CG
+from .engine import verified2027 as _V27
 from .engine.calc_local_income import daily_local_withholding
 from .engine.rounding import LOCAL_ROUNDING_BASIS
 from .engine import calc_nonprofit as NP
@@ -9212,7 +9213,7 @@ def _자본이득_기간키_설명(계산: dict) -> dict:
 def capital_gains_income(
         asset_type: Annotated[str, Field(description="양도자산 종류 — '토지'|'건물'(주택 아닌 건물)|'주택'(딸린 토지 포함)|'분양권'(주택 분양권). 그 밖의 자산은 지원하지 않음")],
         acquisition_date: Annotated[str, Field(description="취득일 YYYY-MM-DD(대금청산일, 등기접수일이 앞서면 그날)")],
-        transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(대금청산일, 2017-01-01 ~ 2026-12-31)")],
+        transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(대금청산일, 2017-01-01 ~ 2027-12-31)")],
         transfer_price: Annotated[int, Field(description="양도가액 — 양도 당시 실지거래가액(원). burdened_gift 입력 시 생략 가능(생략 시 0)", ge=0)] = 0,
         acquisition_price: Annotated[int, Field(description="취득가액 — 취득 당시 실지거래가액(원, 취득세·취득 중개수수료 등 포함, 재산세 제외, 환산취득가액 사용 시 0). burdened_gift 입력 시 생략 가능(생략 시 0)", ge=0)] = 0,
         acquisition_tax: Annotated[int, Field(description="취득세(원) — 문항 표의 '취득세'는 이 칸에 넣고, 취득가액 = acquisition_price + 취득세 + 취득 중개수수료로 도구가 합산함")] = 0,
@@ -9240,7 +9241,7 @@ def capital_gains_income(
         presale_flat_rate_excluded: Annotated[bool, Field(description="2018~2020년 조정대상지역 분양권: 종전 제104조제1항제4호 단서에 따른 50% 제외 요건을 충족하면 True(법정 무주택세대 또는 해당 연도 공고 전 양도계약·계약금 수령 요건).")] = False) -> dict:
     """Real estate capital gains income amount: one-house exemption, long-term holding deduction (양도소득금액).
     언제: 토지·건물·주택·분양권의 양도소득금액과 장기보유특별공제를 양도일 기준으로 구할 때.
-    입력: 양도일(2017~2026) 기준. 1세대1주택은 비과세 요건·거주기간(영 제159조의4), 다주택은 주택 수·지역을 확인한다. 고가주택 기준은 2021.12.8. 전 9억원, 이후 12억원. 2026.5.10. 이후 중과 경과 배제는 근거가 필요하다. 분양권은 2018~2020년 또는 2021.6.1.~2026.12.31. 실지거래만 지원한다."""
+    입력: 양도일(2017~2027) 기준. 2027년 양도분은 2026.12.22. 공포 개정을 대조해 계산하되, 장기거주주택 기본공제(1세대 1주택·거주 10년 이상·30억원 이하)와 조정대상지역 다주택 중과 세율은 대통령령 공포 전이라 계산하지 않고 사유를 알린다. 1세대1주택은 비과세 요건·거주기간(영 제159조의4), 다주택은 주택 수·지역을 확인한다. 고가주택 기준은 2021.12.8. 전 9억원, 이후 12억원. 2026.5.10. 이후 중과 경과 배제는 근거가 필요하다. 분양권은 2018~2020년 또는 2021.6.1.~2027.12.31. 실지거래만 지원한다."""
     양도일_dt = date.fromisoformat(transfer_date)
     양도일_int = 양도일_dt.year * 10_000 + 양도일_dt.month * 100 + 양도일_dt.day
 
@@ -10144,7 +10145,7 @@ def pension_income(
 def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과세표준(원)", ge=0)],
                       asset_type: Annotated[Literal["토지", "건물", "주택", "분양권"], Field(description="양도자산 종류")],
                       acquisition_date: Annotated[str, Field(description="취득일 YYYY-MM-DD(세율 보유기간 계산용)")],
-                      transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(2016-01-01 ~ 2026-12-31)")],
+                      transfer_date: Annotated[str, Field(description="양도일 YYYY-MM-DD(2016-01-01 ~ 2027-12-31)")],
                       registered: Annotated[bool, Field(description="등기 여부(False = 미등기 70%)")] = True,
                       non_business_land: Annotated[bool, Field(description="토지만: 비사업용 토지(기본세율+10%p)")] = False,
                       designated_area: Annotated[bool, Field(description="비사업용 토지가 지정지역(제104조의2제2항)에 있으면 True — 2018.1.1. 이후 양도분 기본세율+20%p(제104조제4항제3호)")] = False,
@@ -10160,11 +10161,16 @@ def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과�
     세율: 2년 이상 기본세율(제55조) / 1년 이상 2년 미만 40%(주택 60%, 2021.6.1. 전 양도 주택은 기본세율) / 1년 미만 50%(주택 70%, 2021.6.1. 전 40%) / 미등기 70% / 비사업용 토지 기본세율+10%p(지정지역 2018~ +20%p) — 둘 이상이면 큰 세액.
     다주택 중과(제104조제7항, 조정대상지역): 2018.4.1.~2021.5.31. 양도 2주택 +10%p·3주택 이상 +20%p, 2021.6.1.~ +20%p·+30%p, 단기 보유는 제104조제1항제2호·제3호 세액과 비교해 큰 세액. 한시 배제(영 제167조의3제1항·제167조의10제1항 12호 2019.12.17.~2020.6.30. 보유 10년 이상, 12호의2 2022.5.10.~2026.5.9. 보유 2년 이상)는 날짜로 판정, 그 밖의 배제 사유와 2026.5.10. 이후 나·다목 경과 요건은 사용자 주장(exclusion_reason).
     주택 분양권: 2018~2020년 조정대상지역 50%(법정 예외 제외), 2021.6.1. 이후 1년 미만 70%·1년 이상 60%.
-    지원하지 않음: 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 분양권 지원 기간(2018~2020년, 2021.6.1.~2026.12.31.) 밖의 양도, 조합원입주권·주식.
+    지원하지 않음: 2018.4.1. 전 양도 지정지역 3주택 이상 가산(제104조제4항제1호·제2호), 주택 수 계산(사용자 판단), 분양권 지원 기간(2018~2020년, 2021.6.1.~2027.12.31.) 밖의 양도, 2027년 양도 조정대상지역 다주택 중과 세율(제104조제8항 대상 주택 대통령령 미공포), 2028년 이후 양도, 조합원입주권·주식.
     결과: 산출세액·지방소득세(10%)·적용 세율·세율 후보·근거."""
-    if asset_type != "분양권" and not (2016 <= int(transfer_date[:4]) <= 2026):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"transfer_date={transfer_date} — 2016~2026 양도분만 지원"]}
+    if asset_type != "분양권" and not (2016 <= int(transfer_date[:4]) <= 2027):
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": [f"transfer_date={transfer_date} — 2016~2027 양도분만 지원(2028.1.1. 이후 양도분은 법률 제22151호의 2028.1.1. 시행 개정규정 반영 전)"]}
     판단: list[dict] = []
+    if int(transfer_date[:4]) == 2027:
+        판단.append(_V27.judgement([
+            _V27.same("소득세법", "제55조·제104조제1항·제4항(기본세율·자산별 세율)"),
+            "과세표준은 입력값 — 2027.1.1. 이후 양도하는 장기거주주택(1세대 1주택·거주 10년 이상·양도가액 30억원 이하)의 기본공제는 연 2,500만원(제103조제1항 단서 신설, 세부는 대통령령 미공포)"], "2027년 양도분 적용 규정"))
     중과사실 = houses_count is not None or exclusion_reason is not None or (adjusted_area is not None and asset_type != "분양권")
     중과 = None
     if heavy_multi_home or 중과사실:
