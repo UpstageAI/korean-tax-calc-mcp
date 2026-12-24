@@ -7,11 +7,14 @@ from _helpers import call as c
 M = 1_000_000
 RE = {"unappropriated_retained_earnings": 3_000 * M, "dividends": 500 * M, "mandatory_reserves": 100 * M, "previously_taxed_undistributed": 400 * M}
 BASE = {"pretax_incomes": [1_000 * M, 800 * M, 1_200 * M], "taxes_paid": [100 * M, 80 * M, 120 * M],
-        "ownership_chains": [[1.0]], "distributable": RE, "fy_end": "2026-12-31"}
+        "ownership_chains": [[1.0]], "distributable": RE}
 
 
 def run(year, **kw):
-    return c("cfc_deemed_dividend", {**BASE, "year": year, **kw})
+    # 사업연도 종료일은 개시연도 말. 2025·2026 개시분의 종전 저세율 기준은 2026년 안에 신고한 경우로 봄
+    # (2026.12.22. 개정 제27조①1호는 2027.1.1. 이후 신고분부터 — 법률 제22146호 부칙 제2조)
+    old = {2025: {"fy_end": "2025-12-31", "filing_date": "2026-09-30"}, 2026: {"fy_end": "2026-03-31", "filing_date": "2026-09-30"}}
+    return c("cfc_deemed_dividend", {**BASE, "fy_end": f"{year}-12-31", **old.get(year, {}), "year": year, **kw})
 
 
 @pytest.mark.parametrize("year,rate", [(2016, 1500), (2017, 1500), (2018, 1500), (2019, 1500), (2020, 1500), (2021, 1500),
@@ -67,7 +70,7 @@ def test_wholesale_exception_still_checks_passive_income():
 
 
 def test_fy_end_year_uses_60th_day_even_when_not_cfc():
-    g = run(2026, related_party=False)["결과"]
+    g = run(2026, related_party=False, fy_end="2026-12-31", filing_date=None)["결과"]
     assert g["익금귀속_기준일"] == "2027-03-01" and g["익금귀속_과세연도"] == 2027
 
 
@@ -75,6 +78,6 @@ def test_validation_exact_and_rejects_bad_inputs():
     assert "error" not in run(2026, ownership_chains=[[0.1], [0.2], [0.7]])          # 합 정확히 1 — float 오차로 거절하면 안 됨
     for bad in ({"fy_end": "2026-13-01"}, {"distributable": {"unknown_key": 1}}, {"ownership_chains": [[0.5], []]}):
         assert "error" in run(2026, **bad), bad
-    assert "error" in run(2027) and "error" in run(2015)
+    assert "error" in run(2028) and "error" in run(2015)
     step = " ".join(run(2026, ownership_chains=[[0.6, 0.5], [0.1]])["단계별_계산"])
     assert "60% × 50% + 10%" in step and "2/5" in step

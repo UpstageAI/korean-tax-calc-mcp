@@ -12604,10 +12604,19 @@ def overseas_account_reporting(
 # SPEC_cfc0310_1111. 근거: 국제조세조정에 관한 법률 제27조①②·제28조·제29조①②·제30조①②·제31조,
 # 시행령 제61조·제62조·제64조①·제65조·제66조①·제67조①④, 법인세법 제55조.
 
+_CFC_2027 = [
+    "국제조세조정에 관한 법률 제27조제1항제1호 — 2026.12.22. 개정(법률 제22146호): 실제부담세액 기준이 '법인세법 제55조 최고세율의 70퍼센트 이하'에서 "
+    "'실제발생소득의 100분의 15 미만'으로 바뀜. 부칙 제2조: 2027.1.1. 이후 과세표준 및 세액을 신고하는 경우부터(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "국제조세조정에 관한 법률 제27조제1항제2호·제2항, 제28조~제34조 — 2027.1.1. 시행본이 2026 시행본과 같음(대조: 법률 제22146호 2026.12.22. 공포, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제61조·제62조·제64조~제69조"),
+]
+
+
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_CFC_2027)
 def cfc_deemed_dividend(
-    year: Annotated[int, Field(description="특정외국법인 사업연도 개시일이 속하는 연도(2016~2026)")],
+    year: Annotated[int, Field(description="특정외국법인 사업연도 개시일이 속하는 연도(2016~2027)")],
     pretax_incomes: Annotated[list, Field(description="최근 3개 사업연도 이내 조정 후 세전이익(원) 목록, 길이 1~3 — 음수(결손)는 0으로 봄(영 제61조)")],
     taxes_paid: Annotated[list, Field(description="pretax_incomes와 같은 길이 실제 부담 세액(원, 0 이상; 거주지국 외 납부세액·이월결손금 공제 감소세액 포함 — 영 제62조)")],
     ownership_chains: Annotated[list, Field(description="내국인에서 특정외국법인까지 단계별 보유비율 목록의 목록 — 각 줄 곱의 합 = 보유비율(영 제67조), 합 1 초과면 오류")],
@@ -12628,10 +12637,13 @@ def cfc_deemed_dividend(
     total_revenue: Annotated[int | None, Field(description="총 수입금액(원, 선택)")] = None,
     current_year_income: Annotated[int | None, Field(description="해당 사업연도 실제발생소득(원, 선택) — 2021 사업연도까지 2억원 적용배제 판정용(없으면 pretax_incomes 첫 값). "
                                                                "2022 사업연도부터는 영 제61조제1항 3년 연평균으로 판정해 쓰지 않음")] = None,
+    filing_date: Annotated[str | None, Field(description="이 배당간주금액을 익금에 넣는 과세연도의 과세표준·세액 신고일(YYYY-MM-DD, 선택). 2027.1.1. 이후 신고분부터 저세율 기준이 "
+                                                         "'실제발생소득의 15% 미만'(2026.12.22. 개정, 법률 제22146호 부칙 제2조) — 2025·2026 개시 사업연도분에서 두 기준의 판정이 갈리면 필요")] = None,
 ) -> dict:
     """CFC deemed dividend of retained earnings of low-tax foreign subsidiaries (특정외국법인 배당간주).
     언제: 저세율국 자회사·해외 지주회사의 유보소득 배당간주액을 구할 때.
-    입력: year는 특정외국법인 사업연도 개시연도(2016~2026). 같은 기간의 조정 후 세전이익과 실제 부담세액을 짝지어 넣고, 특수관계인 포함 판정 지분과 배당 계산 지분을 구분한다."""
+    입력: year는 특정외국법인 사업연도 개시연도(2016~2027). 같은 기간의 조정 후 세전이익과 실제 부담세액을 짝지어 넣고, 특수관계인 포함 판정 지분과 배당 계산 지분을 구분한다.
+    저세율 기준: 2022 개시 사업연도부터 법인세 최고세율의 70% 이하, 2027.1.1. 이후 신고분부터 실제발생소득의 15% 미만(신고일 → filing_date)."""
     r = CF.cfc_deemed_dividend(
         year=year, pretax_incomes=pretax_incomes, taxes_paid=taxes_paid,
         ownership_chains=ownership_chains,
@@ -12647,7 +12659,7 @@ def cfc_deemed_dividend(
         passive_main_business=passive_main_business,
         passive_income=passive_income, passive_excluded_dividends=passive_excluded_dividends,
         total_revenue=total_revenue,
-        current_year_income=current_year_income,
+        current_year_income=current_year_income, filing_date=filing_date,
     )
     if "error" in r:
         return r
@@ -12681,7 +12693,7 @@ def cfc_deemed_dividend(
     _수동기준 = (2 if res["수동소득비율"] is None else 1 if _Fr(int(passive_income) - int(passive_excluded_dividends or 0)) > _Fr(int(total_revenue)) * _Fr(5, 100) else 0)
     _31 = [("직접보유비율", float(_direct)), ("간접보유비율", float(_own - _direct)), ("판정보유비율", float(_판정비율)),
            ("특수관계인비율입력", 0 if ownership_with_related_ratio is None else 1), ("연수", len(pretax_incomes)),
-           ("저세율기준", float(CF._기준세율(year))), ("고정시설", 1 if fixed_facility_active_business else 0),
+           ("저세율기준", res["기준세율_만분율"] / 10000), ("개정기준", 1 if res.get("저세율_개정기준_적용") else 0), ("고정시설", 1 if fixed_facility_active_business else 0),
            ("업종기준", (1 if _업종 else 0) if fixed_facility_active_business else 2),
            ("주된사업기준", (1 if passive_main_business else 0) if fixed_facility_active_business else 2),
            ("수동소득기준", _수동기준 if fixed_facility_active_business else 2), ("해외지주회사", 1 if holding_company_exemption else 0)]
@@ -12709,7 +12721,12 @@ def cfc_deemed_dividend(
 
 @mcp.tool(annotations=CALC)
 @_guard
-def cfc_actual_dividend(year: Annotated[int, Field(description="실제 배당을 받은 과세연도(2016~2026)")],
+@_open_2027(records=[
+    _V27.same("국제조세조정에 관한 법률", "제32조제1항·제33조"),
+    _V27.no_pending("국제조세조정에 관한 법률 시행령", "제68조·제69조"),
+    "법인세법 제18조의4 — 제3항·제4항은 같고 제5항(완전 외국자회사의 외국손자회사 주식 현물배당 100분의 100 익금불산입)이 신설됨"
+    "(법률 제22148호 부칙 제4조: 2027.1.1. 이후 받는 수입배당금액부터, 대조일 " + _V27.VERIFIED_ON_TEXT + ") — 이 도구는 제5항을 판정하지 않음"])
+def cfc_actual_dividend(year: Annotated[int, Field(description="실제 배당을 받은 과세연도(2016~2027)")],
                         actual_dividend: Annotated[int, Field(description="특정외국법인(또는 중간외국법인)에서 실제로 받은 배당액(원, 손익 귀속시기 환율로 환산). 의제배당 포함", ge=0)],
                         ledger: Annotated[list[dict], Field(description="이미 익금에 넣은 배당간주금액 [{year: 익금 귀속 과세연도, amount: 배당간주금액, used: 이미 실제 배당으로 소진한 금액}] — cfc_deemed_dividend 결과의 배당간주금액·익금귀속_과세연도")],
                         intermediate: Annotated[dict | None, Field(description="중간외국법인을 거쳐 받은 배당이면 {cfc_to_intermediate: [{amount: 특정외국법인→중간외국법인 실제 배당액, ratio: 그 당시 내국인의 중간외국법인 보유비율}], prior_excluded: 과거 익금불산입액}")] = None,
@@ -12730,7 +12747,12 @@ def cfc_actual_dividend(year: Annotated[int, Field(description="실제 배당을
 
 @mcp.tool(annotations=CALC)
 @_guard
-def cfc_share_disposal(year: Annotated[int, Field(description="특정외국법인 주식을 양도한 과세연도(2016~2026)")],
+@_open_2027(records=[
+    _V27.same("국제조세조정에 관한 법률", "제32조제2항"),
+    "소득세법 제94조제1항제3호 — 각 목 외의 부분 후단 신설(자기주식등 취득으로 인한 양도는 의제배당으로 보지 않는 경우로 한정)과 가목2) 단서 문구 개정, 다목은 같음"
+    "(법률 제22151호, 대조일 " + _V27.VERIFIED_ON_TEXT + ")",
+    "법인세법 제16조제1항제1호의2 신설(자기주식등 취득 의제배당 — 법률 제22148호 부칙 제2조: 2027.1.1. 이후 취득분부터) — 이 도구는 양도로 보는 경우만 계산"])
+def cfc_share_disposal(year: Annotated[int, Field(description="특정외국법인 주식을 양도한 과세연도(2016~2027)")],
                        deemed_total: Annotated[int, Field(description="양도한 주식에 대한 배당간주금액 합계(원)", ge=0)],
                        actual_paid: Annotated[int, Field(description="그 양도한 주식에 대하여 실제로 배당한 금액(원)", ge=0)],
                        gain: Annotated[int, Field(description="해당 주식의 양도차익(원, 차손이면 음수)")],
