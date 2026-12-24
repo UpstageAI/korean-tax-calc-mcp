@@ -718,6 +718,12 @@ def nonresident_withholding(income_kind, amount, recipient_type, residence_count
         basis = (DOMESTIC_WH_BASIS_OLD if old else DOMESTIC_WH_BASIS)[income_kind].split(" / ")[side]
         if old:
             basis += " (2018.12.31. 개정 전 호)"
+        if year is not None and year >= 2027 and side == 1 and income_kind == "기타":
+            # 법인세법 제98조①8호가 2027.1.1.부터 가·나·다목으로 나뉨(법률 제17652호) — 그 밖의 기타소득 20%는 다목
+            basis = "법인세법 제98조①8호다목"
+            판단_목록.append("2027.1.1. 이후 지급분 — 법인세법 제98조제1항제8호가 가목(제93조제10호차목 소득 15%)·나목(가상자산소득)·다목(그 밖의 기타소득 20%)으로 나뉨"
+                         "(법률 제17652호, 2027.1.1. 시행. 법률 제22148호 부칙 제9조: 2027~2028년에는 다목의 '가목 및 나목'을 '가목'으로 봄). "
+                         "이 도구의 '기타'는 다목 20%만 계산 — 가목 15%와 가상자산소득은 계산하지 않음")
     applicable = min(domestic, treaty_rate) if treaty_rate is not None else domestic
     note = ""
     포함 = None

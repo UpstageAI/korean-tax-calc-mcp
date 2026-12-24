@@ -19,6 +19,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | I don't know which tool to use | `find_tool` |
 | Withholding tax on interest, dividends, royalties, services paid to a non-resident or foreign corporation (with treaty rate) | `nonresident_withholding` (get the treaty cap from korean-tax-mcp `treaty_withholding_rates`) |
 | Domestic withholding; monthly withholding return | `withholding_tax`, `daily_worker_withholding`, `withholding_return` |
+| Withholding on several payment rows at once (sponsorship or service fees), with totals | `payment_withholding_rows` |
 | VAT reverse charge on services bought from a foreign supplier without a Korean place of business | `vat_reverse_charge`; foreign-currency amounts: `vat_foreign_currency_base` |
 | Apportion VAT on rent and lease deposits for housing, appurtenant land and mixed-use buildings | `vat_housing_land_rent_split` |
 | Charging the cost of employees seconded to an overseas subsidiary | `expat_cost_recharge` |
