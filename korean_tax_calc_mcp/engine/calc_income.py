@@ -333,6 +333,9 @@ def withholding_late_penalty(unpaid, days, start=None):
 
 
 WL_AMEND_DATE = "2026-07-01"   # 법률 제21212호(2025.12.23.) 제47조의5 개정규정 시행일(부칙 제1조 단서)
+# 법률 제22143호(2026.12.22.) — 제47조의5①2호 '납부고지일의 전날(고지 전 납부는 그 납부일)까지', 3호 '납부일까지 경과한 개월 수'.
+# 부칙 제5조: 2호는 시행 이후 법정납부기한이 도래하는 경우부터, 3호는 시행 이후 지정납부기한이 도래하는 경우부터.
+WL_2027_DATE = "2027-01-01"
 
 
 def _civil_months_elapsed(start, last_day, cap=None):
@@ -377,14 +380,16 @@ def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=N
                 "한도_적용": q1 + q2 > c10, "고지후_규정": "구 국세징수법 가산금(계산 안 함)" if noticed else None, "고지후분": 0, "고지후_일수": 0,
                 "경과_개월": 0, "독촉비용": 0, "150만원미만_제외": False, "납부고지서_세액": None, "소액기준": None,
                 "한도_50%": _floor(u0 * _x(0.5)), "50%한도_적용": False, "가산세": _floor(min(q1 + q2, c10))}
-    days = (until - due).days - (1 if (new_pre or noticed) else 0)
+    y2027 = date.fromisoformat(WL_2027_DATE)
+    due_2027 = due >= y2027
+    days = (until - due).days - (1 if (noticed if due_2027 else (new_pre or noticed)) else 0)
     start = (due + timedelta(days=1)).isoformat()
     u = _x(unpaid)
     p1 = u * _x(0.03)
     p2 = sum(u * _x(r) * n for n, r in late_payment_rate_segments(start, days)) if days > 0 else _x(0)
     cap10 = u * _x(0.10)
     pre = min(p1 + p2, cap10)
-    out = {"고지전_규정": "개정" if new_pre else "종전", "일수": max(days, 0), "3%분": _floor(p1), "일수분": _floor(p2),
+    out = {"고지전_규정": "2027 개정" if due_2027 else ("개정" if new_pre else "종전"), "일수": max(days, 0), "3%분": _floor(p1), "일수분": _floor(p2),
            "한도_10%": _floor(cap10), "한도_적용": p1 + p2 > cap10, "고지후_규정": None, "고지후분": 0, "고지후_일수": 0,
            "경과_개월": 0, "독촉비용": 0, "150만원미만_제외": False, "납부고지서_세액": None, "소액기준": None}
     post = _x(0)
@@ -413,7 +418,9 @@ def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=N
                 post = sum(u * _x(r) * n for n, r in late_payment_rate_segments((notice_due + timedelta(days=1)).isoformat(), pd))
                 out["고지후_일수"] = pd
             else:
-                months = _civil_months_elapsed(notice_due + timedelta(days=1), paid_on - timedelta(days=1), cap=60)
+                last = paid_on if notice_due >= y2027 else paid_on - timedelta(days=1)
+                out["고지후_끝날"] = "납부일" if notice_due >= y2027 else "납부일 전날"
+                months = _civil_months_elapsed(notice_due + timedelta(days=1), last, cap=60)
                 post = u * _x(0.0067) * months
                 out["경과_개월"] = months
         out["고지후분"] = _floor(post)
