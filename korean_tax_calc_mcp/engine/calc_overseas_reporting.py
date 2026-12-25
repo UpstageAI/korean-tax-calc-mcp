@@ -38,7 +38,8 @@ def _due(raw: date, 이름: str, 주의: list) -> dict:
 
 def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list | None = None, trust_value: int = 0,
                                    explanation_notice: date | None = None, explanation_for: str | None = None, unexplained_amount: int = 0,
-                                   request_date: date | None = None, requested_amount: int = 0, allow_empty: bool = False) -> dict:
+                                   request_date: date | None = None, requested_amount: int = 0, allow_empty: bool = False,
+                                   violation_date: date | None = None) -> dict:
     filings = list(dict.fromkeys(filings or []))
     need(fiscal_end is not None or not filings, "filings(신고·제출 기한)를 계산하려면 fiscal_end(과세기간·사업연도 종료일)가 필요")
     need(fiscal_end is None or _FIRST <= fiscal_end <= _LAST, f"fiscal_end — {_FIRST.isoformat()}~{_LAST.isoformat()}에 끝나는 과세기간·사업연도만 지원")
@@ -46,6 +47,10 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     need(filings or explanation_notice or request_date or allow_empty, "filings(대상으로 확인된 신고·제출), explanation_notice, request_date 중 하나는 필요")
     need(all(type(v) is int and v >= 0 for v in (trust_value, unexplained_amount, requested_amount)), "trust_value·unexplained_amount·requested_amount는 0 이상의 정수(원)")
     need(not trust_value or "해외신탁명세" in filings, "trust_value(해외신탁재산 가액)는 filings에 '해외신탁명세'가 있을 때만")
+    need(violation_date is None or "해외신탁명세" in filings, "violation_date(해외신탁명세 위반행위일)는 filings에 '해외신탁명세'가 있을 때만")
+    need(violation_date is None or date(2025, 1, 1) <= violation_date <= _NOTICE_LAST, f"violation_date — 2025-01-01~{_NOTICE_LAST.isoformat()}")
+    need(violation_date is None or violation_date > fiscal_end,
+         f"violation_date({violation_date}) — 과세기간·사업연도 종료일({fiscal_end}) 뒤의 날이어야 함. 명세 제출 기간이 종료일이 속하는 달의 말일부터라(제58조제3항) 그 과세기간 명세를 내지 않거나 거짓으로 낸 위반은 종료일 뒤에 생기는 것으로 봄")
     need((explanation_notice is None) == (explanation_for is None), "explanation_notice(소명 요구를 받은 날)와 explanation_for(해외금융계좌 | 취득자금)는 함께")
     need(explanation_for is None or explanation_for in EXPLANATIONS, f"explanation_for는 {' | '.join(EXPLANATIONS)}")
     need(not unexplained_amount or explanation_notice is not None, "unexplained_amount(소명하지 않은 금액)는 explanation_notice가 있을 때만")
@@ -65,17 +70,38 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
             row = {"자료": f, **_due(DL.month_end_plus(fiscal_end, 6), "제출기한", 주의), "계산": "과세기간·사업연도 종료일이 속하는 달의 말일부터 6개월"}
         if f == "해외신탁명세":
             옛, 새 = _TRUST_CAP[0][1], _TRUST_CAP[1][1]
-            후 = date.fromisoformat(row["기한"]) >= _TRUST_CAP_NEW     # 제출기한이 개정 시행일 이후 — 기한을 넘기는 위반이 시행 뒤에 생김
-            if 후:
-                불이행 += ("(2027.1.1. 시행 개정 한도 10억원 — 제90조 과태료 부과대상 금액에 포함된 해외신탁재산은 제외. 개정 전 한도 1억원. "
-                        "어느 위반부터 개정 한도를 적용하는지는 부칙 적용례를 조문 MCP에서 확인)")
+            요구기한 = DL.roll(request_date + timedelta(days=60))["날짜"] if request_date is not None else None     # 제58조⑥ — 아래 '자료 제출·보완 요구' 칸과 같은 날
+            기한 = date.fromisoformat(row["기한"])
+            제외 = "제90조 과태료 부과대상 금액에 포함된 해외신탁재산은 제외"
+            액 = lambda cap, 이름: f"min(가액 {trust_value:,}원 × 10%, {이름}) = {min(trust_value // 10, cap):,}원"
+            # 법률 제22146호 부칙 제4조: "이 법 시행 전의 위반행위에 대하여 과태료를 부과할 때에는 … 종전의 규정에 따른다" — 2027.1.1. 전의 위반행위는 1억원, 그 뒤는 10억원
+            if violation_date is not None:
+                if violation_date >= _TRUST_CAP_NEW:
+                    불이행 += f"(위반행위일 {violation_date.isoformat()} — 2027.1.1. 이후의 위반행위라 개정 한도 10억원, {제외}. 법률 제22146호 부칙 제4조)"
+                    불이행 += f" — 과태료 최고액 = {액(새, '10억원')}" if trust_value else ""
+                else:
+                    불이행 += f"(위반행위일 {violation_date.isoformat()} — 2027.1.1. 시행 전의 위반행위라 종전 한도 1억원. 법률 제22146호 부칙 제4조)"
+                    불이행 += f" — 과태료 최고액 = {액(옛, '1억원')}" if trust_value else ""
+            elif fiscal_end >= _TRUST_CAP_NEW - timedelta(days=1):     # 종료일이 2026.12.31. 이후 — 그 과세기간 명세의 위반행위는 모두 종료일 뒤, 곧 2027.1.1. 이후
+                불이행 += f"(과세기간·사업연도가 2026.12.31. 이후에 끝나 위반행위가 2027.1.1. 이후 — 개정 한도 10억원, {제외}. 법률 제22146호 부칙 제4조)"
+                불이행 += f" — 과태료 최고액 = {액(새, '10억원')}" if trust_value else ""
+            elif 기한 >= _TRUST_CAP_NEW - timedelta(days=1) or (요구기한 is not None and 요구기한 >= _TRUST_CAP_NEW - timedelta(days=1)):
+                # 제출기한(제58조③) 또는 자료 요구 뒤 60일 기한(제58조⑥ — 제91조④2호 위반)이 2026.12.31. 이후 — 기한을 넘기는 때가 시행일에 걸치거나 그 뒤
+                if 기한 >= _TRUST_CAP_NEW:
+                    까닭 = f"기한({기한.isoformat()})까지 내지 않은 위반은 2027.1.1. 이후지만, 2026년 안에 거짓으로 낸 경우 등은 시행 전 위반행위일 수 있음"
+                elif 기한 == _TRUST_CAP_NEW - timedelta(days=1):
+                    까닭 = "제출기한이 2026.12.31.이라 기한이 지나는 때가 시행일과 맞닿음"
+                else:
+                    까닭 = (f"제출기한({기한.isoformat()})은 시행 전에 지났지만, 자료 제출·보완 요구에 따른 기한({요구기한.isoformat()})이 2026.12.31. 이후라 "
+                          "그 요구가 해외신탁명세에 대한 것이면 그 기한을 넘기는 위반(제91조제4항제2호)은 시행 뒤일 수 있음")
+                불이행 += (f"(2027.1.1. 이후의 위반행위는 개정 한도 10억원({제외}), 그 전의 위반행위는 종전 한도 1억원 — 법률 제22146호 부칙 제4조. "
+                        f"{까닭}. 어느 날을 위반행위일로 볼지는 조문 글자로 정해지지 않아 판정하지 않음 — violation_date(위반행위일)를 넣으면 한 금액으로 계산)")
                 if trust_value:
-                    불이행 += (f" — 과태료 최고액: 개정 한도 기준 min(가액 {trust_value:,}원 × 10%, 10억원) = {min(trust_value // 10, 새):,}원, "
-                            f"개정 전 한도 기준 min(가액 × 10%, 1억원) = {min(trust_value // 10, 옛):,}원")
+                    불이행 += f" — 과태료 최고액: 위반행위가 2027.1.1. 이후면 {액(새, '10억원')}, 그 전이면 {액(옛, '1억원')}"
             else:
-                불이행 += "(1억원 한도 — 2027.1.1. 이후 위반분은 개정 한도 10억원 적용 여부를 조문 MCP에서 확인)"
+                불이행 += "(1억원 한도 — 제출기한이 2027.1.1. 시행 전에 지남. 2027.1.1. 이후에 한 위반행위라면 개정 한도 10억원이니 violation_date를 넣어 계산. 법률 제22146호 부칙 제4조)"
                 if trust_value:
-                    불이행 += f" — 과태료 최고액 = min(가액 {trust_value:,}원 × 10%, 1억원) = {min(trust_value // 10, 옛):,}원"
+                    불이행 += f" — 과태료 최고액 = {액(옛, '1억원')}"
         rows.append(row | {"과태료": 불이행, "근거": 근거})
     if rows:
         out["신고·제출 기한"] = rows
