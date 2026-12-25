@@ -82,3 +82,18 @@ def test_foreign_liquidation_2027():
     r = call("foreign_subsidiary_liquidation", a)
     assert r["결과"]["청산손실"] == 300 * M and r["결과"]["손금_귀속"]["사업연도_종료일"] == "2027-12-31" and "대조" in r
     assert "error" in call("foreign_subsidiary_liquidation", {**a, "completed_on": "2028-05-20"})
+
+
+@pytest.mark.parametrize("kw, hint", [
+    ({"on_market": "false"}, "on_market"), ({"on_market": True, "shareholder_type": "조합"}, "조합"),
+    ({"on_market": True, "cash_received": -1}, "cash_received"), ({"on_market": True, "cancelled_shares": 0}, "cancelled_shares"),
+    ({"on_market": False, "cancelled_shares": 1.5}, "cancelled_shares"), ({"on_market": False, "cancelled_shares": "천주"}, "cancelled_shares"),
+    ({"on_market": True, "acquisitions": [{"date": "2020-03-02", "shares": -5, "kind": "유상취득", "unit_cost": 1}]}, "shares"),
+])
+def test_treasury_stock_inputs_are_checked_without_schema(kw, hint):
+    # 입력 형식 검사를 거치지 않고 함수로 바로 불러도 잘못된 값은 계산하지 않는다
+    from korean_tax_calc_mcp.server import deemed_dividend_capital_reduction as tool
+    a = {"shareholder_type": "법인", "event": "자기주식취득", "resolution_date": "2027-03-02", "cash_received": 30 * M, "cancelled_shares": 1000,
+         "acquisitions": [{"date": "2020-03-02", "shares": 2000, "kind": "유상취득", "unit_cost": 10_000}]}
+    r = tool(**{**a, **kw})
+    assert "error" in r and hint in dumps(r), r

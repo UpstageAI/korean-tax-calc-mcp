@@ -9250,7 +9250,7 @@ def main():
 def deemed_dividend_capital_reduction(
     shareholder_type: Annotated[Literal["법인", "개인"], Field(description="주주 구분 — 법인세법 제16조·영 제14조(법인) / 소득세법 제17조·영 제27조(개인)")],
     event: Annotated[Literal["감자", "주식소각", "퇴사·탈퇴", "해산", "자기주식취득"], Field(description="사유 — 감자(유상감자)·주식소각은 일부 소멸 가능, 퇴사·탈퇴·해산은 보유 주식 전부 소멸. 자기주식취득 = 2027.1.1. 이후 발행법인이 자기주식을 사들여 주주가 대가를 받은 경우(on_market 필수)")],
-    resolution_date: Annotated[str, Field(description="감자·소각 결의일(퇴사·탈퇴는 그 날, 해산은 잔여재산가액 확정일), YYYY-MM-DD. 단기소각 2년 기간의 기준")],
+    resolution_date: Annotated[str, Field(description="감자·소각 결의일(퇴사·탈퇴는 그 날, 해산은 잔여재산가액 확정일, 자기주식취득은 발행법인이 주식을 취득한 날 — 결의일이 아님), YYYY-MM-DD. 단기소각 2년 기간의 기준")],
     acquisitions: Annotated[list, Field(description="주식 취득·처분 이력 [{date:'YYYY-MM-DD', shares, kind:'유상취득'|'무상주_과세'|'무상주_비과세'|'처분', unit_cost?(유상취득 1주당 취득가액), source?(무상주_비과세 재원: 주식발행초과금·자본준비금·재평가적립금)}] — 무상주 date는 자본전입 결의일")],
     cash_received: Annotated[int, Field(description="받은 금전(원)", ge=0)],
     property_value: Annotated[int, Field(description="받은 금전 외 재산의 가액(원) — 취득 당시 시가(주식이면 영 제14조제1항·소득세법 시행령 제27조제1항 평가액). 없으면 0", ge=0)] = 0,
@@ -9263,7 +9263,7 @@ def deemed_dividend_capital_reduction(
     입력:
       shareholder_type — '법인' | '개인'.
       event — '감자' | '주식소각' | '퇴사·탈퇴' | '해산' | '자기주식취득'(2027.1.1. 이후 취득분, 증권시장을 통한 취득인지 → on_market).
-      resolution_date — 결의일 등(YYYY-MM-DD).
+      resolution_date — 결의일 등(YYYY-MM-DD). 자기주식취득은 취득일(2027.1.1. 전후를 이날로 가름).
       acquisitions — [{date, shares, kind, unit_cost?, source?}]: 유상취득은 unit_cost, 무상주_과세는 액면가액, 무상주_비과세는 0. 처분은 보유 감소.
       cash_received — 받은 금전(원). property_value — 금전 외 재산 시가(원).
       cancelled_shares — 소멸 주식 수(퇴사·탈퇴·해산은 생략 시 전부).
@@ -9300,8 +9300,6 @@ def deemed_dividend_capital_reduction(
         _e = _treasury_acquisition_error(res_dt, on_market)
         if _e:
             return _e
-        if on_market:
-            return _treasury_on_market_result(shareholder_type)
         사유별근거 = {**사유별근거, event: {"법인": "법인세법 제16조제1항제1호의2(법률 제22148호 부칙 제2조: 2027.1.1. 이후 취득분).",
                                     "개인": "소득세법 제17조제2항제1호의2(법률 제22151호: 2027.1.1. 이후 취득분)."}}
     if event not in 사유별근거:
@@ -9346,8 +9344,11 @@ def deemed_dividend_capital_reduction(
 
     # ── cancelled_shares 검증 ──
     short_term_event = event in 단기소각_적용사유
-    if event == "자기주식취득" and (cancelled_shares is None or cancelled_shares <= 0):
+    treasury_on_market = event == "자기주식취득" and on_market is True
+    if event == "자기주식취득" and not (treasury_on_market and cancelled_shares is None) and (type(cancelled_shares) is not int or cancelled_shares <= 0):
         problems.append("자기주식취득은 cancelled_shares(발행법인에 넘긴 주식 수, 양수 정수) 필수")
+    if event == "자기주식취득":
+        problems += [f"{name}={v!r} — 0 이상의 정수(원)" for name, v in (("cash_received", cash_received), ("property_value", property_value)) if type(v) is not int or v < 0]
     if short_term_event and (cancelled_shares is None or not isinstance(cancelled_shares, int) or cancelled_shares <= 0):
         problems.append(f"{event}은(는) cancelled_shares(소멸 주식 수, 양수 정수) 필수")
 
@@ -9359,6 +9360,9 @@ def deemed_dividend_capital_reduction(
                 "필요 입력": _capital_reduction_필요입력(has_taxable_bonus, short_term_event, problems, event, has_missing_unit_cost),
                 "허용값": {"kind": {"유상취득": "주식 유상 매입", "무상주_과세": "과세 무상주(액면가)", "무상주_비과세": "비과세 무상주(취득가액 0)", "처분": "보유 주식 처분"},
                            "단기소각_재원": {"주식발행초과금": "주식발행초과금 전입", "자본준비금": "자본준비금 전입", "재평가적립금": "재평가적립금 전입"}}}
+
+    if treasury_on_market:
+        return _treasury_on_market_result(shareholder_type)
 
     # ── cutoff 계산 + short_term_event 판정 ──
     cutoff = date(res_dt.year - 단기소각_기간_년, res_dt.month, res_dt.day)
@@ -9642,9 +9646,9 @@ def _treasury_acquisition_error(acquired: date, on_market):
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"event='자기주식취득' — 자기주식 취득에 따른 의제배당은 2027.1.1. 이후 취득분부터(법률 제22148호 부칙 제2조). {acquired.isoformat()} 취득분은 종전 규정: "
                        "소각 목적이면 '주식소각'으로, 그 밖의 매매이면 주식 양도로 판단"]}
-    if on_market is None:
+    if not isinstance(on_market, bool):
         return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["on_market 필요 — 증권시장·다자간매매체결회사를 통한 취득은 의제배당으로 보지 않음(법인세법 제16조제1항제1호의2 단서, 소득세법 제17조제2항제1호의2가목)"],
+                "문제": ["on_market 필요(true 또는 false) — 증권시장·다자간매매체결회사를 통한 취득은 의제배당으로 보지 않음(법인세법 제16조제1항제1호의2 단서, 소득세법 제17조제2항제1호의2가목)"],
                 "필요 입력": ["on_market — true(증권시장·다자간매매체결회사) | false(장외에서 직접 취득)"]}
     return None
 
