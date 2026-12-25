@@ -57,7 +57,8 @@ def test_withholding_and_subject_and_event_notes():
     assert any(p["항목"] == "사유 발생 시점" for p in ev["판단"])
     fine = R(kind="후발적", due_date="2025-03-31", event_date="2025-06-01")
     assert not any(p["항목"] == "사유 발생 시점" for p in fine["판단"])
-    assert "2023.1.1. 이후 결정이 확정" in str(fine["판단"])
+    assert "2023.1.1. 이후 결정이 확정" in str(fine["판단"]) and "종전 제4호" in str(fine["판단"])
+    assert any("세목(tax)을 넣지 않음" in x for x in fine["주의"]) and not any("세목(tax)을 넣지 않음" in x for x in w["주의"])
 
 
 def test_2027_dates_carry_amendment_note():

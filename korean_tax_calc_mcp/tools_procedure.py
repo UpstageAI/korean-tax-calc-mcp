@@ -617,7 +617,7 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
                     _e = DL.roll(ev + timedelta(days=90))["날짜"]            # 2024년까지 안 날은 90일
                     if min(_e, _cap) < _D2023:
                         raise ValueError(f"event_date={event_date} — 통지받은 날부터 90일({min(_e, _cap).isoformat()})이 2023.1.1. 전에 끝남. 종합부동산세를 부과·고지받은 자의 경정청구"
-                                         "(국세기본법 제45조의2제6항)는 2023.1.1. 시행이라 그 전에 끝나는 기한은 내지 않음(법률 제19189호 부칙 제1조·제5조제3항). "
+                                         "(국세기본법 제45조의2제6항)는 2023.1.1. 시행(법률 제19189호 부칙 제1조)이라 그 전에 끝나는 기한은 이 도구가 내지 않음(휴일로 미룬 기한 기준). "
                                          "2023.1.1. 뒤 제6항에 따라 청구할 수 있는지는 조문 MCP에서 확인. 신고한 경우면 holding_tax_filed=true")
                 if _cap < ev:
                     raise ValueError(f"event_date={event_date} — 통지를 받은 날이 법정신고기한 후 5년({_cap.isoformat()})보다 뒤. 증가된 세액의 경정청구는 "
@@ -680,7 +680,8 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
             판단.append({"항목": "통상 경정청구", "결론": f"제1항 사유(신고한 세액이 과다 등)라면 통상 기한 {DL.fmt(ordinary['기한']['날짜'])}까지도 청구 가능 — 둘 중 늦은 날까지",
                        "근거": "국세기본법 제45조의2제1항·제2항"})
         판단.append({"항목": "후발적 사유", "결론": "판결 등으로 다른 것으로 확정, 귀속 변경 결정, 상호합의, 연동 세목·과세기간 증액, 시행령 제25조의2 사유 — 해당 여부는 사실관계로 판단(도구는 기한만 계산). "
-                           "심사청구·심판청구·감사원 심사청구 결정으로 확정된 경우(제1호)는 2023.1.1. 이후 결정이 확정되는 분부터, 연동된 다른 세목·과세기간(제4호)은 2023.1.1. 이후 결정·경정되는 분부터",
+                           "심사청구·심판청구·감사원 심사청구 결정으로 확정된 경우(제1호)는 2023.1.1. 이후 결정이 확정되는 분부터, 제4호의 2022.12.31. 개정규정은 2023.1.1. 이후 결정·경정되는 분부터 — "
+                           "그 전에 결정·경정된 분은 종전 제4호(종전 문언은 조문 MCP에서 확인)",
                    "근거": "국세기본법 제45조의2제2항 각 호, 시행령 제25조의2, 법률 제19189호 부칙 제5조제1항·제2항"})
         if due_raw is not None and ev <= da:
             _뒤 = "납부기한" if (tax == "원천징수" or (tax == _CPT and not holding_tax_filed)) else "법정신고기한"
@@ -744,6 +745,8 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
     if kind == "통상" and not carryforward_credit and tax in ("", "법인세", "소득세") and end["날짜"] < _CARRY_END:
         주의.append("이월하여 공제받는 세액공제액(조세특례제한법 제144조제1항, 법인세법·소득세법 제57조제2항 본문)의 경정청구였다면 5년이 지났어도 2025.12.31.까지 청구할 수 있었음"
                   "(법률 제20611호 부칙 제6조제3항) — carryforward_credit=true로 다시 계산")
+    if not tax:
+        주의.append("세목(tax)을 넣지 않음 — 원천징수분·종합부동산세면 tax를 함께 넣어야 청구 요건과 부칙 적용 시기(제45조의2제5항·제6항)를 봄")
     _날짜들 = [d for d in (end["날짜"], ev, due_raw) if d is not None]
     if any(d.year >= 2027 for d in _날짜들):
         주의.append("2027년 이후 날짜가 걸림 — 2027.1.1. 시행 국세기본법 개정(법률 제22143호)에서 제45조의2·제5조가 바뀌었는지는 대조하지 못함. 2027년분은 개정 여부를 조문 MCP에서 확인")
