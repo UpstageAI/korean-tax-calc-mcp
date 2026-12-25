@@ -95,7 +95,9 @@ def test_no_eligibility_judgment_and_inputs():
         assert "error" in ov(**bad), bad
     # 2025.1.1. 전에 개시했을 수 있는 과세기간·사업연도에는 개정규정 시행일 알림(부칙 제19928호 제1조·제3조)
     note = lambda fe: "부칙 제1조" in dumps(ov(fiscal_end=fe, filings=["해외신탁명세"])["주의"])
-    assert note("2025-03-31") and note("2024-12-31") and note("2025-12-30") and not note("2025-12-31")
+    assert note("2025-03-31") and note("2025-12-30") and not note("2025-12-31")
+    assert "error" in ov(fiscal_end="2024-12-31", filings=["해외신탁명세"])     # 2025.1.1. 전에 끝난 과세기간은 부칙 제3조 적용례(2025.1.1. 이후 개시) 밖 — 값을 내지 않음
+    assert "부칙 제1조" in dumps(ov(fiscal_end="2024-12-31", filings=["해외부동산등명세"])["주의"])
     assert "부칙 제3조의 적용례" in dumps(ov(fiscal_end="2025-12-31", filings=["해외신탁명세"])["주의"])
     assert "부칙" not in dumps(ov(fiscal_end="2024-12-31", filings=["해외금융계좌 신고"])["주의"])  # 계좌 신고만이면 제58조 개정 알림 없음
     assert "1억원) = 100,000,000원" in dumps(ov(fiscal_end="2025-12-31", filings=["해외신탁명세"], trust_value=1_000_000_010))
