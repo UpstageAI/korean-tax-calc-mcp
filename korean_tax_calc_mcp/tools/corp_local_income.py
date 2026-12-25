@@ -22,23 +22,26 @@ def corporate_local_income_tax(
     tax_base: Annotated[Won, Field(description="법인세 과세표준(원) — 법인세법 제13조에 따라 계산한 금액")],
     fiscal_start: Annotated[CalendarDate, Field(description="사업연도 개시일(YYYY-MM-DD) — 세율표를 고르는 기준. 2023-01-01~2027-12-31")],
     fiscal_end: Annotated[CalendarDate, Field(description="사업연도 종료일(YYYY-MM-DD) — 신고기한의 기준")],
-    months: Annotated[StrictInt, Field(ge=1, le=12, description="사업연도 월수(1년 미만이면 그 월수, 기본 12)")] = 12,
+    months: Annotated[StrictInt, Field(ge=1, le=12, description="사업연도 월수(기본 12) — 1년 미만 사업연도면 그 월수를 꼭 넣음. 사업연도 기간과 맞지 않으면 오류")] = 12,
     small_sincere: Annotated[StrictBool, Field(description="법인세법 제60조의2제1항제1호에 해당하는 내국법인(성실신고확인 대상 소규모 법인)의 세율표를 쓸지 — 요건은 조문 MCP에서 확인")] = False,
-    foreign_tax: Annotated[Won, Field(description="법인세법 제57조 외국납부세액공제를 받는 외국법인세액(원) — 과세표준에서 차감")] = 0,
+    foreign_tax: Annotated[Won, Field(description="법인세법 제57조 외국납부세액공제를 받는 해당 사업연도 외국법인세액(원) — 과세표준에서 차감. 이월분·손금산입분·간접투자회사등 공제액은 이 도구가 계산하지 않음")] = 0,
     credits: Annotated[Won, Field(description="지방세 법령에 따른 공제·감면세액(원)")] = 0,
     withheld: Annotated[Won, Field(description="특별징수된 법인지방소득세(원)")] = 0,
     sincere_filing: Annotated[StrictBool, Field(description="성실신고확인서를 제출하는지(신고기한 5개월)")] = False,
-    sites: Annotated[list[Site] | None, Field(description="둘 이상의 지방자치단체에 사업장이 있으면 [{name, employees, floor_area}] — 안분율과 사업장별 세액")] = None,
+    sites: Annotated[list[Site] | None, Field(description="둘 이상의 지방자치단체에 사업장이 있으면 [{name, employees, floor_area}] — 안분율과 사업장별 세액. 같은 특별시·광역시 안의 구는 한 곳으로 합쳐 넣음")] = None,
+    occasional: Annotated[Won, Field(description="해당 사업연도의 수시부과세액(원, 지방세법 제103조의26)")] = 0,
+    preliminary: Annotated[Won, Field(description="해당 사업연도의 예정신고납부세액(원, 지방세법 제103조의32제5항)")] = 0,
+    no_withheld_credit: Annotated[StrictBool, Field(description="조세특례제한법 제104조의10제1항제1호의 과세표준 계산 특례를 적용받아 특별징수세액을 공제하지 않는 경우인지 — 요건은 조문 MCP에서 확인")] = False,
 ) -> dict:
     """Korean corporate local income tax on a fiscal year's income, with apportionment among municipalities and the filing due date (법인지방소득세).
     언제: 법인세 과세표준이 정해진 뒤 법인지방소득세 산출세액, 여러 시·군·구 사업장별 안분, 신고·납부기한이 필요할 때.
     입력: 법인세 과세표준 → tax_base, 사업연도 → fiscal_start·fiscal_end, 사업장별 종업원 수·건축물 연면적 → sites([{name, employees, floor_area}]).
     결과: 과세표준, 산출세액(구간별 계산식), 납부할 세액, 사업장별 안분율·세액, 신고·납부기한(사업연도 종료월 말일부터 4개월, 휴일이면 다음 날), 분할납부.
     예: 2026.1.1. 개시, 과세표준 5억원 → 2억 × 1% + 3억 × 2% = 800만원. 2025.1.1. 개시분은 0.9%·1.9%로 750만원. 종업원 60:40·연면적 1000:3000 → 안분율 42.5%:57.5%.
-    세율표는 사업연도 개시일로 고른다(2023·2025·2026년 개시분). 조례 세율·토지등 양도소득·감면은 반영하지 않는다. 법인세는 corporate_tax, 가산세는 local_tax_penalty."""
+    세율표는 사업연도 개시일로 고른다(2023·2025·2026년 개시분). 내국법인의 각 사업연도 소득만 — 연결·청산·외국법인·동업기업은 다루지 않는다. 조례 세율·토지등 양도소득·감면은 반영하지 않는다. 법인세는 corporate_tax, 가산세는 local_tax_penalty."""
     try:
         return _c.corporate_local_income_tax(tax_base, fiscal_start, fiscal_end, months, small_sincere, foreign_tax, credits, withheld, sincere_filing,
-                                             [{"이름": s.name, "종업원수": s.employees, "연면적": s.floor_area} for s in sites] if sites else None)
+                                             [{"이름": s.name, "종업원수": s.employees, "연면적": s.floor_area} for s in sites] if sites else None, occasional, preliminary, no_withheld_credit)
     except ValueError as exc:
         return {"error": str(exc)}
 
@@ -48,13 +51,15 @@ def resident_tax_business(
     year: Annotated[StrictInt | None, Field(description="사업소분: 과세연도(2021~2027)")] = None,
     owner: Annotated[Literal["개인", "법인"] | None, Field(description="사업소분: 사업주 구분")] = None,
     area: Annotated[float | None, Field(ge=0, description="사업소분: 사업소 연면적(㎡)")] = None,
-    capital: Annotated[Won, Field(description="사업소분(법인): 자본금액 또는 출자금액(원)")] = 0,
+    capital: Annotated[Won | None, Field(description="사업소분(법인): 자본금액 또는 출자금액(원) — 법인은 꼭 넣음. 자본금·출자금이 없는 그 밖의 법인은 0")] = None,
     polluter: Annotated[StrictBool, Field(description="사업소분: 대통령령으로 정하는 오염물질 배출 사업소인지(㎡당 500원)")] = False,
     big_city: Annotated[StrictBool, Field(description="사업소분: 인구 50만 이상 시인지(지방교육세 25%)")] = False,
     pay_month: Annotated[str | None, Field(description="종업원분: 급여를 지급한 달 YYYY-MM(2025-01~2027-12)")] = None,
     payroll: Annotated[Won | None, Field(description="종업원분: 그 달 종업원 급여총액(원)")] = None,
     avg_monthly_payroll: Annotated[Won | None, Field(description="종업원분: 그 달을 포함한 최근 12개월 급여총액의 월평균(원) — 면세점 판정")] = None,
-    deduction: Annotated[Won, Field(description="종업원분: 중소기업 고용지원 공제액(원, 지방세법 제84조의5)")] = 0,
+    deduction: Annotated[Won, Field(description="종업원분: 중소기업 고용지원 공제액을 직접 넣을 때(원, 지방세법 제84조의5제2항 등) — employees도 필요, prior_avg_employees와 함께 쓰지 않음")] = 0,
+    employees: Annotated[StrictInt | None, Field(description="종업원분: 해당 월의 종업원 수(중소기업 고용지원 공제를 볼 때) — 50명을 초과하는 달만 공제")] = None,
+    prior_avg_employees: Annotated[float | None, Field(description="종업원분: 직전 연도의 월평균 종업원 수 — 넣으면 제84조의5제1항 공제액을 계산(50명 이하면 50명으로 간주). 중소기업 여부는 조문 MCP에서 확인")] = None,
 ) -> dict:
     """Korean resident tax for businesses: the annual business-site levy and the monthly payroll levy (주민세 사업소분·종업원분).
     언제: 사업소를 둔 사업주가 매년 8월 내는 주민세 사업소분, 매월 급여에 대해 내는 종업원분의 세액과 기한이 필요할 때.
@@ -69,7 +74,7 @@ def resident_tax_business(
             return _c.resident_tax_site(year, owner, area, capital, polluter, big_city)
         if pay_month is None or payroll is None or avg_monthly_payroll is None:
             return {"error": "종업원분은 pay_month, payroll, avg_monthly_payroll이 필요"}
-        return _c.resident_tax_employee(pay_month, payroll, avg_monthly_payroll, deduction)
+        return _c.resident_tax_employee(pay_month, payroll, avg_monthly_payroll, deduction, employees, prior_avg_employees)
     except ValueError as exc:
         return {"error": str(exc)}
 
