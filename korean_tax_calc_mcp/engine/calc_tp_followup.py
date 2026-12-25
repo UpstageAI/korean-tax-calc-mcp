@@ -105,7 +105,7 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
 
     if exclusion and returned and return_date is not None:
         need(return_date <= start_date, f"return_date(반환일) {return_date.isoformat()}이 {'신고한 날' if basis == '신고' else '결정·경정한 날'} {start_date.isoformat()}보다 늦음 — 임시유보를 하지 않는 경우 "
-             "그때까지 반환이 확인되지 않은 금액을 바로 처분하므로(시행령 제25조제1항) 그 뒤의 반환은 returned에 넣지 않음. 임시유보 처분을 한 뒤에 처분 요청서를 내거나 폐업한 경우(제25조제2항)는 이 도구가 다루지 않음. "이전소득금액통지서를 받은 날부터 90일 안에 반환 확인서를 내면 처분이 없었던 것으로 봄(제25조제5항)")
+             "그때까지 반환이 확인되지 않은 금액을 바로 처분하므로(시행령 제25조제1항) 그 뒤의 반환은 returned에 넣지 않음. 임시유보 처분을 한 뒤에 처분 요청서를 내거나 폐업한 경우(제25조제2항)는 이 도구가 다루지 않음. 이전소득금액통지서를 받은 날부터 90일 안에 반환 확인서를 내면 처분이 없었던 것으로 봄(제25조제5항)")
     if returned and return_date is not None and 확인서 is not None:
         need(return_date <= date.fromisoformat(확인서["기한"]), f"return_date(반환일) {return_date.isoformat()}이 반환 확인서 제출기한 {확인서['기한']}보다 늦음 — 기한 안에 반환이자를 더해 반환하고 확인서를 내야 반환으로 확인됨(시행령 제22조제1항). "
              "기한 뒤의 반환은 returned에 넣지 않음")
