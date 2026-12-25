@@ -235,7 +235,7 @@ def late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on, tax_it
         _고침 = lambda m: m.replace("개정규정으로 보면", "적용 제외·중복 배제 전 금액으로는 개정규정으로 보면")
         if "주의" in out:
             out["주의"] = _고침(out["주의"]) if isinstance(out["주의"], str) else [_고침(m) for m in out["주의"]]
-    가정.append("소득세·법인세·부가가치세를 과세기간을 잘못 적용해 신고납부한 경우(제6항, 부정행위 무신고·과소신고 제외)는 실제 신고납부한 날에 그 금액 범위에서 자진납부한 것으로 봄 — "
+    가정.append("소득세·법인세·부가가치세를 과세기간을 잘못 적용해 신고납부한 경우(제6항, 부정행위로 무신고하거나 과소신고·초과신고한 경우 제외)는 실제 신고납부한 날에 그 금액 범위에서 자진납부한 것으로 봄 — "
               "그 경우 until에 실제 신고납부일을 넣고 notice=false")
     가정.append("「인지세법」 제8조제1항에 따른 인지세가 아니라고 보고 계산 — 인지세면 tax_item='인지세'(제9항으로 따로 정함)")
     out["가정"] = 가정
