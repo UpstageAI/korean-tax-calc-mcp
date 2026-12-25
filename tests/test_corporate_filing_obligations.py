@@ -18,7 +18,7 @@ def test_f1_2024_subsidiary_triggers_external_adjustment_not_audit():
     assert g["외부세무조정"]["대상"] is True and any("7호" in s for s in g["외부세무조정"]["사유"])
     assert g["국제거래명세서"] is True and g["요약손익계산서"] is True and g["정상가격산출방법신고서"] is False
     assert g["국제거래정보통합보고서"] is False
-    assert g["해외직접투자명세"] == {"대상": True, "기한": "2025-06-30"}
+    assert g["해외직접투자명세"] == {"대상": True, "기한": "2025-06-30", "기한(이월 전)": "2025-06-30"}
     assert "제97조의2" in r["근거"] and "제36조" in r["근거"]
 
 

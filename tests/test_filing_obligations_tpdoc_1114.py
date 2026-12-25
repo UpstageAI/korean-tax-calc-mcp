@@ -42,7 +42,7 @@ def test_2019_unverified_and_2018_additional():
     assert "갈음 규정 없음" in J(fo(2019, **BIG))["통합·개별기업보고서 제출자"]
     r = fo(2018, **BIG)
     assert "추가로 제출" in J(r)["통합·개별기업보고서 제출자"] and r["결과"]["국제거래명세서"] is True
-    assert r["결과"]["제출기한"].startswith("2019-03-31")
+    assert r["결과"]["제출기한"].startswith("2019-04-01") and r["결과"]["제출기한(이월 전)"] == "2019-03-31"   # 3.31.은 일요일(국세기본법 제5조제1항)
 
 
 def test_deadline_small_filer():

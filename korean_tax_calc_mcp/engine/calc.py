@@ -13,8 +13,8 @@ def won(x):
     return round_won(x)
 
 
-def corp_tax(base, year=2025):
-    """법인세 산출세액(calc_cit.YEAR[year]['세율'] 경유). year=2025가 기본."""
+def corp_tax(base, year):
+    """법인세 산출세액(calc_cit.YEAR[year]["세율"] 경유). 기본 연도 없음 — 호출하는 쪽이 사업연도를 넘긴다."""
     from .calc_cit import YEAR as CIT_YEAR
     tiers = CIT_YEAR[year]["세율"]
     tax, prev = 0, 0
