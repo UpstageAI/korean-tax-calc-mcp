@@ -69,7 +69,17 @@ def test_income_tax_death_and_departure():
     prev = claim(tax="소득세", special="사망", tax_base_date="2024-03-10", year=2023)   # 1.1.~5.31. 사망 — 직전 과세기간도 같은 기한
     assert due_and_end(prev)[0] == "2024-09-30" and prev["결과"]["납세의무 성립일"]["날짜"] == "2023-12-31"
     assert prev["결과"]["법정신고기한"]["근거"] == "소득세법 제74조제2항"
-    assert "1.1.~5.31." in claim(tax="소득세", special="사망", tax_base_date="2024-07-10", year=2023)["error"]
+    # 직전 과세기간의 6개월 기한은 확정신고를 하지 않고 사망한 때만(제74조제2항) — 이미 신고했으면 5.31.이라는 것을 알린다
+    assert "확정신고를 하지 않고" in dumps(prev["판단"]) and "special 없이" in dumps(prev["판단"])
+    assert "직전 과세기간분" not in dumps(r["판단"])
+    # 경계: 5.31. 사망은 직전 과세기간 특례 대상, 6.1.은 아님
+    assert due_and_end(claim(tax="소득세", special="사망", tax_base_date="2024-05-31", year=2023))[0] == "2024-11-30"
+    assert "1.1.~5.31." in dumps(claim(tax="소득세", special="사망", tax_base_date="2024-06-01", year=2023))
+    assert "1.1.~5.31." in dumps(claim(tax="소득세", special="사망", tax_base_date="2024-07-10", year=2023))
+    # 출국: 직전 과세기간분도 출국일 전날(제74조제5항)
+    dep_prev = claim(tax="소득세", special="출국", tax_base_date="2024-03-10", year=2023)
+    assert due_and_end(dep_prev)[0] == "2024-03-09" and dep_prev["결과"]["법정신고기한"]["근거"] == "소득세법 제74조제5항"
+    assert dep_prev["결과"]["납세의무 성립일"]["날짜"] == "2023-12-31"
     r = claim(tax="소득세", special="출국", tax_base_date="2024-09-10")
     assert due_and_end(r) == ("2024-09-09", "2024-09-09", "2029-09-10") and r["결과"]["법정신고기한"]["근거"] == "소득세법 제74조제4항"
     assert "error" in claim(tax="소득세", special="출국")
@@ -94,3 +104,17 @@ def test_consolidated_corporate_group_four_months():
 ])
 def test_accrual_date_is_reported_when_tax_and_period_are_known(args, accrual):
     assert claim(**args)["결과"]["납세의무 성립일"]["날짜"] == accrual
+
+
+def test_closure_due_date_on_holiday_and_inputs_that_are_ignored_or_refused():
+    # 2026년 11월 폐업 → 12.25.(금, 기독탄신일) → 12.28.(월), 5년 뒤 2031-12-28은 공휴일표 밖(일요일은 넘김)
+    r = claim(tax="부가가치세", closed_on="2026-11-10")
+    assert due_and_end(r)[:2] == ("2026-12-25", "2026-12-28")
+    # 신고기한을 직접 넣으면 새 인자는 쓰지 않는다
+    assert due_and_end(claim(due_date="2021-05-31", tax="부가가치세", closed_on="2024-08-17", vat_type="간이")) == ("2021-05-31", "2021-05-31", "2026-06-01")
+    # 후발적 경정청구에는 성립일 칸이 없다(안 날부터 3개월)
+    late = claim(kind="후발적", event_date="2024-03-10")
+    assert "error" not in late and "납세의무 성립일" not in late["결과"]
+    # 양도소득세·예정신고기간분 안내
+    assert "토지거래허가" in dumps(claim(tax="양도소득세", year=2024)["주의"])
+    assert "예정고지" in dumps(claim(tax="부가가치세", vat_type="예정", period="2024-1")["주의"])

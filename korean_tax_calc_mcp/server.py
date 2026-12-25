@@ -2342,8 +2342,9 @@ def _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sinc
             if year is not None and year not in (b.year, b.year - 1):
                 raise ValueError(f"year={year} — {special}한 해({b.year}) 또는 그 직전 과세기간({b.year - 1})만 이 특례 기한을 씀(소득세법 제74조)")
             if year == b.year - 1 and (b.month, b.day) > (5, 31):
-                raise ValueError(f"year={year} — 직전 과세기간에 특례 기한을 쓰는 것은 1.1.~5.31. 사이에 {special}한 경우만(소득세법 제74조제{'2' if special == '사망' else '5'}항). "
-                                 f"{b.isoformat()}이면 직전 과세기간은 5.31.이 기한이라 special 없이 year만 넣음")
+                raise ValueError(f"year={year} — 직전 과세기간에 특례 기한을 쓰는 것은 1.1.~5.31. 사이에 {special}한 경우만"
+                                 + ("이고, 사망은 그 과세기간 확정신고를 하지 않고 사망한 때만" if special == "사망" else "")
+                                 + f"(소득세법 제74조제{'2' if special == '사망' else '5'}항). {b.isoformat()}이면 직전 과세기간은 5.31.이 기한이라 special 없이 year만 넣음")
             귀속 = year or b.year
             끝 = b if 귀속 == b.year else date(귀속, 12, 31)   # 사망·출국한 해의 과세기간은 그날까지(소득세법 제5조제2항·제3항)
             if special == "사망":
@@ -2444,10 +2445,10 @@ def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액
                                                             "증액경정 = 결정·경정으로 증가된 세액, 처분이 있음을 안 날(통지를 받은 날)부터 3개월(2024년까지 안 날은 90일, 제1항 단서)")] = "통상",
                           tax: Annotated[Literal["", "법인세", "소득세", "양도소득세", "부가가치세", "상속세", "증여세", "원천징수", "종합부동산세"], Field(description="세목 — 법정신고기한을 직접 주지 않을 때 기간으로 계산(법인세·소득세·양도소득세·부가가치세·상속세·증여세·원천징수·종합부동산세). 양도소득세는 예정신고만 했어도 확정신고기한(다음 해 5.31.) 기준")] = "",
                           due_date: Annotated[str, Field(description="법정신고기한(YYYY-MM-DD, 법령상 날짜 — 토·일·공휴일이면 도구가 다음 날로 미룸). 원천징수는 납부기한, 종합부동산세는 납부기한. 주면 tax·year 등보다 우선")] = "",
-                          year: Annotated[int | None, Field(description="법인세: 12월 결산 사업연도 / 소득세: 귀속연도 / 원천징수: 연말정산 귀속연도 / 종합부동산세: 과세연도", ge=2010, le=2030)] = None,
+                          year: Annotated[int | None, Field(description="법인세: 12월 결산 사업연도 / 소득세: 귀속연도(사망·출국 특례에서 직전 과세기간분이면 그 연도) / 양도소득세: 양도한 연도(토지거래허가 대상은 허가일이 속하는 연도) / 원천징수: 연말정산 귀속연도 / 종합부동산세: 과세연도", ge=2010, le=2030)] = None,
                           fiscal_year_end: Annotated[str, Field(description="법인세 사업연도 종료일(YYYY-MM-DD) — 12월 결산이 아니면")] = "",
-                          period: Annotated[str, Field(description="부가가치세 과세기간 'YYYY-1' 또는 'YYYY-2'(확정신고 기준)")] = "",
-                          tax_base_date: Annotated[str, Field(description="상속세: 상속개시일 / 증여세: 증여받은 날(YYYY-MM-DD)")] = "",
+                          period: Annotated[str, Field(description="부가가치세 과세기간 'YYYY-1' 또는 'YYYY-2'(확정신고 기준, vat_type='예정'이면 그 기의 예정신고기간). 간이과세자(vat_type='간이')는 'YYYY'")] = "",
+                          tax_base_date: Annotated[str, Field(description="상속세: 상속개시일 / 증여세: 증여받은 날 / 소득세 special='사망': 사망일(상속개시일), special='출국': 출국일(YYYY-MM-DD)")] = "",
                           event_date: Annotated[str, Field(description="후발적: 사유가 발생한 것을 안 날(판결 확정을 안 날 등) / 증액경정: 처분이 있음을 안 날(통지를 받은 날). YYYY-MM-DD")] = "",
                           sincere_filing: Annotated[bool, Field(description="성실신고확인서 제출(법인세 4개월, 소득세 6월 30일)")] = False,
                           abroad: Annotated[bool, Field(description="상속세: 피상속인이나 상속인이 외국에 주소(신고기한 9개월)")] = False,
