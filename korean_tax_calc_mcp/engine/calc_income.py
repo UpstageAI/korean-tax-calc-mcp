@@ -353,7 +353,7 @@ WL_AMEND_DATE = "2026-07-01"   # 법률 제21212호(2025.12.23.) 제47조의5 �
 WL_2027_DATE = "2027-01-01"
 
 
-def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=None, dunning_fee=0, notice_amount=None, pre2020=False):
+def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=None, dunning_fee=0, notice_amount=None, pre2020=False, old_pre_rule=False):
     """원천징수 등 납부지연가산세(국기법 제47조의5) — 납부고지 전후, 2026.7.1. 개정(법률 제21212호) 반영. 날짜는 date.
     until: 고지 없이 납부했으면 납부일, 납부고지가 있었으면 납부고지일(notice_due·paid_on 함께).
     고지 전(1호 3% + 2호 일수분, 합계 10% 한도): until이 2026.7.1. 이후면 개정 — 2호 '납부고지일(납부일)의 전날까지',
@@ -364,7 +364,7 @@ def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=N
     from datetime import date, timedelta
     from .calc_vat import late_payment_rate_segments
     amend = date.fromisoformat(WL_AMEND_DATE)
-    new_pre = until >= amend
+    new_pre = until >= amend and not old_pre_rule      # old_pre_rule: 고지 전 일수를 종전 규정(납부일 포함)으로 — 걸친 경우의 비교 금액용
     noticed = notice_due is not None
     if pre2020:
         # 2020.1.1. 전 납세의무 성립분(법률 제16841호 부칙 제21조): 종전 제47조의5① — 3% + "납부기한의 다음 날부터 자진납부일 또는 납세고지일까지" 일수분, 10% 한도.
