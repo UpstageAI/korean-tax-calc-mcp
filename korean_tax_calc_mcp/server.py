@@ -1267,11 +1267,8 @@ def deemed_interest(movements: Annotated[list[Movement], Field(description="가�
                   f"movements.date={d_str} — 사업연도 종료일 year_end={year_end} 뒤의 증감은 이 사업연도 적수에 넣지 않음")
     # fiscal_start 없으면 year_end의 1년 전 다음 날
     if fiscal_start is None:
-        try:
-            fs_dt = y_end.replace(year=y_end.year - 1) + timedelta(days=1)
-        except ValueError:
-            fs_dt = y_end.replace(year=y_end.year - 1, day=28) + timedelta(days=1)
-        fiscal_start = fs_dt.isoformat()
+        from .engine.date_basis import year_start_from_end
+        fiscal_start = year_start_from_end(y_end).isoformat()
     fs = _date.fromisoformat(fiscal_start)
     _chk.need(fs <= y_end, f"fiscal_start={fiscal_start}가 year_end={year_end}보다 뒤")
     _tp_era = TPE.era(fs.year) if foreign_related else None      # 국조법령은 과세연도 개시일 기준(대통령령 제31448호 부칙 제3조, 제30405호 부칙 제2조)
@@ -9389,11 +9386,7 @@ def deemed_dividend_capital_reduction(
         return _treasury_on_market_result(shareholder_type)
 
     # ── cutoff 계산 + short_term_event 판정 ──
-    cutoff = date(res_dt.year - 단기소각_기간_년, res_dt.month, res_dt.day)
-    try:
-        cutoff = date(res_dt.year - 단기소각_기간_년, res_dt.month, res_dt.day)
-    except ValueError:
-        cutoff = date(res_dt.year - 단기소각_기간_년, 12, 31)
+    cutoff = DL.add_months(res_dt, -12 * 단기소각_기간_년)      # 그 달에 해당일이 없으면(2월 29일) 말일
     short_term_event = event in 단기소각_적용사유
 
     # ── 날짜순 정렬 후 fra 구축 + 기타 주식 집계 + 처분 처리 ──
