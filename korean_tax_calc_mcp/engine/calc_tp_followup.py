@@ -13,6 +13,7 @@ BASIS = ("신고", "결정·경정")
 PARTY = ("출자한 법인", "주주", "그 밖")
 EXCLUSIONS = ("", "처분 요청서 제출", "폐업", "부과제척기간 4개월 내 만료", "신고 때 바로 처분 선택")
 _FIRST, _LAST = date(2021, 1, 1), date(2027, 12, 31)
+_NOTE_2027 = "2026-12-31까지 시행되는 조문으로 계산함 — 2027.1.1. 이후 시행되는 개정(국제조세조정에 관한 법률 제6조·제12조·제13조)은 확인하지 않았으므로 2027년분은 개정 여부를 조문 MCP에서 확인"
 
 
 def _due(raw: date, 이름: str, 주의: list) -> dict:
@@ -27,7 +28,8 @@ def _due(raw: date, 이름: str, 주의: list) -> dict:
 
 def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counterparty: str, returned: int = 0,
                            fiscal_year_end: date | None = None, return_date: date | None = None, interest_rate: float | None = None,
-                           exclusion: str = "", map_notice_date: date | None = None) -> dict:
+                           exclusion: str = "", map_notice_date: date | None = None, map_start_date: date | None = None,
+                           assessment_period_end: date | None = None, transfer_notice_date: date | None = None) -> dict:
     need(type(adjustment) is int and adjustment > 0, "adjustment(익금산입액, 원)는 0보다 큰 정수")
     need(basis in BASIS, f"basis는 {' | '.join(BASIS)}")
     need(counterparty in PARTY, f"counterparty는 {' | '.join(PARTY)}")
@@ -38,6 +40,15 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
     need(exclusion != "부과제척기간 4개월 내 만료" or basis == "결정·경정", "exclusion='부과제척기간 4개월 내 만료'는 basis='결정·경정'일 때만(시행령 제25조제1항제3호)")
     need(map_notice_date is None or map_notice_date >= start_date, "map_notice_date(상호합의 결과 통보일)가 start_date보다 앞섬")
     need(map_notice_date is None or basis == "결정·경정", "map_notice_date는 basis='결정·경정'일 때만 — 상호합의 결과 통보일부터 세는 것은 과세당국이 결정·경정한 경우(시행령 제22조제1항제2호 괄호)")
+    need(map_notice_date is None or map_start_date is not None, "map_notice_date를 넣으면 map_start_date(상호합의절차 개시일)도 필요 — 임시유보 처분 통지서를 받은 날부터 90일 이내에 개시된 경우에만 결과 통보일부터 셈(시행령 제22조제1항제2호 괄호)")
+    need(map_start_date is None or (basis == "결정·경정" and not exclusion), "map_start_date는 basis='결정·경정'이고 임시유보를 하는 경우에만")
+    need(map_start_date is None or start_date <= map_start_date <= (map_notice_date or _LAST), "map_start_date(상호합의절차 개시일)는 start_date 이후, 결과 통보일 이전")
+    need((exclusion == "부과제척기간 4개월 내 만료") == (assessment_period_end is not None), "exclusion='부과제척기간 4개월 내 만료'는 assessment_period_end(부과제척기간 만료일)와 함께 넣음 — 다른 경우에는 넣지 않음")
+    need(transfer_notice_date is None or (exclusion and transfer_notice_date >= start_date), "transfer_notice_date(이전소득금액통지서를 받은 날)는 임시유보를 하지 않는 경우(exclusion)에만, start_date 이후")
+    if assessment_period_end is not None:
+        한계 = DL.after_months(start_date, 4)
+        need(start_date <= assessment_period_end <= 한계, f"부과제척기간 만료일 {assessment_period_end.isoformat()}이 결정·경정한 날 {start_date.isoformat()}부터 4개월({한계.isoformat()}) 이내가 아님 — "
+             "임시유보 처분 적용 배제 사유(시행령 제25조제1항제3호)가 아니므로 exclusion을 빼고 계산")
     판단, 주의, out = [], [], {}
     처분 = {"출자한 법인": ("출자의 증가", "시행령 제23조제1항제1호"), "주주": ("배당", "시행령 제23조제1항제2호"), "그 밖": ("배당", "시행령 제23조제1항제3호")}[counterparty]
     미반환 = adjustment - returned
@@ -48,8 +59,22 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
                      "근거": "국제조세조정에 관한 법률 시행령 제25조제1항·제2항, " + 처분[1]})
         if 처분[0] == "배당":
             판단.append({"항목": "배당 지급시기", "결론": "내국법인이 처분한 경우 과세표준 및 세액을 신고한 날, 과세당국이 처분한 경우 이전소득금액통지서를 받은 날에 지급한 것으로 봄", "근거": "시행령 제25조제4항"})
-        주의.append("이전소득금액통지서를 받은 날부터 90일 안에 이전소득금액 반환 확인서를 내면 이 처분·조정이 없었던 것으로 봄(시행령 제25조제5항)")
+        if basis == "결정·경정":
+            out["과세당국의 처분·조정 통지"] = _due(start_date + timedelta(days=15), "처분·조정 통지 기한", 주의) | {
+                "계산": "결정하거나 경정한 날부터 15일 이내(이전소득금액통지서) — start_date를 결정·경정한 날로 봄", "근거": "시행령 제25조제3항, 국세기본법 제5조제1항"}
+        if transfer_notice_date is not None:
+            out["반환 확인서 제출(처분·조정이 없었던 것으로 보는 기한)"] = _due(transfer_notice_date + timedelta(days=90), "이전소득금액 반환 확인서 제출기한", 주의) | {
+                "계산": "이전소득금액통지서를 받은 날부터 90일", "근거": "시행령 제25조제5항"}
+        else:
+            주의.append("이전소득금액통지서를 받은 날부터 90일 안에 이전소득금액 반환 확인서를 내면 이 처분·조정이 없었던 것으로 봄(시행령 제25조제5항) — 통지서를 받은 날을 transfer_notice_date로 넣으면 기한을 계산")
+        확인서 = None
     else:
+        개시_안 = map_start_date is not None and map_start_date <= start_date + timedelta(days=90)
+        if map_start_date is not None and not 개시_안:
+            판단.append({"항목": "상호합의절차", "결론": f"개시일 {map_start_date.isoformat()}이 임시유보 처분 통지서를 받은 날부터 90일({(start_date + timedelta(days=90)).isoformat()})을 넘음 — 결과 통보일이 아니라 통지서를 받은 날부터 90일로 셈",
+                         "근거": "시행령 제22조제1항제2호 괄호"})
+        if not 개시_안:
+            map_notice_date = None
         기준일 = map_notice_date or start_date
         확인서 = _due(기준일 + timedelta(days=90), "이전소득금액 반환 확인서 제출기한", 주의)
         확인서["계산"] = (("과세표준 및 세액을 신고한 날" if basis == "신고" else "임시유보 처분 통지서를 받은 날") if map_notice_date is None
@@ -63,10 +88,14 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
             판단.append({"항목": "배당 지급시기", "결론": "이전소득금액통지서를 받은 날에 지급한 것으로 봄 — 그 날 기준으로 원천징수", "근거": "시행령 제23조제3항"})
         판단.append({"항목": "임시유보", "결론": f"익금산입액 {adjustment:,}원을 반환 여부 확인 전까지 임시유보로 처분. {확인서['기한']}까지 반환 확인서를 내면 반환된 금액은 처분하지 않고, 내지 않은 {미반환:,}원은 '{처분[0]}'",
                      "근거": "법 제13조제1항, 시행령 제22조제1항·제24조제1항"})
-        if basis == "결정·경정" and map_notice_date is None:
-            주의.append("임시유보 처분 통지서를 받은 날부터 90일 안에 상호합의절차가 개시되면 90일은 그 결과를 통보받은 날부터 셈(시행령 제22조제1항제2호 괄호) — 그 날을 map_notice_date로 넣음")
+        if basis == "결정·경정" and map_start_date is None:
+            주의.append("임시유보 처분 통지서를 받은 날부터 90일 안에 상호합의절차가 개시되면 90일은 그 결과를 통보받은 날부터 셈(시행령 제22조제1항제2호 괄호) — 개시일을 map_start_date, 결과 통보일을 map_notice_date로 넣음")
 
+    if returned and return_date is not None and 확인서 is not None:
+        need(return_date <= date.fromisoformat(확인서["기한"]), f"return_date(반환일) {return_date.isoformat()}이 반환 확인서 제출기한 {확인서['기한']}보다 늦음 — 기한 안에 반환이자를 더해 반환하고 확인서를 내야 반환으로 확인됨(시행령 제22조제1항). "
+             "기한 뒤의 반환은 returned에 넣지 않음")
     if returned:
+        주의.append("반환은 반환하려는 금액에 반환이자를 더해 반환하고, 그 확인서를 기한 안에 내야 확인됨(시행령 제22조제1항) — returned에는 그렇게 확인되는 금액만 넣음")
         if fiscal_year_end and return_date and interest_rate is not None:
             need(return_date > fiscal_year_end, "return_date(반환일)는 거래일이 속하는 사업연도 종료일 뒤여야 함")
             need(0 <= interest_rate < 1, "interest_rate는 연 이자율 소수(예: 0.046)")
@@ -83,6 +112,10 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
         주의.append("일부만 반환받으면 익금산입액의 발생 순서에 따라 먼저 발생한 금액(반환이자 포함)부터 반환된 것으로 봄(시행령 제22조제3항)")
     주의 += ["감액 조정된 소득금액 중 국외특수관계인에게 반환하지 않은 금액은 익금에 산입하지 않음(법 제13조제2항) — 이 도구는 익금산입(증액) 쪽만 계산",
              "체약상대국의 과세조정에 대한 대응조정은 상호합의 종결 통보를 받은 날부터 3개월 안에 수정신고·경정청구(법 제12조, 시행령 제21조제1항). 정상가격에 의한 경정청구 기한은 국세기본법 제45조의2제1항의 기한(법 제6조제1항제3호) — refund_claim_deadline으로 계산"]
+    if start_date.year < 2026:
+        주의.append("현행 시행령 문구로 계산함 — 시행령 제21조~제25조는 2023.2.28.·2025.12.30.에 개정되었고 개정 전 문언·부칙 적용례는 대조하지 않았으므로, 그 전 날짜의 처분은 그날 시행본을 조문 MCP에서 확인")
+    if max(d for d in (start_date, map_notice_date, return_date, transfer_notice_date) if d is not None).year > 2026:
+        주의.append(_NOTE_2027)
     return {"결과": out, "판단": 판단, "주의": 주의,
             "근거": "국제조세조정에 관한 법률 제6조·제12조·제13조, 시행령 제21조~제25조, 국세기본법 제5조"}
 
@@ -92,4 +125,6 @@ def correlative_adjustment_due(notice_date: date) -> dict:
     주의 = []
     r = _due(DL.after_months(notice_date, 3), "대응조정 수정신고·경정청구 기한", 주의)
     r["계산"] = "상호합의 종결 통보를 받은 날부터 3개월"
+    if notice_date.year > 2026:
+        주의.append(_NOTE_2027)
     return r | ({"주의": 주의} if 주의 else {})

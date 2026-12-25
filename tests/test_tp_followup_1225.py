@@ -20,9 +20,9 @@ def test_provisional_reserve_and_certificate_deadline():
     d = tp(**(BASE | {"start_date": "2026-03-08"}))["결과"]["반환 확인서 제출"]
     assert (d["기한(이월 전)"], d["기한"]) == ("2026-06-06", "2026-06-08")
     # 상호합의절차가 개시됐으면 결과 통보일부터 90일(제22조①2호 괄호): 2026-09-01 + 90일 = 11.30.(월)
-    assert tp(**BASE, map_notice_date="2026-09-01")["결과"]["반환 확인서 제출"]["기한"] == "2026-11-30"
+    assert tp(**BASE, map_notice_date="2026-09-01", map_start_date="2026-05-01")["결과"]["반환 확인서 제출"]["기한"] == "2026-11-30"
     # 그 괄호 규정은 과세당국이 결정·경정한 경우(제2호)만 — 신고한 경우에 넣으면 오류
-    assert "결정·경정" in tp(**(BASE | {"basis": "신고"}), map_notice_date="2026-09-01")["error"]
+    assert "결정·경정" in tp(**(BASE | {"basis": "신고"}), map_notice_date="2026-09-01", map_start_date="2026-05-01")["error"]
     # 통지 기한도 휴일이면 다음 날: 3.14. + 90일 = 6.12.(금), + 15일 = 6.27.(토) → 6.29.(월)
     d = tp(**(BASE | {"start_date": "2026-03-14"}))["결과"]
     assert d["반환 확인서 제출"]["기한"] == "2026-06-12" and (d["과세당국의 처분·조정 통지"]["기한(이월 전)"], d["과세당국의 처분·조정 통지"]["기한"]) == ("2026-06-27", "2026-06-29")
@@ -44,3 +44,29 @@ def test_exclusion_and_correlative_deadline():
     # 대응조정: 통보받은 날부터 3개월(시행령 제21조①) — 2026-04-25 → 7.25.(토) → 7.27.(월)
     d = tp(**BASE, correlative_notice_date="2026-04-25")["결과"]["대응조정 수정신고·경정청구"]
     assert (d["기한(이월 전)"], d["기한"]) == ("2026-07-25", "2026-07-27")
+
+
+def test_thresholds_written_in_the_decree_1225b():
+    """조문 대조에서 빠져 있던 것 — 늦은 반환, 상호합의 개시 90일, 부과제척기간 4개월, 임시유보 배제 때 기한, 2027 알림."""
+    # 확인서 기한 2026-06-08(통지 3.10. + 90일 = 6.8.) — 반환일이 기한 당일이면 받고 다음 날이면 반환으로 치지 않음(시행령 제22조①)
+    assert "error" not in tp(**BASE, returned=400_000_000, return_date="2026-06-08") and "error" in tp(**BASE, returned=400_000_000, return_date="2026-06-09")
+    assert "반환이자를 더해" in dumps(tp(**BASE, returned=400_000_000)["주의"])
+    # 상호합의 개시가 통지 후 90일째(6.8.)면 결과 통보일부터, 91일째(6.9.)면 통지서를 받은 날부터
+    assert tp(**BASE, map_start_date="2026-06-08", map_notice_date="2026-09-01")["결과"]["반환 확인서 제출"]["기한"] == "2026-11-30"
+    r = tp(**BASE, map_start_date="2026-06-09", map_notice_date="2026-09-01")
+    assert r["결과"]["반환 확인서 제출"]["기한"] == "2026-06-08" and "90일(2026-06-08)을 넘음" in dumps(r["판단"])
+    assert "error" in tp(**BASE, map_notice_date="2026-09-01") and "error" in tp(**BASE, map_start_date="2026-03-09", map_notice_date="2026-09-01")
+    # 부과제척기간: 결정일 3.10.부터 4개월(7.10.) 이내에 만료돼야 배제 사유 — 7.11. 만료면 임시유보 대상
+    ex = dict(BASE, exclusion="부과제척기간 4개월 내 만료")
+    assert "error" not in tp(**ex, assessment_period_end="2026-07-10") and "error" in tp(**ex, assessment_period_end="2026-07-11") and "error" in tp(**ex)
+    assert "error" in tp(**BASE, assessment_period_end="2026-07-10")
+    # 임시유보를 하지 않는 경우: 결정·경정일 3.10.부터 15일 → 3.25.(수) 통지, 통지서를 3.20.에 받으면 90일 → 6.18.(목)까지 반환 확인서
+    r = tp(**dict(BASE, exclusion="폐업"), transfer_notice_date="2026-03-20")
+    assert r["결과"]["과세당국의 처분·조정 통지"]["기한"] == "2026-03-25" and r["결과"]["반환 확인서 제출(처분·조정이 없었던 것으로 보는 기한)"]["기한"] == "2026-06-18"
+    assert "transfer_notice_date" in dumps(tp(**dict(BASE, exclusion="폐업"))["주의"]) and "error" in tp(**BASE, transfer_notice_date="2026-03-20")
+    assert "과세당국의 처분·조정 통지" not in tp(**dict(BASE, basis="신고", exclusion="신고 때 바로 처분 선택"))["결과"]
+    # 2027 날짜에는 개정 확인 알림, 2026에는 없음. 2025 이전 날짜에는 개정 전 시행본 확인 알림
+    note = "2027년분은 개정 여부를 조문 MCP에서 확인"
+    assert note in dumps(tp(**(BASE | {"start_date": "2027-03-10"}))["주의"]) and note not in dumps(tp(**BASE)["주의"])
+    assert note in dumps(tp(**BASE, correlative_notice_date="2027-02-10")["결과"]["대응조정 수정신고·경정청구"]["주의"])
+    assert "그날 시행본" in dumps(tp(**(BASE | {"start_date": "2025-03-10"}))["주의"]) and "그날 시행본" not in dumps(tp(**BASE)["주의"])
