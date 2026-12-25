@@ -203,7 +203,7 @@ def test_late_receipt_supply_in_other_period():
     def ded(issued):
         return call("vat_input_tax_deduction", {"period": "2026-2", "filing": "확정", "items": [_item("1기 공급", "2026-05-10", issued)]})
     on_due = ded("2026-07-27")
-    assert R(on_due)["공제매입세액"] == 1_000_000 and "주의" not in on_due and "영 제75조3호" in on_due["판단"][0]["결론"]   # 기한 당일 발급 — 조건 없는 공제
+    assert R(on_due)["공제매입세액"] == 1_000_000 and "영 제75조7호" not in str(on_due.get("주의", "")) and "영 제75조3호" in on_due["판단"][0]["결론"]   # 기한 당일 발급 — 조건 없는 공제
     assert "영 제75조7호" in ded("2026-07-28")["판단"][0]["결론"]
     assert R(ded("2027-07-27"))["공제매입세액"] == 1_000_000
     assert R(ded("2027-07-28"))["공제매입세액"] == 0

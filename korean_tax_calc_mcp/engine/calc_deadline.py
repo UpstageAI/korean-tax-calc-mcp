@@ -116,6 +116,13 @@ after_months = period_end_excluding_first_day       # 그날 다음 날부터 �
 month_end_plus = month_end_months_later             # 그 달 말일부터 n개월 — 옛 이름
 
 
+def skip_reasons(skipped: list) -> str:
+    """건너뛴 날의 사유를 한 문장 조각으로 — 하루면 사유만, 여러 날이면 날짜마다 사유를 붙인다('토요일, 2021-05-02(일) 일요일' — 한 날짜에 몰려 읽히지 않게)."""
+    if len(skipped) <= 1:
+        return ", ".join(x["사유"] for x in skipped)
+    return skipped[0]["사유"] + ", " + ", ".join(f"{x['날짜']} {x['사유']}" for x in skipped[1:])
+
+
 def outside_note(years: list[int]) -> str:
     lo, hi = table_range()
     return (f"{', '.join(map(str, years))}년은 내장 공휴일표({lo}~{hi}) 밖 — 토·일과 날짜가 고정된 공휴일만 반영했고 "

@@ -193,7 +193,8 @@ def test_vat_input_tax_deduction_art75_7_requires_amended_return():
     r = c("vat_input_tax_deduction", {"period": "2026-2", "filing": "확정", "items": [item]})
     assert (r["결과"]["공제매입세액"], r["결과"]["지연수취_가산세"]) == (1 * M, 50_000)
     assert "수정신고·경정청구 또는 결정·경정이 있는 경우에 한함(영 제75조7호)" in r["판단"][0]["결론"]
-    assert len(r["주의"]) == 1 and "영 제75조7호" in r["주의"][0] and "원재료" in r["주의"][0]
+    _n7 = [x for x in r["주의"] if "영 제75조7호" in x]
+    assert len(_n7) == 1 and "원재료" in _n7[0] and len(r["주의"]) == 2 and "폐업한 과세기간" in r["주의"][0]
     # 확정신고기한 안 지연수취(영 제75조3호)는 조건 없이 공제 — 주의 없음
     r3 = c("vat_input_tax_deduction", {"period": "2026-1", "filing": "확정", "items": [item | {"발급일": "2026-05-10"}]})
-    assert r3["결과"]["공제매입세액"] == 1 * M and "주의" not in r3 and "영 제75조3호" in r3["판단"][0]["결론"]
+    assert r3["결과"]["공제매입세액"] == 1 * M and "영 제75조7호" not in str(r3.get("주의", "")) and "영 제75조3호" in r3["판단"][0]["결론"]

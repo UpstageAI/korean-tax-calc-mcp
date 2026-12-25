@@ -33,6 +33,8 @@ ACCRUAL = {
     "종합부동산세": ("과세기준일(매년 6월 1일)", "과세기준일", "제21조제2항제10호"),
     "무신고·과소신고가산세": ("법정신고기한", "법정신고기한이 경과하는 때", "제21조제2항제11호가목"),
     "납부지연가산세(일수분)": ("법정납부기한", "법정납부기한 경과 후 1일마다 그 날이 경과하는 때", "제21조제2항제11호나목"),
+    "납부지연가산세(지정납부기한 후 월분)": ("지정납부기한", "지정납부기한 경과 후 매 1개월이 경과하는 때", "제21조제2항제11호다목"),
+    "납부지연가산세(지정납부기한 후 3%분)": ("지정납부기한", "지정납부기한이 경과하는 때", "제21조제2항제11호라목"),
     "원천징수 등 납부지연가산세(3%분)": ("법정납부기한", "법정납부기한이 경과하는 때", "제21조제2항제11호마목"),
     "그 밖의 가산세": ("본세의 납세의무 성립일", "가산할 국세의 납세의무가 성립하는 때", "제21조제2항제11호바목"),
     "원천징수": ("소득금액·수입금액을 지급한 날", "소득금액 또는 수입금액을 지급하는 때", "제21조제3항제1호"),
@@ -43,11 +45,14 @@ ACCRUAL = {
     "수시부과": ("수시부과할 사유가 발생한 날", "수시부과할 사유가 발생한 때", "제21조제3항제4호"),
 }
 _MONTH_END = ("납세조합 징수 소득세", "예정신고납부 소득세")           # 발생한 달의 말일
-_NEXT_DAY = ("무신고·과소신고가산세", "원천징수 등 납부지연가산세(3%분)")  # 기한이 '경과하는 때' — 기한의 다음 날 0시
+_NEXT_DAY = ("무신고·과소신고가산세", "원천징수 등 납부지연가산세(3%분)", "납부지연가산세(지정납부기한 후 3%분)")  # 기한이 '경과하는 때' — 기한의 다음 날 0시
 
 # 확정 방식 — 제22조
 _SELF = ("소득세", "법인세", "청산소득 법인세", "부가가치세", "개별소비세", "주세", "증권거래세", "교육세(국세분)", "교육세(금융·보험업)",
          "교통·에너지·환경세", "예정신고납부 소득세", "부가가치세 예정신고")
+_AFTER_DESIGNATED = ("납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)")      # 제21조②11호 다목·라목
+_SECONDARY_NOTE = "국세기본법 제39조를 적용할 때는 이 가산세의 성립시기를 '법정납부기한이 경과하는 때'로 봄(제21조제2항제11호 단서) — 그 용도라면 법정납부기한 다음 날"
+_NOTE_2027 = "2026-12-31까지 시행되는 조문으로 계산함 — 2027.1.1. 이후 시행되는 국세기본법 개정(2026.12. 공포)이 이 조문을 바꿨는지는 대조하지 않았으므로 2027년분은 개정 여부를 조문 MCP에서 확인"
 _AUTO = {"인지세": "제22조제4항제1호", "원천징수": "제22조제4항제2호", "납세조합 징수 소득세": "제22조제4항제3호"}
 
 
@@ -64,6 +69,9 @@ def confirmation(tax: str) -> dict:
         return {"방식": "세목에 따라 다름",
                 "설명": "중간예납하는 법인세는 성립과 동시에 확정(정부가 조사·결정하는 경우 제외) — 중간예납하는 소득세는 제22조제4항에 없어 고지(결정) 또는 신고에 따름",
                 "근거": "국세기본법 제22조제4항제4호"}
+    if tax in _AFTER_DESIGNATED:
+        return {"방식": "성립과 동시에 확정", "설명": "납부지연가산세·원천징수 등 납부지연가산세 가운데 지정납부기한 후의 가산세는 납세의무가 성립하는 때에 특별한 절차 없이 확정",
+                "근거": "국세기본법 제22조제4항제5호"}
     if tax == "납부지연가산세(일수분)":
         return {"방식": "지정납부기한 뒤의 분만 성립과 동시에 확정",
                 "설명": "납부지연가산세·원천징수 등 납부지연가산세 가운데 지정납부기한 후의 가산세만 성립과 동시에 확정 — 그 전의 분은 본세의 확정 절차에 따름"
@@ -97,14 +105,27 @@ def accrual(tax: str, base_date: date) -> dict:
     need(tax in ACCRUAL, f"tax는 {', '.join(ACCRUAL)} 중 하나")
     뜻, 문구, 호 = ACCRUAL[tax]
     판단 = []
+    need(tax not in _AFTER_DESIGNATED or base_date >= date(2026, 7, 1),
+         f"base_date={base_date.isoformat()} — 지정납부기한 뒤의 납부지연가산세를 월 단위분과 3%분으로 나눈 규정은 지정납부기한이 2026.7.1. 이후인 경우부터(법률 제21212호 부칙 제4조: "
+         "2026.6.30. 이전에 지정납부기한이 지난 경우는 종전 규정). 그 전의 지정납부기한은 이 도구가 다루지 않음 — 종전 규정의 금액은 late_payment_penalty, 성립시기는 조문 MCP에서 그때 시행본 확인")
     if tax in _MONTH_END:
         성립일 = date(base_date.year, base_date.month, calendar.monthrange(base_date.year, base_date.month)[1])
         판단.append(f"{DL.fmt(base_date)}이 속하는 달의 말일 {DL.fmt(성립일)}")
+    elif tax == "납부지연가산세(지정납부기한 후 월분)":
+        기한 = DL.roll(base_date)                      # 지정납부기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항)
+        if 기한["건너뜀"]:
+            판단.append(f"기한 {DL.fmt(base_date)}은 " + DL.skip_reasons(기한["건너뜀"]) + f" — 기한은 {DL.fmt(기한['날짜'])}(국세기본법 제5조제1항)")
+        첫달끝 = DL.after_months(기한["날짜"], 1)          # 기한 다음 날부터 1개월이 되는 날
+        성립일 = 첫달끝 + timedelta(days=1)
+        판단.append(f"지정납부기한 {DL.fmt(기한['날짜'])}이 지난 뒤 1개월이 지날 때마다 그 달분이 성립 — 첫 달({DL.fmt(기한['날짜'] + timedelta(days=1))}~{DL.fmt(첫달끝)})분은 그 달이 지난 때 = {DL.fmt(성립일)} 0시, "
+                    "그 뒤로 매달 한 달치씩(성립일 칸은 첫 달분의 성립일)")
+        if 기한["표_밖_연도"]:
+            판단.append(DL.outside_note(기한["표_밖_연도"]))
     elif tax in _NEXT_DAY or tax == "납부지연가산세(일수분)":
         기한 = DL.roll(base_date)                      # 기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항)
         outside = 기한["표_밖_연도"]
         if 기한["건너뜀"]:
-            판단.append(f"기한 {DL.fmt(base_date)}은 " + ", ".join(x["사유"] for x in 기한["건너뜀"]) + f" — 기한은 {DL.fmt(기한['날짜'])}(국세기본법 제5조제1항)")
+            판단.append(f"기한 {DL.fmt(base_date)}은 " + DL.skip_reasons(기한["건너뜀"]) + f" — 기한은 {DL.fmt(기한['날짜'])}(국세기본법 제5조제1항)")
         if tax in _NEXT_DAY:
             성립일 = 기한["날짜"] + timedelta(days=1)
             판단.append(f"기한 {DL.fmt(기한['날짜'])}이 지난 때 = {DL.fmt(성립일)} 0시")
@@ -121,6 +142,14 @@ def accrual(tax: str, base_date: date) -> dict:
         성립일 = base_date
     else:
         성립일 = base_date
+    if tax in _AFTER_DESIGNATED or tax == "납부지연가산세(일수분)":
+        판단.append(_SECONDARY_NOTE)
+    if tax in _AFTER_DESIGNATED:
+        판단.append("지정납부기한이 2026.7.1. 이후인 경우의 규정(법률 제21212호 부칙 제4조)으로 계산 — 금액은 late_payment_penalty")
+    if base_date.year > 2026 or 성립일.year > 2026:
+        판단.append(_NOTE_2027)
+    if base_date < date(2020, 1, 1):
+        판단.append("현행 국세기본법 제21조 문구로 계산함 — 2020년 전의 날짜는 그때 시행되던 조문(가산세 성립시기 등)이 다를 수 있으니 조문 MCP에서 그날 시행본 확인")
     out = {"세목": tax, "성립일": 성립일.isoformat(), "성립시기": 문구, "입력한 날의 뜻": 뜻, "근거": f"국세기본법 {호}",
            "확정": confirmation(tax)}
     if 판단:
@@ -145,7 +174,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     """
     need(start in ("신고", "고지"), "start는 '신고'(신고한 세액) 또는 '고지'(납부고지한 세액) 중 하나")
     need(tax_amount >= 0, f"tax_amount={tax_amount:,} — 0 이상")
-    need(due >= date(2016, 1, 1), f"due={due.isoformat()} — 기한 2016.1.1. 이후만 계산(그 전 시행본은 대조하지 않음)")
+    need(date(2016, 1, 1) <= due <= date(2027, 12, 31), f"due={due.isoformat()} — 기한 2016-01-01~2027-12-31만 계산(그 밖의 시행본은 대조하지 않음)")
     years = 10 if tax_amount >= _FIVE_HUNDRED_MILLION else 5
     판단, 주의 = [], []
     outside: list[int] = []
@@ -154,7 +183,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     outside += rolled["표_밖_연도"]
     기한이름 = "법정 신고납부기한" if start == "신고" else "고지서의 납부기한"
     if rolled["건너뜀"]:
-        판단.append({"항목": 기한이름, "결론": f"{DL.fmt(due)}은 " + ", ".join(x["사유"] for x in rolled["건너뜀"]) + f" — 기한은 {DL.fmt(적용기한)}",
+        판단.append({"항목": 기한이름, "결론": f"{DL.fmt(due)}은 " + DL.skip_reasons(rolled["건너뜀"]) + f" — 기한은 {DL.fmt(적용기한)}",
                      "근거": "국세기본법 제5조제1항"})
     기산근거 = ("제3항제1호(신고한 세액 — 법정 신고납부기한의 다음 날)" if start == "신고"
               else "제3항제2호(납부고지한 세액 — 고지에 따른 납부기한의 다음 날. 원천징수·인지세 고지분은 제4항제1호·제2호)")
@@ -169,6 +198,11 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
              f"suspensions[{i}]는 {{kind: {' | '.join(SUSPEND_KINDS)}, from: YYYY-MM-DD, to: YYYY-MM-DD}}")
         a, b = date.fromisoformat(str(row["from"])[:10]), date.fromisoformat(str(row["to"])[:10])
         need(a <= b, f"suspensions[{i}] — from이 to보다 늦음")
+        need(row["kind"] != "국외 6개월 이상 체류" or DL.after_months(a, 6) <= b,
+             f"suspensions[{i}] — 국외 체류 {a.isoformat()}~{b.isoformat()}은 6개월({DL.after_months(a, 6).isoformat()}까지 — 첫날은 넣지 않고 셈, 국세기본법 제4조·민법 제157조)에 못 미침. "
+             "6개월 이상 계속 체류한 경우만 정지 사유(국세기본법 제28조제3항제6호) — 빼고 계산")
+        if row["kind"] == "사해행위 취소·채권자대위 소송" and not any("각하" in x for x in 주의):
+            주의.append("사해행위 취소소송·채권자대위 소송이 각하·기각 또는 취하되면 그 소송으로 인한 정지는 효력이 없음(국세기본법 제28조제4항) — 그 경우 suspensions에서 빼고 계산")
         spans.append((a, b, row["kind"]))
     spans.sort()
 
@@ -225,7 +259,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
             _r = DL.roll(끝)
             outside += _r["표_밖_연도"]
             if _r["건너뜀"]:
-                덧 = f"({DL.fmt(끝)}은 " + ", ".join(x["사유"] for x in _r["건너뜀"]) + " — 국세기본법 제5조제1항)"
+                덧 = f"({DL.fmt(끝)}은 " + DL.skip_reasons(_r["건너뜀"]) + " — 국세기본법 제5조제1항)"
                 끝 = _r["날짜"]
         if 끝 + timedelta(days=1) > 새기산:
             새기산 = 끝 + timedelta(days=1)
@@ -240,7 +274,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     만료 = DL.roll(만료전, labor_day=False)             # 제4조(민법 제161조)
     outside += 만료["표_밖_연도"]
     if 만료["건너뜀"]:
-        판단.append({"항목": "완성일", "결론": f"{DL.fmt(만료전)}이 " + ", ".join(x["사유"] for x in 만료["건너뜀"]) + f" — {DL.fmt(만료['날짜'])}에 완성",
+        판단.append({"항목": "완성일", "결론": f"{DL.fmt(만료전)}이 " + DL.skip_reasons(만료["건너뜀"]) + f" — {DL.fmt(만료['날짜'])}에 완성",
                      "근거": "국세기본법 제4조(민법 제161조)"})
     주의 += [
         "금액 기준(5억원)은 가산세를 뺀 국세 금액(제27조제1항 후단) — 여러 건을 어느 단위로 묶어 5억원을 보는지는 판정하지 않음(입력한 금액으로 봄)",
@@ -251,6 +285,8 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     ]
     if outside:
         주의.append(DL.outside_note(sorted(set(outside))))
+    if due.year > 2026:
+        주의.append(_NOTE_2027)
     결과 = {"시효기간(년)": years, "기산일": DL.fmt(기산일), "새 기산일(중단 반영)": DL.fmt(새기산) if 새기산 != 기산일 else None,
             "정지 일수": 정지일수, "완성일": 만료["날짜"].isoformat(), "완성일(역법)": DL.fmt(만료전)}
     결과 = {k: v for k, v in 결과.items() if v is not None}

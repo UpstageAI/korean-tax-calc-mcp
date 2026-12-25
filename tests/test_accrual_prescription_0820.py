@@ -40,7 +40,7 @@ def test_accrual_date_by_tax(tax, base, expected, article):
 def test_accrual_rejects_wrong_base_and_names_every_tax():
     assert "6월 1일" in call_raw("tax_accrual_date", {"tax": "종합부동산세", "base_date": "2026-12-01"})["error"]
     for tax in A.tax_kinds():                           # 세목 전부가 성립일과 확정 방식을 낸다
-        base = date(2026, 6, 1)
+        base = date(2026, 7, 1) if "지정납부기한 후" in tax else date(2026, 6, 1)   # 지정납부기한 후 가산세는 2026.7.1. 이후 기한만
         r = A.accrual(tax, base)
         assert r["성립일"] and r["확정"]["방식"] and r["확정"]["근거"].startswith("국세기본법 제22조"), tax
 
