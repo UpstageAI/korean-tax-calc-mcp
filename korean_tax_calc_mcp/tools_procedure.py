@@ -735,7 +735,7 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
     if tax == "원천징수":
         주의.append("원천징수분(제45조의2제5항)은 연말정산·원천징수하여 납부하고 지급명세서를 제출기한까지 제출한 원천징수의무자 또는 원천징수대상자만 청구할 수 있음. "
                   "비거주자·외국법인인 원천징수대상자는 제외(원천징수의무자의 폐업 등 대통령령으로 정하는 사유가 있는 경우는 예외) — 비거주자·외국법인의 경정청구는 "
-                  "이 도구가 계산하지 않으니 소득세법·법인세법의 해당 조문을 조문 MCP에서 확인")
+                  "그 예외 사유가 없으면 이 도구의 날짜를 쓸 수 없으니 소득세법·법인세법의 해당 조문을 조문 MCP에서 확인")
     elif tax == _CPT:
         주의.append("종합부동산세법 제16조제3항에 따라 신고한 경우는 제45조의2제1항(holding_tax_filed=true), 부과·고지받은 경우는 제6항(2022.12.31. 신설, 기본)"
                   if not holding_tax_filed else "신고한 경우(종합부동산세법 제16조제3항)로 계산 — 부과·고지받은 경우면 holding_tax_filed를 빼고 다시 계산(제45조의2제6항, 부칙 적용 시기가 다름)")
@@ -745,6 +745,8 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
     if kind == "통상" and not carryforward_credit and tax in ("", "법인세", "소득세") and end["날짜"] < _CARRY_END:
         주의.append("이월하여 공제받는 세액공제액(조세특례제한법 제144조제1항, 법인세법·소득세법 제57조제2항 본문)의 경정청구였다면 5년이 지났어도 2025.12.31.까지 청구할 수 있었음"
                   "(법률 제20611호 부칙 제6조제3항) — carryforward_credit=true로 다시 계산")
+    if carryforward_credit and not tax:
+        주의.append("세목(tax)을 넣지 않고 이월세액공제 특례를 켬 — 특례는 조세특례제한법 제144조제1항, 법인세법·소득세법 제57조제2항 본문에 따라 이월하여 공제받는 세액공제액(법인세·소득세분)에만 해당")
     if not tax:
         주의.append("세목(tax)을 넣지 않음 — 원천징수분·종합부동산세면 tax를 함께 넣어야 청구 요건과 부칙 적용 시기(제45조의2제5항·제6항)를 봄")
     _날짜들 = [d for d in (end["날짜"], ev, due_raw) if d is not None]
