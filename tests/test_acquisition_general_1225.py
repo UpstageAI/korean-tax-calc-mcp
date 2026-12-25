@@ -81,6 +81,10 @@ def test_qualified_merger_and_burdened_gift():
     # 합병(제11조⑤ → 7호나목 4%): 10억 → 4,000만·400만·200만. 특례 안내가 주의에 있어야 함
     r = acq(cause="합병·분할", asset="농지 외 부동산", tax_base=1_000_000_000, acquired_on="2026-03-10")
     assert amounts(r) == (40_000_000, 4_000_000, 2_000_000, 46_000_000) and "제15조제1항제3호" in dumps(r["주의"])
+    # 합병·분할의 신고기한 구분(60일 / 말일부터 3개월)은 원문으로 확인하지 못해 내지 않음 — 세액만
+    assert r["결과"]["신고·납부기한"] is None and "계산하지 않음" in r["결과"]["계산"] and "기한(이월 전)" not in r["결과"]
+    assert "error" in acq(cause="합병·분할", asset="농지 외 부동산", tax_base=1, acquired_on="2026-03-10", registered_on="2026-03-20")
+    assert "제10조의5제3항제2호" in dumps(r["판단"]) and "시행령 제18조의4제1항제2호" in dumps(r["판단"]) and "60일인지" in r["결과"]["기한을 내지 않는 까닭"]
     # 법인세법 제44조제2항·제3항의 합병(제15조①3호): 4% − 2% = 2% → 2,000만. 지방교육세는 표준세율 기준 400만(제151조①1호), 농특세 비과세(농특세법 제4조10호의4)
     r = acq(cause="합병·분할", asset="농지 외 부동산", tax_base=1_000_000_000, acquired_on="2026-03-10", qualified_merger=True)
     assert amounts(r) == (20_000_000, 4_000_000, 0, 24_000_000) and "제15조제1항제3호" in dumps(r["판단"])
@@ -101,3 +105,69 @@ def test_find_tool_routes_to_new_tools():
     assert call("find_tool", {"query": "상가 매매 취득세"})["결과"]["후보"][0]["도구"] == "acquisition_tax"
     assert call("find_tool", {"query": "과점주주 간주취득세"})["결과"]["후보"][0]["도구"] == "deemed_acquisition_majority_shareholder"
     assert call("find_tool", {"query": "중고차 취득세"})["결과"]["후보"][0]["도구"] == "vehicle_acquisition_tax"
+
+
+def test_partition_repair_special_cases_1225b():
+    """조문 대조에서 빠져 있던 것: 공유물 분할 2.3%(제11조①5·6호), 세율 특례(제15조①1·4·5·6·7호), 중과기준세율만(제15조②1·2호)."""
+    base = dict(asset="농지 외 부동산", acquired_on="2026-03-10")
+    # 공유물 분할 3억: 2.3% → 690만, 지방교육세 3억×(2.3%−2%)×20% = 18만, 농특세 3억×2%×10% = 60만
+    assert amounts(acq(cause="공유물·합유물 분할", tax_base=300_000_000, **base)) == (6_900_000, 180_000, 600_000, 7_680_000)
+    # 제15조①4호 특례: 2.3% − 2% = 0.3% → 90만. 농특세 비과세는 제1호~제3호뿐이라 60만 그대로
+    r = acq(cause="공유물·합유물 분할", tax_base=300_000_000, special_case="공유물 분할", **base)
+    assert amounts(r) == (900_000, 180_000, 600_000, 1_680_000) and "제15조제1항제4호" in dumps(r["판단"])
+    # 이혼 재산분할(제15조①6호): 무상취득 3.5% − 2% = 1.5% → 450만, 지방교육세 90만, 농특세 60만. 기한은 말일부터 3개월
+    r = acq(cause="증여", tax_base=300_000_000, special_case="재산분할", **base)
+    assert amounts(r) == (4_500_000, 900_000, 600_000, 6_000_000) and r["결과"]["신고·납부기한"] == "2026-06-30"
+    # 환매(제15조①1호): 4% − 2% = 2%, 농특세 비과세(농어촌특별세법 제4조제10호의4)
+    assert amounts(acq(cause="매매·교환", tax_base=300_000_000, special_case="환매", **base)) == (6_000_000, 1_200_000, 0, 7_200_000)
+    # 면적이 늘지 않는 개수·지목변경(제15조②): 2%만, 지방교육세 없음(제151조①1호 괄호), 농특세 2%×10%
+    r = acq(cause="개수·지목변경", tax_base=100_000_000, **base)
+    assert amounts(r) == (2_000_000, 0, 200_000, 2_200_000) and "제15조제2항" in dumps(r["판단"])
+    for bad in (dict(cause="매매·교환", special_case="공유물 분할"), dict(cause="증여", special_case="환매"), dict(cause="개수·지목변경", special_case="건축물 이전"),
+                dict(cause="상속", asset="주택", special_case="재산분할", one_house_inheritance=True)):
+        assert "error" in acq(**({"tax_base": 1_000_000, **base} | bad)), bad
+    assert "special_case='재산분할'" in dumps(acq(cause="증여", tax_base=1_000_000, **base)["주의"])
+    assert "cause='개수·지목변경'" in dumps(acq(cause="원시취득", tax_base=1_000_000, **base)["주의"])
+
+
+def test_disappearance_installment_and_scope_1225b():
+    # 실종으로 인한 상속(제20조①): 실종선고일(2026-03-15)이 속하는 달의 말일부터 6개월 → 9.30.(수). 성립일은 상속개시일 그대로
+    r = acq(cause="상속", asset="농지 외 부동산", tax_base=100_000_000, acquired_on="2025-06-30", disappearance_declared_on="2026-03-15")
+    assert r["결과"]["신고·납부기한"] == "2026-09-30" and r["결과"]["납세의무 성립일"] == "2025-06-30" and "실종선고일" in r["결과"]["계산"]
+    assert acq(cause="상속", asset="농지 외 부동산", tax_base=100_000_000, acquired_on="2025-06-30")["결과"]["신고·납부기한"] == "2025-12-31"
+    r = acq(cause="상속", asset="농지 외 부동산", tax_base=1, acquired_on="2025-06-30", disappearance_declared_on="2026-03-15", heir_abroad=True)
+    assert r["결과"]["신고·납부기한"] == "2026-12-31"
+    assert "error" in acq(cause="증여", asset="농지 외 부동산", tax_base=1, acquired_on="2026-03-10", disappearance_declared_on="2026-03-15")
+    assert "error" in acq(cause="상속", asset="농지 외 부동산", tax_base=1, acquired_on="2026-03-10", disappearance_declared_on="2026-03-09")
+    # 연부취득(제10조 단서·제17조): 총 1억원 상가의 1회분 40만원 — 면세점은 취득가액 1억원으로 봄 → 16,000 + 1,600 + 800
+    base = dict(cause="매매·교환", asset="농지 외 부동산", acquired_on="2026-03-10")
+    assert amounts(acq(tax_base=400_000, total_price=100_000_000, **base)) == (16_000, 1_600, 800, 18_400)
+    assert amounts(acq(tax_base=400_000, **base)) == (0, 0, 0, 0) and amounts(acq(tax_base=400_000, total_price=500_000, **base)) == (0, 0, 0, 0)
+    assert amounts(acq(tax_base=400_000, total_price=500_001, **base))[0] == 16_000 and "error" in acq(tax_base=400_000, total_price=399_999, **base)
+    # 연부는 매매·교환만 — 다른 원인으로 넣어 면세점을 넘기는 길을 막음. 연부 안내도 매매·교환 결과에만
+    for c in ("상속", "증여", "원시취득", "공유물·합유물 분할", "개수·지목변경", "합병·분할"):
+        assert "error" in acq(cause=c, asset="농지 외 부동산", tax_base=400_000, total_price=100_000_000, acquired_on="2026-03-10"), c
+        assert "total_price" not in dumps(acq(cause=c, asset="농지 외 부동산", tax_base=400_000, acquired_on="2026-03-10")["주의"]), c
+    assert "error" in acq(tax_base=400_000, total_price=100_000_000, burdened_gift=True, **base) and "total_price" in dumps(acq(tax_base=400_000, **base)["주의"])
+    # 세율 특례와 취득 원인의 짝
+    for c, sc in (("매매·교환", "재산분할"), ("공유물·합유물 분할", "재산분할"), ("상속", "건축물 이전"), ("증여", "건축물 이전"), ("합병·분할", "형식적 취득"), ("상속", "형식적 취득")):
+        assert "error" in acq(cause=c, asset="농지 외 부동산", tax_base=1_000_000, acquired_on="2026-03-10", special_case=sc), (c, sc)
+    assert "error" in acq(tax_base=1_000_000, special_case="환매", burdened_gift=True, **base)
+    assert amounts(acq(cause="원시취득", asset="농지 외 부동산", tax_base=100_000_000, acquired_on="2026-03-10", special_case="건축물 이전")) == (800_000, 160_000, 200_000, 1_160_000)
+    # 합병·분할은 기한을 내지 않으므로 공휴일표 밖 안내도 붙지 않음
+    assert "공휴일표" not in dumps(acq(cause="합병·분할", asset="농지 외 부동산", tax_base=1_000_000, acquired_on="2027-12-20")["주의"])
+    assert acq(cause="개수·지목변경", asset="농지 외 부동산", tax_base=1_000_000, acquired_on="2026-03-10")["계산"]["지방교육세"].startswith("부과하지 않음")
+    # 지원 범위: 2023.3.14. 개정 전 조문은 다루지 않음. 2027년 취득분은 개정 미확인 알림(두 도구), 2026년분에는 없음
+    assert "error" in acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1, acquired_on="2023-03-13")
+    assert "error" not in acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1, acquired_on="2023-03-14")
+    assert "error" not in acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1, acquired_on="2027-12-31")
+    assert "error" in acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1, acquired_on="2028-01-01")
+    note = "2027년 취득분은 개정 여부를 조문 MCP에서 확인"
+    assert note in dumps(acq(tax_base=1_000_000, **(base | {"acquired_on": "2027-01-01"}))["주의"]) and note not in dumps(acq(tax_base=1_000_000, **(base | {"acquired_on": "2026-12-31"}))["주의"])
+    d = dict(case="최초", ratio_after=0.6, property_total=5_000_000_000)
+    assert note in dumps(deemed(acquired_on="2027-03-02", **d)["주의"]) and note not in dumps(deemed(acquired_on="2026-03-10", **d)["주의"])
+    assert "error" in deemed(acquired_on="2023-03-13", **d) and "의결권 없는 주식" in dumps(deemed(acquired_on="2026-03-10", **d)["주의"])
+    # 기한 경계: 8월 상속 → 2027-02-28(일) → 3.1.(삼일절) → 3.2. / 9월 상속 → 2027-03-31 / 노동절 5.1.(금) → 5.4.
+    assert acq(cause="상속", asset="농지 외 부동산", tax_base=1_000_000, acquired_on="2026-08-10")["결과"]["신고·납부기한"] == "2027-03-02"
+    assert acq(cause="상속", asset="농지 외 부동산", tax_base=1_000_000, acquired_on="2026-09-10")["결과"]["신고·납부기한"] == "2027-03-31"
+    assert acq(tax_base=1_000_000, **(base | {"acquired_on": "2026-03-02"}))["결과"]["신고·납부기한"] == "2026-05-04"

@@ -5,6 +5,7 @@ import os
 from fractions import Fraction
 from datetime import date
 from typing import Any
+from . import kst
 
 from .forms_workbook import render_form_sheet, _load_form_templates, tool_value, nonbusiness_form_sources, nonbusiness_form_data
 from .forms_workbook import export_form_inputs, form_cell_inputs, merged_form_sources, vat_period_text
@@ -788,7 +789,7 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
         ws_sum = wb.active
         ws_sum.title = "요약"
 
-        오늘 = date.today().isoformat()
+        오늘 = kst.today().isoformat()
         ws_sum["A1"] = "제목"; ws_sum["B1"] = title
         ws_sum["A2"] = "작성일"; ws_sum["B2"] = 오늘
         ws_sum["A3"] = "call 수"; ws_sum["B3"] = len(calls)

@@ -21,6 +21,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from .tool_catalog import ToolCatalog, request_connection
+from . import kst
 from .engine import calc as K, calc_cit as C, calc_income as I, calc_vat as V
 from .engine import verified2027 as _V27
 from .engine.calc_local_income import daily_local_withholding
@@ -780,7 +781,7 @@ def _year_or_today(year, name: str, what: str, hi: int = 2027, hint: date | None
         return year, None
     if hint is not None:
         return hint.year, f"{name}을(를) 넣지 않아 {hint_name} {hint.isoformat()}이 속하는 {hint.year}년 규정으로 계산함"
-    y = date.today().year
+    y = kst.today().year
     _chk.need(y <= hi, f"{name}이(가) 필요 — 오늘이 속하는 {y}년은 이 도구가 다루는 범위(~{hi}) 밖이라 {what}를 직접 넣어야 함")
     return y, (f"{name}을(를) 넣지 않아 오늘이 속하는 {y}년 규정으로 계산함 — {what}가 다르면 {name}에 넣어 다시 계산"
                "(연도에 따라 세율·공제·근거 조문이 달라짐)")
@@ -4142,7 +4143,7 @@ def entertainment_adjustment(year: YEAR_TO_2027, sme: Annotated[bool, Field(desc
 def _bonus_share_sources(year=None):
     """어휘 '의제배당_잉여금자본전입.판단.재원별'에서 (과세 제외 재원, 과세 대상 재원, Gross-up 비대상 과세 재원) — 코드 상수 없음 (Claude 10-13).
     year: 귀속연도(호출한 도구의 연도로 조회 — 2026-11-14부터. 없으면 오늘 연도, 모듈 로드 때 기본값용)"""
-    by = vocab.rule("의제배당_잉여금자본전입", year or date.today().year)["재원별"]
+    by = vocab.rule("의제배당_잉여금자본전입", year or kst.today().year)["재원별"]
     non = tuple(k for k, v in by.items() if v == "의제배당 아님")
     tax = tuple(k for k, v in by.items() if "의제배당" in v and "Gross-up 대상" in v and "지분율" not in k)
     tax_gu_false = tuple(k for k, v in by.items() if v == "의제배당·Gross-up 비대상" and "지분율" not in k)

@@ -13,27 +13,32 @@ Ratio = Annotated[float, Field(ge=0, le=1)]
 
 
 def acquisition_tax(
-    cause: Annotated[Literal["매매·교환", "상속", "증여", "원시취득", "합병·분할"], Field(description="취득 원인 — 매매·교환(유상승계), 상속, 증여(상속 외 무상), 원시취득(신축 등), 합병·분할(법인)")],
+    cause: Annotated[Literal["매매·교환", "상속", "증여", "원시취득", "합병·분할", "공유물·합유물 분할", "개수·지목변경"], Field(description="취득 원인 — 매매·교환(유상승계), 상속, 증여(상속 외 무상), 원시취득(신축 등), 합병·분할(법인 — 세액만, 신고기한은 계산하지 않음), 공유물·합유물 분할(2.3%), 개수·지목변경(면적이 늘지 않는 개수·토지 지목변경 등 가액 증가 — 2%)")],
     asset: Annotated[Literal["농지", "농지 외 부동산", "주택"], Field(description="물건 — 농지, 농지 외 부동산(토지·상가·오피스텔 등), 주택. 주택 매매는 calc_acquisition_house")],
     tax_base: Annotated[Won, Field(description="과세표준(원) — 매매는 사실상취득가격, 상속은 시가표준액, 증여는 시가인정액(또는 시가표준액), 원시취득은 사실상취득가격")],
-    acquired_on: Annotated[CalendarDate, Field(description="취득일(YYYY-MM-DD) — 상속은 상속개시일. 2023-01-01~2027-12-31")],
+    acquired_on: Annotated[CalendarDate, Field(description="취득일(YYYY-MM-DD) — 상속은 상속개시일. 2023-03-14~2027-12-31")],
     nonprofit: Annotated[StrictBool, Field(description="증여받는 자가 대통령령으로 정하는 비영리사업자인지(세율 2.8%) — 요건은 조문 MCP에서 확인")] = False,
     one_house_inheritance: Annotated[StrictBool, Field(description="상속 주택이 1가구 1주택 특례(지방세법 제15조제1항제2호가목) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
     rural_exempt: Annotated[StrictBool, Field(description="농어촌특별세 비과세(농어촌특별세법 제4조 — 서민주택·농가주택, 자경농민 농지 등) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
     heir_abroad: Annotated[StrictBool, Field(description="외국에 주소를 둔 상속인이 있는지(신고기한 9개월)")] = False,
-    registered_on: Annotated[CalendarDate | None, Field(description="등기·등록 신청서 접수일(선택) — 신고기한보다 빠르면 그 날까지 신고·납부")] = None,
+    registered_on: Annotated[CalendarDate | None, Field(description="등기·등록 신청서 접수일(선택) — 신고기한보다 빠르면 그 날까지 신고·납부. cause='합병·분할'은 기한을 계산하지 않아 받지 않음")] = None,
     qualified_merger: Annotated[StrictBool, Field(description="합병이 법인세법 제44조제2항·제3항에 해당해 세율의 특례(지방세법 제15조제1항제3호) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
     burdened_gift: Annotated[StrictBool, Field(description="부담부 증여에서 채무액 부분을 유상취득(cause='매매·교환')으로 계산하는 경우인지 — 신고기한이 말일부터 3개월. 2024-01-01 이후 취득분")] = False,
+    special_case: Annotated[Literal["환매", "공유물 분할", "건축물 이전", "재산분할", "형식적 취득"] | None, Field(description="세율의 특례(지방세법 제15조제1항 — 표준세율에서 2%를 뺌) 대상(선택): 환매(제1호, cause=매매·교환), 공유물 분할(제4호, cause=공유물·합유물 분할), 건축물 이전(제5호, cause=원시취득), 재산분할(제6호 이혼, cause=증여), 형식적 취득(제7호) — 요건은 조문 MCP에서 확인")] = None,
+    disappearance_declared_on: Annotated[CalendarDate | None, Field(description="실종으로 인한 상속의 실종선고일(선택) — 신고기한을 이 날이 속하는 달의 말일부터 셈")] = None,
+    total_price: Annotated[Won | None, Field(description="연부로 취득하는 물건의 총 취득가액(원, 선택) — cause='매매·교환'일 때만. tax_base에는 이번 연부금액, acquired_on에는 그 지급일을 넣고, 면세점(50만원)은 이 가액으로 판정")] = None,
 ) -> dict:
     """Korean real-estate acquisition tax at standard rates by cause, with local education tax, rural special tax and the filing due date (부동산 취득세).
     언제: 토지·상가·농지의 매매, 부동산의 상속·증여, 신축 등 원시취득, 법인 합병·분할로 취득할 때 취득세·지방교육세·농어촌특별세와 신고·납부기한이 필요할 때.
     입력: 취득 원인 → cause, 물건 → asset, 과세표준 → tax_base, 취득일 → acquired_on. 1가구 1주택 상속·농특세 비과세는 조문 MCP에서 요건을 확인한 뒤 true로.
     결과: 과세표준, 세율, 취득세·지방교육세·농어촌특별세·합계, 성립일, 신고·납부기한(휴일이면 다음 날), 판단(세율 근거·과세표준에 넣을 가액), 계산식.
     예: 상가 매매 10억원 → 취득세 4%, 지방교육세 0.4%, 농어촌특별세 0.2%, 합계 4,600만원. 농지 외 부동산 상속 5억원 → 2.8%+0.16%+0.2%.
+    공유물·합유물 분할(2.3%), 면적이 늘지 않는 개수·지목변경(2%, 지방교육세 없음), 세율의 특례(환매·재산분할 등 → special_case), 실종 상속(disappearance_declared_on), 연부취득(total_price)도 계산.
     표준세율만 계산한다 — 대도시·과밀억제권역 법인 중과, 사치성 재산, 법인·다주택 주택 중과, 조례 세율, 감면은 조문 MCP(korean-tax-mcp)에서 확인.
     개인의 주택 매매는 calc_acquisition_house, 차량은 vehicle_acquisition_tax, 과점주주는 deemed_acquisition_majority_shareholder, 가산세는 local_tax_penalty."""
     try:
-        return _acq.acquisition_tax(cause, asset, tax_base, acquired_on, nonprofit, one_house_inheritance, rural_exempt, heir_abroad, registered_on, qualified_merger, burdened_gift)
+        return _acq.acquisition_tax(cause, asset, tax_base, acquired_on, nonprofit, one_house_inheritance, rural_exempt, heir_abroad, registered_on, qualified_merger, burdened_gift,
+                                    special_case, disappearance_declared_on, total_price)
     except ValueError as exc:
         return {"error": str(exc)}
 
@@ -42,7 +47,7 @@ def deemed_acquisition_majority_shareholder(
     case: Annotated[Literal["최초", "지분 증가", "다시 과점주주"], Field(description="최초(처음 과점주주가 됨), 지분 증가(이미 과점주주인데 비율이 늘어남), 다시 과점주주(과점주주가 아니게 됐다가 다시 됨)")],
     ratio_after: Annotated[Ratio, Field(description="취득 뒤 과점주주(특수관계인 합산)의 주식·출자 비율 — 0.5 초과 1 이하의 소수(60%는 0.6)")],
     property_total: Annotated[Won, Field(description="법인 결산서·장부상 취득세 과세대상(부동산·차량·기계장비·회원권 등)의 총가액(원)")],
-    acquired_on: Annotated[CalendarDate, Field(description="과점주주가 된 날 또는 비율이 늘어난 날(YYYY-MM-DD). 2023-01-01~2027-12-31")],
+    acquired_on: Annotated[CalendarDate, Field(description="과점주주가 된 날 또는 비율이 늘어난 날(YYYY-MM-DD). 2023-03-14~2027-12-31")],
     ratio_before_max: Annotated[Ratio, Field(description="지분 증가: 이전에 가지고 있던 최고비율. 다시 과점주주: 그 이전에 과점주주가 된 당시의 비율(50% 초과, 지금 직전의 비율이 아님). 최초는 생략")] = 0.0,
     at_incorporation: Annotated[StrictBool, Field(description="법인설립 시에 발행하는 주식·지분을 취득해 과점주주가 된 경우인지(취득으로 보지 않음) — 조문 MCP에서 확인")] = False,
 ) -> dict:
@@ -61,7 +66,7 @@ def deemed_acquisition_majority_shareholder(
 TOOLS = (
     Tool(
         fn=acquisition_tax, group="local_tax",
-        ko="부동산 취득세(일반) — 매매·상속·증여·원시취득·합병의 표준세율, 지방교육세·농어촌특별세, 신고·납부기한",
+        ko="부동산 취득세(일반) — 매매·상속·증여·원시취득·합병·공유물 분할·개수의 세율과 세율 특례, 지방교육세·농어촌특별세, 신고·납부기한",
         en="Real-estate acquisition tax at standard rates by cause, with local education tax, rural special tax and due date",
         sample={"cause": "매매·교환", "asset": "농지 외 부동산", "tax_base": 1_000_000_000, "acquired_on": "2026-03-10"},
         options=_READ_ONLY,

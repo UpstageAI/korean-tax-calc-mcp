@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from ... import kst
 
 BASE = "https://opendart.fss.or.kr/api/"
 KEY_ENV = "DART_API_KEY"
@@ -91,7 +92,7 @@ class DartClient:
 
     # 하루 호출 수(캐시 폴더에 날짜별로 기록)
     def _day_file(self):
-        return os.path.join(self.dir, "_calls_" + _dt.date.today().isoformat() + ".json")
+        return os.path.join(self.dir, "_calls_" + kst.today().isoformat() + ".json")
 
     def _day_count(self):
         try:
@@ -122,7 +123,7 @@ class DartClient:
         path = self._path(endpoint, params, binary)
         # 당일 접수분은 바뀔 수 있다. 기준일 없는 회사별 목록은 이어서 조회할 수 있게 캐시한다.
         refresh = (not cache_open_period and endpoint == "list.json" and params.get("pblntf_ty") == "F"
-                   and params.get("end_de", "") >= _dt.date.today().strftime("%Y%m%d"))
+                   and params.get("end_de", "") >= kst.today().strftime("%Y%m%d"))
         if not refresh and os.path.exists(path):
             self.cache_hits += 1
             with open(path, "rb") as f:
