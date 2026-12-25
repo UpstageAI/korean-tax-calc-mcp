@@ -28,6 +28,9 @@ from tests._helpers import call_raw, dumps
     ("종합부동산세", "2026-06-01", "2026-06-01", "제21조제2항제10호"),
     ("무신고·과소신고가산세", "2026-06-01", "2026-06-02", "제21조제2항제11호가목"),   # 기한이 지나는 때
     ("무신고·과소신고가산세", "2025-05-31", "2025-06-03", "제21조제2항제11호가목"),   # 5.31.(토) → 기한 6.2.(월)
+    ("원천징수 등 납부지연가산세(3%분)", "2026-06-10", "2026-06-11", "제21조제2항제11호마목"),
+    ("납부지연가산세(일수분)", "2026-06-01", "2026-06-03", "제21조제2항제11호나목"),  # 6.2. 하루치가 6.2.이 지난 때(6.3. 0시) 성립
+    ("납부지연가산세(일수분)", "2025-05-31", "2025-06-04", "제21조제2항제11호나목"),  # 기한 6.2.(월) → 첫날 6.3. → 6.4. 0시
 ])
 def test_accrual_date_by_tax(tax, base, expected, article):
     r = call_raw("tax_accrual_date", {"tax": tax, "base_date": base})
@@ -50,6 +53,15 @@ def test_confirmation_modes():
         assert c["방식"] == "성립과 동시에 확정" and c["근거"] == f"국세기본법 제22조제4항{ho}"
     assert "신고" in A.confirmation("종합부동산세")["방식"] and "제16조제3항" in A.confirmation("종합부동산세")["설명"]
     assert "소득세는 제22조제4항에 없어" in A.confirmation("중간예납")["설명"]
+    # 지정납부기한 후의 가산세만 자동 확정(제22조제4항제5호) — 법정납부기한이 지날 때 한 번 생기는 3%분은 아니다
+    assert A.confirmation("납부지연가산세(일수분)")["방식"] == "지정납부기한 뒤의 분만 성립과 동시에 확정"
+    assert A.confirmation("원천징수 등 납부지연가산세(3%분)")["방식"] == "정부 결정으로 확정"
+
+
+def test_accrual_notes_rolled_due_and_years_outside_holiday_table():
+    r = A.accrual("납부지연가산세(일수분)", date(2025, 5, 31))
+    assert "제5조제1항" in r["판단"][0] and "2025-06-02" in r["판단"][0]
+    assert "내장 공휴일표" in dumps(A.accrual("무신고·과소신고가산세", date(2030, 5, 31))["판단"])
 
 
 # ── 소멸시효 ─────────────────────────────────────────────────────────────────────
@@ -93,6 +105,24 @@ def test_prescription_interruption_restarts_and_suspension_extends():
 def test_prescription_input_errors():
     assert "error" in presc(tax_amount=1, start="고지", due="2015-12-31")
     assert "error" in presc(tax_amount=1, start="고지", due="2021-03-31", interruptions=[{"kind": "독촉", "until": "2021-03-01"}])
+    # 고지서 납부기한 당일에 끝난 사유는 기산일(다음 날) 전 — 중단으로 세지 않는다
+    assert "error" in presc(tax_amount=1, start="고지", due="2021-03-31", interruptions=[{"kind": "납부고지", "until": "2021-03-31"}])
+    assert "error" not in presc(tax_amount=1, start="고지", due="2021-03-31", interruptions=[{"kind": "독촉", "until": "2021-04-01"}])
+
+
+def test_suspension_starting_between_calendar_end_and_rolled_end_counts():
+    # 고지 납부기한 2021-05-01 → 기산 5.2. → 역법상 말일 2026-05-01(금, 근로자의 날은 제161조 대상 아님) … 토요일 말일 사례로 확인:
+    # 납부기한 2020-05-30 → 기산 5.31. → 5년 말일 2025-05-30(금). 납부기한 2020-05-31 → 말일 2025-05-31(토) → 완성 6.2.(월)
+    base = presc(tax_amount=1, start="고지", due="2020-05-31")["결과"]
+    assert (base["완성일(역법)"][:10], base["완성일"]) == ("2025-05-31", "2025-06-02")
+    # 6.1.(일)부터 10일 정지: 아직 완성 전이라 센다 — 6.2.에서 10일 뒤 6.12.
+    r = presc(tax_amount=1, start="고지", due="2020-05-31",
+              suspensions=[{"kind": "국외 6개월 이상 체류", "start": "2025-06-01", "end": "2025-06-10"}])["결과"]
+    assert (r["정지 일수"], r["완성일"]) == (10, "2025-06-12")
+    # 6.3.에 시작한 정지는 완성 뒤 — 세지 않는다
+    r = presc(tax_amount=1, start="고지", due="2020-05-31",
+              suspensions=[{"kind": "국외 6개월 이상 체류", "start": "2025-06-03", "end": "2025-06-10"}])["결과"]
+    assert (r["정지 일수"], r["완성일"]) == (0, "2025-06-02")
     with pytest.raises(Exception):
         presc(tax_amount=1, start="부과", due="2021-03-31")
 

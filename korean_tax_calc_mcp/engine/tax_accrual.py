@@ -64,10 +64,14 @@ def confirmation(tax: str) -> dict:
         return {"방식": "세목에 따라 다름",
                 "설명": "중간예납하는 법인세는 성립과 동시에 확정(정부가 조사·결정하는 경우 제외) — 중간예납하는 소득세는 제22조제4항에 없어 고지(결정) 또는 신고에 따름",
                 "근거": "국세기본법 제22조제4항제4호"}
-    if tax == "납부지연가산세(일수분)" or tax == "원천징수 등 납부지연가산세(3%분)":
+    if tax == "납부지연가산세(일수분)":
         return {"방식": "지정납부기한 뒤의 분만 성립과 동시에 확정",
-                "설명": "납부지연가산세·원천징수 등 납부지연가산세 가운데 지정납부기한 후의 가산세만 성립과 동시에 확정 — 그 전의 분은 본세와 함께 신고·결정으로 확정",
-                "근거": "국세기본법 제22조제4항제5호"}
+                "설명": "납부지연가산세·원천징수 등 납부지연가산세 가운데 지정납부기한 후의 가산세만 성립과 동시에 확정 — 그 전의 분은 정부가 결정(납부고지)하는 때 확정",
+                "근거": "국세기본법 제22조제4항제5호·제3항"}
+    if tax == "원천징수 등 납부지연가산세(3%분)":
+        return {"방식": "정부 결정으로 확정",
+                "설명": "법정납부기한이 지나는 때 한 번 성립하는 3%분(제47조의5제1항제1호)은 지정납부기한 후의 가산세가 아니라 제22조제4항제5호에 들지 않음 — 정부가 결정(납부고지)하는 때 확정",
+                "근거": "국세기본법 제22조제3항·제4항제5호"}
     if tax in _SELF:
         return {"방식": "신고로 확정", "설명": "과세표준과 세액을 신고했을 때 확정 — 신고하지 않았거나 신고가 세법과 맞지 않으면 정부가 결정·경정하는 때 그에 따라 확정",
                 "근거": "국세기본법 제22조제2항"}
@@ -95,16 +99,21 @@ def accrual(tax: str, base_date: date) -> dict:
     if tax in _MONTH_END:
         성립일 = date(base_date.year, base_date.month, calendar.monthrange(base_date.year, base_date.month)[1])
         판단.append(f"{DL.fmt(base_date)}이 속하는 달의 말일 {DL.fmt(성립일)}")
-    elif tax in _NEXT_DAY:
-        기한 = DL.roll(base_date)
-        성립일 = 기한["날짜"] + timedelta(days=1)
+    elif tax in _NEXT_DAY or tax == "납부지연가산세(일수분)":
+        기한 = DL.roll(base_date)                      # 기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항)
+        outside = 기한["표_밖_연도"]
         if 기한["건너뜀"]:
             판단.append(f"기한 {DL.fmt(base_date)}은 " + ", ".join(x["사유"] for x in 기한["건너뜀"]) + f" — 기한은 {DL.fmt(기한['날짜'])}(국세기본법 제5조제1항)")
-        판단.append(f"기한 {DL.fmt(기한['날짜'])}이 지난 때 = {DL.fmt(성립일)} 0시")
-    elif tax == "납부지연가산세(일수분)":
-        기한 = DL.roll(base_date)
-        성립일 = 기한["날짜"] + timedelta(days=1)
-        판단.append(f"법정납부기한 {DL.fmt(기한['날짜'])} 다음 날부터 하루가 지날 때마다 그날분이 성립 — 첫날분은 {DL.fmt(성립일)}이 지나는 때")
+        if tax in _NEXT_DAY:
+            성립일 = 기한["날짜"] + timedelta(days=1)
+            판단.append(f"기한 {DL.fmt(기한['날짜'])}이 지난 때 = {DL.fmt(성립일)} 0시")
+        else:                                         # 기한 다음 날 하루치는 그 날이 지나는 때 성립 — 이후 하루씩
+            첫날 = 기한["날짜"] + timedelta(days=1)
+            성립일 = 첫날 + timedelta(days=1)
+            판단.append(f"법정납부기한 {DL.fmt(기한['날짜'])} 다음 날부터 하루가 지날 때마다 그날분이 성립 — 첫날({DL.fmt(첫날)})분은 그 날이 지난 때 = {DL.fmt(성립일)} 0시, "
+                        "그 뒤로 매일 하루치씩(성립일 칸은 첫날분의 성립일)")
+        if outside:
+            판단.append(DL.outside_note(outside))
     elif tax == "종합부동산세":
         need((base_date.month, base_date.day) == (6, 1),
              f"base_date={base_date.isoformat()} — 종합부동산세 과세기준일은 매년 6월 1일(종합부동산세법 제3조, 지방세법 제114조). 그 해의 6월 1일을 넣으세요")
@@ -160,7 +169,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
         need(isinstance(row, dict) and row.get("kind") in INTERRUPT_KINDS and row.get("until"),
              f"interruptions[{i}]는 {{kind: {'·'.join(INTERRUPT_KINDS)}, until: YYYY-MM-DD}}")
         끝 = date.fromisoformat(str(row["until"])[:10])
-        need(끝 >= 적용기한, f"interruptions[{i}].until={끝.isoformat()} — 기산일({기산일.isoformat()}) 전에 끝난 사유는 시효와 무관")
+        need(끝 >= 기산일, f"interruptions[{i}].until={끝.isoformat()} — 기산일({기산일.isoformat()}) 전에 끝난 사유는 시효와 무관")
         if 끝 + timedelta(days=1) > 새기산:
             새기산 = 끝 + timedelta(days=1)
         뜻 = {"납부고지": "고지한 납부기간", "독촉": "독촉에 의한 납부기간", "교부청구": "교부청구 중의 기간", "압류": "압류해제까지의 기간"}[row["kind"]]
@@ -180,10 +189,11 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     지난끝 = 새기산 - timedelta(days=1)
     for a, b, kind in sorted(spans):
         a2 = max(a, 지난끝 + timedelta(days=1))          # 기산일 전과 앞 기간에 이미 센 날은 뺀다
-        days = (b - a2).days + 1 if (b >= a2 and a2 <= 만료전) else 0
+        실제끝 = DL.roll(만료전, labor_day=False)["날짜"]   # 역법상 말일이 토요일·공휴일이면 그 다음 날까지 시효가 진행 중(제4조·민법 제161조)
+        days = (b - a2).days + 1 if (b >= a2 and a2 <= 실제끝) else 0
         if days:
             정지일수 += days
-            만료전 += timedelta(days=days)
+            만료전 = (실제끝 if a2 > 만료전 else 만료전) + timedelta(days=days)
             지난끝 = b
         판단.append({"항목": f"정지 — {kind}", "결론": f"{DL.fmt(a)}~{DL.fmt(b)} 가운데 시효가 진행 중이던 {days}일은 진행하지 않음"
                      + ("" if days else "(기산일 전이거나 완성일 뒤, 또는 앞 기간과 겹침)"), "근거": "국세기본법 제28조제3항"})
