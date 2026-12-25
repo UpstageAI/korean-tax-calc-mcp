@@ -11,6 +11,7 @@
 from datetime import date, timedelta
 
 from .. import vocab
+from .calc_deadline import due_with_notes
 from .calc_inhgift import _감정평가수수료, 증여세_산출세액
 from .exact import floor_won as _floor
 from . import verified2027 as V27
@@ -117,12 +118,14 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
               "물적납세의무": "없음",
               "합산": (f"같은 증여자 10년 내 증여재산가액 {prior_gifts_same_donor:,}원을 가산(제47조제2항) — 가산분 과세표준 {가산분_과세표준:,}원" if 합산
                      else "가산 없음(같은 증여자 10년 내 증여재산가액 합계 1천만원 미만 — 제47조제2항)")}
+    # 신고기한이 토·일·공휴일·근로자의 날이면 그 다음 날(국세기본법 제5조제1항) — 이월 전 날짜도 함께 낸다
+    기한, 기한_넘김, 기한_표밖 = due_with_notes(due_date(dd), "법정신고기한")
     결과 = {"증여의제일": dd.isoformat(), "평가기준일": (acq or dd).isoformat(), "적용 규정": "2019.1.1. 이후 체계" if reg == "신" else "종전 체계",
           "재산가액": asset_value, "감정평가수수료": 수수료, "증여재산공제": 0, "과세표준": 과세표준, "과세최저한": 과세표준 < 최저,
           "산출세액": 산출세액, "신고세액공제율": 율, "신고세액공제": 신고공제, "납부할세액": 납부,
           **({"가산한_증여재산가액": prior_gifts_same_donor, "가산분_공제": prior_gifts_deduction, "가산분_과세표준": 가산분_과세표준,
               "납부세액공제": 납부세액공제, "납부세액공제_한도": 납부세액공제_한도} if 합산 else {}),
-          "법정신고기한(이월 전)": due_date(dd).isoformat(), **납세}
+          "법정신고기한": 기한.isoformat(), "법정신고기한(이월 전)": due_date(dd).isoformat(), **납세}
     판단 = [{"항목": "적용 규정", "결론": why, "근거": "법률 제16102호 부칙 제3조·제6조"},
           ({"항목": "과세표준", "결론": f"명의신탁재산의 금액 {asset_value:,} + 10년 내 같은 증여자 증여재산 과세표준 {가산분_과세표준:,}"
                                   f"({prior_gifts_same_donor:,} − 그 증여의 공제 {prior_gifts_deduction:,}) − 감정평가수수료 {수수료:,} = {과세표준:,} — 명의신탁재산에는 증여재산공제 없음",
@@ -156,4 +159,7 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
             "제4조의2제9항(명의자 물적납세의무)은 2027.1.1. 시행본에서 '가산금' 문구만 삭제(법률 제22150호) — 납세의무자·세액 계산은 같음",
             V27.no_pending("상속세 및 증여세법 시행령"),
         ], "2027년 의제분 적용 규정"))
+    for 알림 in (기한_넘김, 기한_표밖):
+        if 알림 and 알림 not in 주의:
+            주의.append(알림)
     return {"결과": 결과, "판단": 판단, "근거": 근거, "주의": 주의}
