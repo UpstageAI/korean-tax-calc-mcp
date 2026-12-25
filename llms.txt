@@ -54,6 +54,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 | Housing acquisition tax and registration license tax | `calc_acquisition_house`, `registration_license_tax` |
 | Residential property tax, including past years, and tax on commercial buildings and land | `residential_property_tax`, `nonresidential_property_tax` |
 | Local income tax and installment payments, or local tax penalties | `local_comprehensive_income_tax`, `local_tax_penalty` |
+| When a tax liability accrues and becomes fixed; extinctive prescription of tax collection | `tax_accrual_date`, `collection_prescription` |
 | Local tax assessment period, refund claim deadline, refund interest | `local_assessment_limitation`, `local_refund_claim_deadline`, `local_tax_refund_interest` |
 | Related national comprehensive real estate holding tax on housing (in the local tax group) | `housing_holding_tax` |
 | Tax-audit checks (return precheck, tunnelling gift) | `return_precheck`, `tunnelling_gift`, `tunnelling_gift_nts` |

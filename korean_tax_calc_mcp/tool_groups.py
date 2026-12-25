@@ -434,8 +434,8 @@ LEGACY_GROUPS = {
                 "en": "tax invoice penalties for one supply with several grounds — overlap excluded (VAT Act art. 60(2), (9)), then totals",
             },
             "assessment_limitation": {
-                "ko": "부과제척기간",
-                "en": "assessment period",
+                "ko": "부과제척기간 — 확정신고기한·성립일(종합부동산세·인지세)·추징 사유 발생일 기산, 예정신고·중간예납기한 알림",
+                "en": "assessment limitation period — counted from the final return due date, the accrual date, or the clawback event date",
             },
             "refund_claim_deadline": {
                 "ko": "경정청구 기한(통상 5년·후발적 3개월·증액경정분 3개월, 토·일·공휴일 기한 특례 반영)",
