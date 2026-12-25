@@ -460,7 +460,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Local taxes</b> (16)</summary>
+<summary><b>Local taxes</b> (18)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -470,6 +470,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `vehicle_acquisition_tax` | Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Shows tax before and after confirmed multiple-child relief. |
 | `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
 | `acquisition_tax` | Real-estate acquisition tax at standard rates by cause, with local education tax, rural special tax and due date |
+| `corporate_local_income_tax` | Corporate local income tax by fiscal-year rate table, apportionment among municipalities and due date |
 | `deemed_acquisition_majority_shareholder` | Deemed acquisition tax for majority shareholders: deemed share, tax base, 2% tax, rural special tax and due date |
 | `housing_holding_tax` | Housing comprehensive real estate holding tax and rural surtax for individuals (2023–2026, KRW) |
 | `local_assessment_limitation` | Local tax assessment limitation period (5, 7 or 10 years) with start date and expiry date |
@@ -478,6 +479,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `local_tax_penalty` | Local tax penalties for nonfiling, underreporting and late payment, including filing relief |
 | `local_tax_refund_interest` | Local tax refund interest by rate period from the day after payment, with 1.5x rate for late refunds after appeal |
 | `nonresidential_property_tax` | Property tax on commercial buildings and land (2026–2027), using assessed values, land classifications and the tax burden cap |
+| `resident_tax_business` | Resident tax for businesses: annual site levy and monthly payroll levy with due dates |
 | `vehicle_tax_prepaid_refund` | Refund of prepaid annual vehicle tax after transfer or deregistration with local tax refund interest |
 | `vehicle_tax_proration` | Prorated vehicle ownership tax, additional payment and refund for confirmed dates and principal paid |
 
