@@ -16,11 +16,19 @@ def test_filing_due_dates():
     r = ov(fiscal_end="2026-12-31", filings=["해외직접투자명세등", "해외부동산등명세", "해외신탁명세"], trust_value=2_000_000_000)
     assert [x["기한"] for x in r["결과"]["신고·제출 기한"]] == ["2027-06-30"] * 3
     assert "5천만원 이하" in row(r, "해외직접투자명세등")["과태료"]
-    assert "1억원) = 100,000,000원" in row(r, "해외신탁명세")["과태료"]  # 제91조④ 10%·1억원 한도
+    t = row(r, "해외신탁명세")["과태료"]  # 제출기한 2027.6.30. — 2027.1.1. 시행 개정 한도 10억원과 개정 전 1억원을 함께(20억 × 10% = 2억)
+    assert "10억원) = 200,000,000원" in t and "1억원) = 100,000,000원" in t and "부칙 적용례" in t
     assert row(ov(fiscal_end="2026-03-31", filings=["해외직접투자명세등"]), "해외직접투자명세등")["기한"] == "2026-09-30"
     assert row(ov(fiscal_end="2026-02-28", filings=["해외부동산등명세"]), "해외부동산등명세")["기한"] == "2026-08-31"
-    assert "1억원) = 50,000,000원" in dumps(ov(fiscal_end="2026-12-31", filings=["해외신탁명세"], trust_value=500_000_000))
-    assert "1억원) = 100,000,000원" in dumps(ov(fiscal_end="2026-12-31", filings=["해외신탁명세"], trust_value=1_000_000_000))  # 10%가 1억원과 같아지는 경계
+    # 제출기한이 2027.1.1. 전(2025년분 → 2026.6.30.)이면 1억원 한도만: 5억 → 5천만원, 10억 → 정확히 1억원
+    old = lambda v: row(ov(fiscal_end="2025-12-31", filings=["해외신탁명세"], trust_value=v), "해외신탁명세")["과태료"]
+    assert "1억원) = 50,000,000원" in old(500_000_000) and "1억원) = 100,000,000원" in old(1_000_000_000) and "10억원)" not in old(1_000_000_000)
+    assert "2027.1.1. 이후 위반분" in old(1)
+    # 개정 한도 경계: 가액 100억이면 10% = 10억원(한도와 같음), 200억이면 10억원에서 멈춤. 6월 결산(2026-06-30 → 기한 2026.12.31.)은 개정 전
+    new = lambda v: row(ov(fiscal_end="2026-12-31", filings=["해외신탁명세"], trust_value=v), "해외신탁명세")["과태료"]
+    assert "10억원) = 1,000,000,000원" in new(10_000_000_000) and "10억원) = 1,000,000,000원" in new(20_000_000_000)
+    assert "10억원)" not in row(ov(fiscal_end="2026-06-30", filings=["해외신탁명세"], trust_value=10**10), "해외신탁명세")["과태료"]
+    assert "개정 한도 10억원" in row(ov(fiscal_end="2026-12-31", filings=["해외신탁명세"]), "해외신탁명세")["과태료"]  # 가액을 안 넣어도 개정 안내
     # 월 중간 결산일도 그 달 말일부터: 2026-06-15 → 12.31.(목), 윤년 2024-02-29 → 8.31.(토) → 9.2.(월)
     assert row(ov(fiscal_end="2026-06-15", filings=["해외직접투자명세등"]), "해외직접투자명세등")["기한"] == "2026-12-31"
     a = row(ov(fiscal_end="2024-02-29", filings=["해외직접투자명세등"]), "해외직접투자명세등")
@@ -70,7 +78,7 @@ def test_no_eligibility_judgment_and_inputs():
     assert note("2025-03-31") and note("2024-12-31") and note("2025-12-30") and not note("2025-12-31")
     assert "부칙 제3조의 적용례" in dumps(ov(fiscal_end="2025-12-31", filings=["해외신탁명세"])["주의"])
     assert "부칙" not in dumps(ov(fiscal_end="2024-12-31", filings=["해외금융계좌 신고"])["주의"])  # 계좌 신고만이면 제58조 개정 알림 없음
-    assert "1억원) = 100,000,000원" in dumps(ov(fiscal_end="2026-12-31", filings=["해외신탁명세"], trust_value=1_000_000_010))
+    assert "1억원) = 100,000,000원" in dumps(ov(fiscal_end="2025-12-31", filings=["해외신탁명세"], trust_value=1_000_000_010))
     for bad in ({"fiscal_end": "2028-01-01", "filings": ["해외신탁명세"]}, {"request_date": "2030-01-05"},
                 {"fiscal_end": "2026-12-31", "explanation_notice": "2021-12-31", "explanation_for": "취득자금"},
                 {"fiscal_end": "2026-12-31", "filings": ["해외금융계좌 신고"], "request_date": "2026-03-10"}):
