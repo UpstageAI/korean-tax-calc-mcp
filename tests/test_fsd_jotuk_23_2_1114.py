@@ -39,10 +39,11 @@ def test_2026_12_31_is_100pct():
 
 
 def test_2027_01_01_back_to_95pct_engine():
-    # 특례 기간(조문 문언) 밖 — 법인세법 제18조의4제1항 95%. 도구는 2027을 연도표 밖으로 막으므로 엔진으로 확인.
+    # 특례 기간(조문 문언) 밖 — 법인세법 제18조의4제1항 95%.
     g = C.foreign_subsidiary_dividend({**B, "received_on": "2027-01-01"})["결과"]
     assert g["익금불산입액"] == 190 * M and g["익금산입액"] == 10 * M
-    assert "error" in c("foreign_subsidiary_dividend", {**B, "received_on": "2027-01-01"})
+    r = c("foreign_subsidiary_dividend", {**B, "received_on": "2027-01-01"})
+    assert r["결과"]["익금불산입액"] == 190 * M and "제22148호" in str(r["대조"])
 
 
 def test_interest_deduction_2026():

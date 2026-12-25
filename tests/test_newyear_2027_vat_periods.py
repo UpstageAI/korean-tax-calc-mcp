@@ -82,5 +82,13 @@ def test_housing_land_split_2027_rate_only_when_deposit():
 def test_year_limit_does_not_leak():
     call("invoice_penalty", {"supply_amount": M, "kind": "미발급", "supplied_on": "2027-01-04"})
     assert inputs.year_limit() == inputs.YEAR_MAX == 2026
-    with inputs.years_to(2027):          # 넓힌 상한 안에서 불러도 대조하지 않은 도구는 막힌다
-        assert "error" in call("foreign_subsidiary_dividend", {"ownership_ratio": 0.5, "held_months": 12, "dividend": M, "received_on": "2027-06-30"})
+    from korean_tax_calc_mcp.server import _guard
+
+    @_guard
+    def unopened_tool():
+        return {"limit": inputs.year_limit()}
+
+    with inputs.years_to(2027):          # 넓힌 상한 안에서 다른 도구를 불러도 그 도구는 기본 상한으로 본다
+        assert unopened_tool()["limit"] == 2026
+        assert inputs.year_limit() == 2027
+    assert inputs.year_limit() == 2026
