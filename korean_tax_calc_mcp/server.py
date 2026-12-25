@@ -6868,15 +6868,16 @@ def vehicle_acquisition_tax(
 @mcp.tool(annotations=CALC)
 @_guard
 def vehicle_ownership_tax(
-        year: Annotated[int, Field(description="과세연도(2026·2027년 지원, 연납은 2026년)")],
+        year: Annotated[int, Field(description="과세연도(2026·2027년 지원)")],
         displacement_cc: Annotated[int | None, Field(description="배기량(cc). 전기 승용차는 생략 또는 0", ge=0)] = None,
-        electric: Annotated[bool, Field(description="전기 승용차 여부")] = False,
+        electric: Annotated[bool, Field(description="전기·태양열·알코올을 이용하는 승용차(그 밖의 승용자동차, 시행령 제123조제2호)면 true — 정액 10만원이라 배기량은 넣지 않음")] = False,
         age_start_on: Annotated[str | None, Field(description="배기량 차량의 법정 차령기산일 YYYY-MM-DD(자동차관리법 시행령 제3조)")] = None,
         prepay_month: Annotated[Literal[1, 3, 6, 9] | None, Field(description="연납 신고납부월. 생략 시 공제 전 세액")] = None,
 ) -> dict:
     """Annual vehicle ownership tax for non-commercial passenger cars (비영업용 승용 자동차세).
     언제: 2026·2027년 연중 보유한 비영업용 승용차의 자동차세·지방교육세를 계산할 때.
-    입력: 배기량 차량은 cc·차령기산일, 전기차는 electric을 넣는다. 연납 공제는 2026년만, 신규·이전·말소는 vehicle_tax_proration을 쓴다."""
+    입력: 배기량 차량은 cc·차령기산일, 전기·태양열·알코올 차량은 electric을 넣는다. 영업용 승용차는 세율이 달라 대상이 아니다. 신규·이전·말소는 vehicle_tax_proration을 쓴다.
+    결과: 기분별 자동차세, 연간 지방교육세, 연납 공제(1·3·6·9월), 연세액 10만원 이하면 제1기 일괄 부과 때의 금액."""
     age_start = _chk.to_date("age_start_on", age_start_on) if age_start_on is not None else None
     return VT.vehicle_tax(year, electric, displacement_cc, age_start, prepay_month)
 
