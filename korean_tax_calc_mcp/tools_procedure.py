@@ -592,10 +592,6 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
         if carryforward_credit and (kind != "통상" or tax not in ("", "법인세", "소득세")):
             raise ValueError("carryforward_credit은 kind='통상'이고 법인세·소득세(또는 due_date만 준 경우)일 때만 씀 — "
                              "이월하여 공제받는 세액공제액의 경정청구 특례(법률 제20611호 부칙 제6조제3항)")
-        if tax == _CPT and not holding_tax_filed and kind == "후발적" and ev < _D2023:
-            raise ValueError(f"event_date={event_date} — 종합부동산세를 부과·고지받은 자의 후발적 경정청구(국세기본법 제45조의2제6항)는 2023.1.1. 이후 사유가 발생하는 경우부터 적용"
-                             "(법률 제19189호 부칙 제5조제3항제2호). 2023.1.1. 전에 안 사유는 그 전에 발생한 것이라 청구 대상이 아님. "
-                             "종합부동산세법 제16조제3항에 따라 신고한 경우면 holding_tax_filed=true")
         due_raw = basis_due = how_due = 성립키 = None
         if have_due:
             due_raw, how_due, basis_due, 성립키 = _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sincere_filing, abroad,
@@ -606,15 +602,23 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
                 if _old_end < date(2015, 1, 1):
                     raise ValueError(f"법정신고기한 {due_raw.isoformat()} — 종전 규정(법정신고기한이 지난 후 3년)의 청구기간이 {_old_end.isoformat()}에 끝나 "
                                      "2015.1.1. 시행 5년 규정을 적용하지 않음(국세기본법 부칙 법률 제12848호 제7조제2항). 이 도구는 5년 규정 적용분만 계산")
-            if tax == _CPT and not holding_tax_filed:
-                # 제45조의2제6항(2022.12.31. 신설) 부칙 제5조제3항: 2023.1.1. 당시 납부기한이 지난 날부터 5년이 지나지 않은 경우만
-                _five = DL.after_months(DL.roll(due_raw)["날짜"], 60)
+            if tax == _CPT and holding_tax_filed:
+                basis_due = "국세기본법 제45조의2제1항(법정신고기한 기준), 종합부동산세법 제16조"
+            _five = DL.roll(DL.after_months(DL.roll(due_raw)["날짜"], 60))["날짜"]
+            if tax == _CPT and not holding_tax_filed and kind in ("통상", "증액경정"):
+                # 제45조의2제6항(2022.12.31. 신설) 부칙 제5조제3항제1호: 2023.1.1. 당시 납부기한이 지난 날부터 5년이 지나지 않은 경우만
                 if _five < _D2023:
                     raise ValueError(f"종합부동산세 납부기한 {due_raw.isoformat()} — 납부기한이 지난 날부터 5년({_five.isoformat()})이 2023.1.1. 전에 지나 "
                                      "부과·고지받은 자의 경정청구(국세기본법 제45조의2제6항)가 적용되지 않음(법률 제19189호 부칙 제5조제3항). "
                                      "종합부동산세법 제16조제3항에 따라 신고한 경우면 holding_tax_filed=true")
             if kind == "증액경정":
-                _cap = DL.roll(DL.after_months(DL.roll(due_raw)["날짜"], 60))["날짜"]
+                _cap = _five
+                if tax == _CPT and not holding_tax_filed and ev < _D2023:
+                    _e = DL.roll(ev + timedelta(days=90))["날짜"]            # 2024년까지 안 날은 90일
+                    if min(_e, _cap) < _D2023:
+                        raise ValueError(f"event_date={event_date} — 통지받은 날부터 90일({min(_e, _cap).isoformat()})이 2023.1.1. 전에 끝남. 종합부동산세를 부과·고지받은 자의 경정청구"
+                                         "(국세기본법 제45조의2제6항)는 2023.1.1. 시행이라 그 전에 끝나는 기한은 내지 않음(법률 제19189호 부칙 제1조·제5조제3항). "
+                                         "2023.1.1. 뒤 제6항에 따라 청구할 수 있는지는 조문 MCP에서 확인. 신고한 경우면 holding_tax_filed=true")
                 if _cap < ev:
                     raise ValueError(f"event_date={event_date} — 통지를 받은 날이 법정신고기한 후 5년({_cap.isoformat()})보다 뒤. 증가된 세액의 경정청구는 "
                                      "'법정신고기한이 지난 후 5년 이내로 한정'(국세기본법 제45조의2제1항 단서 괄호)이라 통지 전에 청구기간이 끝나 기한을 내지 않음. "
@@ -679,14 +683,17 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
                            "심사청구·심판청구·감사원 심사청구 결정으로 확정된 경우(제1호)는 2023.1.1. 이후 결정이 확정되는 분부터, 연동된 다른 세목·과세기간(제4호)은 2023.1.1. 이후 결정·경정되는 분부터",
                    "근거": "국세기본법 제45조의2제2항 각 호, 시행령 제25조의2, 법률 제19189호 부칙 제5조제1항·제2항"})
         if due_raw is not None and ev <= da:
-            _뒤 = "납부기한" if tax in ("원천징수", _CPT) else "법정신고기한"
-            판단.append({"항목": "사유 발생 시점", "결론": f"안 날({DL.fmt(ev)})이 {_뒤}({DL.fmt(da)}) 이전 — 제2항 각 호 사유는 최초의 신고·결정·경정 뒤에 생긴 것이어야 하고, "
-                         f"시행령으로 정하는 사유(제5호)는 {_뒤}이 지난 후에 발생한 것만 해당. 날짜를 다시 확인",
-                       "근거": "국세기본법 제45조의2제2항 각 호 외의 부분·제5호"})
-        if tax == _CPT and not holding_tax_filed:
-            판단.append({"항목": "종합부동산세 고지분", "결론": "부과·고지받은 자의 후발적 경정청구는 2023.1.1. 당시 납부기한이 지난 날부터 5년이 지나지 않았고 2023.1.1. 이후 사유가 발생한 경우만"
-                         + ("" if due_raw is not None else " — 납부기한을 넣지 않아 5년 경과 여부는 보지 않음(year를 넣으면 확인)") + ". 안 날이 아니라 사유가 발생한 날 기준",
-                       "근거": "국세기본법 제45조의2제6항, 법률 제19189호 부칙 제5조제3항제2호"})
+            _뒤 = "납부기한" if (tax == "원천징수" or (tax == _CPT and not holding_tax_filed)) else "법정신고기한"
+            판단.append({"항목": "사유 발생 시점", "결론": f"안 날({DL.fmt(ev)})이 {_뒤}({DL.fmt(da)}) 이전 — 시행령으로 정하는 사유(제5호)는 {_뒤}이 지난 후에 발생한 것만 해당. "
+                         "다른 호의 사유도 최초의 신고·결정·경정과의 앞뒤와 날짜를 다시 확인",
+                       "근거": "국세기본법 제45조의2제2항제5호"})
+        if tax == _CPT and not holding_tax_filed and due_raw is not None:
+            _밖 = [x for x in (("납부기한이 지난 날부터 5년(" + _five.isoformat() + ")이 2023.1.1. 전에 지남") if _five < _D2023 else "",
+                               "안 날이 2023.1.1. 전이라 사유도 그 전에 발생" if ev < _D2023 else "") if x]
+            판단.append({"항목": "종합부동산세 고지분", "결론": "제6항 준용에 따른 후발적 경정청구는 2023.1.1. 당시 납부기한이 지난 날부터 5년이 지나지 않았고 2023.1.1. 이후 사유가 발생한 경우만"
+                         "(안 날이 아니라 사유가 발생한 날 기준)"
+                         + (f" — 이 건은 {', '.join(_밖)} → 제6항 준용으로는 대상이 아님. 제2항 본문의 '결정을 받은 자'로 청구할 수 있는지는 조문 MCP에서 확인(아래 기한은 그 경우의 3개월)" if _밖 else ""),
+                       "근거": "국세기본법 제45조의2제2항·제6항, 법률 제19189호 부칙 제5조제3항제2호"})
     else:  # 증액경정
         new_rule = DL.after_months(ev, 3) >= date(2025, 1, 1)
         if new_rule:

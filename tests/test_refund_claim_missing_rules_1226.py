@@ -23,10 +23,17 @@ def test_holding_tax_assessed_needs_five_years_alive_on_2023():
     assert ok["결과"]["경정청구_기한"] == "2023-12-18" and "제6항" in str(ok["근거"])
     filed = R(tax="종합부동산세", year=2017, holding_tax_filed=True)     # 신고한 경우는 제1항 — 전과 같은 날
     assert filed["결과"]["경정청구_기한"] == "2022-12-15" and "제6항" not in str(filed["근거"])
-    old = R(kind="후발적", tax="종합부동산세", year=2018, event_date="2022-06-01")
-    assert "결과" not in old and "제5조제3항제2호" in old["error"]
+    old = R(kind="후발적", tax="종합부동산세", year=2018, event_date="2022-06-01")       # 제6항 준용 대상은 아님 — 단정하지 않고 판단으로
+    row = next(p for p in old["판단"] if p["항목"] == "종합부동산세 고지분")
+    assert old["결과"]["경정청구_기한"] == "2022-09-01" and "제6항 준용으로는 대상이 아님" in row["결론"] and "결정을 받은 자" in row["결론"]
+    assert "5년(2022-12-15)" in next(p for p in R(kind="후발적", tax="종합부동산세", year=2017, event_date="2023-06-01")["판단"] if p["항목"] == "종합부동산세 고지분")["결론"]
+    inc = R(kind="증액경정", tax="종합부동산세", year=2018, event_date="2022-05-02")       # 90일이 2023.1.1. 전에 끝남 — 제6항 시행 전
+    assert "결과" not in inc and "2023.1.1. 시행" in inc["error"]
+    assert R(kind="증액경정", tax="종합부동산세", year=2018, event_date="2022-11-01")["결과"]["경정청구_기한"] == "2023-01-30"
+    f = R(tax="종합부동산세", year=2018, holding_tax_filed=True)["결과"]["법정신고기한"]["근거"]
+    assert "제6항" not in f and "제1항" in f
     new = R(kind="후발적", tax="종합부동산세", year=2018, event_date="2023-06-01")
-    assert new["결과"]["경정청구_기한"] == "2023-09-01" and any(p["항목"] == "종합부동산세 고지분" for p in new["판단"])
+    assert new["결과"]["경정청구_기한"] == "2023-09-01" and "대상이 아님" not in str(new["판단"]) and any(p["항목"] == "종합부동산세 고지분" for p in new["판단"])
     assert "입력 오류" in R(tax="소득세", year=2020, holding_tax_filed=True)["error"]
 
 
