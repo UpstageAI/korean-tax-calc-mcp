@@ -20,8 +20,8 @@ def test_plain_results_do_not_change():
 
 @pytest.mark.parametrize("kw, total", [
     ({"fraud": True, "fraud_tax": 30 * M}, 19 * M),                                      # 30 × 40% + 70 × 10%
-    ({"fraud": True, "offshore": True}, 60 * M),
-    ({"fraud": True, "offshore": True, "fraud_tax": 30 * M}, 25 * M),                    # 30 × 60% + 70 × 10%
+    ({"fraud": True, "offshore": True, "offshore_kind": "국제거래"}, 60 * M),
+    ({"fraud": True, "offshore": True, "fraud_tax": 30 * M, "traded_on": "2020-03-02"}, 25 * M),   # 30 × 60% + 70 × 10%
     ({"fraud": True, "fraud_tax": 30 * M, "fraud_revenue": 10_000 * M}, 21 * M),         # max(12, 14) + 7
     ({"fraud": True, "fraud_tax": 30 * M, "fraud_revenue": 5_000 * M}, 19 * M),          # max(12, 7) + 7
     ({"zero_rated_base": 200 * M}, 11 * M),                                              # 10 + 1

@@ -8,6 +8,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BeforeValidator, Field, StrictBool, StrictInt
 
 from ..engine.calc_nofiling_penalty import nofiling_penalty as _calc
+from ..engine.offshore_scope import KIND_DESC
 from . import Tool
 
 
@@ -29,12 +30,17 @@ def nofiling_penalty(
     zero_rated_base: Annotated[StrictInt | None, Field(description="부가가치세 무신고의 영세율과세표준(원)")] = None,
     late_filed_on: Annotated[CalendarDate | None, Field(description="기한 후 신고일(YYYY-MM-DD). 법정신고기한이 2020-01-01 이후면 감면 계산")] = None,
     foreknown: Annotated[StrictBool, Field(description="결정할 것을 미리 알고 낸 기한 후 신고인지")] = False,
+    traded_on: Annotated[CalendarDate | None, Field(description="kind='역외_부정행위'일 때: 부정행위가 생긴 거래의 거래일(YYYY-MM-DD, 선택) — 2020.1.1. 이후 거래분부터 역외거래 전체가 60%, 그 전 거래분은 국제거래만 60%(법률 제16841호 부칙 제7조)")] = None,
+    offshore_kind: Annotated[Literal["국제거래", "국외자산·용역"] | None, Field(description=KIND_DESC)] = None,
 ) -> dict:
     """No-filing penalty tax (20%, fraud 40%, offshore fraud 60%) with late-filing reduction (무신고가산세).
     언제: 법정신고기한까지 과세표준 신고를 하지 않았을 때 가산세를, 기한 후 신고를 했으면 감면까지 구할 때.
-    입력: 무신고납부세액과 법정신고기한을 넣는다. 복식부기의무자·법인은 수입금액을, 부가가치세는 영세율과세표준을 함께 넣는다. 부정행위 여부는 판정하지 않는다."""
+    입력: 무신고납부세액과 법정신고기한을 넣는다. 복식부기의무자·법인은 수입금액을, 부가가치세는 영세율과세표준을 함께 넣는다. 부정행위 여부는 판정하지 않는다.
+    역외_부정행위: 2019.12.31.까지 거래분은 국제거래(거래 상대가 비거주자·외국법인)에서 발생한 부정행위만 60%, 거주자끼리의 국외 자산·용역 거래는 40% — traded_on·offshore_kind로 가르고,
+    갈리지 않으면 두 금액을 '경우별'로 함께 낸다(법정신고기한이 2022.1.1. 이후면 2020.1.1. 이후 거래로 봄)."""
     return _calc(unfiled_tax=unfiled_tax, due=due, kind=kind, books_or_corporation=books_or_corporation,
-                 revenue=revenue, zero_rated_base=zero_rated_base, late_filed_on=late_filed_on, foreknown=foreknown)
+                 revenue=revenue, zero_rated_base=zero_rated_base, late_filed_on=late_filed_on, foreknown=foreknown,
+                 traded_on=traded_on, offshore_kind=offshore_kind)
 
 
 TOOLS = (

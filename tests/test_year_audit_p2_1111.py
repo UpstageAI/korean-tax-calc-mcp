@@ -48,7 +48,7 @@ def test_small_amount_threshold_by_year(due, until, notice_due, paid_on, exclude
 def al(**kw):
     return c("assessment_limitation", kw)
 
-@pytest.mark.parametrize("due,case,years", [("2018-05-31", "일반", 5), ("2018-05-31", "무신고", 7), ("2018-05-31", "부정행위", 15),
+@pytest.mark.parametrize("due,case,years", [("2018-05-31", "일반", 5), ("2018-05-31", "무신고", 7),
                                             ("2020-06-01", "일반", 7), ("2020-06-01", "무신고", 10), ("2016-05-31", "일반", 5)])
 def test_offshore_period_by_accrual(due, case, years):
     r = al(due_date=due, case=case, offshore=True)
@@ -59,7 +59,10 @@ def test_offshore_2019_due_date_needs_accrual_date():
     assert "error" in al(due_date="2019-05-31", case="일반", offshore=True)
     assert al(due_date="2019-05-31", case="일반", offshore=True, accrued_on="2018-12-31")["결과"]["제척기간(년)"] == 5     # 2018년 귀속 소득세
     assert al(due_date="2019-07-25", case="일반", offshore=True, accrued_on="2019-06-30")["결과"]["제척기간(년)"] == 7     # 2019년 1기 부가가치세
-    assert al(due_date="2019-05-31", case="부정행위", offshore=True)["결과"]["제척기간(년)"] == 15                         # 부정행위는 전후 같음
+    # 부정행위 15년: 국제거래는 전후 같고, 거주자끼리의 국외 자산·용역 거래는 2019.1.1. 이후 성립분부터(법률 제16097호 부칙 제10조)
+    assert al(due_date="2019-05-31", case="부정행위", offshore=True, offshore_kind="국제거래")["결과"]["제척기간(년)"] == 15
+    assert "error" in al(due_date="2019-05-31", case="부정행위", offshore=True)
+    assert al(due_date="2019-05-31", case="부정행위", offshore=True, offshore_kind="국외자산·용역", accrued_on="2018-12-31")["결과"]["제척기간(년)"] == 10
     assert al(due_date="2019-05-31", case="일반")["결과"]["제척기간(년)"] == 5                                            # 역외가 아니면 성립일 불필요
     old = al(due_date="2018-05-31", case="일반", offshore=True)
     assert any("부칙 제10조" in str(x) for x in old.get("판단", []))

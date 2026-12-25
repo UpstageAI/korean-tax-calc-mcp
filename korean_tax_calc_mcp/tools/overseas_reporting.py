@@ -44,8 +44,14 @@ def overseas_reporting_obligations(
             if "error" in lim:
                 return lim
             res = lim.get("결과", lim)
+            _keep = ("제척기간(년)", "기산일", "만료일")
+            if "경우별" in res:          # 2018.12.31.까지 성립분의 부정행위 — 국제거래 15년 / 거주자끼리의 국외 자산·용역 거래 10년
+                _body = {"경우별": {c: {k: v[k] for k in _keep if k in v} for c, v in res["경우별"].items()},
+                         "확인할 것": lim["판단"][0]["결론"] + " — assessment_limitation의 offshore_kind"}
+            else:
+                _body = {k: res[k] for k in _keep if k in res}
             r["결과"]["역외거래 부과제척기간"] = ({"전제": "관련 세금이 역외거래에 해당할 때의 기간 — 해당 여부는 조문 MCP에서 확인"}
-                                    | {k: res[k] for k in ("제척기간(년)", "기산일", "만료일") if k in res}
+                                    | _body
                                     | {"근거": "국세기본법 제26조의2 — 자세한 계산은 assessment_limitation(offshore=true)"})
             r["결과"]["조문 MCP에서 확인"]["확인할 것"] += ", 관련 세금이 역외거래(국세기본법 제26조의2)에 해당하는지"
             _주의 = lim.get("주의") or []

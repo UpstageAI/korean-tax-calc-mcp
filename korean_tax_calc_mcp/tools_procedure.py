@@ -3,14 +3,43 @@ import re
 from datetime import date, timedelta
 
 from .engine import calc as K, calc_cit as C, calc_deadline as DL, calc_income as I, calc_vat as V, inputs as _chk
+from .engine import offshore_scope as _OS
 from .engine import tax_accrual as _ACC
 from .engine.exact import floor_won as _floor_won
 
 
-def underreporting_penalty_impl(additional_tax, fraud, reduction, due, amended_on, foreknown, prior_amended_on, fraud_tax, offshore, fraud_revenue, zero_rated_base) -> dict:
-    """server.underreporting_penalty의 본문(서명·설명은 그쪽 참조)."""
+def underreporting_penalty_impl(additional_tax, fraud, reduction, due, amended_on, foreknown, prior_amended_on, fraud_tax, offshore, fraud_revenue, zero_rated_base,
+                                traded_on=None, offshore_kind=None) -> dict:
+    """server.underreporting_penalty의 본문(서명·설명은 그쪽 참조). 역외거래 부정행위는 거래일·거래 종류로 60%인지 먼저 가른다(engine.offshore_scope)."""
+    문제 = _OS.check_kind(offshore, offshore_kind)
+    if traded_on is not None and not offshore:
+        문제.append("traded_on(거래일)은 역외거래 부정행위(offshore=true)일 때만")
+    try:
+        거래일 = _chk.to_date("traded_on", traded_on) if traded_on else None
+        기한 = _chk.to_date("due", due) if due else None
+    except ValueError as e:
+        문제.append(str(e))
+    if 문제:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+    if not (offshore and fraud):
+        return _underreporting_core(additional_tax, fraud, reduction, due, amended_on, foreknown, prior_amended_on, fraud_tax, offshore, fraud_revenue, zero_rated_base)
+    율, 판단 = _OS.penalty_offshore(offshore_kind, 거래일, 기한)
+    args = (additional_tax, fraud, reduction, due, amended_on, foreknown, prior_amended_on, fraud_tax)
+    if 율 is None:
+        a = _underreporting_core(*args, True, fraud_revenue, zero_rated_base)
+        b = _underreporting_core(*args, False, fraud_revenue, zero_rated_base, split=True)
+        if "error" in a or "error" in b:
+            return a if "error" in a else b
+        return _OS.both(_OS.CASE60, a, _OS.CASE40, b, 판단)
+    out = _underreporting_core(*args, 율 == 60, fraud_revenue, zero_rated_base, split=True)
+    if "error" not in out:
+        out["판단"] = [판단] + (out.get("판단") or [])
+    return out
+
+
+def _underreporting_core(additional_tax, fraud, reduction, due, amended_on, foreknown, prior_amended_on, fraud_tax, offshore, fraud_revenue, zero_rated_base, split=False) -> dict:
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
-    나눔 = fraud_tax is not None or offshore or fraud_revenue is not None or zero_rated_base is not None
+    나눔 = split or fraud_tax is not None or offshore or fraud_revenue is not None or zero_rated_base is not None
     계산줄 = []
     if 나눔:
         감면전, 계산줄 = K.underreport_parts(additional_tax, fraud, fraud_tax, offshore, fraud_revenue, zero_rated_base)
@@ -536,9 +565,14 @@ _LIM_NO_TAX = ("예정신고납부 소득세", "중간예납", "부가가치세 
                "원천징수 등 납부지연가산세(3%분)", "그 밖의 가산세")
 
 
-def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start="신고기한", tax=None, accrual_base=None) -> dict:
+def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start="신고기한", tax=None, accrual_base=None,
+                               offshore_kind=None) -> dict:
     """server.assessment_limitation의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
+    문제 = _OS.check_kind(offshore, offshore_kind)
+    if 문제:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+    국제_부정 = case == "부정행위" and offshore_kind == "국제거래"    # 종전에도 15년 — 성립일로 가를 일이 없음
     try:
         d = _chk.to_date("due_date", due_date)
         acc = _chk.to_date("accrued_on", accrued_on) if accrued_on else None
@@ -567,30 +601,50 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
             _chk.need(not inheritance_gift, "start='성립일'은 종합부동산세·인지세만 — 상속세·증여세는 신고기한을 due_date로 넣고 start='신고기한'")
             _chk.need(acc is None or acc == d, f"accrued_on={accrued_on} — start='성립일'이면 due_date({due_date})가 성립일이라 서로 같아야 함")
             acc = d
-        if start == "추징사유발생일" and offshore and not inheritance_gift and case != "부정행위":
+        if start == "추징사유발생일" and offshore and not inheritance_gift and not 국제_부정:
             _chk.need(acc is not None, "start='추징사유발생일'이고 offshore면 accrued_on(당초 공제·감면받은 세금의 납세의무 성립일) 또는 tax+accrual_base가 필요 — "
-                      "역외거래 7년·10년은 2019.1.1. 이후 성립분부터라 사유 발생일만으로는 가를 수 없음")
+                      "역외거래 가중(일반 7년·무신고 10년, 국제거래가 아닌 역외거래의 부정행위 15년)은 2019.1.1. 이후 성립분부터라 사유 발생일만으로는 가를 수 없음")
     except ValueError as e:
         return {"error": f"입력 오류: {e}"}
     if d < date(2016, 1, 1):
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"due_date={due_date} — 법정신고기한 2016.1.1. 이후만 지원(그 전 제척기간 조문은 대조하지 않음)"]}
-    # 역외거래 가산(일반 7년·무신고 10년)은 2019.1.1. 이후 납세의무 성립분부터(법률 제16097호 부칙 제10조). 그 전 성립분은 일반 5년·무신고 7년,
-    # 부정행위는 종전에도 국제거래 15년.
-    역외_종전 = False
-    if offshore and not inheritance_gift and case != "부정행위":
+    # 역외거래 가산(일반 7년·무신고 10년)과 역외거래 전체의 부정행위 15년은 2019.1.1. 이후 납세의무 성립분부터(법률 제16097호 부칙 제10조).
+    # 그 전 성립분은 일반 5년·무신고 7년이고, 부정행위 15년은 국제거래에서 발생한 부정행위만(구 제26조의2제1항제1호) — 거주자끼리의 국외 자산·용역 거래는 10년.
+    역외_종전 = 부정_종전 = False
+    if offshore and not inheritance_gift and not 국제_부정:
         if acc is not None:
-            역외_종전 = acc < date(2019, 1, 1)
-        elif d < date(2019, 1, 1):
-            역외_종전 = True
+            종전 = acc < _OS.LIMIT_ALL_OFFSHORE_FROM
+        elif d < _OS.LIMIT_ALL_OFFSHORE_FROM:
+            종전 = True
         elif d < date(2020, 1, 1):
+            무엇 = ("국제거래가 아닌 역외거래(거주자끼리의 국외 자산·용역 거래)의 부정행위 15년" if case == "부정행위" else "역외거래 7년·10년")
             return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["역외거래 7년·10년은 2019.1.1. 이후 납세의무 성립분부터 — 법정신고기한이 2019년이면 성립일에 따라 갈리므로 accrued_on(납세의무 성립일)이 필요"],
+                    "문제": [f"{무엇}은 2019.1.1. 이후 납세의무 성립분부터 — 법정신고기한이 2019년이면 성립일에 따라 갈리므로 accrued_on(납세의무 성립일)이 필요"
+                             + (". 국제거래에서 발생한 부정행위면 offshore_kind='국제거래'(종전에도 15년)" if case == "부정행위" else "")],
                     "허용값": {"accrued_on": "YYYY-MM-DD (예: 2018년 귀속 소득세·12월 결산 법인세 2018-12-31, 2018년 2기 부가가치세 2018-12-31)",
                                 "tax + accrual_base": "세목과 그 기준일을 넣으면 성립일을 계산(예: tax='법인세', accrual_base='2018-12-31')"}}
+        else:
+            종전 = False
+        if case == "부정행위":
+            부정_종전 = 종전
+        else:
+            역외_종전 = 종전
+    if 부정_종전 and offshore_kind is None:
+        a = assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start, tax, accrual_base, offshore_kind="국제거래")
+        b = assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start, tax, accrual_base, offshore_kind="국외자산·용역")
+        if "error" in a or "error" in b:
+            return a if "error" in a else b
+        언제 = f"납세의무 성립일 {acc.isoformat()}" if acc is not None else f"법정신고기한 {d.isoformat()}(성립일이 2019.1.1. 전)"
+        판단0 = {"항목": "역외거래 부정행위 제척기간", "결론": f"확인 필요 — {언제}이라 종전 규정: 국제거래에서 발생한 부정행위만 15년, 거주자끼리의 국외 자산·용역 거래에서 발생한 부정행위는 10년. "
+                 "두 결과를 함께 보임. 가르려면 offshore_kind를 넣어 다시 계산",
+                 "근거": _OS.LIMIT_BASIS_OLD,
+                 "확인할 것": [f"거래 상대방이 비거주자·외국법인(그 국내사업장 제외)인지 — 그렇다면 {_OS.INTL}라 15년(offshore_kind='국제거래')",
+                              f"아니면 {_OS.DOMESTIC} — 10년(offshore_kind='국외자산·용역')"]}
+        return _OS.both(_OS.CASE15, a, _OS.CASE10, b, 판단0)
     if case == "거짓·누락신고" and not inheritance_gift:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["case='거짓·누락신고'는 상속세·증여세(inheritance_gift=true)에만 있음(국세기본법 제26조의2제4항제3호)"]}
     if inheritance_gift: n = 10 if case == "일반" else 15
-    else: n = {"일반": (5, 7), "무신고": (7, 10), "부정행위": (10, 15)}[case][1 if (offshore and not 역외_종전) else 0]
+    else: n = {"일반": (5, 7), "무신고": (7, 10), "부정행위": (10, 15)}[case][1 if (offshore and not 역외_종전 and not 부정_종전) else 0]
     # 부과할 수 있는 날(시행령 제12조의3): 신고기한·납부기한이면 그 다음 날, 성립일(종합부동산세·인지세)·추징 사유 발생일이면 그 날
     if start != "신고기한":
         if withholding or case == "무신고":
@@ -666,6 +720,11 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
         주의.append(DL.outside_note(outside))
     if 역외_종전:
         판단.append({"항목": "역외거래", "결론": f"2019.1.1. 전 납세의무 성립분 — 역외거래 가산(7년·10년) 없이 {n}년", "근거": "국세기본법 제26조의2(2018.12.31. 개정 전), 법률 제16097호 부칙 제10조"})
+    if 부정_종전:
+        판단.append({"항목": "역외거래 부정행위 제척기간", "결론": f"2019.1.1. 전 납세의무 성립분 — 종전 규정은 국제거래에서 발생한 부정행위만 15년이라 {_OS.DOMESTIC}에서 발생한 부정행위는 {n}년",
+                    "근거": _OS.LIMIT_BASIS_OLD})
+    if 국제_부정 and not inheritance_gift and ((acc is not None and acc < _OS.LIMIT_ALL_OFFSHORE_FROM) or d < _OS.LIMIT_ALL_OFFSHORE_FROM):
+        판단.append({"항목": "역외거래 부정행위 제척기간", "결론": f"국제거래에서 발생한 부정행위 — 2019.1.1. 전 성립분도 종전 규정(국제거래 15년)으로 {n}년", "근거": _OS.LIMIT_BASIS_OLD})
     # 근거: 제척기간 조문 + 기산일(시행령 제12조의3) + 실제로 적용한 기한 특례(제5조①)·만료일 이월(제4조)만
     근거 = "국세기본법 제26조의2" + ("④" if inheritance_gift else ("②" if case != "일반" else "①"))
     if due["건너뜀"]:

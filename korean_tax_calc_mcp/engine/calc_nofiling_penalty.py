@@ -2,7 +2,8 @@
 2026-12-24에 2017-01-01·2020-01-01·2026-10-02 시행본(제47조의2)과 2019-01-01·2020-01-01·2026-10-02 시행본(제48조) 원문을 대조했다.
 - 제47조의2: 세 시행본의 비율(20%·40%·60%, 수입금액 1만분의 7·14, 영세율과세표준 1천분의 5)이 같다. 2016.12.20. 개정 부칙의
   적용례는 대조하지 않았으므로, 그 개정 전에 시작한 과세기간이 섞일 수 없는 법정신고기한 2019-01-01 이후분만 계산한다.
-  2019.12.31. 개정으로 '국제거래'가 '역외거래'로 바뀌었고, 제3항제1호(전자적 용역 공급자 제외)는 2020.12.22. 삭제됐다.
+  2019.12.31. 개정으로 '국제거래'가 '역외거래'로 바뀌었고(법률 제16841호 부칙 제7조 — 2020.1.1. 이후 거래분부터, engine.offshore_scope),
+  제3항제1호(전자적 용역 공급자 제외)는 2020.12.22. 삭제됐다.
 - 제48조제2항제2호: 2020-01-01 시행본부터 50%·30%·20%(1·3·6개월)이고 그 전은 50%·20%(1·6개월)였다. 2019.12.31. 개정 부칙의
   적용례는 대조하지 않았으므로, 법정신고기한과 기한 후 신고일이 모두 2020-01-01 이후인 경우만 감면을 계산한다.
 - 법률 제22143호(2026.12.22. 공포, 2027-01-01 시행): 제48조제2항제2호에 '1주일 이내 75%'(가목)가 생기고 나머지가 한 목씩 밀렸다
@@ -11,13 +12,13 @@
 
 from datetime import date, timedelta
 
+from . import offshore_scope as OS
 from .calc_deadline import after_months, effective_due, outside_note_for
 from .verified_note import after_verified_note
 
 FIRST_DUE = date(2019, 1, 1)
 # 제48조제2항제2호의 50%·30%·20%는 2020-01-01 시행본부터. 법정신고기한과 신고일이 모두 이 날 이후일 때만 감면을 계산한다.
 RELIEF_VERIFIED_FROM = date(2020, 1, 1)
-OFFSHORE_TERM_FROM = date(2020, 1, 1)        # 그 전 문언은 '국제거래에서 발생한 부정행위'
 E_SERVICE_EXCLUSION_UNTIL = date(2020, 12, 22)  # 제47조의2제3항제1호 삭제일
 VERIFIED_ON = date(2026, 12, 24)
 RATES = {"일반": (20, 7), "부정행위": (40, 14), "역외_부정행위": (60, 14)}  # (세액 대비 %, 수입금액 대비 1만분율)
@@ -52,7 +53,35 @@ def _won(name, value, problems, required=True):
 
 
 def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=False, revenue=None,
-                     zero_rated_base=None, late_filed_on=None, foreknown=False):
+                     zero_rated_base=None, late_filed_on=None, foreknown=False, traded_on=None, offshore_kind=None):
+    """역외거래 부정행위(kind='역외_부정행위')는 거래일·거래 종류로 60%인지 먼저 가른다 — 2019.12.31.까지 거래분은 국제거래만 60%
+    (법률 제16841호 부칙 제7조, engine.offshore_scope). 갈리지 않으면 두 금액을 함께 낸다."""
+    offshore = kind == "역외_부정행위"
+    problems = OS.check_kind(offshore, offshore_kind)
+    if traded_on is not None and not offshore:
+        problems.append("traded_on(거래일)은 kind='역외_부정행위'일 때만")
+    if traded_on is not None and not isinstance(traded_on, date):
+        problems.append("traded_on: 거래일(YYYY-MM-DD)을 입력하세요.")
+    if problems:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+    args = dict(unfiled_tax=unfiled_tax, due=due, books_or_corporation=books_or_corporation, revenue=revenue,
+                zero_rated_base=zero_rated_base, late_filed_on=late_filed_on, foreknown=foreknown)
+    if not offshore or not isinstance(due, date):
+        return _nofiling(kind=kind, **args)
+    rate, judgment = OS.penalty_offshore(offshore_kind, traded_on, due)
+    if rate is None:
+        a, b = _nofiling(kind="역외_부정행위", **args), _nofiling(kind="부정행위", **args)
+        if "error" in a or "error" in b:
+            return a if "error" in a else b
+        return OS.both(OS.CASE60, a, OS.CASE40, b, judgment)
+    out = _nofiling(kind="역외_부정행위" if rate == 60 else "부정행위", **args)
+    if "error" not in out:
+        out["판단"] = [judgment] + (out.get("판단") or [])
+    return out
+
+
+def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, revenue=None,
+              zero_rated_base=None, late_filed_on=None, foreknown=False):
     problems = []
     tax = _won("unfiled_tax", unfiled_tax, problems)
     if kind not in RATES:
@@ -124,8 +153,6 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
                 judgments.append({"항목": "기한 후 신고 감면", "결론": "법정신고기한이 지난 뒤 6개월을 넘겨 감면 없음",
                                   "근거": "국세기본법 제48조제2항제2호"})
             notes.append("예정·중간신고 무신고분을 확정신고기한까지 기한 후 신고한 경우의 50% 감면(제48조제2항제3호라목)은 따로 계산하지 않음")
-    if kind == "역외_부정행위" and due < OFFSHORE_TERM_FROM:
-        notes.append("2019.12.31. 개정 전 문언은 '국제거래에서 발생한 부정행위'(60%) — 역외거래와 범위가 같은지 당시 조문에서 확인")
     if not books_or_corporation and due < E_SERVICE_EXCLUSION_UNTIL:
         notes.append("부가가치세 무신고라면: 2020.12.22. 전에는 부가가치세법 제53조의2에 따라 전자적 용역을 공급하는 자의 부가가치세에 무신고가산세를 적용하지 않았음(당시 제47조의2제3항제1호)")
     if isinstance(due, date) and max(due, late_filed_on or due) > VERIFIED_ON:
