@@ -28,8 +28,11 @@ def shift(o, dy):
 
 
 def norm(r):
-    """연도 숫자와 호출 번호(c1, c2 …)를 지운 비교용 문자열."""
-    s = json.dumps({k: v for k, v in r.items() if k not in ("대조", "호출_id", "엑셀")}, ensure_ascii=False, sort_keys=True, default=str)
+    """연도 숫자와 호출 번호(c1, c2 …)를 지운 비교용 문자열.
+    같은 입력을 같은 프로세스에서 또 불렀을 때 붙는 반복 알림('안내': "같은 입력으로 n번째 계산입니다…")도 뺀다 —
+    앞선 시험이 같은 본보기 입력을 불렀는지에 따라 붙고 안 붙어 계산 비교와 무관. 다른 내용의 '안내'는 남긴다."""
+    s = json.dumps({k: v for k, v in r.items() if k not in ("대조", "호출_id", "엑셀")
+                    and not (k == "안내" and isinstance(v, str) and v.startswith("같은 입력으로 "))}, ensure_ascii=False, sort_keys=True, default=str)
     return re.sub(r"20\d\d", "YYYY", s)
 
 
