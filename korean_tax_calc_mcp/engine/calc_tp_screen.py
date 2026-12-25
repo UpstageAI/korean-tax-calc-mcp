@@ -235,6 +235,7 @@ def _basis(tested_year):
 
 def _parse(rows):
     문제, companies = [], {}
+    pct_small = []
     seen = set()
     for i, r in enumerate(rows):
         cid = str(r.get("company_id") or "").strip()
@@ -255,6 +256,15 @@ def _parse(rows):
                 문제.append(f"{cid} {y} — {k} 숫자 아님: {r.get(k)!r}")
         if rec.get("revenue") is not None and rec["revenue"] < 0:
             문제.append(f"{cid} {y} — 매출이 음수")
+        seg, msp = rec.get("relevant_segment_share"), rec.get("max_shareholder_pct")
+        if seg is not None and not 0 <= seg <= 1:           # 해당 부문 비중은 소수(0.7) — 백분율(70)이면 S10이 늘 통과함
+            문제.append(f"{cid} {y} — relevant_segment_share는 0~1 소수(백분율이 아님): {r.get('relevant_segment_share')!r}")
+            rec["relevant_segment_share"] = None
+        if msp is not None and not 0 <= msp <= 100:         # 최대주주 지분율은 백분율(60)
+            문제.append(f"{cid} {y} — max_shareholder_pct는 0~100 백분율: {r.get('max_shareholder_pct')!r}")
+            rec["max_shareholder_pct"] = None
+        elif msp is not None and 0 < msp <= 1:              # 0.6은 60%를, 1은 100%를 소수로 넣었을 수 있음 — 0.6%로 읽으면 독립성 검사를 그냥 지나감
+            pct_small.append(f"{cid} {y}: {float(msp)}")
         sh = [rec[k] for k in _SHARE_COLS.values() if rec.get(k) is not None]
         if any(v < 0 or v > 1 for v in sh) or sum(sh, Fraction(0)) > Fraction(1001, 1000):   # 매출 구성은 소수(0.4) — 백분율(40)로 넣으면 한쪽 기능으로 굳어 버림
             문제.append(f"{cid} {y} — 매출 구성 비율(share_product·share_merchandise·share_service)은 0~1 소수이고 합이 1을 넘을 수 없음(백분율이 아님)")
@@ -286,7 +296,7 @@ def _parse(rows):
         miss = [c for c, v in companies.items() if need not in v["meta"]]
         if miss:
             문제.append(f"{need} 없음: {', '.join(miss[:5])}")
-    return 문제, companies
+    return 문제, companies, pct_small
 
 
 def norm_function(x):
@@ -647,7 +657,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
         raw = load_rows(file_path, rows, column_map)
     except (OSError, ValueError, StopIteration) as e:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"후보 목록을 읽지 못함: {e}"]}
-    p2, companies = _parse(raw)
+    p2, companies, pct_small = _parse(raw)
     for cid, c in companies.items():
         md = c["meta"].get("manual_decision")
         if md and cid not in decisions and md.lower() not in ("accept", "reject"):
@@ -687,6 +697,8 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     sc["fx"] = fx
 
     경고 = []
+    if pct_small:                                           # 값은 그대로 쓰되(0.6%일 수도 있음) 단위를 다시 보게 알림
+        경고.append("max_shareholder_pct가 0과 1 사이(1 포함) — 백분율(60)로 넣는 칸인데 소수(0.6)로 넣었는지 확인. 지금은 적힌 값 그대로(1% 이하 지분) 읽어 독립성 검사가 그냥 지나감: " + ", ".join(pct_small[:10]) + (f" 외 {len(pct_small) - 10}건" if len(pct_small) > 10 else ""))
     # S0b 영업이익 대사(표시)
     대사 = []
     for cid, c in companies.items():
@@ -941,7 +953,7 @@ _QM_NAME = {"excel_inc": "excel_inc(엑셀 QUARTILE.INC, 위치 (n−1)q 보간 
 # 한 곳이 빠질 때 중위값·사분위·결론이 얼마나 바뀌는지를 낸다. 넓히는 길은 OECD 지침 3.38이 든 선택지 — 순서는 정해져 있지 않고 사안에 따라 고른다.
 WIDEN = {"언제": "확인된 회사가 둘 미만이거나(시행령 제15조⑤: 둘 이상), 한 곳이 빠질 때 범위 안/밖 결론이 뒤집힐 때 — 범위를 단정하지 말고 아래에서 사안에 맞는 길을 골라 표본을 넓힘",
          "먼저": "미확인_회사·판정_갈림_회사의 물을 것을 확인해 확인됨으로 옮기는 것이 먼저(후보를 더 찾기 전에 있는 후보를 확정)",
-         "길": [{"길": "같은 업종·비슷한 시장에서, 사업전략·사업모델이 조금 다른 회사까지", "근거": "OECD 지침 3.38", "할 일": "앞 단계 정성 검토에서 사람 확인으로 남은 회사의 차이가 지표에 주는 영향을 보고 조정하거나 사유를 적어 채택(시행령 제15조④)"},
+         "길": [{"길": "같은 업종·비슷한 시장에서, 사업전략·사업모델이 조금 다른 회사까지", "근거": "OECD 지침 3.38", "할 일": "앞 단계 정성 검토에서 사람 확인으로 남은 회사의 차이가 지표에 주는 영향을 보고 차이를 조정(시행령 제15조④). 차이가 가격이나 순이익에 중대한 영향을 주지 않으면 조정 없이도 비교가능성이 높은 경우에 해당(시행령 제14조①1호가목) — 그렇게 채택한다면 그 사유를 보고서에 적음(사유를 적으라는 조문은 찾지 못함 — 사유 기재는 도구의 권고)"},
                {"길": "같은 업종의 다른 지역 시장(국외 비교대상)", "근거": "OECD 지침 3.35·3.38", "할 일": "국외 회사는 국외라는 이유만으로 빼지 않되 시장 차이·회계기준 차이를 사안별로 확인"},
                {"길": "같은 시장의 다른 업종(인접 분류)", "근거": "OECD 지침 3.38", "할 일": "후보 탐색의 업종 분류를 같은 기능의 이웃 분류로 넓히고(kr_comparable_candidates), 품목 차이가 지표에 주는 영향을 적음"},
                {"길": "기간(다년도 자료)", "근거": "시행규칙 제9조, OECD 지침 3.75", "할 일": "경기 변동·사업전략 등 사유가 있을 때 여러 사업연도 자료를 씀(multi_year_reason) — 연수에 정해진 기준은 없음"}],
