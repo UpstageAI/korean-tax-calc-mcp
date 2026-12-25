@@ -4589,6 +4589,7 @@ def corporate_filing_obligations(args: dict):
     # 2027: 외부감사법 시행령 제5조, 법인세법 제60조⑨·시행령 제97조의2, 국조법 제16조·제58조·시행령 제34조·제36조가 2027.1.1. 기준 시행본에서 그대로(대조일 2026-12-24)
     if not isinstance(year, int) or isinstance(year, bool) or year < 2016 or year > 2027:
         return {"error": "입력 오류: year은 2016~2027"}
+    from .calc_deadline import add_months
     from .date_basis import fiscal_year, corp_filing_due, month_end_plus
     fs, fe, fy_given = fiscal_year(year, args.get("fy_start"), args.get("fy_end"))
     if corp_type not in ("주식회사", "유한회사"):
@@ -4688,14 +4689,8 @@ def corporate_filing_obligations(args: dict):
         세무조정사유.append("제3호 직전 사업연도 수입금액 3억 원 이상 + 준비금 잔액 3억 원 이상")
     # 4호: 설립 2년 이내 + 당기 수입 3억↑ (법인세법 시행령 제97조의2 제1항4호)
     if established_on is not None:
-        try:
-            est_date = date.fromisoformat(established_on)
-            fy_end = fe
-            설립_plus_2y = date(est_date.year + 2, est_date.month, est_date.day)
-            if fy_end <= 설립_plus_2y and revenue >= 300_000_000:
-                세무조정사유.append("제4호 설립 2년 이내 사업연도 + 당기 수입금액 3억 원 이상")
-        except Exception:
-            pass
+        if fe <= add_months(date.fromisoformat(established_on), 24) and revenue >= 300_000_000:
+            세무조정사유.append("제4호 설립 2년 이내 사업연도 + 당기 수입금액 3억 원 이상")
     # 5호: 결정·경정
     if assessed:
         세무조정사유.append("제5호 법인세 결정·경정")
