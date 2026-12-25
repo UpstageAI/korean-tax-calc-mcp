@@ -65,6 +65,42 @@ def penalty_underreport(tax, fraud):
     return won(tax * (0.4 if fraud else 0.1))  # 국세기본법 제47조의3
 
 
+def underreport_parts(tax, fraud, fraud_tax=None, offshore=False, fraud_revenue=None, zero_rated_base=None):
+    """과소신고가산세를 나눠 계산(국세기본법 제47조의3제1항·제2항). 부정분 40%(역외거래 60%)와 나머지 10%, 부정분은 수입금액 1만분의 14와 비교,
+    영세율과세표준 1천분의 5는 더함. 2016.3.1.·2018.4.1.·2020.6.9.·2027.1.1. 시행본의 율이 같음(2019.12.31.까지 문언은 '국제거래').
+    → (가산세, 계산 줄 목록)."""
+    problems = []
+    if not fraud and (fraud_tax is not None or offshore or fraud_revenue is not None):
+        problems.append("fraud_tax·offshore·fraud_revenue는 fraud=true(부정행위)일 때만")
+    if fraud_tax is not None and fraud_tax > tax:
+        problems.append("fraud_tax(부정행위로 인한 과소신고납부세액)는 additional_tax를 넘을 수 없음")
+    if fraud_revenue is not None and zero_rated_base is not None:
+        problems.append("fraud_revenue(소득세·법인세 — 제47조의3제2항제1호)와 zero_rated_base(부가가치세 — 제2호)는 세목이 달라 함께 넣을 수 없음. 세목별로 나눠 계산")
+    if problems:
+        raise ValueError("; ".join(problems))
+    part = (tax if fraud_tax is None else fraud_tax) if fraud else 0
+    lines, total = [], 0
+    if fraud:
+        pct = 60 if offshore else 40
+        amount = part * pct // 100
+        line = f"부정행위분 {part:,}원 × {pct}% = {amount:,}원"
+        if fraud_revenue is not None:
+            floor = fraud_revenue * 14 // 10_000
+            line += f", 부정행위로 과소신고된 과세표준 관련 수입금액 {fraud_revenue:,}원 × 0.14% = {floor:,}원 → 큰 금액"
+            amount = max(amount, floor)
+        lines.append(line)
+        total += amount
+    if tax > part or not fraud:
+        rest = (tax - part) // 10
+        lines.append(f"{'나머지' if fraud else '과소신고납부세액등'} {tax - part:,}원 × 10% = {rest:,}원")
+        total += rest
+    if zero_rated_base:
+        add = zero_rated_base * 5 // 1_000
+        lines.append(f"과소신고·무신고한 영세율과세표준 {zero_rated_base:,}원 × 0.5% = {add:,}원")
+        total += add
+    return total, lines
+
+
 def penalty_late(tax, due, until):
     return won(tax * 0.00022 * (date.fromisoformat(until) - date.fromisoformat(due)).days)  # 국세기본법 제47조의4
 
