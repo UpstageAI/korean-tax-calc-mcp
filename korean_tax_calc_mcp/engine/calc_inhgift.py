@@ -639,8 +639,9 @@ def gift_tax(
     혼인출산_남은한도 = None
     if marriage_birth and relation == "직계존속":
         voc2 = vocab.rule_on("혼인출산_증여재산공제", 연도_int)      # 연도_int는 증여일 YYYYMMDD
-        혼인출산공제 = min(max(0, voc2["한도"] - marriage_birth_used), 과세가액 - 증여공제)
-        혼인출산_남은한도 = voc2["한도"] - marriage_birth_used - 혼인출산공제
+        _한도2 = voc2.get("한도", 0)                              # 2024.1.1. 전 증여분에는 한도가 없다(앞에서 입력 확인으로 막음)
+        혼인출산공제 = min(max(0, _한도2 - marriage_birth_used), 과세가액 - 증여공제)
+        혼인출산_남은한도 = _한도2 - marriage_birth_used - 혼인출산공제
         if 혼인출산_남은한도 < 0:
             혼인출산_남은한도 = 0
 

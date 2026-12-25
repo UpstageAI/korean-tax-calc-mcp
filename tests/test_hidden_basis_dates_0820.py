@@ -54,3 +54,16 @@ def test_late_invoice_deadline_follows_rolled_final_return_due_date():
         return call_raw("vat_input_tax_deduction", {"period": "2019-1", "filing": "확정", "items": [item]})
     assert old("2020-01-28")["결과"]["공제매입세액"] == 1_000_000 and "2020-01-28까지" in old("2020-01-28")["판단"][0]["결론"]
     assert old("2020-01-29")["결과"]["공제매입세액"] == 0
+
+
+def test_late_invoice_says_when_the_due_date_year_is_outside_the_holiday_table():
+    # 2027년 2기 공급분 — 확정신고기한 2028-01-25는 공휴일표(2016~2027) 밖이라 그 사실을 판단에 알린다
+    item = {"항목": "원재료", "증빙": "세금계산서", "공급가액": 10_000_000, "성격": "일반", "공급시기": "2027-11-10", "발급일": "2028-01-20"}
+    r = call_raw("vat_input_tax_deduction", {"period": "2027-2", "filing": "확정", "items": [item]})
+    assert "2028" in r["판단"][0]["결론"] and "공휴일" in r["판단"][0]["결론"]
+
+
+def test_overseas_investment_statement_due_date_rolls():
+    # 해외직접투자명세 기한 2018-06-30(토) → 7.2.(월)(국제조세조정에 관한 법률 제58조, 국세기본법 제5조제1항)
+    r = call_raw("foreign_exchange_reporting", {"event": "내용변경", "ownership_ratio_after": 1.0, "event_date": "2017-06-01"})
+    assert r["결과"]["세무"]["해외직접투자명세_기한"] == "2018-07-02" and "2018-06-30(토)" in dumps(r["결과"]["세무"]["안내"])
