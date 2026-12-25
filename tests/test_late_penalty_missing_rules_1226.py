@@ -6,7 +6,7 @@ M = 1_000_000
 
 def test_scope_notes_and_addendum_citation():
     r = call_raw("late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2024-01-25", "until": "2025-03-10"})
-    scope = " ".join(r["다루지 않는 경우"])
+    scope = " ".join(r["가정"])
     assert "인지세" in scope and "제9항" in scope and "제3항" in scope and "제6항" in scope and "주의" not in r
     new = call_raw("late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2026-03-31", "until": "2026-07-10"})
     assert "부칙 제1조 단서" in new["판단"][0]["근거"]
@@ -19,3 +19,18 @@ def test_scope_notes_and_addendum_citation():
 def test_due_in_table_weekday_is_not_shifted():
     r = call_raw("late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2026-03-31", "until": "2026-04-30"})["결과"]
     assert r["일수"] == 30 and "법정납부기한(적용)" not in r
+
+
+def test_stamp_tax_is_closed_and_exclusions_zero():
+    base = {"unpaid_tax": 10 * M, "due": "2024-01-25", "until": "2025-03-10"}
+    plain = call_raw("late_payment_penalty", base)
+    assert plain["결과"]["가산세"] == 902_000
+    st = call_raw("late_payment_penalty", {**base, "tax_item": "인지세"})
+    assert "결과" not in st and "다루지 않는 경우" in st["error"] and "100분의 300" in str(st["문제"]) and "제9항" in str(st["문제"])
+    for ho in ("1호", "2호", "4호", "5호", "6호", "7호"):
+        r = call_raw("late_payment_penalty", {**base, "exclusion": ho})
+        assert r["결과"]["가산세"] == 0 and r["결과"]["적용 제외 전 금액"] == 902_000 and f"제3항제{ho}" in str(r["판단"])
+    for ov, ref in (("원천징수 등 납부지연가산세", "제4항"), ("중간예납·예정신고납부", "제5항")):
+        r = call_raw("late_payment_penalty", {**base, "overlap": ov})
+        assert r["결과"]["가산세"] == 0 and ref in str(r["판단"])
+    assert "exclusion" in " ".join(plain["가정"]) and "overlap" in " ".join(plain["가정"])
