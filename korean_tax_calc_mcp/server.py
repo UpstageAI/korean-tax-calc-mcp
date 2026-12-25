@@ -2465,7 +2465,9 @@ def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액
                           closed_on: Annotated[str, Field(description="부가가치세: 폐업일(YYYY-MM-DD) — 신고기한이 폐업일이 속한 달의 다음 달 25일(부가가치세법 제49조제1항·제67조제1항). 넣으면 period는 쓰지 않음")] = "",
                           vat_type: Annotated[Literal["일반", "간이", "예정"], Field(description="부가가치세: 일반(확정신고, 기본) / 간이(간이과세자 — period 'YYYY', 다음 해 1.25.) / 예정(예정신고기간분 — period 'YYYY-1'·'YYYY-2', 예정신고기한 기준으로 내고 확정신고기한 기준 날짜도 함께)")] = "일반",
                           special: Annotated[Literal["", "사망", "출국"], Field(description="소득세 확정신고 특례(소득세법 제74조): 사망 = 상속개시일이 속하는 달의 말일부터 6개월 / 출국 = 출국일 전날. tax_base_date에 사망일·출국일")] = "",
-                          consolidated: Annotated[bool, Field(description="법인세: 연결납세(연결모법인) — 신고기한 4개월(법인세법 제76조의17제1항)")] = False) -> dict:
+                          consolidated: Annotated[bool, Field(description="법인세: 연결납세(연결모법인) — 신고기한 4개월(법인세법 제76조의17제1항)")] = False,
+                          holding_tax_filed: Annotated[bool, Field(description="종합부동산세: 종합부동산세법 제16조제3항에 따라 신고한 경우 true(제45조의2제1항). 기본 false = 부과·고지받은 경우(제6항 — 2023.1.1. 당시 납부기한 후 5년이 지나지 않은 분만, 후발적은 2023.1.1. 이후 사유만)")] = False,
+                          carryforward_credit: Annotated[bool, Field(description="통상(법인세·소득세): 이월하여 공제받는 세액공제액의 경정청구이면 true — 5년이 지났어도 2025.12.31.까지(법률 제20611호 부칙 제6조제3항)")] = False) -> dict:
     """Refund claim deadline: request for rectification, 5-year and 3-month subsequent claims (경정청구).
     경정청구 기한(국세기본법 제45조의2) — 통상 5년·후발적 3개월·증액경정분 3개월, 기한 특례(제5조제1항) 반영. 언제: '경정청구 언제까지 할 수 있나', 경정청구기간 계산, 후발적 경정청구 기한.
 입력: 청구 종류 → kind, 법정신고기한 → due_date(또는 세목 → tax와 기간 → year·fiscal_year_end·period·tax_base_date), 사유를 안 날·통지받은 날 → event_date, 성실신고확인 → sincere_filing, 상속 외국 주소 → abroad.
@@ -2474,9 +2476,10 @@ def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액
   후발적은 안 날의 3개월 뒤 같은 날(제2항, 통상 기간과 별개), 증액경정은 통지받은 날의 3개월 뒤 같은 날(법정신고기한 후 5년 한도). 2024.12.31. 개정(2025.1.1. 시행) 전 증액경정분은 90일 — 시행 당시 3개월이 지나지 않았으면 3개월(부칙 제6조제1항).
 공휴일표: 2016~2027(법정공휴일·대체공휴일·선거일·임시공휴일, data/kr_holidays.json). 표 밖의 해는 토·일·고정 공휴일만 보고 결과에 '확인하지 못함'으로 표시.
 결과: 경정청구_기한·요일, 법정신고기한(법령상·적용·건너뛴 날), 기간_말일, 판정·근거. 원천징수(제45조의2제5항)는 납부기한, 종합부동산세(제6항)는 납부기한 기준.
-지원하지 않음: 2016년 전 사유·통지, 종전 3년 청구기간이 2015.1.1. 전에 끝난 분(법정신고기한이 대체로 2011년 이전 — 부칙 제7조제2항에 따라 종전 규정, 입력 오류로 돌려줌), 후발적 2개월 경과조치. 사유가 후발적 사유(제2항 각 호, 시행령 제25조의2)에 해당하는지는 판단하지 않음."""
+종합부동산세 고지분(기본): 납부기한 후 5년이 2023.1.1. 전에 지난 분(대체로 2017년분까지)과 2023.1.1. 전에 안 후발적 사유는 계산하지 않음(법률 제19189호 부칙 제5조제3항) — 신고한 경우는 holding_tax_filed. 증액경정 통지를 5년 한도 뒤에 받은 경우는 기한을 내지 않음. 이월세액공제 경정청구 특례(2025.12.31.까지)는 carryforward_credit.
+지원하지 않음: 2016년 전 사유·통지, 종전 3년 청구기간이 2015.1.1. 전에 끝난 분(법정신고기한이 대체로 2011년 이전 — 부칙 제7조제2항에 따라 종전 규정, 입력 오류로 돌려줌), 후발적 2개월 경과조치, 비거주자·외국법인의 원천징수분 경정청구. 사유가 후발적 사유(제2항 각 호, 시행령 제25조의2)에 해당하는지는 판단하지 않음."""
     return _refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, period, tax_base_date, event_date, sincere_filing, abroad,
-                                       closed_on, vat_type, special, consolidated)
+                                       closed_on, vat_type, special, consolidated, holding_tax_filed, carryforward_credit)
 
 
 @mcp.tool(annotations=CALC)
