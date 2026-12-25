@@ -9712,6 +9712,21 @@ def _자본이득_기간키_설명(계산: dict) -> dict:
     return d
 
 
+def _residence_note(start, end, periods, acquired, transferred, CG):
+    """거주기간이 한 구간이고 전입일을 넣느냐로 만 년수가 갈리면 그 사실을 알리는 판단 한 줄."""
+    if periods is not None:
+        if len(periods) != 1:
+            return None
+        start, end = periods[0].get("from"), periods[0].get("to")
+    if not start:
+        return None
+    a = date.fromisoformat(str(start))
+    b = date.fromisoformat(str(end)) if end else transferred
+    if periods is not None:
+        a, b = max(a, date.fromisoformat(acquired)), min(b, transferred)
+    return CG.first_day_note(a, b, "거주기간") if b > a else None
+
+
 @mcp.tool(annotations=CALC)
 @_guard
 def capital_gains_income(
@@ -9844,7 +9859,7 @@ def capital_gains_income(
     elif residence_start is not None:
         start_dt = date.fromisoformat(residence_start)
         end_dt = date.fromisoformat(residence_end) if residence_end else 양도일_dt
-        calc_residence_years = CG.full_years(start_dt, end_dt)
+        calc_residence_years = CG.held_years(start_dt, end_dt)
         if residence_years is not None and residence_years != calc_residence_years:
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"residence_years({residence_years})와 residence_start/end로 계산한 거주기간({calc_residence_years}년)이 다름"]}
@@ -9903,6 +9918,9 @@ def capital_gains_income(
 
     if "error" in r:
         return r
+
+    if (경계 := _residence_note(residence_start, residence_end, residence_periods, acquisition_date, 양도일_dt, CG)):
+        r["판단"] = r.get("판단", []) + [경계]
 
     # 부담부증여 판단 추가
     if burdened_gift is not None:

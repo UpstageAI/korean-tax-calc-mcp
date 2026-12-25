@@ -10,7 +10,7 @@ import os
 
 from .. import vocab
 from . import inputs as _chk
-from .calc_deadline import add_months
+from .calc_deadline import period_last_day
 from .errors import NoYearTable
 from .exact import exact as _x, floor_won as _floor, round_won as _round, tier
 from .inputs import supported_year
@@ -891,8 +891,8 @@ def _service_months_ceil(start: date, end: date) -> int:
     """양 끝 날짜를 포함한 근무기간. 1개월 미만 끝수는 올림."""
     if start > end:
         return 0
-    months = (end.year - start.year) * 12 + end.month - start.month
-    return months + int(add_months(start, months) <= end)
+    months = max(1, (end.year - start.year) * 12 + end.month - start.month)
+    return months + int(period_last_day(start, months) < end)
 
 
 def _exec_service_months(retire, hire, stated):

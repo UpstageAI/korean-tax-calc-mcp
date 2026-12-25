@@ -46,9 +46,9 @@ def test_presale_unsupported_transfer_date(transfer_date):
     "acquisition_date, transfer_date, adjusted_area, excluded, rate, tax",
     [
         ("2017-01-01", "2020-12-31", True, False, 0.50, 36_250_000),
-        ("2019-01-01", "2020-12-31", True, True, 0.40, 29_000_000),
+        ("2019-01-02", "2020-12-31", True, True, 0.40, 29_000_000),
         ("2018-01-01", "2020-12-31", False, False, 0.24, 12_180_000),
-        ("2020-06-02", "2021-06-01", False, False, 0.70, 50_750_000),
+        ("2020-06-03", "2021-06-01", False, False, 0.70, 50_750_000),
         ("2020-06-01", "2021-06-01", True, False, 0.60, 43_500_000),
         ("2019-06-01", "2021-06-01", None, False, 0.60, 43_500_000),
     ],

@@ -3617,12 +3617,13 @@ _CATEGORY_LITERALS = ("제품·상품", "반제품·재공품", "원재료", "�
 
 
 def _date_sub_months(dt, months):
-    """날짜에서 months 개월을 뺀 날짜(일은 그대로, 월만 차감)."""
+    """날짜에서 months 개월을 뺀 날짜(일은 그대로, 월만 차감). 그 달에 해당일이 없으면 말일."""
+    import calendar
     m = dt.month - months
     y = dt.year
     while m <= 0:
         m += 12; y -= 1
-    return date(y, m, dt.day)
+    return date(y, m, min(dt.day, calendar.monthrange(y, m)[1]))
 
 
 def _date_add_months_last(dt, months):
