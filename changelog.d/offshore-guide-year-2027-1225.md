@@ -1,0 +1,1 @@
+- `overseas_reporting_obligations`: 2027년분도 조문 MCP `offshore_case_guide`에 넘길 인자에 연도(`year: 2027`)를 붙입니다. 전에는 2026년분까지만 붙였습니다.
