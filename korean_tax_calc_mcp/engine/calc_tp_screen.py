@@ -128,6 +128,8 @@ RESOLVE = {
 }
 _GAP_NONE = re.compile(r"절 못 찾음|하위 행 없음")          # 후보 찾기 도구가 '그 절·행이 공시에 없다'고 적은 까닭
 _GAP_UNREAD = re.compile(r"열 못 찾음|못 읽음")             # 절은 찾았는데 값을 못 읽은 까닭
+_GAP_NOITEM = re.compile(r"항목 없음")                     # 표는 읽었는데 그 항목(매출·매입) 줄이 없음 — 거래가 없다는 뜻인지는 사람이 확인(0으로 보지 않음)
+NO_COGS = "특수관계 매입 금액은 있으나 매출원가(cogs)가 없어 비율을 내지 못함"
 STATE_NONE, STATE_UNREAD, STATE_JUDGE, STATE_GIVEN = "공개 자료에 없음", "공개 자료에 있으나 값을 읽지 못함", "자료는 있음 — 사람 판단 필요", "받은 자료에 없음"
 
 
@@ -154,6 +156,11 @@ def _blockers(meta, res):
             note = next((str(gaps[c]) for c in cols if gaps.get(c)), "")
             if _GAP_NONE.search(note):
                 state = f"{STATE_NONE}({note})"
+            elif _GAP_NOITEM.search(note):
+                state = f"{STATE_JUDGE}({note[:60]}) — 거래가 없는 것인지 확인(0으로 보지 않음)"
+            elif k == "S9b" and NO_COGS in why:
+                name, need = "매출원가", "매출원가 금액(손익계산서) — 특수관계 매입 금액은 이미 있음"
+                state = f"{STATE_GIVEN}(특수관계 매입 금액은 있고 매출원가 금액이 없음)"
             elif _GAP_UNREAD.search(note):
                 state = f"{STATE_UNREAD}({note}) — 공시 원문의 그 표를 직접 확인"
             elif k == "S0" and "분석대상 기능" in why:
@@ -584,6 +591,8 @@ def _screen_rest(m, yd, years, sc, tested, out):
                                              ("S9b", pv, "related_purchase_max", "특수관계 매입/매출원가", "related_party_purchase·cogs")):
             if sc[lim_key] is None:
                 out[key] = ("건너뜀", "꺼짐(사용자가 끔)")
+            elif v is None and key == "S9b" and any(d.get("related_party_purchase") is not None for d in yd.values()):
+                out[key] = ("미확인", f"{NO_COGS} — 독립성을 확인하지 못함. 물을 것: 매출원가가 얼마인지(손익계산서)")
             elif v is None:
                 out[key] = ("미확인", f"{need} 자료 없음 — 독립성을 확인하지 못함. 물을 것: {label.split('/')[0]}이 얼마인지(감사보고서 주석 '특수관계자와의 거래')")
             elif v >= Fraction(str(sc[lim_key])):

@@ -251,8 +251,10 @@ def _profile_listed(R, corp, name, code, rows, fin_items, last, cls_ctx):
         p["control_signals"] = value(sig, rcept_no=brc, account=st) if sig is not None else value(note=st)
         extra["related_purchases"] = ST.related_purchases_detail(s, True, last.get("cogs"), rev)
         p["related_purchase_ratio"] = _related_cell(extra["related_purchases"], brc)
+        p["related_note"] = _related_note_cell(s, True, extra, brc)
     else:
         p["mix_coverage"] = value(note="사업보고서 원문 없음")
+        p["related_note"] = value(note="사업보고서 원문 없음")
     h = R.dc.get("hyslrSttus.json", {"corp_code": corp, "bsns_year": str(last["year"]), "reprt_code": "11011"})
     pct = _max_shareholder(h)
     p["max_shareholder_pct"] = value(pct[0], rcept_no=pct[1], account="최대주주 현황", sentence=pct[2]) if pct[0] is not None else value(note="최대주주 현황 못 읽음")
@@ -556,6 +558,7 @@ def _profile_unlisted(R, corp, name, code, rows, parsed, docs, last):
     p["control_signals"] = value(sig, rcept_no=rc, account=st) if sig is not None else value(note=st)
     extra["related_purchases"] = ST.related_purchases_detail(s, False, last.get("cogs"), rev)
     p["related_purchase_ratio"] = _related_cell(extra["related_purchases"], rc)
+    p["related_note"] = _related_note_cell(s, False, extra, rc)
     p["max_shareholder_pct"] = value(note="비상장 — OpenDART 최대주주 현황 API는 사업보고서 제출 회사만")
     op, osent = ST.owner_share(s)
     p["owner_pct"] = value(op, rcept_no=rc, sentence=osent, account="감사보고서 주석(주주 현황·지배기업)") if op is not None else value(note=osent)
@@ -1002,6 +1005,17 @@ def _related_cell(detail, rcept_no):
     if detail["ratio"] is None:
         return value(note=detail["why"])
     return value(detail["ratio"], rcept_no=rcept_no, account=detail["why"])
+
+
+def _related_note_cell(s, is_bizrep, extra, rcept_no):
+    """특수관계 매출·매입 가운데 도구가 못 읽은 것이 있으면 그 주석 원문을 프로필에 싣는다 — 읽는 것은 모델 몫(금액을 인용문과 함께 뽑아 조문 MCP에 넣음)."""
+    need = [lab for lab, k in (("매출", "related_sales"), ("매입", "related_purchases")) if (extra.get(k) or {}).get("ratio") is None]
+    if not need:
+        return value(note="특수관계 매출·매입을 도구가 읽음 — 원문을 싣지 않음")
+    n = ST.related_note(s, is_bizrep)
+    if not n:
+        return value(note="특수관계자 절 못 찾음")
+    return value({"text": n["text"], "truncated": n["truncated"], "chars": n["chars"], "need": need}, rcept_no=rcept_no, account=n["title"])
 
 
 RELATED_BASE_FIELD = {"매출": "revenue", "매출원가": "cogs"}

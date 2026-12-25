@@ -1,0 +1,43 @@
+"""특수관계 주석 원문 싣기 — 도구가 금액을 못 읽은 후보에 주석 원문을 실어 읽는 쪽(모델)에 넘기고, 선별은 매출원가가 없어 막힌 곳과 '항목 없음'을 따로 표시한다. 가상 회사."""
+from korean_tax_calc_mcp.engine import calc_tp_screen as T
+from korean_tax_calc_mcp.engine.kr_comparables import candidates as C, statements as ST
+from tests.test_related_party_tables import _doc, _tr
+from tests.test_tp_screen_three_bins_1225 import GOOD, _dist, run
+
+
+def _note_doc():
+    rows = [_tr("특수관계자", "임대료 수입", "이자수익", th=True), _tr("가상물류", "60,000", "35,043")]
+    return _doc(12, "특수관계자와의 거래", [("(단위: 천원)", rows)])
+
+
+def test_related_note_text_keeps_rows_and_numbers():
+    n = ST.related_note(_note_doc(), False)
+    assert "특수관계자 | 임대료 수입 | 이자수익" in n["text"] and "가상물류 | 60,000 | 35,043" in n["text"] and "(단위: 천원)" in n["text"]
+    assert n["truncated"] is False and n["chars"] == len(n["text"]) and "<" not in n["text"]
+    assert ST.related_note("<P>1. 일반사항</P>", False) is None
+
+
+def test_related_note_is_cut_at_limit_with_flag():
+    rows = [_tr("특수관계자", "임대료 수입", th=True)] + [_tr(f"가상회사{i}", f"{i},000") for i in range(400)]
+    n = ST.related_note(_doc(12, "특수관계자와의 거래", [("(단위: 천원)", rows)]), False, limit=500)
+    assert n["truncated"] is True and len(n["text"]) <= 500 and n["chars"] > 500 and not n["text"].endswith("|")
+    assert all(ln in ST.note_plain(_doc(12, "특수관계자와의 거래", [("(단위: 천원)", rows)])) for ln in n["text"].split("\n"))     # 줄 중간에서 자르지 않음
+
+
+def test_profile_carries_note_only_when_a_value_is_missing():
+    s = _note_doc()
+    none = {"ratio": None}
+    cell = C._related_note_cell(s, False, {"related_sales": none, "related_purchases": {"ratio": 0.1}}, "20260101000001")
+    assert cell["value"]["need"] == ["매출"] and "임대료 수입" in cell["value"]["text"] and cell["evidence"]["rcept_no"] == "20260101000001"
+    assert C._related_note_cell(s, False, {"related_sales": {"ratio": 0.0}, "related_purchases": {"ratio": 0.1}}, "x")["value"] is None
+    assert C._related_note_cell("<P>1. 일반사항</P>", False, {"related_sales": none, "related_purchases": none}, "x")["note"] == "특수관계자 절 못 찾음"
+
+
+def test_screen_separates_missing_cogs_and_no_item_note():
+    res = run(GOOD + _dist("U", "매출원가 없음", 0.10, cogs=None, related_party_purchase=300))["결과"]
+    b = res["미확인_회사"][0]["막는_사유"]
+    assert [x["사유"] for x in b] == ["매출원가"] and "매출원가 금액" in b[0]["받으면_풀리는_것"] and not b[0]["상태"].startswith("공개 자료에 없음")
+    note = "모델이 읽음 — 특수관계 주석 표에 매입 항목 없음(0으로 보지 않음)"
+    res = run(GOOD + _dist("V", "항목 없음", 0.10, related_party_purchase=None, data_gaps={"related_party_purchase": note}))["결과"]
+    b = res["미확인_회사"][0]["막는_사유"]
+    assert res["결과" if False else "세_칸"]["미확인"] == 1 and b[0]["사유"] == "특수관계 매입" and b[0]["상태"].startswith("자료는 있음") and "0으로 보지 않음" in b[0]["상태"]

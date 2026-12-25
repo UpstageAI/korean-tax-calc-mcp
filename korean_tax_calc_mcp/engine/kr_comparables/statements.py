@@ -635,6 +635,43 @@ def _rel_read(sec, wide_pats, long_pats):
     return None
 
 
+REL_NOTE_MAX = 8000      # 특수관계자 주석 원문을 실을 때의 글자 수 상한 — 넘으면 줄 경계에서 자르고 잘렸다고 표시
+
+
+def note_plain(sec):
+    """주석 원문(HTML) → 글. 표는 줄(TR)마다 칸을 ' | '로 이어 한 줄로 — 숫자·낱말은 원문 그대로 두고 태그만 걷는다(빈 칸도 자리를 남김)."""
+    import html
+
+    def clean(x):
+        return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x)).replace("\xa0", " ")).strip()
+
+    def row(m):
+        cells = re.findall(r"<T[DHUE][^>]*>(.*?)</T[DHUE]>", m.group(1), re.S | re.I)
+        return "\n" + " | ".join(clean(c) for c in cells) + "\n" if cells else "\n" + clean(m.group(1)) + "\n"
+
+    sec = re.sub(r"^[A-Za-z0-9\s=\"'/:;%#.\-_]*>", "", sec, count=1)              # 절을 자른 자리에 걸린 태그 조각(앞의 '…>', 뒤의 '<…')은 버림
+    sec = re.sub(r"<[^<>]*$", "", sec, count=1)
+    x = re.sub(r"<TR[^>]*>(.*?)</TR>", row, sec, flags=re.S | re.I)
+    x = re.sub(r"</P>|<BR[^>]*>|</TABLE>|<TABLE[^>]*>|</TITLE>", "\n", x, flags=re.I)
+    lines = [clean(ln) for ln in x.split("\n")]
+    return "\n".join(ln for ln in lines if ln.strip(" |"))
+
+
+def related_note(s, is_bizrep, limit=REL_NOTE_MAX):
+    """특수관계자 거래 주석 원문 — {'title', 'text', 'truncated', 'chars'} 또는 None(절을 못 찾음). 값을 읽지 않고 원문만 돌려준다(읽는 것은 모델 몫)."""
+    sec, t, _st = find_note(s, REL, r"특수\s*관계", is_bizrep)
+    if not sec:
+        return None
+    text = note_plain(sec)
+    if not text:
+        return None
+    cut = text
+    if len(text) > limit:
+        cut = text[:limit]
+        cut = cut[:cut.rfind("\n")] if "\n" in cut[limit // 2:] else cut
+    return {"title": t[:60], "text": cut, "truncated": len(cut) < len(text), "chars": len(text)}
+
+
 def related_sales_detail(s, is_bizrep, revenue):
     """특수관계자 거래 주석의 매출 합계 ÷ 매출 → _rel_result 구조(금액·분모·비율·근거)."""
     sec, t, _st = find_note(s, REL, r"특수\s*관계", is_bizrep)
