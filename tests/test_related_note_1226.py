@@ -41,3 +41,16 @@ def test_screen_separates_missing_cogs_and_no_item_note():
     res = run(GOOD + _dist("V", "항목 없음", 0.10, related_party_purchase=None, data_gaps={"related_party_purchase": note}))["결과"]
     b = res["미확인_회사"][0]["막는_사유"]
     assert res["결과" if False else "세_칸"]["미확인"] == 1 and b[0]["사유"] == "특수관계 매입" and b[0]["상태"].startswith("자료는 있음") and "0으로 보지 않음" in b[0]["상태"]
+
+
+def test_missing_cogs_notice_only_for_years_used_in_the_ratio():
+    """매출원가를 받으라는 안내는 비율에 쓰는 해에 매입은 있고 매출원가가 빈 경우에만. 매출원가가 0이면 다른 분모를 쓸지 사람 판단으로."""
+    late = _dist("W", "분석 연도 밖 매입", 0.10, related_party_purchase=None) + [{"company_id": "W", "company_name": "분석 연도 밖 매입", "country": "KR", "industry_code": "46539", "currency": "KRW",
+                                                                             "year": 2025, "revenue": 1000, "operating_profit": 100, "total_assets": 800, "cogs": 800, "related_party_purchase": 300}]
+    b = run(GOOD + late)["결과"]["미확인_회사"][0]["막는_사유"]
+    assert [x["사유"] for x in b] == ["특수관계 매입"] and "매출원가" not in b[0]["받으면_풀리는_것"]
+    noop = [{**r, "operating_profit": None, "related_party_purchase": 300 if r["year"] == 2024 else None} if r["year"] == 2024 else {**r, "related_party_purchase": None} for r in _dist("X", "영업이익 없는 해", 0.10)]
+    b = run(GOOD + noop)["결과"]["미확인_회사"][0]["막는_사유"]
+    assert "매출원가" not in [x["사유"] for x in b]
+    zero = run(GOOD + _dist("Z", "매출원가 0", 0.10, cogs=0, related_party_purchase=300))["결과"]["미확인_회사"][0]["막는_사유"]
+    assert [x["사유"] for x in zero] == ["특수관계 매입"] and zero[0]["상태"].startswith("자료는 있음") and "매출원가 금액(손익계산서)" not in zero[0]["받으면_풀리는_것"]
