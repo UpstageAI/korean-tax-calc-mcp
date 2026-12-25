@@ -19,6 +19,8 @@ LIMIT_ALL_OFFSHORE_FROM = date(2019, 1, 1)       # 제척기간 15년: 이 날 �
 PENALTY_DUE_SURELY_NEW = date(2022, 1, 1)
 
 KINDS = ("국제거래", "국외자산·용역")
+ASSUMED_NEW = ("부정행위가 생긴 거래가 2019.12.31. 이전에 거래한 분인지(예: 이월된 거래, 과세기간보다 앞선 거래) — 그렇다면 traded_on을 넣어 다시 계산"
+               "(그 전 거래분은 국제거래에서 발생한 부정행위만 100분의 60)")
 INTL = "국제거래(거래 당사자 한쪽이나 양쪽이 비거주자·외국법인 — 그 국내사업장은 제외, 국제조세조정에 관한 법률 제2조제1항제1호)"
 DOMESTIC = "거주자끼리(내국법인·외국법인의 국내사업장 포함)의 국외 자산 매매·임대차나 국외에서 제공하는 용역과 관련된 거래"
 KIND_DESC = ("역외거래의 종류(offshore일 때만, 선택): '국제거래'(거래 당사자 한쪽이나 양쪽이 비거주자·외국법인 — 그 국내사업장은 제외) | "
@@ -52,11 +54,13 @@ def penalty_offshore(kind, traded_on, due):
     if traded_on is None and kind is None and due is not None and due >= PENALTY_DUE_SURELY_NEW:
         return 60, {"항목": "역외거래 가산세율", "결론": f"법정신고기한 {due.isoformat()} — 그 과세기간의 거래는 2020.1.1. 이후로 보고 역외거래 전체 100분의 60. "
                     "2019.12.31. 이전에 거래한 분에서 생긴 부정행위면 traded_on(거래일)을 넣어 다시 계산(그 전 거래는 국제거래만 60%)",
-                    "근거": "국세기본법 제47조의2제1항제1호·제47조의3제1항제1호가목, 법률 제16841호 부칙 제7조"}
+                    "근거": "국세기본법 제47조의2제1항제1호·제47조의3제1항제1호가목, 법률 제16841호 부칙 제7조",
+                    "확인할 것": [ASSUMED_NEW]}
     if traded_on is None and kind == "국외자산·용역" and due is not None and due >= PENALTY_DUE_SURELY_NEW:
         return 60, {"항목": "역외거래 가산세율", "결론": f"{DOMESTIC} — 법정신고기한 {due.isoformat()}이라 그 과세기간의 거래는 2020.1.1. 이후로 보고 100분의 60. "
                     "2019.12.31. 이전 거래분이면 traded_on을 넣어 다시 계산(그때는 100분의 40)",
-                    "근거": "국세기본법 제47조의2제1항제1호·제47조의3제1항제1호가목, 법률 제16841호 부칙 제7조"}
+                    "근거": "국세기본법 제47조의2제1항제1호·제47조의3제1항제1호가목, 법률 제16841호 부칙 제7조",
+                    "확인할 것": [ASSUMED_NEW]}
     if old and kind == "국외자산·용역":
         when = f"거래일 {traded_on.isoformat()}" if traded_on is not None else f"법정신고기한 {due.isoformat()}(그 과세기간의 거래는 2019.12.31. 이전)"
         return 40, {"항목": "역외거래 가산세율", "결론": f"{when} — 2019.12.31.까지 거래분은 국제거래에서 발생한 부정행위만 100분의 60이라, "
@@ -84,10 +88,14 @@ CASE10 = "10년: 거주자끼리의 국외 자산·용역 거래에서 발생한
 
 def both(case_a, out_a, case_b, out_b, judgment):
     """두 경우의 결과를 한 응답으로 — 결과는 경우별로, 판단 첫 줄에 무엇을 확인해야 갈리는지."""
-    out = {"결과": {"경우별": {case_a: out_a["결과"], case_b: out_b["결과"]}}, "근거": out_a["근거"]}
+    basis = out_a["근거"] if out_a.get("근거") == out_b.get("근거") else {case_a: out_a.get("근거"), case_b: out_b.get("근거")}
+    out = {"결과": {"경우별": {case_a: out_a["결과"], case_b: out_b["결과"]}}, "근거": basis}
     for key in ("계산",):
         if key in out_a:
             out[key] = {case_a: out_a[key], case_b: out_b[key]}
+    for key, value in out_a.items():        # 한계 등 두 경우에 같은 나머지 칸은 그대로 옮긴다
+        if key not in out and key not in ("결과", "계산", "주의", "판단", "근거"):
+            out[key] = value if out_b.get(key) == value else {case_a: value, case_b: out_b.get(key)}
     notes = list(out_a.get("주의") or [])
     for n in out_b.get("주의") or []:
         if n not in notes:

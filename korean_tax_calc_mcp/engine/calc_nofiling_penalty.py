@@ -77,6 +77,8 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
     out = _nofiling(kind="역외_부정행위" if rate == 60 else "부정행위", **args)
     if "error" not in out:
         out["판단"] = [judgment] + (out.get("판단") or [])
+        if "확인할 것" in judgment:
+            out["확인할 것"] = judgment["확인할 것"]
     return out
 
 

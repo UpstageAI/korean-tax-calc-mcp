@@ -65,6 +65,7 @@ def test_underreport_due_window_without_trade_date(due, both):
         assert "traded_on" in r["판단"][0]["결론"]
     else:
         assert r["결과"]["가산세"] == 60 * M and "traded_on" in r["판단"][0]["결론"]
+        assert any("2019.12.31. 이전" in x for x in r["확인할 것"])
 
 
 def test_underreport_both_cases_keep_reduction_and_parts():
@@ -105,6 +106,13 @@ def test_nofiling_by_trade_date_and_kind():
 def test_nofiling_both_keeps_revenue_floor():
     r = nf(due="2019-05-31", books_or_corporation=True, revenue=100_000 * M)          # 수입금액 × 1만분의 14 = 140백만 > 세액 기준
     assert [v["가산세"] for v in r["결과"]["경우별"].values()] == [140 * M, 140 * M]
+
+
+def test_nofiling_both_keeps_limits():
+    single = nf(due="2019-05-31", offshore_kind="국제거래")
+    both = nf(due="2019-05-31")
+    assert both["한계"] == single["한계"] and len(both["한계"]) == 5
+    assert both["근거"] == single["근거"] == "국세기본법 제47조의2제1항제1호"     # 두 경우 같은 조문이면 한 줄
 
 
 def test_nofiling_input_checks():
@@ -166,3 +174,12 @@ def test_overseas_reporting_passes_both_cases():
     assert "offshore_kind" in lim["확인할 것"]
     r = call("overseas_reporting_obligations", {"tax_due_date": "2022-05-31", "tax_case": "부정행위"})
     assert r["결과"]["역외거래 부과제척기간"]["제척기간(년)"] == 15
+
+
+@pytest.mark.parametrize("case,years", [("부정행위", (15, 10)), ("일반", (7, 5)), ("무신고", (10, 7))])
+def test_overseas_reporting_2019_due_shows_both_accrual_cases(case, years):
+    # 전에는 일반·무신고는 accrued_on을 받지 않는 도구에서 오류, 부정행위는 언제나 15년
+    r = call("overseas_reporting_obligations", {"tax_due_date": "2019-05-31", "tax_case": case})
+    lim = r["결과"]["역외거래 부과제척기간"]
+    assert tuple(v["제척기간(년)"] for v in lim["경우별"].values()) == years
+    assert "accrued_on" in lim["확인할 것"] or "성립일" in lim["확인할 것"]

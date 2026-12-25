@@ -34,6 +34,8 @@ def underreporting_penalty_impl(additional_tax, fraud, reduction, due, amended_o
     out = _underreporting_core(*args, 율 == 60, fraud_revenue, zero_rated_base, split=True)
     if "error" not in out:
         out["판단"] = [판단] + (out.get("판단") or [])
+        if "확인할 것" in 판단:
+            out["확인할 것"] = 판단["확인할 것"]
     return out
 
 
