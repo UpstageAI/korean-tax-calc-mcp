@@ -22,6 +22,9 @@ def test_rate_table_follows_fiscal_year_start():
     assert clit(tax_base=20_000_000_000, fiscal_start="2024-01-01", fiscal_end="2024-12-31")["결과"]["산출세액"] == 378_000_000
     assert clit(tax_base=300_000_000_000, fiscal_start="2026-01-01", fiscal_end="2026-12-31")["결과"]["산출세액"] == 6_558_000_000
     assert clit(tax_base=300_000_000_000, fiscal_start="2025-01-01", fiscal_end="2025-12-31")["결과"]["산출세액"] == 6_258_000_000
+    # 구간을 넘는 금액도 정수 계산 그대로(끝수 오차 없음): 3천억 + 3원 → 65억5,800만 + 3 × 2.5% = 0.075원 → 10원 미만 버림
+    assert clit(tax_base=300_000_000_003, fiscal_start="2026-01-01", fiscal_end="2026-12-31")["결과"]["산출세액"] == 6_558_000_000
+    assert clit(tax_base=987_654_321_987, fiscal_start="2026-01-01", fiscal_end="2026-12-31")["결과"]["산출세액"] == 6_558_000_000 + (687_654_321_987 * 25 // 1000) // 10 * 10
     # 제60조의2제1항제1호 법인: 200억 이하 2%(2026) / 1.9%(2025), 2025.1.1. 전 개시분에는 표가 없음
     assert clit(tax_base=100_000_000, fiscal_start="2026-01-01", fiscal_end="2026-12-31", small_sincere=True)["결과"]["산출세액"] == 2_000_000
     assert clit(tax_base=100_000_000, fiscal_start="2025-01-01", fiscal_end="2025-12-31", small_sincere=True)["결과"]["산출세액"] == 1_900_000

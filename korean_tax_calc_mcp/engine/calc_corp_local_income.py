@@ -27,16 +27,16 @@ def _won(x) -> int:
 
 
 def _progressive(base: Fraction, table) -> tuple[Fraction, list]:
-    tax, lo, rows = Fraction(0), 0, []
+    tax, lo, rows = Fraction(0), Fraction(0), []
     for hi, rate in table:
-        top = base if hi is None else min(base, hi)
+        top = base if hi is None else min(base, Fraction(hi))
         if top > lo:
             part = (top - lo) * rate / 10_000
             tax += part
             rows.append(f"{int(lo):,}원 초과 {'' if hi is None else f'{hi:,}원 이하 '}구간 {float(top - lo):,.0f} × {rate / 100:g}% = {float(part):,.0f}")
         if hi is None or base <= hi:
             break
-        lo = hi
+        lo = Fraction(hi)
     return tax, rows
 
 
