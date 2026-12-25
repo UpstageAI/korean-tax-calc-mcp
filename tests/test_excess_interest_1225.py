@@ -40,3 +40,11 @@ def test_order_and_scope():
     r = ex(**BASE, thin_cap_disallowed=6_000_000_000)
     assert (r["결과"]["적용 규정"], r["결과"]["손금불산입액"]) == ("제22조", 6_000_000_000) and "제22조제2항제3호" in dumps(r["주의"])
     assert call("find_tool", {"query": "소득 대비 과다이자 손금불산입"})["결과"]["후보"][0]["도구"] == "excess_interest_limits"
+
+
+def test_year_notes_1225b():
+    a = dict(interest_paid=100, interest_received=0, income=100, depreciation=0)
+    note = "2027년분은 개정 여부를 조문 MCP에서 확인"
+    assert note in dumps(ex(year=2027, **a)["주의"]) and note not in dumps(ex(year=2026, **a)["주의"])
+    assert "그 사업연도 시행본" in dumps(ex(year=2024, **a)["주의"]) and "그 사업연도 시행본" not in dumps(ex(year=2025, **a)["주의"])
+    assert "시행령 제60조의2" in dumps(ex(year=2026, **a)["주의"])
