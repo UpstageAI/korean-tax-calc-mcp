@@ -107,10 +107,10 @@ def test_row7_vat_deemed_input_credit_freight():
 
 def test_row8_late_payment_penalty_before_2019_02_12():
     r = calc.late_payment_penalty(unpaid_tax=1_000_000, due='2018-03-31', until='2019-03-31')["결과"]
-    # 2018.4.1.~2019.2.11. 317일 × 3/10,000 + 2019.2.12.~3.31. 48일 × 25/100,000
-    assert r["일수"] == 365
-    assert r["0.03%일수"] == 317 and r["0.025%일수"] == 48
-    assert r["가산세"] == 107_100
+    # 기한 2018.3.31.(토) → 4.2.(월)(국세기본법 제5조①). 2018.4.3.~2019.2.11. 315일 × 3/10,000 + 2019.2.12.~3.31. 48일 × 25/100,000
+    assert r["일수"] == 363
+    assert r["0.03%일수"] == 315 and r["0.025%일수"] == 48
+    assert r["가산세"] == 106_500
 
 
 def test_row8_late_payment_penalty_three_rates():
@@ -121,7 +121,7 @@ def test_row8_late_payment_penalty_three_rates():
 
 def test_row8_late_payment_penalty_unchanged_after_2022():
     r = calc.late_payment_penalty(unpaid_tax=1_000_000, due='2024-03-31', until='2024-04-30')["결과"]
-    assert r["0.022%일수"] == 30 and r["가산세"] == 6_600 and "0.03%일수" not in r
+    assert r["0.022%일수"] == 29 and r["가산세"] == 6_380 and "0.03%일수" not in r      # 기한 2024.3.31.(일) → 4.1.
 
 
 def test_row8_late_payment_penalty_until_before_due():

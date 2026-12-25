@@ -173,14 +173,21 @@ def test_withholding_late_penalty_paid_on_due_date_is_zero():
 
 
 def test_late_penalty_due_on_holiday_warns_without_shifting():
-    """2025-05-05(월, 어린이날·부처님 오신 날)·2025-03-09(일)가 법정납부기한이면 주의에 국세기본법 제5조① 연장 안내 — 계산 날짜는 옮기지 않음.
-    late_payment_penalty: until == due → 일수 0·가산세 0. withholding: 2025-03-09 → 2025-03-20 = 11일분(종전 규정, 납부일까지) 5,000,000×11×22/100,000 = 12,100 + 3% 150,000 = 162,100."""
+    """2025-05-05(월, 어린이날·부처님 오신 날)·2025-03-09(일)가 법정납부기한이면 그 다음 날을 기한으로 보고 계산(국세기본법 제5조제1항) — 넘긴 기한을 결과와 주의에 적음.
+    late_payment_penalty: until == due → 일수 0·가산세 0. withholding: 2025-03-09(일) → 기한 3.10., 3.11.~3.20. = 10일분(종전 규정, 납부일까지) 5,000,000×10×22/100,000 = 11,000 + 3% 150,000 = 161,000."""
     r = c("late_payment_penalty", {"unpaid_tax": 5 * M, "due": "2025-05-05", "until": "2025-05-05"})
     assert r["결과"]["가산세"] == 0 and r["결과"]["일수"] == 0
-    assert "국세기본법 제5조①" in r["주의"] and "어린이날" in r["주의"]
+    assert "국세기본법 제5조제1항" in r["주의"] and "어린이날" in r["주의"] and r["결과"]["법정납부기한(적용)"] == "2025-05-07"
+    late = c("late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2026-05-31", "until": "2026-07-01"})["결과"]      # 5.31.(일) → 6.1., 6.2.~6.30. 29일
+    assert (late["일수"], late["가산세"]) == (29, 63_800)
     w = c("withholding_late_payment_penalty", {"unpaid_tax": 5 * M, "due": "2025-03-09", "until": "2025-03-20"})
-    assert "일요일" in w["주의"] and "제5조①" in w["주의"]
-    assert (w["결과"]["일수"], w["결과"]["일수분"], w["결과"]["가산세"]) == (11, 12_100, 162_100)
+    assert "일요일" in w["주의"] and "제5조제1항" in w["주의"] and w["결과"]["법정납부기한(적용)"] == "2025-03-10"
+    assert (w["결과"]["일수"], w["결과"]["일수분"], w["결과"]["가산세"]) == (10, 11_000, 161_000)
+    # 넘긴 기한 안에 낸 것은 기한 안의 납부 — 가산세 0
+    assert c("withholding_late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2026-05-10", "until": "2026-05-11"})["결과"]["가산세"] == 0
+    # 지정납부기한 2026-08-15(토) → 8.18.(8.17. 광복절 대체공휴일): 8.19.~9.15.은 1개월이 안 됨 → 고지후분 0
+    n = c("withholding_late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2026-07-10", "until": "2026-07-20", "notice_due": "2026-08-15", "paid_on": "2026-09-16"})["결과"]
+    assert (n["고지후분"], n["가산세"], n["지정납부기한(적용)"]) == (0, 319_800, "2026-08-18")
     # 평일 기한에는 주의 없음
     assert "주의" not in c("late_payment_penalty", {"unpaid_tax": 5 * M, "due": "2025-03-31", "until": "2025-04-10"})
 

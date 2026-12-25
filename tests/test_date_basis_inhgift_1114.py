@@ -43,14 +43,15 @@ def test_late_payment_pre2020_accrual_includes_notice_day():
 
 
 def test_late_payment_accrual_boundary_2020():
-    # 기한 2020-01-27, 고지일 2020-03-10: 2020-01-28 ~ 03-10 = 43일
+    # 기한 2020-01-27은 설날 대체공휴일 → 기한 1.28.(국세기본법 제5조①), 고지일 2020-03-10: 2020-01-29 ~ 03-10 = 42일
     old = call("late_payment_penalty", unpaid_tax=10 * M, due="2020-01-27", until="2020-03-10", notice=True, accrued_on="2019-12-31")
     new = call("late_payment_penalty", unpaid_tax=10 * M, due="2020-01-27", until="2020-03-10", notice=True, accrued_on="2020-01-01")
-    assert (old["결과"]["일수"], old["결과"]["가산세"]) == (43, 107_500)
-    assert (new["결과"]["일수"], new["결과"]["가산세"]) == (42, 105_000)
+    assert (old["결과"]["일수"], old["결과"]["가산세"]) == (42, 105_000)
+    assert (new["결과"]["일수"], new["결과"]["가산세"]) == (41, 102_500)
+    assert old["결과"]["법정납부기한(적용)"] == "2020-01-28" and "설날" in str(old["주의"])
     # 성립일 미입력 + 2020년 기한 → 2020 성립으로 보고 계산하되 주의
     r = call("late_payment_penalty", unpaid_tax=10 * M, due="2020-01-27", until="2020-03-10", notice=True)
-    assert r["결과"]["일수"] == 42 and "accrued_on" in str(r["주의"])
+    assert r["결과"]["일수"] == 41 and "accrued_on" in str(r["주의"])
 
 
 def test_late_payment_from_2026_07_01_day_before():

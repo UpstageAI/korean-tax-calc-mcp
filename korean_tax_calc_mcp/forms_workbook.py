@@ -984,8 +984,8 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
             return data
         import datetime as _dt
         from .engine import calc_vat as V
-        try:
-            d0 = _dt.date.fromisoformat(str(a.get("due")))
+        try:        # 기한·납부일은 도구가 휴일을 넘겨 실제로 쓴 날짜(국세기본법 제5조제1항) — 없으면 입력값
+            d0 = _dt.date.fromisoformat(str(res.get("법정납부기한(적용)") or a.get("due")))
         except ValueError:
             return data
         segs = V.late_payment_rate_segments((d0 + _dt.timedelta(days=1)).isoformat(), int(res.get("일수") or 0))
@@ -997,7 +997,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
             terms.append(f"미납세액*일수{i}*이율{i}_분자/이율{i}_분모")
         daily = "+".join(terms) or "0"
         try:        # 납부일이 법정납부기한 이내면 1호(3%)도 없음 — 도구와 같게
-            late = _dt.date.fromisoformat(str(a.get("until"))) > d0 or bool(a.get("notice_due"))
+            late = _dt.date.fromisoformat(str(res.get("납부일·고지일(적용)") or a.get("until"))) > d0 or bool(a.get("notice_due"))
         except ValueError:
             late = True
         fixed = "미납세액*3/100" if late else "0"
