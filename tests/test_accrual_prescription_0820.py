@@ -111,21 +111,17 @@ def test_prescription_input_errors():
 
 
 def test_suspension_starting_between_calendar_end_and_rolled_end_counts():
-    # 고지 납부기한 2021-05-01 → 기산 5.2. → 역법상 말일 2026-05-01(금, 근로자의 날은 제161조 대상 아님) … 토요일 말일 사례로 확인:
-    # 납부기한 2020-05-30 → 기산 5.31. → 5년 말일 2025-05-30(금). 납부기한 2020-05-31 → 말일 2025-05-31(토) → 완성 6.2.(월)
-    base = presc(tax_amount=1, start="고지", due="2020-05-31")["결과"]
-    assert (base["완성일(역법)"][:10], base["완성일"]) == ("2025-05-31", "2025-06-02")
-    # 6.1.(일)부터 10일 정지: 아직 완성 전이라 센다 — 6.2.에서 10일 뒤 6.12.
-    r = presc(tax_amount=1, start="고지", due="2020-05-31",
-              suspensions=[{"kind": "국외 6개월 이상 체류", "start": "2025-06-01", "end": "2025-06-10"}])["결과"]
-    assert (r["정지 일수"], r["완성일"]) == (10, "2025-06-12")
-    # 6.3.에 시작한 정지는 완성 뒤 — 세지 않는다
-    r = presc(tax_amount=1, start="고지", due="2020-05-31",
-              suspensions=[{"kind": "국외 6개월 이상 체류", "start": "2025-06-03", "end": "2025-06-10"}])["결과"]
-    assert (r["정지 일수"], r["완성일"]) == (0, "2025-06-02")
-    with pytest.raises(Exception):
-        presc(tax_amount=1, start="부과", due="2021-03-31")
-
+    # 고지서 납부기한 2021-04-09(금) → 4.10.부터 5년 → 역법상 말일 2026-04-09(목)… 토요일 말일이 되도록: 납부기한 2021-04-12(월) → 말일 2026-04-12(일) → 4.13.(월)
+    base = presc(tax_amount=1, start="고지", due="2021-04-12")["결과"]
+    assert (base["완성일(역법)"][:10], base["완성일"]) == ("2026-04-12", "2026-04-13")
+    def end(a, b):
+        return presc(tax_amount=1, start="고지", due="2021-04-12", suspensions=[{"kind": "압류·매각 유예", "start": a, "end": b}])["결과"]["완성일"]
+    assert end("2026-04-12", "2026-04-13") == "2026-04-14"      # 말일(일)부터 2일 정지 → 4.14.
+    assert end("2026-04-13", "2026-04-13") == "2026-04-14"      # 넘어간 말일(월) 하루가 정지 → 다음 날
+    assert end("2026-04-13", "2026-04-20") == "2026-04-21"
+    assert end("2026-04-14", "2026-04-20") == "2026-04-13"      # 완성 뒤에 시작한 정지는 세지 않는다
+    # 진부분집합인 정지가 더 늦은 완성일을 내지 않는다
+    assert end("2026-04-11", "2026-04-13") >= end("2026-04-12", "2026-04-13") >= end("2026-04-13", "2026-04-13")
 
 # ── 부과제척기간의 기산일 ─────────────────────────────────────────────────────────
 
@@ -158,9 +154,21 @@ def test_limitation_from_accrual_date_and_clawback_event():
     assert r["결과"]["기산일"].endswith("2026-06-01(월)")
     # 신고기한으로 넣으면 다음 날부터라 하루 늦다 — 두 방식이 다르다는 것
     assert lim(due_date="2026-06-01")["결과"]["만료일(역법)"][:10] == "2031-06-01"
-    # 감면 추징: 사유 발생일 2024-09-10부터 5년 → 2029-09-09(일) → 9.10.(월)
+    # 감면 추징: 사유 발생일 2024-09-10의 다음 날부터 5년 → 2029-09-10(월)
     r = lim(due_date="2024-09-10", start="추징사유발생일")
-    assert (r["결과"]["만료일(역법)"][:10], r["결과"]["만료일"]) == ("2029-09-09", "2029-09-10") and r["근거"].endswith("시행령 제12조의3②3호")
+    assert (r["결과"]["만료일(역법)"][:10], r["결과"]["만료일"]) == ("2029-09-10", "2029-09-10") and r["근거"].endswith("시행령 제12조의3②3호")
+    assert r["결과"]["기산일"].endswith("2024-09-11(수)")
+    notes = dumps(r["판단"])
+    assert "대법원 판결 취지" in notes and "search_tax_rulings" in notes and "징수절차에 나아갈 수 있게 된 날" in notes and "start='신고기한'" in notes
+    # 인지세: 작성일 다음 날부터(작성일을 넣어 세면 하루 이르다는 것도 알림)
+    r = lim(due_date="2026-05-05", start="성립일", tax="인지세", accrual_base="2026-05-05")
+    assert r["결과"]["만료일(역법)"][:10] == "2031-05-05" and "2031-05-04" in dumps(r["판단"]) and "확인하지 못함" in dumps(r["판단"])
+    # 종합부동산세를 세목으로 밝혀도 같은 날(과세기준일을 넣어 셈)
+    assert lim(due_date="2026-06-01", start="성립일", tax="종합부동산세", accrual_base="2026-06-01")["결과"]["만료일"] == "2031-06-02"
+    assert "due_date가 성립일" in lim(due_date="2026-06-02", start="성립일", tax="종합부동산세", accrual_base="2026-06-01")["error"]
+    assert "error" in lim(due_date="2024-09-10", start="추징사유발생일", case="무신고")
+    assert "error" in lim(due_date="2024-09-10", start="추징사유발생일", withholding=True)
+    assert "상속세·증여세는 신고기한" in lim(due_date="2026-06-01", start="성립일", inheritance_gift=True, case="부정행위")["error"]
     assert "error" in lim(due_date="2026-06-01", start="성립일", case="무신고")
     assert "error" in lim(due_date="2026-06-01", start="성립일", withholding=True)
 
@@ -177,3 +185,46 @@ def test_limitation_uses_shared_accrual_function():
     assert "종합부동산세·인지세만" in lim(due_date="2026-06-01", start="성립일", tax="소득세", accrual_base="2026-06-01")["error"]
     assert "함께" in lim(due_date="2019-03-31", tax="법인세")["error"]
     assert "앞설 수 없음" in lim(due_date="2019-03-31", tax="법인세", accrual_base="2019-12-31")["error"]
+
+
+def test_limitation_accrual_date_feeds_offshore_rule_and_tax_must_match_flags():
+    # start='성립일'이면 넣은 날이 성립일 — 2019.6.1. 성립분은 역외 7년, 따로 accrued_on을 묻지 않는다
+    r = lim(due_date="2019-06-01", start="성립일", offshore=True)
+    assert r["결과"]["제척기간(년)"] == 7
+    assert lim(due_date="2018-06-01", start="성립일", offshore=True)["결과"]["제척기간(년)"] == 5
+    assert "서로 같아야" in lim(due_date="2019-06-01", start="성립일", accrued_on="2018-06-01")["error"]
+    # 추징 사유는 몇 해 뒤에 생기므로 역외거래면 당초 세금의 성립일이 있어야 한다
+    assert "accrued_on" in lim(due_date="2022-09-10", start="추징사유발생일", offshore=True)["error"]
+    assert lim(due_date="2022-09-10", start="추징사유발생일", offshore=True, accrued_on="2018-12-31")["결과"]["제척기간(년)"] == 5
+    assert lim(due_date="2022-09-10", start="추징사유발생일", offshore=True, accrued_on="2019-12-31")["결과"]["제척기간(년)"] == 7
+    # 세목과 다른 인자가 어긋나면 멈춘다
+    assert "inheritance_gift" in lim(due_date="2024-09-30", tax="상속세", accrual_base="2024-03-10")["error"]
+    assert lim(due_date="2024-09-30", tax="상속세", accrual_base="2024-03-10", inheritance_gift=True)["결과"]["제척기간(년)"] == 10
+    assert "withholding" in lim(due_date="2024-02-10", tax="원천징수", accrual_base="2024-01-25")["error"]
+    assert "error" not in lim(due_date="2024-02-10", tax="원천징수", accrual_base="2024-01-25", withholding=True)
+    for t in ("부가가치세 예정신고", "중간예납", "예정신고납부 소득세", "무신고·과소신고가산세"):
+        assert "따로 제척기간을 세지 않음" in lim(due_date="2024-07-25", tax=t, accrual_base="2024-03-31")["error"], t
+    # 상속세·증여세는 날짜가 4.25.여도 예정신고 알림을 붙이지 않는다
+    assert not [x for x in lim(due_date="2026-04-25", inheritance_gift=True).get("판단", []) if x["항목"] == "기한 종류 확인"]
+
+
+def test_prescription_notice_due_date_rolls_and_interruption_after_completion_is_ignored():
+    # 고지서 납부기한 2020-05-31(일) → 6.1.(월)이 기한, 6.2.부터 5년 → 2025-06-01(일) → 6.2.(월)
+    r = presc(tax_amount=1, start="고지", due="2020-05-31")
+    assert (r["결과"]["기산일"][:10], r["결과"]["완성일(역법)"][:10], r["결과"]["완성일"]) == ("2020-06-02", "2025-06-01", "2025-06-02")
+    assert "제5조제1항" in dumps(r["판단"])
+    # 완성(2026-03-31) 뒤인 2026-05-10의 독촉은 중단 사유가 아니다. 완성 전(2026-03-10) 독촉은 새로 진행시킨다
+    late = presc(tax_amount=1, start="고지", due="2021-03-31", interruptions=[{"kind": "독촉", "on": "2026-05-10", "until": "2026-05-31"}])
+    assert late["결과"]["완성일"] == "2026-03-31" and "중단 사유가 되지 않음" in dumps(late["판단"])
+    ok = presc(tax_amount=1, start="고지", due="2021-03-31", interruptions=[{"kind": "독촉", "on": "2026-03-10", "until": "2026-03-31"}])
+    assert (ok["결과"]["새 기산일(중단 반영)"][:10], ok["결과"]["완성일"]) == ("2026-04-01", "2031-03-31")
+    assert "on을 넣어 확인" in dumps(presc(tax_amount=1, start="고지", due="2021-03-31", interruptions=[{"kind": "독촉", "until": "2021-04-30"}])["주의"])
+
+
+def test_prescription_suspension_before_restart_is_dropped_and_after_restart_counts():
+    # 압류해제 2023-06-30 → 7.1.부터 새로 5년(말일 2028-06-30). 그 전의 분납(2022년)은 무효, 그 뒤의 징수 유예 30일은 반영 → 2028-07-30(일) → 7.31.
+    r = presc(tax_amount=1, start="고지", due="2021-03-31",
+              interruptions=[{"kind": "압류", "on": "2022-01-10", "until": "2023-06-30"}],
+              suspensions=[{"kind": "분납기간", "start": "2022-03-01", "end": "2022-08-31"},
+                           {"kind": "납부고지 유예·기한 연장·징수 유예", "start": "2024-01-01", "end": "2024-01-30"}])["결과"]
+    assert (r["새 기산일(중단 반영)"][:10], r["정지 일수"], r["완성일(역법)"][:10], r["완성일"]) == ("2023-07-01", 30, "2028-07-30", "2028-07-31")

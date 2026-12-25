@@ -66,8 +66,9 @@ def confirmation(tax: str) -> dict:
                 "근거": "국세기본법 제22조제4항제4호"}
     if tax == "납부지연가산세(일수분)":
         return {"방식": "지정납부기한 뒤의 분만 성립과 동시에 확정",
-                "설명": "납부지연가산세·원천징수 등 납부지연가산세 가운데 지정납부기한 후의 가산세만 성립과 동시에 확정 — 그 전의 분은 정부가 결정(납부고지)하는 때 확정",
-                "근거": "국세기본법 제22조제4항제5호·제3항"}
+                "설명": "납부지연가산세·원천징수 등 납부지연가산세 가운데 지정납부기한 후의 가산세만 성립과 동시에 확정 — 그 전의 분은 본세의 확정 절차에 따름"
+                        "(가산세는 본세의 세목: 신고로 확정되는 세목은 수정신고·기한 후 신고에 함께 적어 내면 신고로, 그 밖에는 정부가 결정·경정하는 때)",
+                "근거": "국세기본법 제22조제4항제5호·제2항·제3항, 제47조제2항"}
     if tax == "원천징수 등 납부지연가산세(3%분)":
         return {"방식": "정부 결정으로 확정",
                 "설명": "법정납부기한이 지나는 때 한 번 성립하는 3%분(제47조의5제1항제1호)은 지정납부기한 후의 가산세가 아니라 제22조제4항제5호에 들지 않음 — 정부가 결정(납부고지)하는 때 확정",
@@ -148,33 +149,45 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     years = 10 if tax_amount >= _FIVE_HUNDRED_MILLION else 5
     판단, 주의 = [], []
     outside: list[int] = []
-    if start == "신고":
-        rolled = DL.roll(due)                       # 법정 신고납부기한 — 제5조제1항
-        적용기한 = rolled["날짜"]
-        outside += rolled["표_밖_연도"]
-        if rolled["건너뜀"]:
-            판단.append({"항목": "법정 신고납부기한", "결론": f"{DL.fmt(due)}은 " + ", ".join(x["사유"] for x in rolled["건너뜀"]) + f" — 기한은 {DL.fmt(적용기한)}",
-                         "근거": "국세기본법 제5조제1항"})
-        기산근거 = "제3항제1호(신고한 세액 — 법정 신고납부기한의 다음 날)"
-    else:
-        적용기한 = due                                # 고지서의 납부기한은 적힌 날 그대로 넣는다
-        기산근거 = "제3항제2호(납부고지한 세액 — 고지에 따른 납부기한의 다음 날. 원천징수·인지세 고지분은 제4항제1호·제2호)"
+    rolled = DL.roll(due)                           # 신고·납부 기한 모두 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항)
+    적용기한 = rolled["날짜"]
+    outside += rolled["표_밖_연도"]
+    기한이름 = "법정 신고납부기한" if start == "신고" else "고지서의 납부기한"
+    if rolled["건너뜀"]:
+        판단.append({"항목": 기한이름, "결론": f"{DL.fmt(due)}은 " + ", ".join(x["사유"] for x in rolled["건너뜀"]) + f" — 기한은 {DL.fmt(적용기한)}",
+                     "근거": "국세기본법 제5조제1항"})
+    기산근거 = ("제3항제1호(신고한 세액 — 법정 신고납부기한의 다음 날)" if start == "신고"
+              else "제3항제2호(납부고지한 세액 — 고지에 따른 납부기한의 다음 날. 원천징수·인지세 고지분은 제4항제1호·제2호)")
     기산일 = 적용기한 + timedelta(days=1)
     판단.append({"항목": "시효기간", "결론": f"가산세를 뺀 국세 {tax_amount:,}원 — {'5억원 이상 10년' if years == 10 else '5억원 미만 5년'}",
                  "근거": "국세기본법 제27조제1항"})
 
     # 중단: 마지막 중단 사유가 끝난 다음 날부터 새로 n년
     새기산 = 기산일
+    rows = []
     for i, row in enumerate(interruptions or []):
         need(isinstance(row, dict) and row.get("kind") in INTERRUPT_KINDS and row.get("until"),
-             f"interruptions[{i}]는 {{kind: {'·'.join(INTERRUPT_KINDS)}, until: YYYY-MM-DD}}")
+             f"interruptions[{i}]는 {{kind: {'·'.join(INTERRUPT_KINDS)}, until: YYYY-MM-DD, on(선택): YYYY-MM-DD}}")
         끝 = date.fromisoformat(str(row["until"])[:10])
+        난날 = date.fromisoformat(str(row["on"])[:10]) if row.get("on") else None
         need(끝 >= 기산일, f"interruptions[{i}].until={끝.isoformat()} — 기산일({기산일.isoformat()}) 전에 끝난 사유는 시효와 무관")
+        need(난날 is None or 난날 <= 끝, f"interruptions[{i}] — on(사유가 생긴 날)이 until보다 늦음")
+        rows.append((끝, 난날, row["kind"]))
+    날짜없는중단 = False
+    for 끝, 난날, kind in sorted(rows, key=lambda r: (r[1] or r[0], r[0])):
+        그때완성 = DL.roll(DL.period_last_day(새기산, 12 * years), labor_day=False)["날짜"]
+        if 난날 is not None and 난날 > 그때완성:           # 이미 완성된 뒤의 고지·독촉·압류는 중단시킬 시효가 없다
+            판단.append({"항목": f"중단 — {kind}", "결론": f"{DL.fmt(난날)}의 {kind}는 시효가 {DL.fmt(그때완성)}에 완성된 뒤라 중단 사유가 되지 않음(정지 기간이 있었다면 그만큼 늦춰 다시 볼 것)",
+                         "근거": "국세기본법 제27조제1항·제28조제1항"})
+            continue
+        날짜없는중단 = 날짜없는중단 or 난날 is None
         if 끝 + timedelta(days=1) > 새기산:
             새기산 = 끝 + timedelta(days=1)
-        뜻 = {"납부고지": "고지한 납부기간", "독촉": "독촉에 의한 납부기간", "교부청구": "교부청구 중의 기간", "압류": "압류해제까지의 기간"}[row["kind"]]
-        판단.append({"항목": f"중단 — {row['kind']}", "결론": f"{뜻}이 {DL.fmt(끝)}에 끝남 — {DL.fmt(끝 + timedelta(days=1))}부터 새로 진행",
+        뜻 = {"납부고지": "고지한 납부기간", "독촉": "독촉에 의한 납부기간", "교부청구": "교부청구 중의 기간", "압류": "압류해제까지의 기간"}[kind]
+        판단.append({"항목": f"중단 — {kind}", "결론": f"{뜻}이 {DL.fmt(끝)}에 끝남 — {DL.fmt(끝 + timedelta(days=1))}부터 새로 진행",
                      "근거": "국세기본법 제28조제1항·제2항"})
+    if 날짜없는중단:
+        주의.append("중단 사유가 생긴 날(on)을 넣지 않은 것은 시효 완성 전에 있었던 것으로 보고 계산 — 완성 뒤의 고지·독촉·압류는 중단 사유가 아니니 on을 넣어 확인")
     역법만료 = DL.period_last_day(새기산, 12 * years)
 
     # 정지: 시효가 진행 중인 날만 센다 — 겹치는 기간은 합쳐 한 번만, 완성일 뒤에 시작한 기간은 세지 않음
@@ -189,14 +202,23 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     지난끝 = 새기산 - timedelta(days=1)
     for a, b, kind in sorted(spans):
         a2 = max(a, 지난끝 + timedelta(days=1))          # 기산일 전과 앞 기간에 이미 센 날은 뺀다
-        실제끝 = DL.roll(만료전, labor_day=False)["날짜"]   # 역법상 말일이 토요일·공휴일이면 그 다음 날까지 시효가 진행 중(제4조·민법 제161조)
-        days = (b - a2).days + 1 if (b >= a2 and a2 <= 실제끝) else 0
-        if days:
-            정지일수 += days
-            만료전 = (실제끝 if a2 > 만료전 else 만료전) + timedelta(days=days)
+        _끝 = DL.roll(만료전, labor_day=False)             # 역법상 말일이 토요일·공휴일이면 그 다음 날이 말일(제4조·민법 제161조)
+        실제끝 = _끝["날짜"]
+        outside += _끝["표_밖_연도"]
+        days, 덧 = 0, "(기산일 전이거나 완성일 뒤, 또는 앞 기간과 겹침)"
+        if b >= a2 and a2 <= 만료전:                     # 기간 안에서 시작 — 정지한 날수만큼 말일이 뒤로
+            days, 덧 = (b - a2).days + 1, ""
+            만료전 += timedelta(days=days)
             지난끝 = b
-        판단.append({"항목": f"정지 — {kind}", "결론": f"{DL.fmt(a)}~{DL.fmt(b)} 가운데 시효가 진행 중이던 {days}일은 진행하지 않음"
-                     + ("" if days else "(기산일 전이거나 완성일 뒤, 또는 앞 기간과 겹침)"), "근거": "국세기본법 제28조제3항"})
+        elif b >= a2 and a2 <= 실제끝:                   # 역법상 말일은 지났고 휴일로 넘어간 말일까지의 사이에 시작
+            if b >= 실제끝:                              # 넘어간 말일이 정지에 들어감 — 정지가 끝난 다음 날이 말일
+                days, 덧 = (b - a2).days + 1, " — 휴일로 넘어간 말일이 정지 기간에 들어 정지가 끝난 다음 날이 말일"
+                만료전 = b + timedelta(days=1)
+                지난끝 = b
+            else:
+                덧 = "(휴일로 넘어간 말일 전에 끝나 완성일에 영향 없음)"
+        정지일수 += days
+        판단.append({"항목": f"정지 — {kind}", "결론": f"{DL.fmt(a)}~{DL.fmt(b)} 가운데 시효가 진행 중이던 {days}일은 진행하지 않음{덧}", "근거": "국세기본법 제28조제3항"})
     만료 = DL.roll(만료전, labor_day=False)             # 제4조(민법 제161조)
     outside += 만료["표_밖_연도"]
     if 만료["건너뜀"]:
@@ -205,6 +227,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     주의 += [
         "금액 기준(5억원)은 가산세를 뺀 국세 금액(제27조제1항 후단) — 여러 건을 어느 단위로 묶어 5억원을 보는지는 판정하지 않음(입력한 금액으로 봄)",
         "법정 신고납부기한이 연장됐으면 연장된 기한을 due로 넣음(제27조제4항제3호)",
+        "고지서의 납부기한도 토·일·공휴일이면 그 다음 날이 기한(제5조제1항) — 고지서에 적힌 날을 넣으면 도구가 넘김",
         "중단·정지 사유에 해당하는지는 판정하지 않음(입력한 대로 계산) — 압류를 국세징수법 제57조제1항제5호·제6호로 즉시 해제한 경우는 중단 사유가 아님(제28조제1항제4호 괄호)",
         "신고하지 않았거나 덜 신고한 세액은 정부가 결정·경정해 고지한 뒤에야 징수권이 생김 — 그 전에는 부과제척기간(assessment_limitation)의 문제",
     ]

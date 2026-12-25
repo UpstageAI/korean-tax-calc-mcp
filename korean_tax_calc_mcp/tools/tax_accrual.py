@@ -32,6 +32,7 @@ class Interruption(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Annotated[Literal["납부고지", "독촉", "교부청구", "압류"], Field(description="중단 사유(국세기본법 제28조제1항)")]
     until: Annotated[CalendarDate, Field(description="고지·독촉한 납부기간의 마지막 날, 교부청구가 끝난 날, 압류해제일(YYYY-MM-DD) — 그 다음 날부터 새로 진행")]
+    on: Annotated[CalendarDate | None, Field(description="사유가 생긴 날(고지일·독촉일·교부청구일·압류일, 선택) — 넣으면 시효가 이미 완성된 뒤의 사유는 중단으로 세지 않음")] = None
 
 
 class Suspension(BaseModel):
@@ -64,7 +65,7 @@ def tax_accrual_date(
 def collection_prescription(
     tax_amount: Annotated[StrictInt, Field(ge=0, description="가산세를 뺀 국세 금액(원) — 5억원 이상이면 10년, 미만이면 5년")],
     start: Annotated[Literal["신고", "고지"], Field(description="신고: 신고한 세액(기산일 = 법정 신고납부기한 다음 날) / 고지: 정부가 결정·경정·수시부과해 납부고지한 세액, 원천징수·인지세 고지분(기산일 = 고지서의 납부기한 다음 날)")],
-    due: Annotated[CalendarDate, Field(description="start='신고'면 법정 신고납부기한, '고지'면 고지서에 적힌 납부기한(YYYY-MM-DD). 기한이 연장됐으면 연장된 기한")],
+    due: Annotated[CalendarDate, Field(description="start='신고'면 법정 신고납부기한, '고지'면 고지서에 적힌 납부기한(YYYY-MM-DD). 토·일·공휴일이면 도구가 다음 날로 넘김. 기한이 연장됐으면 연장된 기한")],
     interruptions: Annotated[list[Interruption] | None, Field(description="시효 중단 사유 목록(납부고지·독촉·교부청구·압류) — 마지막으로 끝난 사유의 다음 날부터 새로 진행")] = None,
     suspensions: Annotated[list[Suspension] | None, Field(description="시효 정지 기간 목록(분납·징수 유예·연부연납·사해행위 취소소송·국외 6개월 이상 체류 등) — 그 일수만큼 완성일이 늦어짐")] = None,
 ) -> dict:
@@ -76,7 +77,7 @@ def collection_prescription(
     try:
         return _acc.collection_prescription(
             tax_amount, start, due,
-            [{"kind": i.kind, "until": i.until.isoformat()} for i in (interruptions or [])],
+            [{"kind": i.kind, "until": i.until.isoformat(), "on": i.on.isoformat() if i.on else None} for i in (interruptions or [])],
             [{"kind": s.kind, "from": s.start.isoformat(), "to": s.end.isoformat()} for s in (suspensions or [])])
     except ValueError as exc:
         return {"error": str(exc)}
