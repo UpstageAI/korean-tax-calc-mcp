@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.81.0 (2026-12-25)
+
+### 먼저 알아 둘 것 — 계산이 달라집니다
+
+- **상장주식의 상속·증여 평가액(`stock_price_lookup`, `avg_2m`)이 평가기간을 바로 셉니다.** 평가기준일을 넣어 앞뒤로 2개월씩 셉니다. 예: 기준일 2026-01-05이면 2025-11-06~2026-03-04입니다(전에는 앞뒤로 하루씩 더 들어가 2025-11-05~2026-03-05). 기준일에 매매가 없으면 직전 거래일을 기준으로 기간을 잡습니다. 상속세 및 증여세법 제63조제1항제1호가목, 국세청 회신 서일46014-10598(2002.5.6.). **이 도구로 구한 평균은 다시 조회해 확인하세요.** 원 미만을 버린 `1주당_평가액`을 함께 돌려주고(기본통칙 60-0…1), 평가기간이 아직 끝나지 않았으면 알립니다.
+- **신고서 사전검토(`return_precheck`)의 부양가족 소득요건이 2027년 귀속부터 새 기준입니다.** 총급여 750만원·소득금액 300만원 이하(소득세법 제50조제1항, 법률 제22151호 부칙 제20조). 0.80.0은 2027년 귀속 자료에도 500만원·100만원으로 "초과 의심"을 냈습니다. 2026년 귀속까지는 그대로입니다.
+- `return_precheck`: 부양가족 등 목록 항목에 칸이 빠져도 전체가 오류로 끝나지 않고, 그 규칙만 "자료 부족"으로 돌려줍니다.
+
+### 2027년에 답하게 된 도구 — 날짜·과세기간으로 규정을 고르는 도구
+
+0.80.0의 "아직 2027년을 받지 않는 도구"는 연도(`year`)를 입력하는 도구만 센 것이었습니다. 날짜나 과세기간을 입력하는 도구 27종도 2027년에서 멈추고 있어, 쓰는 조문을 2027.1.1. 시행본과 조 단위로 대조하고 열었습니다. 결과에 `대조` 기록이 붙습니다.
+
+- **부가가치세 12종**: `invoice_penalty`·`invoice_penalty_bundle`·`vat_input_tax_deduction`·`vat_tax_base_adjustments`·`vat_deemed_supply_items`·`vat_exempt_use_deemed_supply`·`vat_inventory_input_credit`·`vat_foreign_currency_base`·`input_tax_recalculation`·`bundled_supply_split`·`vat_housing_land_rent_split`·`vat_deemed_rent`. 2027년 정기예금이자율은 공포 전이라 보증금이 있으면 `rate`를 넣어야 계산합니다.
+- **법인세·소득세·상속세·증여세 12종**: `deemed_interest`·`executive_retirement_limit`·`pension_account_withdrawal`·`related_judge`·`stock_basis_income_tax`·`loss_carryforward_ledger`·`tax_adjustment_schedule`·`provision_reserve_ledger`·`inheritance_gift_valuation`·`unlisted_stock_valuation`·`tunnelling_gift`·`tunnelling_gift_nts`.
+- **2027.1.1. 새 규정**: `deemed_dividend_capital_reduction`이 발행법인의 자기주식 취득에 따른 의제배당을 계산합니다(`event="자기주식취득"`, `on_market`으로 증권시장 취득 여부 — 법인세법 제16조제1항제1호의2, 소득세법 제17조제2항제1호의2). `foreign_subsidiary_dividend`는 2027년과 사업구조 변경에 따른 현물배당 100% 익금불산입(`in_kind_restructuring`, 법인세법 제18조의4제5항)을, `foreign_subsidiary_liquidation`은 2027년을 계산합니다.
+- **창업중소기업 세액감면(`startup_tax_reduction`)**: 2026.12.31.까지 창업한 기업의 2027 과세연도(조세특례제한법 법률 제22152호 부칙 제40조제1항 — 종전 규정). 2027년 이후 창업·벤처 확인분은 권역을 정하는 대통령령 공포 전이라 계속 계산하지 않습니다.
+- `vat_supply_timing`의 2027년 직매장반출·사업상증여, `depreciation_adjustment`의 2027년 신고·결정·경정일.
+
+### 넓힌 것
+
+- **과소신고가산세(`underreporting_penalty`)**: 일부만 부정행위인 경우(`fraud_tax` — 나머지는 10%), 역외거래 부정행위 60%(`offshore`), 복식부기의무자·법인의 수입금액 0.14% 비교(`fraud_revenue`), 영세율과세표준 0.5%(`zero_rated_base`). 국세기본법 제47조의3제1항·제2항. 새 입력을 넣지 않은 결과는 그대로입니다.
+- **조문 MCP(korean-tax-mcp)의 값을 그대로 받습니다**: `capital_gains_income`의 `residence_periods`(여러 번 나눠 거주한 기간의 합산, 보유기간 밖은 제외), `sme_special_tax_reduction`의 업종 이름(제조업·위탁제조·통신판매업·도매업·소매업 등).
+- `assessment_limitation`: 2027.1.1. 시행 국세기본법 제26조의2 개정의 적용 대상을 알립니다.
+
 ## 0.80.0 (2026-12-24)
 
 ### 먼저 알아 둘 것 — 동작이 달라집니다
