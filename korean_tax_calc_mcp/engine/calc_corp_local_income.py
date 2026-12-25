@@ -32,19 +32,25 @@ def _year_later(d: date) -> date:
 
 
 def _month_span(start: date, end: date) -> tuple[int, int]:
-    """사업연도에 들어 있는 달 수 — (꽉 찬 달 수, 1개월 미만 끝수를 1개월로 올린 달 수)."""
+    """사업연도에 들어 있는 달 수 — (꽉 찬 달 수, 1개월 미만 끝수를 1개월로 올린 달 수).
+
+    k번째 달이 끝난 다음 날은 늘 개시일에서 k개월 뒤의 같은 날로 잡는다(앞 달에서 이어 세지 않음). 그 달에 같은 날이 없으면(29·30·31일 개시) 그 달 말일까지가 한 달이므로 다음 달 1일.
+    """
     nxt = end.toordinal() + 1
-    n, cur = 0, start
+    n = 0
     while True:
-        y, m = cur.year + cur.month // 12, cur.month % 12 + 1
+        k = start.month - 1 + n + 1
+        y, m = start.year + k // 12, k % 12 + 1
         try:
             step = date(y, m, start.day)
         except ValueError:
             step = date(y + m // 12, m % 12 + 1, 1)
         if step.toordinal() > nxt:
             break
-        n, cur = n + 1, step
-    return n, n + (cur.toordinal() < nxt)
+        n += 1
+        last = step
+    done = start.toordinal() if n == 0 else last.toordinal()
+    return n, n + (done < nxt)
 
 
 def _won(x) -> int:
@@ -106,7 +112,7 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
     산출 = _won(tax)
     특징 = 0 if no_withheld_credit else withheld
     납부 = max(산출 - credits - occasional - 특징 - preliminary, 0)
-    if no_withheld_credit:
+    if no_withheld_credit and withheld:
         판단.append({"항목": "특별징수세액", "결론": f"조세특례제한법 제104조의10제1항제1호의 과세표준 계산 특례를 적용받는다고 넣어 특별징수세액 {withheld:,}원을 공제하지 않음", "근거": "지방세법 제103조의23제3항 단서"})
     if credits + occasional + 특징 + preliminary > 산출:
         판단.append({"항목": "공제 초과", "결론": f"공제할 세액 합계 {credits + occasional + 특징 + preliminary:,}원이 산출세액 {산출:,}원보다 큼 — 납부할 세액은 0원으로 표시(넘는 금액의 환급·충당은 이 도구가 계산하지 않음)", "근거": "지방세법 제103조의23제3항"})
@@ -137,10 +143,10 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
         주의.append("같은 특별시·광역시 안의 둘 이상 구에 사업장이 있으면 그 특별시·광역시분을 본점 소재지 구청장에게 일괄 신고·납부(시행령 제88조제4항) — sites에는 그 구들을 한 곳으로 합쳐 넣을 것(구별로 넣으면 구마다 나뉘어 나옴). 종업원·건축물 범위와 세부 기준(시행규칙 별표 4)은 조문 MCP에서 확인")
     주의 = ["표준세율로 계산함 — 조례로 세율을 가감한 지방자치단체(지방세법 제103조의20제2항), 토지등 양도소득·미환류소득분(제103조의21제1항 괄호), 지방세특례제한법 감면은 반영하지 않음",
             "과세표준은 법인세 과세표준과 같은 금액(지방세법 제103조의19제1항) — 법인세 세액공제·감면은 법인지방소득세에 그대로 적용되지 않으므로 credits에는 지방세 법령상 공제·감면만 넣음",
-            "내국법인의 각 사업연도 소득에 대한 법인지방소득세만 계산함 — 연결법인, 청산소득, 외국법인, 동업기업, 비영리내국법인의 예정신고(지방세법 제103조의32)는 이 도구가 다루지 않는 경우",
+            "내국법인의 각 사업연도 소득에 대한 법인지방소득세만 계산함 — 연결법인, 청산소득, 외국법인, 동업기업, 비영리내국법인의 예정신고 세액 계산(지방세법 제103조의32)은 이 도구가 다루지 않는 경우(낸 예정신고납부세액의 공제만 preliminary로 받음)",
             "외국법인세액: 손금에 산입한 외국법인세액의 가산(지방세법 제103조의19제2항 후단), 간접투자회사등이 납부한 외국법인세액 공제액의 차감(제3항 — 2026.1.1. 이후 과세표준을 신고하는 경우부터, 부칙 제21308호 제10조), "
             "지난 사업연도에서 이월된 금액의 차감(제4항·제5항)은 이 도구가 계산하지 않음 — 해당하면 조문 MCP에서 확인해 과세표준을 조정한 뒤 넣을 것"] + 주의 + 주의2
-    if fiscal_start > _VERIFIED_UNTIL:
+    if fiscal_end > _VERIFIED_UNTIL:
         주의.append(_NOTE_2027)
     return {"결과": out, "판단": 판단, "계산": rows, "주의": 주의,
             "근거": "지방세법 제103조의19·제103조의20·제103조의21·제103조의23, 제89조, 지방세법 시행령 제88조, 지방세기본법 제24조"}
@@ -152,7 +158,7 @@ def resident_tax_site(year: int, owner: str, area: float, capital: int | None = 
     need(owner in ("개인", "법인"), "owner는 개인 | 법인")
     need(isinstance(area, (int, float)) and area >= 0, "area(사업소 연면적, ㎡)는 0 이상")
     need(owner == "개인" or capital is not None, "법인은 capital(자본금액 또는 출자금액, 원)이 필요 — 기본세율이 자본금 구간으로 정해짐(지방세법 제81조제1항제1호나목). 자본금·출자금이 없는 그 밖의 법인은 0")
-    need(owner == "법인" or capital is None, "capital은 owner='법인'일 때만")
+    need(owner == "법인" or not capital, "capital은 owner='법인'일 때만")
     capital = capital or 0
     need(type(capital) is int and capital >= 0, "capital(자본금액 또는 출자금액, 원)은 0 이상의 정수")
     기본 = 50_000 if owner == "개인" or capital <= 30 * _E else (100_000 if capital <= 50 * _E else 200_000)
@@ -219,6 +225,7 @@ def resident_tax_employee(pay_month: str, payroll: int, avg_monthly_payroll: int
     if y > _VERIFIED_UNTIL.year:
         주의.append(_NOTE_2027)
     주의 += ["표준세율 0.5%로 계산함 — 조례로 가감한 세율(지방세법 제84조의3제2항)은 반영하지 않음",
+             "휴업 등으로 직전 연도의 월평균 종업원 수를 산정할 수 없으면 사업을 재개한 뒤 종업원분을 처음 신고한 달의 종업원 수를 직전 연도 월평균으로 봄(지방세법 제84조의5제4항)",
              "급여총액에 넣는 급여·종업원 범위, 월평균금액 산정(최근 12개월 — 영업한 날이 15일 미만인 달은 급여총액과 개월 수에서 뺌, 시행령 제85조의2제1항), 중소기업 고용지원 공제 요건은 조문 MCP(korean-tax-mcp)에서 확인"]
     return {"결과": {"과세표준": int(payroll - 공제), "중소기업 고용지원 공제액": int(공제), "세율": "0.5%", "종업원분": 세, "납세의무 성립": f"{pay_month} 급여를 지급하는 때", "신고·납부": 기한},
             "판단": 판단, "주의": 주의, "근거": "지방세법 제84조의2~제84조의6, 시행령 제85조의2, 지방세기본법 제24조·제34조제1항제6호나목"}

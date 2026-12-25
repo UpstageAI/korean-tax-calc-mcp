@@ -87,6 +87,14 @@ def test_missing_rules_found_in_article_check_1225b():
     assert E._month_span(date(2026, 1, 1), date(2026, 12, 31)) == (12, 12) and E._month_span(date(2026, 7, 1), date(2026, 12, 31)) == (6, 6)
     assert E._month_span(date(2026, 1, 15), date(2026, 12, 31)) == (11, 12) and E._month_span(date(2024, 2, 29), date(2025, 2, 28)) == (12, 12)
     assert E._month_span(date(2026, 12, 20), date(2026, 12, 31)) == (0, 1)
+    # 29·30·31일 개시: 달마다 개시일 기준으로 셈 — 3.31.~12.31.은 9개월 1일, 1.31.~12.31.은 11개월 1일, 1.30.~다음 해 1.29.은 꼭 1년
+    assert E._month_span(date(2026, 3, 31), date(2026, 12, 31)) == (9, 10) and E._month_span(date(2026, 1, 31), date(2026, 12, 31)) == (11, 12)
+    assert E._month_span(date(2026, 1, 30), date(2027, 1, 29)) == (12, 12) and E._month_span(date(2026, 5, 31), date(2027, 5, 30)) == (12, 12)
+    assert E._month_span(date(2026, 10, 31), date(2026, 12, 31)) == (2, 3) and E._month_span(date(2026, 1, 31), date(2026, 2, 28)) == (1, 1)
+    assert E._month_span(date(2026, 1, 31), date(2026, 3, 30)) == (2, 2) and E._month_span(date(2026, 1, 31), date(2026, 3, 31)) == (2, 3)
+    late = dict(tax_base=300_000_000, fiscal_start="2026-03-31", fiscal_end="2026-12-31")
+    assert "error" not in clit(**late, months=10) and "error" not in clit(**late, months=9) and "error" in clit(**late, months=6) and "error" in clit(**late)
+    assert "error" not in clit(tax_base=1, fiscal_start="2026-01-30", fiscal_end="2027-01-29") and "error" in clit(tax_base=1, fiscal_start="2026-01-30", fiscal_end="2027-01-30")
     # 6개월 사업연도(2026.7.1.~12.31.) 과세표준 3억: 3억 ÷ 6 × 12 = 6억 → 2억 × 1% + 4억 × 2% = 1,000만 × 6 ÷ 12 = 500만. months를 빼면 400만이 나오던 길을 막음
     short = dict(tax_base=300_000_000, fiscal_start="2026-07-01", fiscal_end="2026-12-31")
     assert "error" in clit(**short) and clit(**short, months=6)["결과"]["산출세액"] == 5_000_000
@@ -108,6 +116,8 @@ def test_missing_rules_found_in_article_check_1225b():
     # 2027 개시분에만 개정 확인 알림
     note = "2027년분은 개정 여부를 조문 MCP에서 확인"
     assert note in dumps(clit(tax_base=1, fiscal_start="2027-01-01", fiscal_end="2027-12-31")["주의"]) and note not in dumps(r["주의"])
+    assert note in dumps(clit(tax_base=1, fiscal_start="2026-07-01", fiscal_end="2027-06-30")["주의"])
+    assert rtb(kind="사업소분", year=2026, owner="개인", area=100, capital=0)["결과"]["기본세율분"] == 50_000
     assert note in dumps(rtb(kind="사업소분", year=2027, owner="개인", area=100)["주의"]) and note not in dumps(rtb(kind="사업소분", year=2026, owner="개인", area=100)["주의"])
     emp = dict(kind="종업원분", payroll=300_000_000, avg_monthly_payroll=250_000_000)
     assert note in dumps(rtb(pay_month="2027-03", **emp)["주의"]) and note not in dumps(rtb(pay_month="2026-12", **emp)["주의"])
