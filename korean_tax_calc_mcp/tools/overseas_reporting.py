@@ -48,6 +48,10 @@ def overseas_reporting_obligations(
                                     | {k: res[k] for k in ("제척기간(년)", "기산일", "만료일") if k in res}
                                     | {"근거": "국세기본법 제26조의2 — 자세한 계산은 assessment_limitation(offshore=true)"})
             r["결과"]["조문 MCP에서 확인"]["확인할 것"] += ", 관련 세금이 역외거래(국세기본법 제26조의2)에 해당하는지"
+            _주의 = lim.get("주의") or []
+            for _m in ([_주의] if isinstance(_주의, str) else _주의):
+                if "공휴일표" in _m and _m not in r["주의"]:
+                    r["주의"].append(_m)       # 만료일이 공휴일표 밖의 해면 그 알림을 함께 싣는다
         return r
     except ValueError as exc:
         return {"error": str(exc)}

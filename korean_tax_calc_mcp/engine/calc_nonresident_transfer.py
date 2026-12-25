@@ -181,11 +181,14 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
 
 def _deadline(d: date, months: int):
     last = DL.month_end_plus(d, months)
-    try:
-        r = DL.roll(last)
-        return last, r["날짜"], r.get("건너뜀", [])
-    except Exception:   # 공휴일표 밖이면 말일 그대로
-        return last, last, []
+    r = DL.roll(last)
+    return last, r["날짜"], r.get("건너뜀", [])
+
+
+def _outside(last: date) -> str:
+    """신고기한의 해가 공휴일표 밖이면 판단 줄 끝에 붙일 말."""
+    note = DL.outside_note_for(last)
+    return f". {note}" if note else ""
 
 
 def inheritance_gift(kind, event_date, value, **kw):
@@ -205,7 +208,8 @@ def inheritance_gift(kind, event_date, value, **kw):
         last, due, skipped = _deadline(d, months)
         r["판단"]["신고기한"] = {"결론": f"상속개시일이 속하는 달의 말일부터 {months}개월 — {last.isoformat()}"
                                     + (f"(공휴일·토요일·일요일이라 {due.isoformat()})" if due != last else "")
-                                    + (" — 피상속인이나 상속인이 외국에 주소를 둔 경우 9개월" if foreign else " — 피상속인·상속인 모두 국내 주소면 6개월"),
+                                    + (" — 피상속인이나 상속인이 외국에 주소를 둔 경우 9개월" if foreign else " — 피상속인·상속인 모두 국내 주소면 6개월")
+                                    + _outside(last),
                               "근거": "상속세 및 증여세법 제67조제1항·제4항(2016~2026 같음), 국세기본법 제5조(기한이 공휴일 등이면 다음 날)"}
         r["결과"]["신고기한"] = due.isoformat()
         if d.year == 2027:
@@ -234,7 +238,7 @@ def inheritance_gift(kind, event_date, value, **kw):
         판단["연대납부"] = {"결론": "수증자가 비거주자면 증여자가 증여세를 연대하여 납부할 의무 — 같은 항 단서에 열거된 증여 예시·의제 조문(제4조제1항제2호·제3호, 제35조~제42조의3 일부, 제45조의3~제45조의5 등)에 해당하면 제외",
                          "근거": f"상속세 및 증여세법 {연대}(2019.1.1. 시행 법률 제16102호로 제5항 → 제6항)"}
         판단["신고기한"] = {"결론": f"증여받은 날이 속하는 달의 말일부터 3개월 — {last.isoformat()}" + (f"(공휴일·토요일·일요일이라 {due.isoformat()})" if due != last else "")
-                                + ". 비거주자 연장 규정 없음(제68조에 제67조제4항 같은 조항 없음)",
+                                + ". 비거주자 연장 규정 없음(제68조에 제67조제4항 같은 조항 없음)" + _outside(last),
                          "근거": "상속세 및 증여세법 제68조제1항, 국세기본법 제5조"}
         r["결과"]["신고기한"] = due.isoformat()
         r["근거"] = [["상속세 및 증여세법", "제4조의2", "①2호", "비거주자 수증자 과세대상"],
