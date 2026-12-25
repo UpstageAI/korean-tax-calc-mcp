@@ -42,8 +42,10 @@ def due_date(deemed):
 
 def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=None, acquisition_date=None, appraisal_fee=0,
                      share_appraisal_fee=0, share_appraisal_count=1, filed=True, nominee_kind="개인", prior_gifts_same_donor=0,
-                     prior_gift_tax_paid=0, prior_gifts_deduction=0):
+                     prior_gift_tax_paid=0, prior_gifts_deduction=0, no_shareholder_register=False):
     문제 = []
+    if not isinstance(no_shareholder_register, bool):
+        문제.append("no_shareholder_register — true | false")
     if trust_type not in ("타인명의", "명의개서해태"):
         문제.append(f"trust_type='{trust_type}' — 타인명의 | 명의개서해태")
     if nominee_kind not in ("개인", "영리법인", "비영리법인"):
@@ -60,6 +62,11 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
     except (TypeError, ValueError):
         문제.append("날짜 — YYYY-MM-DD")
     if not 문제:
+        if trust_type == "명의개서해태" and no_shareholder_register:
+            # 제45조의2제4항 후단의 '증여일'(신고서상 소유권이전일 등)이 명의개서 해태의 의제일(다음 해 말일의 다음 날)을 어떻게 바꾸는지는 조문 글자로 정해지지 않음 — 값을 내지 않음
+            return {"error": "이 도구가 다루지 않는 경우 — 계산하지 않음",
+                    "문제": ["주주명부·사원명부가 없는 법인의 명의개서 해태 — 명의개서 여부는 주주등에 관한 서류·주식등변동상황명세서로 판정하고 증여일은 신고서상 소유권이전일 등으로 정하는데"
+                           f"({_L} 제45조의2제4항, 시행령 제34조의2), 이 경우 '다음 해 말일의 다음 날'(제1항 괄호)과의 관계는 조문 MCP nominee_trust_guide로 확인"]}
         if trust_type == "명의개서해태":
             if acq is None:
                 문제.append("acquisition_date — 명의개서해태는 소유권취득일이 필요(증여의제일은 다음 해 말일의 다음 날, 평가기준일은 취득일)")
@@ -121,6 +128,10 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
                                   f"({prior_gifts_same_donor:,} − 그 증여의 공제 {prior_gifts_deduction:,}) − 감정평가수수료 {수수료:,} = {과세표준:,} — 명의신탁재산에는 증여재산공제 없음",
             "근거": f"{_L} 제47조제2항·제55조제1항제1호(2016~2018 시행본), 서면-2016-상속증여-5376(2016.10.21.), 서울고등법원 2016누33027(2016.8.16.)"} if 합산 else
            {"항목": "과세표준", "결론": f"명의신탁재산의 금액 {asset_value:,} − 감정평가수수료 {수수료:,} = {과세표준:,} — 증여재산공제 없음", "근거": f"{_L} 제55조제1항제1호"}),
+          *([{"항목": "증여일(주주명부·사원명부 없는 법인)",
+              "결론": f"넣은 증여의제일 {dd}은 ① 증여세·양도소득세 등 과세표준신고서에 적힌 소유권이전일, ② 그것이 없으면 주식등변동상황명세서에 적힌 거래일이어야 함"
+                      "(이 순서) — 명의개서 여부도 주주등에 관한 서류·주식등변동상황명세서로 판정",
+              "근거": f"{_L} 제45조의2제4항, 같은 법 시행령 제34조의2"}] if no_shareholder_register else []),
           {"항목": "평가기준일", "결론": (f"소유권취득일 {acq} 기준 평가액을 asset_value로 넣어야 함" if trust_type == "명의개서해태"
                                      else f"증여의제일 {dd} 기준 평가액"), "근거": f"{_L} 제45조의2제1항"}]
     근거 = [[_L, "제45조의2", "①", "명의신탁재산의 증여 의제"], [_L, "제4조의2", "②⑨" if reg == "신" else "①", "납부의무"],
@@ -129,6 +140,9 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
     주의 = ["요건(대상 재산, 조세회피목적 추정·반증, 반복 과세 제한)은 조문 MCP nominee_trust_guide로 확인 — 이 도구는 증여의제를 전제로 세액만 계산",
           "세대생략 할증(제57조)은 계산하지 않음 — 조세심판원이 명의신탁 증여의제에 할증과세를 적용한 처분을 잘못이라고 결정(조심 2014서5656, 2015.5.21.). 법원 판결·예규는 찾지 못함(국세법령정보시스템 검색 2026-11-15)",
           "무신고·납부지연 가산세는 계산하지 않음"]
+    if not no_shareholder_register:
+        주의.append("주주명부·사원명부가 작성되지 않은 법인의 주식·출자지분이면 증여일이 달라짐(과세표준신고서에 적힌 소유권이전일, 없으면 주식등변동상황명세서에 적힌 거래일 — "
+                  "제45조의2제4항 후단, 시행령 제34조의2) — 그 경우 no_shareholder_register=true로 다시 계산")
     if 합산:
         판단.insert(2, {"항목": "납부세액공제", "결론": f"한도 = 산출세액 {산출세액:,} × 가산분 과세표준 {가산분_과세표준:,} ÷ 과세표준 {과세표준:,} = {납부세액공제_한도:,}, "
                                             f"가산한 증여에 대한 증여세 산출세액 {prior_gift_tax_paid:,} → 공제 {납부세액공제:,}", "근거": f"{_L} 제58조"})
