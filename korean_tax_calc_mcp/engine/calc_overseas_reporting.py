@@ -49,6 +49,8 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     need(not trust_value or "해외신탁명세" in filings, "trust_value(해외신탁재산 가액)는 filings에 '해외신탁명세'가 있을 때만")
     need(violation_date is None or "해외신탁명세" in filings, "violation_date(해외신탁명세 위반행위일)는 filings에 '해외신탁명세'가 있을 때만")
     need(violation_date is None or date(2025, 1, 1) <= violation_date <= _NOTICE_LAST, f"violation_date — 2025-01-01~{_NOTICE_LAST.isoformat()}")
+    need(violation_date is None or violation_date > fiscal_end,
+         f"violation_date({violation_date}) — 과세기간·사업연도 종료일({fiscal_end}) 뒤의 날이어야 함. 그 과세기간의 명세는 종료일이 지난 뒤에 내므로(제58조제3항) 제출하지 않거나 거짓으로 낸 위반은 그 뒤에 생김")
     need((explanation_notice is None) == (explanation_for is None), "explanation_notice(소명 요구를 받은 날)와 explanation_for(해외금융계좌 | 취득자금)는 함께")
     need(explanation_for is None or explanation_for in EXPLANATIONS, f"explanation_for는 {' | '.join(EXPLANATIONS)}")
     need(not unexplained_amount or explanation_notice is not None, "unexplained_amount(소명하지 않은 금액)는 explanation_notice가 있을 때만")
@@ -88,7 +90,7 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
                     까닭 = "제출기한이 2026.12.31.이라 기한이 지나는 때가 시행일과 맞닿음"
                 else:
                     까닭 = (f"제출기한({기한.isoformat()})은 시행 전에 지났지만, 자료 제출·보완 요구에 따른 기한({요구기한.isoformat()})이 2026.12.31. 이후라 "
-                          "그 기한을 넘기는 위반(제91조제4항제2호)은 시행 뒤일 수 있음")
+                          "그 요구가 해외신탁명세에 대한 것이면 그 기한을 넘기는 위반(제91조제4항제2호)은 시행 뒤일 수 있음")
                 불이행 += (f"(2027.1.1. 이후의 위반행위는 개정 한도 10억원({제외}), 그 전의 위반행위는 종전 한도 1억원 — 법률 제22146호 부칙 제4조. "
                         f"{까닭}. 어느 날을 위반행위일로 볼지는 조문 글자로 정해지지 않아 판정하지 않음 — violation_date(위반행위일)를 넣으면 한 금액으로 계산)")
                 if trust_value:
