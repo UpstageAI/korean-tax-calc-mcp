@@ -15,7 +15,7 @@ def excess_interest_limits(
     year: Annotated[StrictInt, Field(description="사업연도(2022~2027)")],
     interest_paid: Annotated[Won, Field(description="모든 국외특수관계인에게 지급한 이자·할인료 총액(원)")],
     interest_received: Annotated[Won, Field(description="모든 국외특수관계인에게서 받은 이자수익 총액(원)")],
-    income: Annotated[StrictInt, Field(description="각 사업연도의 소득금액(원, 결손이면 음수) — 국조법 제6조·제7조·제22조·제25조, 법인세법 제28조 등을 적용하기 전 금액")],
+    income: Annotated[StrictInt, Field(description="각 사업연도의 소득금액(원, 결손이면 음수) — 국조법 제6조·제7조·제22조·제23조·제25조, 법인세법 제28조, 국조법 시행령 제60조의2를 적용하기 전 금액(시행령 제54조제3항제2호)")],
     depreciation: Annotated[Won, Field(description="법인세법 제23조에 따라 손비로 계상한 감가상각비(원)")],
     thin_cap_disallowed: Annotated[Won, Field(description="제22조(과소자본) 손금불산입액(원) — thin_capitalization 결과. 없으면 0")] = 0,
     hybrid_untaxed: Annotated[Won, Field(description="제25조(혼성금융상품)로 이 사업연도에 익금산입할 금액(원) — 조문 MCP에서 확인한 값. 없으면 0")] = 0,
