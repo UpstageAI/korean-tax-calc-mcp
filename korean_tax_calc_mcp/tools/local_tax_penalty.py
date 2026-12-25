@@ -44,7 +44,7 @@ def local_tax_penalty(
 ) -> dict:
     """Calculate Korean local tax penalties for nonfiling, underreporting and late payment (지방세 가산세).
     언제: 지방세 신고납부·부과고지 세목의 무신고·과소신고·납부지연가산세를 계산할 때.
-    입력: 연장·휴일을 반영한 2020년 이후 실제 기한을 넣는다. 부과고지는 filing_due를 비우고 payment_due에 고지서 납부기한을 넣는다. 미납은 as_of가 필수다. 법령 확인 기준일은 2026.12.26.이다 — 무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일이 그 안이면 계산하고, 납부지연가산세의 그 뒤 기간분은 예상액으로 나눠 낸다. 복수 납부·부분 수정 등 특례는 별도 판정, 지방소득세 특별징수는 withholding_late_payment_penalty(tax='local')."""
+    입력: 연장·휴일을 반영한 2020년 이후 실제 기한을 넣는다. 부과고지는 filing_due를 비우고 payment_due에 고지서 납부기한을 넣는다. 미납은 as_of가 필수다. 법령 확인 기준일은 2026.12.26.이다 — 법정신고기한·신고일·수정신고일이 그 뒤인 무신고·과소신고가산세와 신고 감면은 '개정 여부 미확인' 주의와 함께 계산하고(이 도구에 반영해 둔 시행 예정 개정이 있으면 그 시행일부터는 계산하지 않음), 납부지연가산세의 그 뒤 기간분은 예상액으로 나눠 낸다. 복수 납부·부분 수정 등 특례는 별도 판정, 지방소득세 특별징수는 withholding_late_payment_penalty(tax='local')."""
     tax = tax.strip()
     if "특별징수" in tax:
         return {"판정 필요": ["지방세기본법 제56조는 withholding_late_payment_penalty(tax='local')로 계산하세요."]}
@@ -71,9 +71,13 @@ def local_tax_penalty(
     except ValueError as exc:
         return {"error": str(exc)}
     from ..engine.calc_deadline import outside_note_for
+    주의 = [ROUNDING]
     표_밖 = outside_note_for(filing_due, payment_due, notice_due)
-    return {"결과": result, "근거": "지방세기본법 제53조~제55조·제57조, 시행령 제34조·제36조",
-            "주의": [ROUNDING, f"{표_밖} — 입력한 기한이 휴일인지 이 도구가 다 확인하지 못함"] if 표_밖 else ROUNDING}
+    if 표_밖:
+        주의.append(f"{표_밖} — 입력한 기한이 휴일인지 이 도구가 다 확인하지 못함")
+    if result.get("신고가산세_법령확인"):
+        주의.append(result["신고가산세_법령확인"])
+    return {"결과": result, "근거": "지방세기본법 제53조~제55조·제57조, 시행령 제34조·제36조", "주의": 주의 if len(주의) > 1 else ROUNDING}
 
 
 TOOLS = (

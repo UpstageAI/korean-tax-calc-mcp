@@ -331,8 +331,6 @@ def test_post_notice_projection(verified_1217, due, confirmed, estimate):
 
 
 @pytest.mark.parametrize("overrides, message", [
-    ({"filed_on": "2026-12-18", "foreknown": False}, "법령 확인 기준일"),
-    ({"reported_tax": 900_000, "amended_on": "2026-12-18"}, "법령 확인 기준일"),
     ({"paid_on": "2026-12-21", "paid_tax": 1_000_000, "as_of": "2026-12-18"}, "실제 신고·납부"),
     ({"paid_on": "2026-12-21"}, "실제 납부일"),
 ])
@@ -343,6 +341,18 @@ def test_projection_preserves_other_penalties_and_input_errors(verified_1217, ov
     assert "결과" not in response and message in response["error"]
 
 
+@pytest.mark.parametrize("overrides, name, amount", [
+    ({"filed_on": "2026-12-18", "foreknown": False}, "무신고가산세", 100_000),          # 1개월 이내 기한 후 신고 50% 감면
+    ({"reported_tax": 900_000, "amended_on": "2026-12-18", "foreknown": False}, "과소신고가산세", 1_000),   # 1개월 이내 수정신고 90% 감면
+])
+def test_filing_date_after_verification_boundary_gets_caution(verified_1217, overrides, name, amount):
+    args = dict(tax="취득세", principal=1_000_000, reported_tax=1_000_000, paid_tax=0,
+                filing_due="2026-12-15", filed_on="2026-12-15", payment_due="2026-12-15", as_of="2026-12-21")
+    response = call("local_tax_penalty", args | overrides)
+    assert response["결과"]["가산세별"][name]["금액"] == amount
+    assert any("확인 기준일(2026-12-17) 이후 — 개정 여부 미확인" in line for line in response["주의"])
+
+
 def test_nonfiling_is_calculated_when_only_as_of_is_after_verification(verified_1217):
     # 무신고가산세는 법정신고기한(12.15.)으로 정해짐 — 계산 기준일(12.21.)이 확인 기준일(12.17.) 뒤여도 계산. 납부지연가산세만 확인분·예상액으로 나뉨.
     result = calculate(principal=1_000_000, reported_tax=0, paid_tax=0, filed_on=None, paid_on=None,
@@ -351,10 +361,13 @@ def test_nonfiling_is_calculated_when_only_as_of_is_after_verification(verified_
     assert result["납부지연가산세_구분"] == {"법령_확인일": "2026-12-17", "확인일까지_금액": 440, "확인일_이후_예상액": 880}
 
 
-def test_verification_date_blocks_by_filing_dates_not_as_of():
-    """법령 확인 기준일 2026-12-26(지방세기본법 제53조~제57조·시행령 제34조, 2026.10.2. 시행본).
-    무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일로 정해지고, as_of에 달린 것은 납부지연가산세뿐."""
-    assert calc_local_penalty.VERIFIED_THROUGH == date(2026, 12, 26)
+def test_filing_dates_after_verification_are_calculated_with_caution(monkeypatch):
+    """법령 확인 기준일 2026-12-26(지방세기본법 제53조~제57조·시행령 제34조, 2026.10.2. 시행본 — 2027.1.1.·2028.12.31. 기준 조회도 같은 시행본).
+    무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일로 정해지고, as_of에 달린 것은 납부지연가산세뿐.
+    기준일을 올릴 때는 이 시험의 날짜와 PENDING_CHECKED_ON·PENDING_FROM(시행 예정 개정 조회)을 함께 고친다."""
+    assert calc_local_penalty.VERIFIED_THROUGH == calc_local_penalty.PENDING_CHECKED_ON == date(2026, 12, 26)
+    assert calc_local_penalty.PENDING_CHECKED_UNTIL == date(2028, 12, 31)
+    assert calc_local_penalty.PENDING_FROM is None
     unfiled = dict(principal=1_000_000, reported_tax=0, paid_tax=0, filed_on=None, paid_on=None)
     early, late = calculate(**unfiled, as_of="2026-12-01"), calculate(**unfiled, as_of="2026-12-28")
     assert early["가산세별"]["무신고가산세"] == late["가산세별"]["무신고가산세"] and late["가산세별"]["무신고가산세"]["금액"] == 200_000
@@ -364,12 +377,54 @@ def test_verification_date_blocks_by_filing_dates_not_as_of():
     filed = dict(principal=1_000_000, reported_tax=1_000_000, paid_tax=0, paid_on=None, filed_on="2026-05-20", foreknown=False)
     a, b = calculate(**filed, as_of="2026-12-01"), calculate(**filed, as_of="2026-12-28")
     assert a["가산세별"]["무신고가산세"] == b["가산세별"]["무신고가산세"] and b["가산세별"]["무신고가산세"]["금액"] == 100_000     # 1개월 이내 50% 감면
-    # 법정신고기한·신고일·수정신고일 가운데 하나라도 확인 기준일 뒤면 막음
-    for blocked in (dict(unfiled, filing_due="2026-12-28", payment_due="2026-12-28", as_of="2026-12-29"),
-                    dict(unfiled, reported_tax=1_000_000, filed_on="2026-12-28", as_of="2026-12-29"),
-                    dict(principal=1_000_000, reported_tax=900_000, paid_tax=0, paid_on=None, amended_on="2026-12-28", as_of="2026-12-29")):
-        response = call("local_tax_penalty", dict(tax="취득세", filing_due="2026-04-30", filed_on="2026-04-30", payment_due="2026-04-30") | blocked)
-        assert "결과" not in response and "법령 확인 기준일(2026-12-26)" in response["error"], blocked
+    base = dict(tax="취득세", filing_due="2026-04-30", filed_on="2026-04-30", payment_due="2026-04-30")
+    caution = "확인 기준일(2026-12-26) 이후 — 개정 여부 미확인"
+    # 날짜가 모두 확인 기준일 안이면(as_of만 뒤) 이 주의는 붙지 않음
+    inside = call("local_tax_penalty", base | unfiled | {"as_of": "2026-12-28"})
+    assert caution not in str(inside["주의"]) and "신고가산세_법령확인" not in inside["결과"]
+    # 경계: 신고일이 확인 기준일 당일이면 주의 없음, 다음 날이면 있음. 과소신고액이 0이면(신고가산세 항목 없음) 날짜가 뒤여도 없음
+    late_filing = dict(unfiled, reported_tax=1_000_000, foreknown=False, as_of="2026-12-29")
+    assert caution not in str(call("local_tax_penalty", base | late_filing | {"filed_on": "2026-12-26"})["주의"])
+    assert caution in str(call("local_tax_penalty", base | late_filing | {"filed_on": "2026-12-27"})["주의"])
+    no_item = call("local_tax_penalty", base | dict(principal=1_000_000, reported_tax=1_000_000, paid_tax=0, paid_on=None,
+                                                    filing_due="2026-12-28", filed_on="2026-12-28", payment_due="2026-12-28", as_of="2026-12-29"))
+    assert "결과" in no_item and caution not in str(no_item["주의"])
+    # 시행 예정 개정 조회는 2028-12-31 기준까지 — 그 뒤 날짜에는 '없음'을 붙이지 않음
+    far = call("local_tax_penalty", base | dict(unfiled, filing_due="2029-01-02", payment_due="2029-01-02", as_of="2029-01-03"))
+    far_note = next(line for line in far["주의"] if caution in line)
+    assert far["결과"]["가산세별"]["무신고가산세"]["금액"] == 200_000 and "조회 기준 없음" not in far_note
+    # 법정신고기한·신고일·수정신고일 가운데 하나라도 확인 기준일 뒤 → 값은 내고 주의(조회일과 함께)
+    after = (
+        (dict(unfiled, filing_due="2026-12-28", payment_due="2026-12-28", as_of="2026-12-29"), "무신고가산세", 200_000),
+        (dict(unfiled, reported_tax=1_000_000, filed_on="2026-12-28", foreknown=False, as_of="2026-12-29"), "무신고가산세", 200_000),   # 기한 후 6개월 초과 — 감면 없음
+        (dict(principal=1_000_000, reported_tax=900_000, paid_tax=0, paid_on=None, amended_on="2026-12-28", foreknown=False, as_of="2026-12-29"),
+         "과소신고가산세", 7_000),                                                                                                  # 6개월 초과 1년 이내 수정신고 30% 감면
+    )
+    for args, name, amount in after:
+        response = call("local_tax_penalty", base | args)
+        assert response["결과"]["가산세별"][name]["금액"] == amount, args
+        note = next(line for line in response["주의"] if caution in line)
+        assert "지방세기본법 제53조~제57조·시행령 제34조에 시행 예정으로 공포된 개정은 2026-12-26 조회 기준 없음" in note and "조문 MCP" in note
+        assert response["결과"]["신고가산세_법령확인"] == note       # 엔진 결과에도 같은 문구
+    # 시행 예정 개정이 공포돼 있으면 그 시행일부터는 계산하지 않고, 그 전 날짜는 '없음' 문구 없이 주의만
+    monkeypatch.setattr(calc_local_penalty, "PENDING_FROM", date(2026, 12, 29))
+    for args, _, _ in after:
+        blocked = call("local_tax_penalty", base | {k: (v.replace("12-28", "12-29") if isinstance(v, str) else v) for k, v in args.items()} | {"as_of": "2026-12-30"})
+        assert "결과" not in blocked and "2026-12-29 시행 개정이 공포" in blocked["error"], args
+        before = call("local_tax_penalty", base | args)
+        note = next(line for line in before["주의"] if caution in line)
+        assert "결과" in before and "조회 기준 없음" not in note and "2026-12-29 시행 개정이 공포되어 있음 — 이 날짜는 그 전" in note
+
+
+def test_nofiling_and_local_penalty_share_the_after_verified_wording():
+    # 국세 무신고가산세 도구와 같은 문구·같은 자리(주의)
+    from korean_tax_calc_mcp.engine import calc_nofiling_penalty
+    from korean_tax_calc_mcp.engine.verified_note import after_verified_note
+    assert after_verified_note(date(2026, 12, 24)) == "확인 기준일(2026-12-24) 이후 — 개정 여부 미확인. 그 날짜에 시행되는 조문은 조문 MCP(korean-tax-mcp)에서 확인"
+    national = call("nofiling_penalty", {"unfiled_tax": 1_000_000, "due": "2026-12-28"})
+    expected = "법정신고기한·기한 후 신고일이 확인 기준일(2026-12-24) 이후 — 개정 여부 미확인(2027-01-01 시행 법률 제22143호의 기한 후 신고 감면 개정은 반영). "
+    assert any(line.startswith(expected) for line in national["주의"]), national
+    assert calc_nofiling_penalty.VERIFIED_ON == date(2026, 12, 24)
 
 
 @pytest.mark.parametrize("field", ["as_of", "paid_on"])
