@@ -13,7 +13,7 @@ Ratio = Annotated[float, Field(ge=0, le=1)]
 
 
 def acquisition_tax(
-    cause: Annotated[Literal["매매·교환", "상속", "증여", "원시취득", "합병·분할", "공유물·합유물 분할", "개수·지목변경"], Field(description="취득 원인 — 매매·교환(유상승계), 상속, 증여(상속 외 무상), 원시취득(신축 등), 합병·분할(법인 — 세액만, 신고기한은 계산하지 않음), 공유물·합유물 분할(2.3%), 개수·지목변경(면적이 늘지 않는 개수·토지 지목변경 등 가액 증가 — 2%)")],
+    cause: Annotated[Literal["매매·교환", "상속", "증여", "원시취득", "합병·분할", "공유물·합유물 분할", "개수·지목변경"], Field(description="취득 원인 — 매매·교환(유상승계), 상속, 증여(상속 외 무상), 원시취득(신축 등), 합병·분할(법인 — 세액만, 신고기한은 계산하지 않음), 공유물·합유물 분할(2.3% — 세액만, 신고기한은 계산하지 않음), 개수·지목변경(면적이 늘지 않는 개수·토지 지목변경 등 가액 증가 — 2%)")],
     asset: Annotated[Literal["농지", "농지 외 부동산", "주택"], Field(description="물건 — 농지, 농지 외 부동산(토지·상가·오피스텔 등), 주택. 주택 매매는 calc_acquisition_house")],
     tax_base: Annotated[Won, Field(description="과세표준(원) — 매매는 사실상취득가격, 상속은 시가표준액, 증여는 시가인정액(또는 시가표준액), 원시취득은 사실상취득가격")],
     acquired_on: Annotated[CalendarDate, Field(description="취득일(YYYY-MM-DD) — 상속은 상속개시일. 2023-03-14~2027-12-31")],
@@ -21,7 +21,7 @@ def acquisition_tax(
     one_house_inheritance: Annotated[StrictBool, Field(description="상속 주택이 1가구 1주택 특례(지방세법 제15조제1항제2호가목) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
     rural_exempt: Annotated[StrictBool, Field(description="농어촌특별세 비과세(농어촌특별세법 제4조 — 서민주택·농가주택, 자경농민 농지 등) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
     heir_abroad: Annotated[StrictBool, Field(description="외국에 주소를 둔 상속인이 있는지(신고기한 9개월)")] = False,
-    registered_on: Annotated[CalendarDate | None, Field(description="등기·등록 신청서 접수일(선택) — 신고기한보다 빠르면 그 날까지 신고·납부. cause='합병·분할'은 기한을 계산하지 않아 받지 않음")] = None,
+    registered_on: Annotated[CalendarDate | None, Field(description="등기·등록 신청서 접수일(선택) — 신고기한보다 빠르면 그 날까지 신고·납부. cause가 합병·분할, 공유물·합유물 분할이면 기한을 계산하지 않아 받지 않음")] = None,
     qualified_merger: Annotated[StrictBool, Field(description="합병이 법인세법 제44조제2항·제3항에 해당해 세율의 특례(지방세법 제15조제1항제3호) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
     burdened_gift: Annotated[StrictBool, Field(description="부담부 증여에서 채무액 부분을 유상취득(cause='매매·교환')으로 계산하는 경우인지 — 신고기한이 말일부터 3개월. 2024-01-01 이후 취득분")] = False,
     special_case: Annotated[Literal["환매", "공유물 분할", "건축물 이전", "재산분할", "형식적 취득"] | None, Field(description="세율의 특례(지방세법 제15조제1항 — 표준세율에서 2%를 뺌) 대상(선택): 환매(제1호, cause=매매·교환), 공유물 분할(제4호, cause=공유물·합유물 분할), 건축물 이전(제5호, cause=원시취득), 재산분할(제6호 이혼, cause=증여), 형식적 취득(제7호) — 요건은 조문 MCP에서 확인")] = None,
