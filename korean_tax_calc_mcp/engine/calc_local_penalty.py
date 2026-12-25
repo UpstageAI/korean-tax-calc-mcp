@@ -248,9 +248,10 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
     if "과소신고가산세" in items:
         pending.append("신고 당시 소유권에 대한 소송으로 상속재산으로 확정되지 아니하여 과소신고한 경우에는 과소신고가산세를 부과하지 않습니다(제54조제3항제1호) — 해당 여부는 별도 판정이 필요합니다.")
     if "지방소득세" in tax:
-        pending.append("지방소득세의 증여의제이익 변경 예외(제54조제3항제2호·제55조제2항), 과세기간 착오 신고납부(제55조제3항), 초과환급신고(제54조제1항)는 별도 판정이 필요합니다.")
+        pending.append("양도소득에 대한 지방소득세의 증여의제이익 변경 예외(제54조제3항제2호·제55조제2항), 지방소득세의 과세기간 착오 신고납부(제55조제3항)와 초과환급신고(제54조제1항)는 별도 판정이 필요합니다.")
     if any(name.startswith("납부지연가산세") for name in items):
         pending.append("지방세관계법에 따라 가산하여 납부할 이자상당액이 있으면 납부지연가산세의 기준 세액에 더합니다(제55조제1항 각 호) — principal에는 이자상당액을 넣지 않으므로(제53조·제54조는 제외) 이 계산에는 빠져 있습니다.")
+    if "지방소득세" in tax or any(name.startswith("납부지연가산세") for name in items):
         pending.append("환급받아야 할 세액보다 많이 환급받은 초과환급분의 납부지연가산세(제55조제1항제2호, 환급받은 날의 다음 날부터)는 이 도구가 계산하지 않습니다.")
     if notice and post_rate and any("고지후" in name for name in items):
         pending.append("납세의무자가 지방자치단체·지방자치단체조합이면 고지 후 가산세(제55조제1항제3호·제4호)를 적용하지 않습니다(제55조제5항) — 별도 확인이 필요합니다.")

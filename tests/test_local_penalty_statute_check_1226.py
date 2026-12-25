@@ -37,3 +37,12 @@ def test_withholding_small_notice_assumption_is_shown():
     assert given["결과"]["3호분"] == 0 and "notice_amount로 넣어" not in str(given.get("주의", ""))
     big = call_raw("withholding_late_payment_penalty", args | {"unpaid_tax": 1_000_000})
     assert "notice_amount로 넣어" not in str(big.get("주의", ""))
+
+
+def test_local_income_tax_paid_on_time_still_notes_excess_refund():
+    """초과환급분 가산세(제55조제1항제2호)는 미납·과소납부분(제1호)이 없어도 생길 수 있음 — 지방소득세는 납부지연 항목이 없어도 안내."""
+    r = call_raw("local_tax_penalty", {"tax": "지방소득세", "principal": 1_000_000, "reported_tax": 1_000_000, "paid_tax": 1_000_000,
+                                       "payment_due": "2025-06-02", "filing_due": "2025-06-02", "filed_on": "2025-05-20",
+                                       "paid_on": "2025-05-20", "as_of": "2025-06-30"})["결과"]
+    notes = " ".join(r["판정 필요"])
+    assert not r["가산세별"] and "제55조제1항제2호" in notes and "이자상당액" not in notes
