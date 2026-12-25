@@ -64,6 +64,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
         판단.append({"항목": "간이과세 포기", "결론": f"포기 신고일 {DL.fmt(waiver_filed_on)} — 과세기간 개시일부터 신고일이 속하는 달의 마지막 날({last.isoformat()})까지는 간이과세자 과세기간, "
                      f"그 다음 달 1일({nxt.isoformat()})부터 그 날이 속하는 과세기간의 종료일까지는 일반과세자 과세기간. {DL.fmt(on)}은 {business}과세자 기간",
                      "근거": "부가가치세법 제5조제5항"})
+        need(closed_on is None or closed_on >= waiver_filed_on, f"closed_on={closed_on} — 폐업일이 간이과세 포기 신고일({waiver_filed_on.isoformat()})보다 앞섬")
     if business == "일반":
         기 = 1 if on.month <= 6 else 2
         ps, pe = (date(y, 1, 1), date(y, 6, 30)) if 기 == 1 else (date(y, 7, 1), date(y, 12, 31))
@@ -127,7 +128,13 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
 
     # on이 어느 신고에 들어가는지
     if business == "일반":
-        if 예정:
+        변경 = (change == "간이→일반" and on.month > 6) or (change == "간이포기" and bool(seg))     # 간이과세자에서 이 과세기간 개시일 현재 일반과세자로 변경된 경우
+        if 예정 and 변경:
+            판단.append({"항목": "예정신고와 예정고지", "결론": "간이과세자에서 해당 과세기간 개시일 현재 일반과세자로 변경된 경우 — 개인사업자에게 예정고지로 징수하지 않음. "
+                         "법인사업자는 예정신고를 하고, 개인사업자는 확정신고 때 과세기간 전체를 신고(휴업·사업 부진 등 사유가 있으면 예정신고를 할 수 있음)"
+                         + ("" if change == "간이→일반" else ". 간이과세 포기로 일반과세자가 된 경우를 이 호로 다룬 회신은 확인하지 못함 — 조문 MCP에서 확인"),
+                         "근거": "부가가치세법 제48조제3항제2호·제4항, 제49조제1항 단서"})
+        elif 예정:
             판단.append({"항목": "예정신고와 예정고지", "결론": "법인사업자는 예정신고를 하고 확정신고 때는 예정신고한 부분을 뺀 나머지를 신고. 개인사업자와 대통령령으로 정하는 법인사업자는 "
                          "세무서장이 직전 과세기간 납부세액의 50%를 예정신고기간이 끝난 후 25일까지 징수(예정고지)하고 확정신고 때 과세기간 전체를 신고 — 징수할 금액이 50만원 미만이면 고지하지 않음. "
                          "휴업·사업 부진 등 사유가 있으면 예정신고를 할 수 있음", "근거": "부가가치세법 제48조제1항·제3항·제4항, 제49조제1항 단서"})
@@ -142,7 +149,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
                          "예정부과기간에 세금계산서를 발급한 간이과세자는 그 기한까지 신고해야 함", "근거": "부가가치세법 제66조제1항·제3항"})
     if change:
         주의.append("유형이 바뀌는 시기와 간이과세 적용 여부(부가가치세법 제61조·제62조), 간이과세 포기 신고(제70조)의 요건은 조문 MCP(korean-tax-mcp)에서 확인 — 이 도구는 넣은 대로 과세기간만 나눔")
-        if change == "일반→간이" and business == "간이":
+        if change == "일반→간이" and business == "간이" and closed_on is None:
             주의.append("이 과세기간(7.1.~12.31.) 다음 해의 예정부과는 직전 과세기간 납부세액의 50%가 아니라 전액(부가가치세법 제66조제1항 괄호)")
     else:
         주의.append("일반과세자와 간이과세자 사이의 유형 전환, 간이과세 포기가 있는 해는 과세기간이 달라짐(부가가치세법 제5조제4항·제5항) — change(포기는 waiver_filed_on도)를 넣으면 그 과세기간으로 계산")

@@ -57,7 +57,7 @@ def test_simplified_waiver_year_periods():
 
 def test_closure_period_label_in_supply_timing():
     def st(txs, closed, 사업자="일반"):
-        return call_raw("vat_supply_timing", {"transactions": txs, "closed_on": closed, "business_type": 사업자} if 사업자 != "일반" else {"transactions": txs, "closed_on": closed})
+        return call_raw("vat_supply_timing", {"transactions": txs, "closed_on": closed, "business": 사업자} if 사업자 != "일반" else {"transactions": txs, "closed_on": closed})
     # 11.20. 폐업: 예정신고기간(7.1.~9.30.)분은 예정 칸, 그 뒤는 폐업 확정(10.1~11.20)
     r = st([{"종류": "일반판매", "인도일": "2026-08-10", "공급가액": 1_000_000}, {"종류": "일반판매", "인도일": "2026-10-15", "공급가액": 2_000_000}], "2026-11-20")
     assert r["결과"]["기간별_과세표준"] == {"2026-2기 예정(7.1~9.30)": 1_000_000, "2026-2기 폐업 확정(10.1~11.20)": 2_000_000}
@@ -90,3 +90,28 @@ def test_late_invoice_item3_sentence_does_not_carry_item7_text():
     last = ded("2026-07-27", "2025-05-10", "2025-1")
     assert last["결과"]["공제매입세액"] == 1_000_000 and "민법 제161조" in last["판단"][0]["결론"]
     assert ded("2026-07-28", "2025-05-10", "2025-1")["결과"]["공제매입세액"] == 0
+
+
+def test_no_preliminary_notice_after_switch_to_general():
+    # 간이→일반으로 바뀐 해의 하반기(일반 제2기): 과세기간 개시일 현재 일반과세자로 변경된 경우라 예정고지로 징수하지 않음(제48조제3항제2호)
+    full = vp(on="2026-08-10", change="간이→일반")
+    t = dumps(full["판단"])
+    assert full["결과"]["사업자"] == "일반" and "제48조제3항제2호" in t and "징수하지 않음" in t and "50%" not in t
+    # 간이과세 포기 뒤 첫 일반 과세기간도 50% 징수 문장을 붙이지 않는다
+    t = dumps(vp(on="2026-10-10", change="간이포기", waiver_filed_on="2026-08-10")["판단"])
+    assert "제48조제3항제2호" in t and "50%" not in t and "확인하지 못함" in t
+    # 평소 일반과세자는 그대로 50% 예정고지 안내
+    assert "50%" in dumps(vp(on="2026-08-10")["판단"])
+    # 폐업일이 포기 신고일보다 앞서면 앞뒤가 맞지 않는 입력
+    assert "error" in vp(on="2026-07-05", change="간이포기", waiver_filed_on="2026-08-10", closed_on="2026-07-20")
+    # 폐업하면 다음 해가 없으므로 '다음 해 예정부과 전액' 주의를 붙이지 않는다
+    assert "전액" not in dumps(vp(on="2026-08-10", change="일반→간이", closed_on="2026-10-20").get("주의", []))
+
+
+def test_simplified_closure_bin_and_late_invoice_basis_names_the_act():
+    r = call_raw("vat_supply_timing", {"transactions": [{"종류": "일반판매", "인도일": "2026-08-10", "공급가액": 2_000_000}], "closed_on": "2026-09-15", "business": "간이"})
+    assert list(r["결과"]["기간별_과세표준"].values()) == [2_000_000] and "폐업 확정" in list(r["결과"]["기간별_과세표준"])[0]
+    import inspect
+    from korean_tax_calc_mcp.engine import calc_vat
+    src = inspect.getsource(calc_vat._is_late_invoice_deduction)
+    assert "민법 제161조, 국세기본법 제5조①" in src and "같은 법 제5조①" not in src

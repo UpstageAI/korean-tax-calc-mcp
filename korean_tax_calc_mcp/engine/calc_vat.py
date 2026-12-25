@@ -590,7 +590,7 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
         _end = _r1["날짜"]
         _밖 += _r1["표_밖_연도"]
         if _end != oya:
-            넘김 += f" — {기간}이 되는 날 {oya.isoformat()}이 휴일이라 {_end.isoformat()}까지(기간의 말일 — 국세기본법 제4조·민법 제161조, 같은 법 제5조①)"
+            넘김 += f" — {기간}이 되는 날 {oya.isoformat()}이 휴일이라 {_end.isoformat()}까지(기간의 말일 — 국세기본법 제4조·민법 제161조, 국세기본법 제5조①)"
             oya = _end
 
     if _밖:                                              # 공휴일표 밖 연도 — 토·일과 날짜 고정 공휴일만 넘겼다는 것을 알린다
