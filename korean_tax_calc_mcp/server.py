@@ -7496,6 +7496,10 @@ def nominee_gift_tax(asset_value: Annotated[int, Field(ge=0, description="명의
     if isinstance(lim, dict) and "결과" in lim:
         r["결과"]["부과제척기간"] = {k: lim["결과"][k] for k in lim["결과"] if k in ("제척기간(년)", "법정신고기한(적용)", "기산일", "만료일", "만료일(역법)")}
         r["근거"].append(["국세기본법", "제26조의2", "④", "상속세·증여세 부과제척기간(10년, 무신고 등 15년)"])
+        _lim_notes = lim.get("주의") or []
+        for _m in ([_lim_notes] if isinstance(_lim_notes, str) else _lim_notes):
+            if "공휴일표" in _m and _m not in r["주의"]:
+                r["주의"].append(_m)       # 만료일이 공휴일표 밖의 해면 그 알림을 함께 싣는다
     else:
         r["주의"].append("부과제척기간을 계산하지 못함 — assessment_limitation으로 따로 확인: " + str((lim or {}).get("error") or (lim or {}).get("문제") or lim)[:200])
     return _ok(r["결과"], r["근거"], 판단=r["판단"], 주의=r["주의"])

@@ -58,6 +58,7 @@ CASES = [
     ("overseas_reporting_obligations", {"tax_due_date": "2027-05-31"}),
     ("nonresident_inheritance_gift", {"kind": "증여", "event_date": "2027-12-15", "value": 100 * M}),
     ("vat_reverse_charge", {"year": 2027, "items": [{"이름": "자문", "대가": 10 * M, "공급자": "국내사업장_없음", "용도": "면세", "지급일": "2027-11-15"}]}),
+    ("nominee_gift_tax", {"asset_value": 500 * M, "deemed_gift_date": "2019-03-01"}),
     ("local_tax_penalty", {"tax": "취득세", "principal": 1 * M, "reported_tax": 1 * M, "paid_tax": 1 * M, "payment_due": "2032-07-21",
                            "filing_due": "2032-07-21", "filed_on": "2032-07-20", "paid_on": "2032-07-30"}),
 ]

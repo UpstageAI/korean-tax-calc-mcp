@@ -94,7 +94,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         problems.append(f"dates: 한 번에 {MAX_DATES}개까지 비교합니다.")
     early = [fmt(d) for d in days if d <= pay_due]
     if early:
-        problems.append(f"{'as_of' if default_dates else 'dates'}: {', '.join(early)} — 법정신고·납부기한({fmt(pay_due)}) 다음 날 이후 날짜만 비교합니다.")
+        problems.append(f"{'as_of' if default_dates else 'dates'}: {', '.join(early)} — 법정신고·납부기한({fmt(pay_due)}) 다음 날 이후 날짜만 비교합니다." + (f" {outside_note_for(due, pay_due)}" if outside_note_for(due, pay_due) else ""))
     if problems:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
 
