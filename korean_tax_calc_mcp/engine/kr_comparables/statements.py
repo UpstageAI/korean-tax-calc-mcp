@@ -779,6 +779,31 @@ OWNER_SUBJ = (r"(지배기업|최상위\s*지배|모회사|최대주주|주요\s
               r"|지분\s*\d{1,3}(\.\d+)?\s*%\s*(를|을)?\s*(소유|보유)|%\s*(의)?\s*(지분|주식)\s*(을|를)?\s*(소유|보유))")
 
 
+TREASURY = re.compile(r"자기주식|자사주")
+_OWNER_CORP = re.compile(r"\(주\)|㈜|주식회사|유한회사|유한책임|\(유\)|합자회사|합명회사|홀딩스|지주|법인|조합|펀드|투자|은행|재단|공사|"
+                         r"holding|\b(?:inc|ltd|llc|corp|co|ag|gmbh|bv|sa|plc|pte|kk|limited|corporation|company)\b", re.I)
+_OWNER_PERSON = re.compile(r"^[가-힣]{2,4}(?:외\d*(?:인|명)?|(?:외|및)특수관계자|외특수관계인)?$")
+_OWNER_NOT_NAME = re.compile(r"^(?:기타|기타주주|소액주주|기타소액주주|대표이사|임원|임직원|특수관계자|특수관계인|개인주주|주주|최대주주)")
+
+
+def owner_kind(evidence):
+    """최대주주 근거(주주 표의 이름 칸 또는 지분율 문장) → 법인·개인·자기주식·모름. 이름 꼴로만 가른다(추정하지 않음):
+    회사 표지((주)·주식회사·유한회사·Holding·AG·Ltd 등)가 있으면 법인, 한글 2~4자 이름(뒤에 '외 2인'·'외 특수관계자')이나 '대표이사 아무개'면 개인."""
+    t = str(evidence or "").strip()
+    if not t:
+        return "모름"
+    m = re.match(r"^주주 표:\s*(.*?)\s*\d{1,3}(?:\.\d+)?%$", t)
+    name = m.group(1) if m else t
+    if TREASURY.search(re.sub(r"\s", "", name)) and m:
+        return "자기주식"
+    if _OWNER_CORP.search(name):
+        return "법인"
+    if m:
+        bare = re.sub(r"\s", "", name)
+        return "개인" if _OWNER_PERSON.match(bare) and not _OWNER_NOT_NAME.match(bare) else "모름"
+    return "개인" if re.search(r"대표이사\s*[가-힣]{2,4}|개인\s*주주", name) else "모름"
+
+
 def owner_share(s):
     """감사보고서 주석(일반사항·주주 현황·특수관계자)에서 최대주주·지배기업 지분율 → (지분율 %, 근거 문장·행).
     표('주주명 | 주식수 | 지분율')가 있으면 가장 큰 지분율 행, 없으면 지배기업·최대주주 문장의 % 값. 못 찾으면 (None, 사유)."""
@@ -814,6 +839,8 @@ def owner_share(s):
                 pos += _span(attr)
             name = re.sub(r"\s+", " ", txt(cells[0][2])).strip()
             if val is None or not (0 < val <= 100) or re.sub(r"\s", "", name) in ("합계", "계", "총계", "소계"):
+                continue
+            if TREASURY.search(re.sub(r"\s", "", name)):     # 자기주식은 주주가 아님 — 최대주주로 읽지 않음(2026-12-25)
                 continue
             if best is None or val > best[0]:
                 best = (val, f"주주 표: {name[:40]} {val:g}%")

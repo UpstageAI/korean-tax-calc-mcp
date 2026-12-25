@@ -1,0 +1,232 @@
+"""tp_comparable_screen — 확인됨·미확인·제외 세 칸, 범위 두 줄, 못 한 검사, 제조·유통 가르기. 가상 회사. Claude 작성(2026-12-25).
+
+배경: 탈락만 아니면 '선정'으로 내서, 자료가 없어 못 해 본 검사(건너뜀)와 사람이 확인할 신호(검토 필요)가 통과와 섞였다.
+제조·유통 가르기는 매출 구성 자료가 없으면 조용히 건너뛰었다. 지분 50% 이상은 개인 소유까지 무조건 탈락했다."""
+from korean_tax_calc_mcp import server as S
+from korean_tax_calc_mcp.engine import calc_tp_screen as T
+
+YEARS = [2022, 2023, 2024]
+FULL = {"cogs": 800, "related_party_revenue": 0, "related_party_purchase": 0, "max_shareholder_pct": 10, "qualitative_review": "포함"}
+
+
+def _rows(cid, name, om=0.05, **extra):
+    return [{"company_id": cid, "company_name": name, "country": "KR", "industry_code": "46539", "currency": "KRW", "year": y,
+             "revenue": 1000, "operating_profit": 1000 * om, "total_assets": 800, **extra} for y in YEARS]
+
+
+def _dist(cid, name, om, **extra):
+    return _rows(cid, name, om, **{**FULL, "share_merchandise": 0.9, "share_product": 0.1, "share_service": 0.0, **extra})
+
+
+def run(rows, screens=None, function="유통", **kw):
+    tp = {"name": "분석대상", "is_resident": True, "years": {y: {"revenue": 100, "operating_profit": 3} for y in YEARS}}
+    if function:
+        tp["function"] = function
+    a = dict(rows=rows, tested_party=tp, analysis_years=YEARS, tested_year=2024, screens=screens,
+             multi_year_reason={"code": 1, "text": "경기 변동"}, search_log={"db": "가상"},
+             internal_comparable={"checked": True, "result": "특수관계 없는 자에게 판 같은 제품 거래 없음"})
+    a.update(kw)
+    return T.comparable_screen(**a)
+
+
+def _mx(r):
+    return {m["company_id"]: m for m in r["탈락_매트릭스"]}
+
+
+GOOD = _dist("A", "가", 0.02) + _dist("B", "나", 0.04) + _dist("C", "다", 0.06)
+
+
+def test_three_bins_and_two_range_lines():
+    rows = (GOOD + _rows("M", "제조사", 0.20, **{**FULL, "share_product": 0.95, "share_merchandise": 0.05, "share_service": 0.0})   # 제조 — 제외
+            + _dist("U", "특수관계 자료 없음", 0.10, related_party_revenue=None, related_party_purchase=None)                      # 미확인
+            + _dist("Q", "정성 검토가 사람 확인", 0.12, qualitative_review="사람 확인", review_questions="판매채널(도매·소매)"))      # 미확인
+    r = run(rows)
+    res = r["결과"]
+    assert res["세_칸"] == {"확인됨": 3, "미확인": 2, "제외": 1} and res["최종_수"] == 5 and res["확인됨_수"] == 3
+    m = _mx(r)
+    assert [m[c]["칸"] for c in "ABC"] == ["확인됨"] * 3 and m["M"]["칸"] == "제외" and m["U"]["칸"] == "미확인(S9, S9b)" and m["Q"]["칸"] == "미확인(S0b)"
+    assert m["M"]["S0"].startswith("탈락") and "후보 제조" in m["M"]["S0"] and "분석대상 유통" in m["M"]["S0"]
+    two = res["범위_두_줄"]
+    assert two["확인됨만"]["n"] == 3 and two["미확인 포함"]["n"] == 5
+    assert two["확인됨만"]["제3사분위%"] < two["미확인 포함"]["제3사분위%"]              # 미확인 회사가 범위를 넓힘 — 두 줄이 따로 보임
+    assert res["범위"]["n"] == 5 and res["범위"]["대상"].startswith("미확인 포함")
+    ask = {x["company_id"]: x for x in res["미확인_회사"]}
+    assert set(ask) == {"U", "Q"} and any("특수관계 매출이 얼마인지" in q for q in ask["U"]["물을_것"]) and any("판매채널" in q for q in ask["Q"]["물을_것"])
+    assert [x["company_id"] for x in res["확인됨_회사"]] == ["A", "B", "C"]
+    out = res["제외_회사"]
+    assert [x["company_id"] for x in out] == ["M"] and "accept" in out[0]["되살리려면"]
+    assert r["arm_length_range_입력"]["대상_안내"] == "확인됨만" and len(r["arm_length_range_입력"]["comparables"]) == 3
+    assert "확인됨 3개, 미확인 2개, 제외 1개" in r["판단"][0]["결론"] and "확인됨만 3개" in r["판단"][1]["결론"]
+    assert res["못_한_검사"] == ["특수관계 매출 비중을 못 본 후보 1곳(남긴 5곳 가운데) — 자료가 없어 독립성을 확인하지 못함",
+                             "특수관계 매입 비중을 못 본 후보 1곳(남긴 5곳 가운데) — 자료가 없어 독립성을 확인하지 못함"]      # 이미 뺀 회사(M)는 세지 않음
+    assert list(res)[0] == "못_한_검사"                                                  # 결과 맨 위
+
+
+def test_function_split_is_never_silently_skipped():
+    """매출 구성 자료가 없거나 분석대상 기능을 안 넣으면 건너뛰지 않고 미확인 + 맨 위에 '못 함'."""
+    r = run(GOOD, function=None)
+    assert r["결과"]["세_칸"] == {"확인됨": 0, "미확인": 3, "제외": 0}
+    assert r["결과"]["못_한_검사"][0].startswith("제조·유통 가르기 못 함 — 분석대상 기능")
+    assert all(m["S0"].startswith("미확인") for m in r["탈락_매트릭스"])
+    assert r["arm_length_range_입력"]["대상_안내"].startswith("미확인 포함(잠정)")
+    assert r["결과"]["범위_두_줄"]["확인됨만"] == {"n": 0, "범위": "비교대상 둘 미만 — 산정하지 않음(시행령 제15조⑤)"}
+    rows = GOOD + _rows("N", "매출 구성 없음", 0.05, **FULL) + _rows("X", "혼합", 0.05, **{**FULL, "share_product": 0.4, "share_merchandise": 0.3, "share_service": 0.3})
+    r = run(rows)
+    m = _mx(r)
+    assert m["N"]["S0"].startswith("미확인") and "매출 구성 자료 없음" in m["N"]["S0"] and m["X"]["S0"].startswith("미확인") and "50% 미만" in m["X"]["S0"]
+    assert r["결과"]["못_한_검사"][0].startswith("제조·유통 가르기 못 한 후보 2곳(남긴 5곳 가운데)")
+    given = _mx(run(GOOD + _rows("G", "입력", 0.05, **{**FULL, "function_major": "도매", "function_basis": "상품 비율 90%"})))
+    assert given["G"]["S0"] == "통과"                                                   # 도매·소매·판매는 유통으로 읽음
+    assert "error" in run(GOOD, function="무역") and "error" in run(GOOD + _rows("Z", "잘못", **{**FULL, "function_major": "무역"}))
+    seg = _mx(run(GOOD + _dist("L", "상품 60%", 0.05, share_merchandise=0.6, share_product=0.4), {"segment_min": 0.75}))
+    assert seg["L"]["S10"].startswith("탈락") and "60%" in seg["L"]["S10"] and seg["A"]["S10"] == "통과"     # 부문 비중을 안 넣으면 매출 구성에서
+
+
+def test_missing_review_and_internal_comparable_are_reported_on_top():
+    rows = [dict(x, qualitative_review=None) for x in GOOD]
+    r = run(rows, internal_comparable=None, multi_year_reason=None)
+    top = r["결과"]["못_한_검사"]
+    assert any(t.startswith("기능·품목 정성 검토 결과가 없는 후보 3곳(남긴 3곳 가운데)") for t in top)
+    assert any(t.startswith("내부 비교대상 확인 여부 입력 없음") and "제7조①4호" in t for t in top)
+    assert any(t.startswith("다년도 자료를 쓰는 사유 없음") and "제9조" in t for t in top)
+    assert r["결과"]["세_칸"]["확인됨"] == 0 and all(m["칸"] == "미확인(S0b)" for m in r["탈락_매트릭스"])
+    no = run(GOOD, internal_comparable={"checked": False, "result": "제3자 판매 자료를 아직 받지 못함"})
+    assert any(t.startswith("내부 비교대상을 확인하지 않음 — 제3자 판매 자료") for t in no["결과"]["못_한_검사"])
+    assert no["결과"]["내부_비교대상"]["checked"] is False
+    assert "error" in run(GOOD, internal_comparable={"checked": "예"})
+    out = _mx(run(GOOD + _dist("R", "앞 단계 제외", 0.05, qualitative_review="제외 후보", review_questions="품목과 거래단계가 함께 다름")))
+    assert out["R"]["S0b"].startswith("탈락") and "품목과 거래단계" in out["R"]["S0b"]
+    assert "error" in run(GOOD + _dist("Z", "잘못", 0.05, qualitative_review="보류"))
+
+
+def test_practice_thresholds_are_signals_by_default():
+    rows = GOOD + _dist("R", "연구개발 많음", 0.08, rnd_expense=50) + _dist("N", "연구개발 자료 없음", 0.09) + \
+        [dict(x, rnd_expense=0) for x in _dist("Z", "연구개발 없음", 0.03)]
+    rows = [dict(x, rnd_expense=x.get("rnd_expense", 0 if x["company_id"] in "ABC" else None)) for x in rows]
+    m = _mx(run(rows, {"rnd_max": 0.03}))
+    assert m["R"]["S6"].startswith("검토 필요") and "자동 탈락 아님" in m["R"]["S6"] and m["R"]["최종"] == "선정" and m["R"]["칸"] == "미확인(S6)"
+    assert m["N"]["S6"].startswith("미확인") and m["Z"]["S6"] == "통과" and m["Z"]["칸"] == "확인됨"
+    x = _mx(run(rows, {"rnd_max": 0.03, "practice_action": "exclude"}))
+    assert x["R"]["S6"].startswith("탈락") and x["R"]["칸"] == "제외"
+    assert "error" in run(rows, {"practice_action": "drop"})
+    crit = {c["기준"]: c for c in run(rows, {"rnd_max": 0.03})["보고서_부록"]["탐색_조건"]["적용_기준"]}
+    assert crit["관행 기준에 걸렸을 때"]["값"] == "flag" and "확인 신호" in crit["S6 연구개발비/매출 상한"]["성격"]
+
+
+def test_manual_accept_confirms_and_reject_excludes():
+    rows = GOOD + _dist("U", "특수관계 자료 없음", 0.10, related_party_revenue=None, related_party_purchase=None)
+    r = run(rows, manual_decisions=[{"company_id": "U", "decision": "accept", "reason": "감사보고서 주석에서 특수관계자 거래 없음 확인"}])
+    m = _mx(r)
+    assert m["U"]["칸"] == "확인됨" and m["U"]["S9"].startswith("통과(수동 확인)") and "사람 확인: 감사보고서" in m["U"]["S9"]
+    assert r["결과"]["세_칸"] == {"확인됨": 4, "미확인": 0, "제외": 0} and r["결과"]["못_한_검사"] == []
+    r = run(rows, manual_decisions=[{"company_id": "U", "decision": "reject", "reason": "특수관계 매입이 대부분"}])
+    assert _mx(r)["U"]["칸"] == "제외" and r["결과"]["세_칸"] == {"확인됨": 3, "미확인": 0, "제외": 1}
+
+
+def test_same_yardstick_alerts():
+    rows = (GOOD + _dist("H", "특수관계 매출 60%", 0.05, related_party_revenue=600)
+            + _dist("U", "특수관계 자료 없음", 0.10, related_party_revenue=None, related_party_purchase=None)
+            + _dist("L", "손실 한 해", 0.01) + _dist("J", "사람이 뺌", 0.07))
+    for x in rows:
+        if x["company_id"] == "L" and x["year"] == 2022:
+            x["operating_profit"] = -10
+    r = run(rows, manual_decisions=[{"company_id": "J", "decision": "reject", "reason": "2022년 영업손실이 커서 제외"}])
+    yard = r["결과"]["같은_잣대_점검"]
+    blind = [y for y in yard if y["검사"].startswith("S9 ")]
+    assert blind and "못 해 봄" in blind[0]["알림"] and blind[0]["남긴_회사"] == ["특수관계 자료 없음"]
+    loss = [y for y in yard if "S5" in y["검사"]]
+    assert loss and "손실 한 해" in loss[0]["남긴_회사"] and "같은 잣대인지" in loss[0]["알림"]
+    clean = run(GOOD)["결과"]["같은_잣대_점검"]
+    assert clean == [{"검사": "전체", "알림": "뺀 사유가 남긴 회사에도 있는 경우를 찾지 못함(숫자 기준은 모든 후보에 같은 값으로 적용)"}]
+
+
+def test_evidence_per_stage_without_case_numbers():
+    r = run(GOOD)
+    ev = r["결과"]["단계별_근거"]
+    by = {e["단계"]: e["근거"] for e in ev["표"]}
+    assert "제14조②" in by["S0 기능 대분류"] and "3.46" in by["S0 기능 대분류"]
+    assert "제2조②3호 다목" in by["S9·S9b 특수관계 거래 비중"] and "빌린 기준" in by["S9·S9b 특수관계 거래 비중"]
+    assert "제7조①4호" in by["내부 비교대상 확인"] and "3.64·3.65" in by["S5 지속 손실"] and "찾지 못함" in by["최종 곳 수"]
+    assert "조문 MCP transfer_pricing_cases" in ev["읽는 법"]                           # 판례는 조문 MCP에서(계산 MCP에 판례 번호를 두지 않음)
+    assert any("지분율은 확인 신호" in x for x in r["주의"]) and any("목표" in e["근거"] or "수를 맞추려고" in x for e in ev["표"] for x in r["주의"])
+
+
+def test_server_tool_passes_new_inputs():
+    tp = {"name": "분석대상", "is_resident": True, "function": "유통", "years": {y: {"revenue": 100, "operating_profit": 3} for y in YEARS}}
+    r = S.tp_comparable_screen(tested_party=tp, analysis_years=YEARS, tested_year=2024, rows=GOOD, multi_year_reason={"code": 1, "text": "경기 변동"},
+                               search_log={"db": "가상"}, internal_comparable={"checked": True, "result": "없음"})
+    assert r["결과"]["세_칸"] == {"확인됨": 3, "미확인": 0, "제외": 0} and r["결과"]["못_한_검사"] == [] and r["결과"]["내부_비교대상"]["checked"] is True
+    two = S.tp_comparable_screen(tested_party=tp, analysis_years=YEARS, tested_year=2024, rows=GOOD[:6])
+    assert "error" not in two and two["결과"]["최종_수"] == 2
+    one = S.tp_comparable_screen(tested_party=tp, analysis_years=YEARS, tested_year=2024, rows=GOOD[:3])
+    assert "둘 미만" in one["error"] and one["세_칸"] == {"확인됨": 1, "미확인": 0, "제외": 0} and "못_한_검사" in one
+
+
+def test_industry_code_vs_function_warning():
+    rows = GOOD + [dict(x, industry_code="2922") for x in _dist("K", "제조 코드", 0.05)] + [dict(x, industry_code="424210", country="US") for x in _dist("F", "외국 코드", 0.05)]
+    r = run(rows)
+    w = [x for x in r["경고"] if x.startswith("등록 업종이 제조업인 후보 1곳(전체 5곳)")]
+    assert w and "45~47" in w[0] and "등록 코드만으로 빼지는 않고" in w[0]
+    assert _mx(r)["K"]["S0"] == "통과"                                       # 코드가 제조여도 매출 구성이 유통이면 빼지 않음
+    assert not any(x.startswith("등록 업종이") for x in run(GOOD)["경고"])
+    assert T._ksic_function("292") == "제조" and T._ksic_function("46539") == "유통" and T._ksic_function("62") is None and T._ksic_function("") is None
+
+
+def test_qualitative_exclusion_is_flagged_as_judgment():
+    r = run(GOOD + _dist("Q", "정성 제외", 0.05, qualitative_review="제외 후보", review_questions="품목이 다름"))
+    assert _mx(r)["Q"]["S0b"].startswith("탈락")
+    w = [x for x in r["경고"] if x.startswith("앞 단계 정성 검토(품목·거래단계 판정)로 뺀 후보 1곳")]
+    assert w and "달라질 수 있음" in w[0] and "accept" in w[0]
+    assert not any(x.startswith("앞 단계 정성 검토(품목") for x in run(GOOD)["경고"])
+
+
+def test_review_fixes_edge_cases():
+    """검토에서 나온 경계: 지분 50% 이상도 practice_action=exclude면 탈락, 자기주식 비율은 관행 지분 기준에 쓰지 않음, 매출 구성 일부만 있으면 0으로 치지 않음, 50:50은 혼합."""
+    sc = {"practice_action": "exclude", "independence_pct": 25}
+    r = run(GOOD + _dist("H", "법인 60", 0.05, max_shareholder_pct=60, owner_kind="법인") + _dist("L", "법인 30", 0.05, max_shareholder_pct=30, owner_kind="법인")
+            + _dist("TS", "자기주식 30", 0.05, max_shareholder_pct=30, owner_kind="자기주식"), screens=sc)
+    mx = _mx(r)
+    assert mx["H"]["S1b"].startswith("탈락") and mx["L"]["S1b"].startswith("탈락")          # 50% 이상이 25~49%보다 느슨하지 않게
+    assert mx["TS"]["S1b"].startswith("건너뜀") and mx["TS"]["S1a"].startswith("미확인")
+    part = [dict(x, share_product=None, share_merchandise=None, share_service=0.1) for x in _dist("P", "일부", 0.05)]
+    half = [dict(x, share_product=0.5, share_merchandise=0.5, share_service=0) for x in _dist("HF", "반반", 0.05)]
+    only = [dict(x, share_product=None, share_merchandise=1.0, share_service=None) for x in _dist("O", "상품만", 0.05)]
+    mx = _mx(run(GOOD + part + half + only))
+    assert mx["P"]["S0"].startswith("미확인") and mx["HF"]["S0"].startswith("미확인") and "50%씩" in mx["HF"]["S0"] and mx["O"]["S0"] == "통과"
+    mx = _mx(run(GOOD + part + only, screens={"segment_min": 0.5}))
+    assert mx["P"]["S10"].startswith("미확인") and mx["O"]["S10"] == "통과"                # 모르는 칸을 0%로 읽어 빼지 않음
+    try:
+        bad = run(GOOD, internal_comparable={"checked": True, "result": None})
+    except ValueError:
+        bad = {"error": "ValueError"}
+    assert "error" in bad                                                          # 결과 글이 없으면(None) 받지 않음
+
+
+def test_second_review_fixes():
+    """두 번째 검토 지적: 비율로 가를 수 없는 분석대상 기능은 탈락이 아니라 미확인, 일부 칸만 있는 50%는 확정하지 않음, 비중 기준은 0~1, 두 줄의 결론이 다르면 알림."""
+    r = run(GOOD + [dict(x, function_major="무형자산·플랫폼") for x in _dist("IP", "플랫폼", 0.05)], function="무형자산·플랫폼")
+    mx = _mx(r)
+    assert mx["A"]["S0"].startswith("미확인") and "function_major" in mx["A"]["S0"] and mx["IP"]["S0"] == "통과"
+    half = [dict(x, share_product=0.5, share_merchandise=None, share_service=None) for x in _dist("H5", "제품 50만", 0.05)]
+    assert _mx(run(GOOD + half, function="제조"))["H5"]["S0"].startswith("미확인")
+    for bad in (50, 1.5, 0, -0.1, True):
+        e = run(GOOD, screens={"related_max": bad})
+        assert "error" in e and "0보다 크고 1 이하" in e["문제"][0], bad
+    assert "error" not in run(GOOD, screens={"related_max": 1}) and "error" not in run(GOOD, screens={"related_max": None})
+    rows = GOOD + _dist("U1", "미확인 높음", 0.30, related_party_revenue=None) + _dist("U2", "미확인 높음2", 0.32, related_party_revenue=None) + _dist("U3", "미확인 높음3", 0.34, related_party_revenue=None)
+    tp_years = {y: {"revenue": 100, "operating_profit": 20} for y in YEARS}
+    r = run(rows, tested_party={"name": "분석대상", "is_resident": True, "function": "유통", "years": tp_years})
+    two = r["결과"]["범위_두_줄"]
+    assert two["확인됨만"]["범위_안"] != two["미확인 포함"]["범위_안"]
+    assert r["경고"][0].startswith("범위 안/밖 결론이 대상에 따라 다름") and "arm_length_range_입력은 확인됨만" in r["경고"][0]
+    assert not any(w.startswith("범위 안/밖 결론이 대상에 따라 다름") for w in run(GOOD)["경고"])
+
+
+def test_revenue_mix_shares_must_be_fractions():
+    """매출 구성 비율을 백분율로 넣으면 한쪽 기능으로 굳지 않게 입력 오류로 돌려준다."""
+    for bad in ({"share_product": 40, "share_merchandise": None, "share_service": None},
+                {"share_product": -0.1, "share_merchandise": 0.9, "share_service": 0.0},
+                {"share_product": 0.7, "share_merchandise": 0.6, "share_service": 0.0}):
+        e = run(GOOD + [dict(x, **bad) for x in _dist("P", "백분율", 0.05)])
+        assert "error" in e and any("0~1 소수" in m for m in e["문제"]), bad
+    assert "error" not in run(GOOD + [dict(x, share_product=0.3334, share_merchandise=0.3333, share_service=0.3334) for x in _dist("R", "반올림", 0.05)])

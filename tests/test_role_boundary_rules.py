@@ -11,7 +11,9 @@ import sys
 PKG = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "korean_tax_calc_mcp"))
 FILES = ["engine/calc_tp_screen.py"] + [os.path.join("engine/kr_comparables", f) for f in os.listdir(os.path.join(PKG, "engine", "kr_comparables")) if f.endswith(".py")]
 # 숫자 값을 허용하는 키 — 법정 기준과 검산 허용 오차(선정 기준 아님)
-ALLOWED = {"independence_legal_pct", "control_dependence", "op_tolerance"}
+# related_max·related_purchase_max 0.5는 시행령 제2조②3호 다목(거래 의존 50%)을 빌린 기본값(2026-12-25 결정: 특수관계 매출·매입 50% 이상은 기본으로 뺌,
+# 빌린 기준임을 결과에 적고 되살릴 수 있게) — 관행값이 아니라 control_dependence와 같은 법정 준용 값이라 예외
+ALLOWED = {"independence_legal_pct", "control_dependence", "op_tolerance", "related_max", "related_purchase_max"}
 RULE_DICT_NAMES = ("DEFAULT", "PRACTICE", "RULE", "SCREEN", "THRESH", "CRITERIA")
 
 

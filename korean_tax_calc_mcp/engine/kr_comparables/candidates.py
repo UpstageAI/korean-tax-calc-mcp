@@ -33,7 +33,8 @@ LISTED_OPTS = ("상장", "비상장", "둘 다")
 UPSTAGE_GUIDE = "UPSTAGE_API_KEY가 없어 매출 행을 이름 규칙으로 분류했습니다(정확도 낮음). 키 발급: https://console.upstage.ai"
 CANDIDATE_COLS = ["company_id", "company_name", "country", "industry_code", "year", "currency", "revenue", "cogs", "opex", "operating_profit",
                   "total_assets", "inventory", "receivables", "payables", "rnd_expense", "advertising_expense", "related_party_revenue",
-                  "related_party_purchase", "max_shareholder_pct", "control_note", "rcept_no", "fs_div", "changed_cells"]
+                  "related_party_purchase", "max_shareholder_pct", "owner_kind", "owner_name", "control_note",
+                  "share_product", "share_merchandise", "share_service", "function_major", "function_basis", "rcept_no", "fs_div", "changed_cells"]
 
 
 def _zip_main(raw, rcept_no=None):
@@ -253,13 +254,14 @@ def _profile_listed(R, corp, name, code, rows, fin_items, last, cls_ctx):
         p["mix_coverage"] = value(note="사업보고서 원문 없음")
     h = R.dc.get("hyslrSttus.json", {"corp_code": corp, "bsns_year": str(last["year"]), "reprt_code": "11011"})
     pct = _max_shareholder(h)
-    p["max_shareholder_pct"] = value(pct[0], rcept_no=pct[1], account="최대주주 현황") if pct[0] is not None else value(note="최대주주 현황 못 읽음")
+    p["max_shareholder_pct"] = value(pct[0], rcept_no=pct[1], account="최대주주 현황", sentence=pct[2]) if pct[0] is not None else value(note="최대주주 현황 못 읽음")
     return p, extra
 
 
 def _max_shareholder(h):
+    """최대주주 현황(hyslrSttus) → (가장 큰 보통주 지분율 %, 접수번호, 그 주주 이름). 못 읽으면 (None, None, None)."""
     if h.get("status") != "000":
-        return None, None
+        return None, None, None
     def f(x):
         try:
             return float(str(x).replace(",", ""))
@@ -269,9 +271,9 @@ def _max_shareholder(h):
     common = [i for i in L if not any(x in (i.get("stock_knd") or "") for x in ("없는", "우선", "종류")) and (i.get("stock_knd") or "-") != "-"]
     ppl = [i for i in common if (i.get("nm") or "").replace(" ", "") not in ("계", "합계")]
     if not ppl:
-        return None, None
+        return None, None, None
     top = max(ppl, key=lambda i: f(i.get("trmend_posesn_stock_qota_rt")) or -1)
-    return f(top.get("trmend_posesn_stock_qota_rt")), L[0].get("rcept_no")
+    return f(top.get("trmend_posesn_stock_qota_rt")), L[0].get("rcept_no"), (str(top.get("nm") or "").strip() or None)
 
 
 CTX_SKIP = re.compile(r"참고하시기|참조하시기|참고\s*바랍니다|참조\s*바랍니다|을\s*참고|를\s*참고|을\s*참조|를\s*참조|목\s*차|기재하였습니다|기재되어\s*있습니다")
@@ -847,17 +849,68 @@ def _one(R, kind, corp, info, years, fs_pref, rmin, rmax):
     prof["loss_years"] = value(k, rcept_no=last.get("rcept_no"), account="영업이익",
                                note=f"분석 연도 {len(with_op)}년 중 {k}년 영업손실") if with_op else value(note="영업이익 자료 없음")
     out = []
-    ms = prof["max_shareholder_pct"]["value"]
+    ms, okind, oname = owner_cells(prof)
     cn = control_note((prof.get("control_signals") or {}).get("value"))
+    fn = function_cells(prof)
     for r in rows:
         is_last = r["year"] == last["year"]
         out.append({"company_id": corp, "company_name": name, "country": "KR", "industry_code": code, "currency": "KRW",
                     **{k: r.get(k) for k in ("year", "revenue", "cogs", "opex", "operating_profit", "total_assets", "inventory", "receivables", "payables", "rcept_no", "fs_div", "changed_cells")},
-                    "rnd_expense": extra.get("rnd") if is_last else None, "advertising_expense": extra.get("adv") if is_last else None,
+                    "rnd_expense": expense_cell(prof, "rnd_ratio", extra.get("rnd")) if is_last else None,
+                    "advertising_expense": expense_cell(prof, "advert_ratio", extra.get("adv")) if is_last else None,
                     "related_party_revenue": related_amount(extra.get("related_sales"), r) if is_last else None,
                     "related_party_purchase": related_amount(extra.get("related_purchases"), r) if is_last else None,
-                    "max_shareholder_pct": ms, "control_note": cn})
+                    "max_shareholder_pct": ms, "owner_kind": okind, "owner_name": oname, "control_note": cn, **fn})
     return out, prof
+
+
+def expense_cell(prof, key, amount):
+    """연구개발비·광고선전비 금액. 판관비 내역은 읽었는데 그 계정이 없는 회사(프로필 값 0, 상태 '해당없음')는 0원으로 싣는다 —
+    비워 두면 선별이 '자료 없음(미확인)'으로 읽는다. 판관비 내역을 못 찾은 회사는 그대로 비움."""
+    if amount is not None:
+        return amount
+    cell = prof.get(key) or {}
+    return 0 if cell.get("status") == STATUS_NONE and cell.get("value") == 0 else None
+
+
+def owner_cells(prof):
+    """프로필 → 후보 행의 (최대주주 지분율 %, 법인·개인·자기주식·모름, 주주 이름). 상장은 최대주주 현황, 비상장은 감사보고서 주석에서 읽은 owner_pct —
+    읽어 둔 지분을 선별(tp_comparable_screen)로 넘긴다(2026-12-25: 비상장은 읽고도 넘기지 않았음). 자기주식 칸은 지분율을 넘기지 않고 '자기주식'만 알린다."""
+    ms_cell = prof.get("max_shareholder_pct") or {}
+    if ms_cell.get("value") is not None:
+        name = (ms_cell.get("evidence") or {}).get("sentence")
+        return ms_cell["value"], (ST.owner_kind(f"주주 표: {name} {ms_cell['value']:g}%") if name else "모름"), name
+    op = prof.get("owner_pct") or {}
+    if op.get("value") is None:
+        return None, None, None
+    sent = (op.get("evidence") or {}).get("sentence") or ""
+    kind = ST.owner_kind(sent)
+    m = re.match(r"^주주 표:\s*(.*?)\s*\d{1,3}(?:\.\d+)?%$", sent)
+    name = (m.group(1) if m else sent)[:60] or None
+    return (None if kind == "자기주식" else op["value"]), kind, name
+
+
+FUNCTION_MIX = (("share_product", "mix_product", "제조"), ("share_merchandise", "mix_merchandise", "유통"), ("share_service", "mix_service", "서비스"))
+
+
+def function_cells(prof):
+    """프로필 → 후보 행의 기능 대분류 재료(선별 S0이 분석대상 기능과 맞춰 봄). 매출 구성(제품·상품·용역 비율)이 읽혔으면 그 비율을,
+    못 읽었으면 재화 원가·재고의 상품 비율(goods_merch_ratio: 0.5 이상 유통, 미만 제조)로 function_major를 채운다. 둘 다 없으면 비워 둔다(선별에서 미확인)."""
+    cell = lambda k: (prof.get(k) or {}).get("value")
+    out = {"share_product": None, "share_merchandise": None, "share_service": None, "function_major": None, "function_basis": None}
+    if any(cell(m) is not None for _r, m, _f in FUNCTION_MIX):
+        for r, m, _f in FUNCTION_MIX:
+            out[r] = cell(m) or 0.0
+        top = max(FUNCTION_MIX, key=lambda x: out[x[0]])
+        if out[top[0]] >= 0.5:
+            return out
+        if out["share_product"] + out["share_merchandise"] < 0.5:
+            return out                                  # 재화가 절반이 안 되는 혼합 — 선별이 '혼합'으로 읽음
+    g = cell("goods_merch_ratio")
+    if g is not None:
+        out["function_major"] = "유통" if g >= 0.5 else "제조"
+        out["function_basis"] = f"매출원가·재고의 상품 비율 {g:.0%}(상품 ÷ 상품·제품) — 매출 구성을 못 읽었거나 제품·상품이 반반이라 대신 씀"
+    return out
 
 
 def _related_cell(detail, rcept_no):

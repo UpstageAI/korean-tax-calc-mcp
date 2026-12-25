@@ -63,7 +63,7 @@ EXPECT_RESELLER = {
     "오브젠 주식회사": "제외 후보", "(주)엠로": "제외 후보", "(주)한컴": "제외 후보", "(주)밸로프": "제외 후보",
     "명성엘엔텍": "제외 후보", "북두엔지니어링": "제외 후보", "남양씨피엠": "제외 후보", "대주기공": "제외 후보",
     "상신코퍼레이션": "포함 후보", "애보트메디칼코리아": "포함 후보", "케이엘페트로": "사람 확인", "천하자동차": "사람 확인",     # 0.61.0: 재고만(K1)·유형자산만(K2) 다름
-    "디티씨": "제외 후보", "세창": "제외 후보", "행담도개발": "제외 후보", "참트레이딩": "사람 확인",
+    "디티씨": "제외 후보", "세창": "제외 후보", "행담도개발": "제외 후보", "참트레이딩": "제외 후보",     # 특수관계 거래 50% 이상 — 기본 제외(2026-12-25)
 }
 EXPECT_CONTRACT_MFG = {
     "(주)휴맥스": "사람 확인", "모바일어플라이언스 주식회사": "사람 확인",       # 0.61.0: 유형자산만 다름(K2)
@@ -71,7 +71,7 @@ EXPECT_CONTRACT_MFG = {
     "오브젠 주식회사": "제외 후보", "(주)엠로": "제외 후보", "(주)한컴": "제외 후보", "(주)밸로프": "제외 후보",
     "명성엘엔텍": "포함 후보", "북두엔지니어링": "포함 후보", "남양씨피엠": "포함 후보", "대주기공": "사람 확인",   # 특수관계 매출 42%(I2)
     "상신코퍼레이션": "제외 후보", "애보트메디칼코리아": "제외 후보", "케이엘페트로": "제외 후보", "천하자동차": "제외 후보",
-    "디티씨": "제외 후보", "세창": "제외 후보", "행담도개발": "제외 후보", "참트레이딩": "사람 확인",     # 매출 구성 불명(M0)
+    "디티씨": "제외 후보", "세창": "제외 후보", "행담도개발": "제외 후보", "참트레이딩": "제외 후보",     # 매출 구성 불명(M0) + 특수관계 거래 50% 이상(기본 제외, 2026-12-25)
 }
 
 
@@ -109,8 +109,8 @@ def test_contract_mfg(name):
 def test_counts():
     a = compare_many(TESTED_RESELLER, list(PROFILES.values()))
     b = compare_many(TESTED_CONTRACT_MFG, list(PROFILES.values()))
-    assert a["counts"] == {"포함 후보": 3, "사람 확인": 4, "제외 후보": 13}
-    assert b["counts"] == {"포함 후보": 3, "사람 확인": 4, "제외 후보": 13}
+    assert a["counts"] == {"포함 후보": 3, "사람 확인": 3, "제외 후보": 14}
+    assert b["counts"] == {"포함 후보": 3, "사람 확인": 3, "제외 후보": 14}
     assert "rules로 받은 기준만" in a["note"] and all(a["rules_used"][k] == v for k, v in EX_RULES.items())
 
 
@@ -230,15 +230,15 @@ def test_core_diff_beats_unknown():
 def test_independence():
     c = _cand(max_shareholder_pct=value(50.0))
     r = compare_profile(TESTED_RESELLER, c)
-    assert r["overall"] == "제외 후보" and "법정 준용" in r["independence"][0]
+    assert r["overall"] == "사람 확인" and "지분만으로 제외하지 않음" in r["independence"][0]      # 지분은 확인 신호(2026-12-25)
     assert compare_profile(TESTED_RESELLER, _cand(max_shareholder_pct=value(49.99)))["overall"] == "포함 후보"
     # 0.72.0 — 특수관계 비중 검토선 기본값 없음: 법정 준용 의존 50%([C2])만 늘 적용, 그 아래는 숫자만
     assert compare_profile(TESTED_RESELLER, _cand(related_sales_ratio=value(0.20)))["overall"] == "포함 후보"
     assert compare_profile(TESTED_RESELLER, _cand(related_sales_ratio=value(0.4999)))["overall"] == "포함 후보"
     r = compare_profile(TESTED_RESELLER, _cand(related_sales_ratio=value(0.50)))
-    assert r["overall"] == "사람 확인" and r["reasons"][0].startswith("[C2]") and r["related_shares"] == {"매출": 0.5, "매입": None}
-    r = compare_profile(TESTED_RESELLER, _cand(related_purchase_ratio=value(0.53)))      # 매입 의존도 — 사람 확인(제외 아님)
-    assert r["overall"] == "사람 확인" and r["reasons"][0].startswith("[C2]") and "법정 준용" in r["reasons"][0]
+    assert r["overall"] == "제외 후보" and r["reasons"][0].startswith("[C2]") and r["related_shares"] == {"매출": 0.5, "매입": None}
+    r = compare_profile(TESTED_RESELLER, _cand(related_purchase_ratio=value(0.53)))      # 매입 의존도 — 기본 제외(빌린 기준, 되살릴 수 있음)
+    assert r["overall"] == "제외 후보" and r["reasons"][0].startswith("[C2]") and "빌린 기준" in r["reasons"][0] and "되살릴 수 있음" in r["reasons"][0]
     r = compare_profile(TESTED_RESELLER, _cand(related_sales_ratio=value(0.20)), {"related_review": 0.20})   # 사용자가 준 검토선
     assert r["overall"] == "사람 확인" and "입력한 검토선" in r["reasons"][0] and "법정 특수관계 판정 아님" in r["reasons"][0]
     assert compare_profile(TESTED_RESELLER, _cand(related_sales_ratio=value(0.22)), rules={"related_sales_review": 0.25})["overall"] == "포함 후보"   # 예전 이름

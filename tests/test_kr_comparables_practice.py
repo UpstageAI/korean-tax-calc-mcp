@@ -128,9 +128,12 @@ def test_control_signals_are_reference_only():
     sig = [{"kind": "임원 겸직", "sentence": "당사의 대표이사는 지배기업의 임원을 겸직하고 있습니다."}]
     r = compare_profile(RESELLER, _cand(control_signals=value(sig)))
     assert r["overall"] == "포함 후보" and any(x.startswith("[C1]") and "임원 겸직" in x and "판정 아님" in x for x in r["warnings"])   # 문장은 참고 표시만
-    out = run_tool(RESELLER, [_cand(control_signals=value(sig), related_sales_ratio=value(0.55))])   # 의존 50% 이상([C2]) — 사람 확인
+    out = run_tool(RESELLER, [_cand(control_signals=value(sig), max_shareholder_pct=value(55.0))])   # 최대주주 50% 이상([I1]) — 지분만으로 빼지 않고 사람 확인
     row = out["결과"]["사람_확인_목록"][0]
     assert row["실질_지배_근거(참고)"] == sig and len(row["실질_지배_질문"]) == 4
+    out = run_tool(RESELLER, [_cand(related_sales_ratio=value(0.55))])                                # 의존 50% 이상([C2]) — 기본 제외, 되살릴 수 있게 질문을 함께
+    back = out["결과"]["되살릴_수_있는_제외"][0]
+    assert len(back["실질_지배_질문"]) == 4 and "accept" in back["되살리려면"] and back["사유"][0].startswith("[C2]")
 
 
 def test_asset_differences_review_or_exclude():
@@ -259,15 +262,15 @@ def test_single_year_primary_and_form_fields():
 
 
 def test_s1a_marked_as_applied_by_analogy():
-    crit = _screen()["보고서_부록"]["탐색_조건"]["적용_기준"][0]
-    assert crit["성격"].startswith("[법정 준용]") and crit["입력"].startswith("법정")
+    crit = {c["기준"]: c for c in _screen()["보고서_부록"]["탐색_조건"]["적용_기준"]}["S1a 지배주주"]
+    assert crit["성격"].startswith("[확인 신호]") and "거래 당사자 사이 기준" in crit["성격"] and "탈락 아님" in crit["값"]      # 지분은 확인 신호(2026-12-25)
 
 
 # ---------- 실질 지배 숫자·기능 질문 ----------
 def test_dependence_50_and_questions():
     r = compare_profile(RESELLER, _cand(related_purchase_ratio=value(0.55)))
-    assert any(x.startswith("[C2]") for x in r["reasons"]) and r["overall"] == "사람 확인"
-    out = run_tool(RESELLER | {"own_marketing": False, "bears_inventory_risk": True}, [_cand(related_purchase_ratio=value(0.55))])
+    assert any(x.startswith("[C2]") and "빌린 기준" in x and "되살릴 수 있음" in x for x in r["reasons"]) and r["overall"] == "제외 후보"   # 2026-12-25: 50% 이상 기본 제외
+    out = run_tool(RESELLER | {"own_marketing": False, "bears_inventory_risk": True}, [_cand(max_shareholder_pct=value(60.0))])
     row = out["결과"]["사람_확인_목록"][0]
     assert len(row["실질_지배_질문"]) == 4 and {q["질문"] for q in row["기능_질문"]} == {"자체 마케팅(시장개척·브랜드 홍보)을 하는가", "재고위험을 부담하는가"}
     assert "조문 MCP" in row["기능_질문"][0]["근거"]
@@ -294,7 +297,9 @@ def test_owner_share_extraction():
 
 def test_unlisted_owner_review_not_exclude():
     r = compare_profile(RESELLER, _cand(owner_pct=value(100.0), related_sales_ratio=value(0.02), related_purchase_ratio=value(0.9)))
-    assert r["overall"] == "사람 확인" and any(x.startswith("[I3]") and "매입 90%" in x for x in r["reasons"])
+    assert r["overall"] == "제외 후보" and any(x.startswith("[I3]") and "매입 90%" in x for x in r["reasons"]) and r["reasons"][0].startswith("[C2]")   # 빠지는 까닭은 지분이 아니라 매입 90%
+    r = compare_profile(RESELLER, _cand(owner_pct=value(100.0), related_sales_ratio=value(0.02), related_purchase_ratio=value(0.1)))
+    assert r["overall"] == "사람 확인" and r["reasons"][0].startswith("[I3]")                         # 지분만으로는 제외하지 않음
     assert compare_profile(RESELLER, _cand(owner_pct=value(30.0)))["overall"] == "포함 후보"
 
 
@@ -305,8 +310,8 @@ def test_no_rules_applies_statutory_only():
     assert res["안내"].startswith("관행 기준 미적용") and out["주의"][0].startswith("관행 기준 미적용")
     rows = res["비교표"]
     assert rows[0]["종합"] == "포함 후보" and rows[0]["재고"]["판정"] == "기준 없음" and rows[0]["재고"]["배수"] == 4.0   # 숫자는 냄
-    assert rows[1]["종합"] == "제외 후보" and rows[1]["사유"][0].startswith("[I1]")                                   # 법정 준용 50%
-    assert rows[2]["종합"] == "사람 확인" and rows[2]["사유"][0].startswith("[C2]")                                   # 거래 의존 50%
+    assert rows[1]["종합"] == "사람 확인" and rows[1]["사유"][0].startswith("[I1]") and "지분만으로 제외하지 않음" in rows[1]["사유"][0]   # 지분은 확인 신호
+    assert rows[2]["종합"] == "제외 후보" and rows[2]["사유"][0].startswith("[C2]")                                   # 거래 의존 50% — 기본 제외
     used = res["사용_기준"]
     assert used["mix_max_diff"]["값"] == "꺼짐" and used["independence_legal_pct"]["입력"].startswith("법정")
     out = _rt(RESELLER, [_cand()], rules={"mix_max_diff": 0.15})
@@ -316,7 +321,7 @@ def test_no_rules_applies_statutory_only():
     r = T.comparable_screen(rows=_rows(), tested_party=TP, analysis_years=YEARS, tested_year=2024, multi_year_reason={"code": 1, "text": "x"}, search_log={"db": "t"})
     assert r["결과"]["안내"].startswith("관행 기준 미적용") and r["결과"]["최종_수"] == 6        # 손실 회사도 남음(S5 꺼짐)
     tbl = {c["기준"]: c for c in r["보고서_부록"]["탐색_조건"]["적용_기준"]}
-    assert tbl["S5 지속 손실(연도 수)"]["값"] == "꺼짐" and tbl["S1a 독립성"]["입력"].startswith("법정")
+    assert tbl["S5 지속 손실(연도 수)"]["값"] == "꺼짐" and tbl["S1a 지배주주"]["성격"].startswith("[확인 신호]")
     crit = _screen(screens={"sample_min": 3})["보고서_부록"]["탐색_조건"]["적용_기준"]
     tbl = {c["기준"]: c for c in crit}
     assert tbl["표본·편차 경고"]["입력"] == "사용자 입력" and tbl["S5 지속 손실(연도 수)"]["입력"] == "사용자 입력"

@@ -13,9 +13,9 @@ rules 키(단위) — 없는 키의 기준은 끔
   related_purchase_review(비율) — 특수관계 매입 비중(÷ 매출원가)을 따로 줄 때. 안 주면 매입에도 related_review를 씀
   loss_review_years(연도 수) · unknown_review_count(개) · mix_unverified_review(비율)
 종합(기준을 준 항목만)
-  제외 후보: [M1] 매출 구성 다름 / [K3] 재고·유형자산 둘 다 다름 / [K4] 원재료 재고 유무가 다르고 재고 또는 유형자산도 다름 / [I1] 최대주주 50% 이상(법정 준용)
+  제외 후보: [M1] 매출 구성 다름 / [K3] 재고·유형자산 둘 다 다름 / [K4] 원재료 재고 유무가 다르고 재고 또는 유형자산도 다름 / [C2] 특수관계 거래 의존 50% 이상(빌린 기준 — 기본 제외, 되살릴 수 있음)
   사람 확인: [M0] 매출 구성 불명 / [U1] 불명 다수 / [K1]·[K2]·[K5] 하나만 다름 / [A1] 광고판촉 / [A2] 판관비율 / [P1] 품목 키워드 겹침 없음 /
-            [I2] 특수관계 매출·매입 비중 / [C2] 특수관계 거래 의존 50% 이상(법정 준용) / [I3] 비상장 지분 50% 이상(제외 아님) / [L2] 지속 손실 / [R1] 매출 행 분류 확인
+            [I2] 특수관계 매출·매입 비중 / [I1] 최대주주 50% 이상(지배주주 신호 — 제외 아님) / [I3] 비상장 지분 50% 이상(제외 아님) / [L2] 지속 손실 / [R1] 매출 행 분류 확인
   표시만: [W3] 연구개발 다름, [L1] 손실 연도, [P0] 품목 대조 자료 없음, [C1] 실질 지배 신호 문장(참고)
 경계값은 포함(≤).
 """
@@ -39,10 +39,10 @@ FUNCTION_QUESTIONS = {"own_marketing": ("자체 마케팅(시장개척·브랜�
 RULE_ALIASES = {"related_sales_review": "related_review"}   # 0.60.x 이름
 NOT_LEGAL = "법정 특수관계 판정 아님 — 실질 지배·거래의 독립성 판단은 조문 MCP에서 확인"
 LAW_MCP = "판단 기준·판례는 조문 MCP(korean-tax-mcp) transfer_pricing_guide·transfer_pricing_cases에서 확인"
-NO_PRACTICE = "관행 기준 미적용 — 조문 MCP transfer_pricing_guide(비교대상 선정 기준)의 값을 rules로 넣으세요. 지금은 법정 기준(최대주주 50% 이상, 특수관계 거래 의존 50% 이상)만 적용"
+NO_PRACTICE = "관행 기준 미적용 — 조문 MCP transfer_pricing_guide(비교대상 선정 기준)의 값을 rules로 넣으세요. 지금은 법정 기준(최대주주 50% 이상 신호, 특수관계 거래 의존 50% 이상 기본 제외)만 적용"
 RULE_SOURCE = {
-    "independence_legal_pct": ("법정 준용", "국조법 시행령 제2조제2항(의결권 주식 50% 이상)을 비교대상 독립성에 준용"),
-    "control_dependence": ("법정 준용", "국조법 시행령 제2조제2항 실질 지배(사업활동의 50% 이상 거래 의존)를 숫자 신호로 — 사람 확인"),
+    "independence_legal_pct": ("법정 준용", "국조법 시행령 제2조제2항(의결권 주식 50% 이상) — 거래 당사자 사이의 기준이라 후보에는 지배주주 신호로만 씀(사람 확인, 제외 아님)"),
+    "control_dependence": ("법정 준용", "국조법 시행령 제2조제2항제3호 다목(사업활동의 50% 이상 거래 의존)을 빌린 기준 — 이상이면 기본 제외, 사유와 함께 되살릴 수 있음"),
     "related_review": ("입력", "특수관계 매출 또는 매입 비중 사용자 검토선 — 사람 확인. 법령·판례상 비교대상의 특수관계 거래 비중 숫자 기준 없음(기본값 없음). " + NOT_LEGAL),
     "related_purchase_review": ("관행", "특수관계 매입 비중(÷ 매출원가) — 주면 매입 쪽은 이 값으로, 안 주면 related_review를 매입에도 씀. " + NOT_LEGAL),
     "loss_review_years": ("관행", "손실 연도 수 — 자동 제외하지 않고 사람 확인"),
@@ -238,8 +238,9 @@ def compare_profile(tested, cand, rules=None):
     legal = ms is not None and ms >= r["independence_legal_pct"] - EPS
     indep = []
     if legal:
-        indep.append(f"[I1] 최대주주 {ms}% ≥ {r['independence_legal_pct']:g}%(법정 준용, 국조법 시행령 제2조제2항)")
-        excl.append(indep[-1])
+        # 2026-12-25: 지분은 확인 신호 — 시행령 제2조제2항의 50%는 거래 당사자 사이의 기준이라 후보의 지분만으로 빼지 않는다
+        indep.append(f"[I1] 최대주주 {ms}% ≥ {r['independence_legal_pct']:g}% — 지배주주 신호(국조법 시행령 제2조제2항의 50%는 거래 당사자 사이 기준), 지분만으로 제외하지 않음 — 그 주주·계열과의 거래를 사람 확인")
+        review.append(indep[-1])
     rs_, rp_ = _num(cand.get("related_sales_ratio"), False), _num(cand.get("related_purchase_ratio"), False)
     for x, lab in ((rs_, "매출"), (rp_, "매입")):
         rk = "related_purchase_review" if lab == "매입" and _has(r, "related_purchase_review") else "related_review"
@@ -247,7 +248,9 @@ def compare_profile(tested, cand, rules=None):
             indep.append(f"[I2] 특수관계 {lab} {x:.0%} ≥ {r[rk]:.0%}(입력한 검토선) — 사람 확인, 법정 특수관계 판정 아님")
             review.append(indep[-1])
         if x is not None and x >= r["control_dependence"] - EPS:
-            review.append(f"[C2] 특수관계 {lab} 의존 {x:.0%} ≥ {r['control_dependence']:.0%} — 실질 지배 신호(법정 준용, 국조법 시행령 제2조제2항), 사람 확인")
+            # 2026-12-25 결정: 특수관계 매출·매입 50% 이상은 기본으로 뺀다 — 빌린 기준임을 적고 되살릴 수 있게
+            excl.append(f"[C2] 특수관계 {lab} 의존 {x:.0%} ≥ {r['control_dependence']:.0%} — 기본 제외(국조법 시행령 제2조제2항제3호 다목을 빌린 기준, 비교대상에 정해진 숫자 기준 아님), "
+                        "사유와 함께 되살릴 수 있음(tp_comparable_screen manual_decisions accept)")
     op = _num(cand.get("owner_pct"), False)
     if op is not None and op >= r["independence_legal_pct"] - EPS and not legal:
         f = lambda x: "불명" if x is None else f"{x:.0%}"
@@ -369,7 +372,7 @@ def run_tool(tested, candidates, rules=None):
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0):
             raise ValueError(f"rules.{k}는 0 이상 숫자(끄려면 빼거나 null)")
     m = compare_many(tested, profs, rules)
-    table, review, drafts = [], [], []
+    table, review, drafts, revivable = [], [], [], []
     for p, x in zip(profs, m["rows"]):
         row = {"company_id": x["company_id"], "company_name": x["company_name"], "종합": x["overall"], "사유": x["reasons"], "표시": x["warnings"], "독립성": x["independence"],
                "특수관계_거래_비중": {"매출": x["related_shares"]["매출"], "매입": x["related_shares"]["매입"],   # 기준과 상관없이 늘 숫자(없으면 None)
@@ -381,7 +384,7 @@ def run_tool(tested, candidates, rules=None):
             review.append({"company_id": x["company_id"], "company_name": x["company_name"], "사유": x["reasons"], "표시": x["warnings"],
                            "실질_지배_근거(참고)": (cs.get("value") or []) if cs.get("status") == "확보" else [],
                            "품목_대조": x["product_match"], "기능_질문": x["function_questions"],
-                           "실질_지배_질문": CONTROL_QUESTIONS if any(c.startswith(("[C1]", "[C2]", "[I2]", "[I3]")) for c in x["reasons"] + x["warnings"]) else [],
+                           "실질_지배_질문": CONTROL_QUESTIONS if any(c.startswith(("[C1]", "[C2]", "[I1]", "[I2]", "[I3]")) for c in x["reasons"] + x["warnings"]) else [],
                            "근거": {ITEMS[k]: _evidence(p, k) for k, v in x["items"].items() if v["verdict"] not in (NEAR, NOCRIT) or v.get("review")},
                            "매출_행": ((p.get("mix_coverage") or {}).get("evidence") or {}).get("rows", [])[:20],
                            "선택지": "확인 뒤 포함하면 그대로 두고, 빼려면 manual_decisions에 {decision: reject, reason} 추가"})
@@ -391,8 +394,13 @@ def run_tool(tested, candidates, rules=None):
                            "evidence": "; ".join(f"{ITEMS[k]} {v['verdict']}(후보 {v['candidate']}, 분석대상 {v['tested']}) 근거 {p.get('rcept_no') or ''}"
                                                 for k, v in x["items"].items() if k in ("revenue_mix", "inventory", "ppe", "raw_material")),
                            "reviewer": "", "상태": DRAFT_STATE})
+            if any(c.startswith("[C2]") for c in x["reasons"]):     # 특수관계 거래 50% 이상으로 뺀 회사 — 빌린 기준이라 되살릴 수 있게 물을 것을 함께
+                revivable.append({"company_id": x["company_id"], "company_name": x["company_name"], "사유": [c for c in x["reasons"] if c.startswith("[C2]")],
+                                  "다른_제외_사유": [c for c in x["reasons"] if not c.startswith("[C2]")],
+                                  "실질_지배_질문": CONTROL_QUESTIONS,
+                                  "되살리려면": "그 거래가 독립 거래 조건임을 확인한 사유를 달아 tp_comparable_screen manual_decisions에 {decision: accept, reason}"})
     res = {**({"안내": NO_PRACTICE} if not any(v is not None for v in (rules or {}).values()) else {}), "특수관계_안내": NOT_LEGAL, "후보_수": len(profs), "종합": m["counts"], "비교표": table, "사람_확인_목록": review,
-           "manual_decisions_초안": drafts, "포함_후보_id": [x["company_id"] for x in m["rows"] if x["overall"] == "포함 후보"],
+           "되살릴_수_있는_제외": revivable, "manual_decisions_초안": drafts, "포함_후보_id": [x["company_id"] for x in m["rows"] if x["overall"] == "포함 후보"],
            "사용_기준": labeled_rules(m["rules_used"], rules), "분석대상": tested}
     basis = ["국조법 시행령 제14조(정상가격 산출방법 선택 기준 — 비교가능성)·국조칙 비교가능성 분석요소(기능·자산·위험)",
              "국조법 시행령 제2조제2항(특수관계 — 의결권 있는 주식 50% 이상, 실질 지배)를 비교대상 독립성에 준용"]

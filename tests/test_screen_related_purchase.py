@@ -48,22 +48,23 @@ def test_related_purchase_under_limit_passes_and_missing_data_is_skipped():
             + _rows("N", "카타", 0.08))                                                    # 매입 금액 없음
     m = _mx(run(rows, {"related_purchase_max": 0.25}))
     assert m["U"]["S9b"] == "통과" and m["U"]["최종"] == "선정"
-    assert m["N"]["S9b"].startswith("건너뜀") and "자료 없음" in m["N"]["S9b"] and m["N"]["최종"] == "선정"
+    assert m["N"]["S9b"].startswith("미확인") and "자료 없음" in m["N"]["S9b"] and m["N"]["최종"] == "선정"     # 탈락은 아니지만 통과로도 치지 않음
 
 
 def test_no_key_means_screen_is_off_and_result_is_unchanged():
     rows = BASE + _rows("S", "사아", 0.07, last={"related_party_purchase": 720})
-    a = run(rows, {"related_max": 0.25})
-    plain = run(BASE + _rows("S", "사아", 0.07), {"related_max": 0.25})
+    a = run(rows, {"related_max": 0.25, "related_purchase_max": None})          # null로 끈 경우
+    plain = run(BASE + _rows("S", "사아", 0.07), {"related_max": 0.25, "related_purchase_max": None})
     assert _mx(a)["S"]["S9b"].startswith("건너뜀") and "꺼짐" in _mx(a)["S"]["S9b"]
     assert a["결과"]["범위"] == plain["결과"]["범위"] and a["결과"]["최종_수"] == plain["결과"]["최종_수"] == 4
-    assert T.DEFAULT_SCREENS["related_purchase_max"] is None        # 관행 기본값을 두지 않음
+    assert T.DEFAULT_SCREENS["related_purchase_max"] == 0.5        # 기본 50%(시행령 제2조②3호 다목을 빌린 기준, 2026-12-25)
+    assert _mx(run(rows, {"related_max": 0.25}))["S"]["S9b"].startswith("탈락")   # 키를 안 주면 기본 50%로 탈락(매입 90%)
 
 
 def test_purchase_without_cogs_is_skipped_not_guessed():
     rows = BASE + [{**r, "cogs": None} for r in _rows("X", "파하", 0.07, last={"related_party_purchase": 720})]
     m = _mx(run(rows, {"related_purchase_max": 0.25}))
-    assert m["X"]["S9b"].startswith("건너뜀") and m["X"]["최종"] == "선정"
+    assert m["X"]["S9b"].startswith("미확인") and m["X"]["최종"] == "선정"
 
 
 def test_criteria_table_lists_the_new_screen():
