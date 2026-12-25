@@ -228,3 +228,37 @@ def test_prescription_suspension_before_restart_is_dropped_and_after_restart_cou
               suspensions=[{"kind": "분납기간", "start": "2022-03-01", "end": "2022-08-31"},
                            {"kind": "납부고지 유예·기한 연장·징수 유예", "start": "2024-01-01", "end": "2024-01-30"}])["결과"]
     assert (r["새 기산일(중단 반영)"][:10], r["정지 일수"], r["완성일(역법)"][:10], r["완성일"]) == ("2023-07-01", 30, "2028-07-30", "2028-07-31")
+
+
+def test_interruption_validity_counts_suspensions_and_mixed_on_dates():
+    # 기산 2020-04-01(5년, 말일 2025-03-31). 2021년 365일 정지 → 말일 2026-03-31. 2025-06-01 압류는 그 전이라 유효 — 해제 2025-12-31 다음 날부터 새로 5년
+    r = presc(tax_amount=1, start="고지", due="2020-03-31",
+              suspensions=[{"kind": "분납기간", "start": "2021-01-01", "end": "2021-12-31"}],
+              interruptions=[{"kind": "압류", "on": "2025-06-01", "until": "2025-12-31"}])
+    assert (r["결과"]["새 기산일(중단 반영)"][:10], r["결과"]["완성일"]) == ("2026-01-01", "2030-12-31")
+    # 정지가 없으면 같은 압류는 완성(2025-03-31) 뒤라 세지 않는다
+    r0 = presc(tax_amount=1, start="고지", due="2020-03-31", interruptions=[{"kind": "압류", "on": "2025-06-01", "until": "2025-12-31"}])
+    assert r0["결과"]["완성일"] == "2025-03-31" and "중단 사유가 되지 않음" in dumps(r0["판단"])
+    # 날짜 없는 중단(완성 전으로 봄)과 날짜 있는 중단이 섞여도 순서 때문에 버려지지 않는다 — 2026-01-31, 2027-06-30 둘 다 반영
+    mixed = presc(tax_amount=1, start="고지", due="2020-03-31",
+                  interruptions=[{"kind": "압류", "until": "2026-01-31"}, {"kind": "교부청구", "on": "2025-06-01", "until": "2027-06-30"}])
+    assert (mixed["결과"]["새 기산일(중단 반영)"][:10], mixed["결과"]["완성일"]) == ("2027-07-01", "2032-06-30")
+
+
+def test_dunning_period_end_on_holiday_rolls_before_restart():
+    # 독촉 납부기한 2021-05-01(토, 근로자의 날) → 5.3.(월)이 기한, 5.4.부터 새로 5년 → 2026-05-03(일) → 5.4.(월)
+    r = presc(tax_amount=1, start="고지", due="2021-03-31", interruptions=[{"kind": "독촉", "on": "2021-04-10", "until": "2021-05-01"}])
+    assert (r["결과"]["새 기산일(중단 반영)"][:10], r["결과"]["완성일(역법)"][:10], r["결과"]["완성일"]) == ("2021-05-04", "2026-05-03", "2026-05-04")
+    # 압류해제일은 기한이 아니라 넘기지 않는다
+    r2 = presc(tax_amount=1, start="고지", due="2021-03-31", interruptions=[{"kind": "압류", "on": "2021-04-10", "until": "2021-05-01"}])
+    assert r2["결과"]["새 기산일(중단 반영)"][:10] == "2021-05-02"
+
+
+def test_limitation_union_withholding_and_accrual_start_needs_tax_unless_june_first():
+    # 납세조합에 부과하는 분도 법정납부기한 다음 날부터(시행령 제12조의3제2항제1호)
+    ok = lim(due_date="2024-02-13", tax="납세조합 징수 소득세", accrual_base="2024-01-25", withholding=True)
+    assert "error" not in ok and ok["결과"]["납세의무 성립일"] == "2024-01-31"
+    assert "withholding" in lim(due_date="2024-02-13", tax="납세조합 징수 소득세", accrual_base="2024-01-25")["error"]
+    # 성립일 기산인데 세목이 없고 6월 1일이 아니면 종합부동산세로 보지 않고 멈춘다
+    assert "6월 1일이 아님" in lim(due_date="2026-05-06", start="성립일")["error"]
+    assert lim(due_date="2026-05-06", start="성립일", tax="인지세", accrual_base="2026-05-06")["결과"]["만료일(역법)"][:10] == "2031-05-06"

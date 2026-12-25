@@ -2292,7 +2292,7 @@ def assessment_limitation(due_date: Annotated[str, Field(description="법정신�
                           inheritance_gift: Annotated[bool, Field(description="상속세·증여세 여부")] = False,
                           withholding: Annotated[bool, Field(description="원천징수의무자(또는 납세조합)에게 부과하는 원천징수세액이면 True — 기산일이 법정납부기한 다음 날(국세기본법 시행령 제12조의3제2항제1호)")] = False,
                           accrued_on: Annotated[str | None, Field(description="납세의무 성립일(YYYY-MM-DD, 선택) — 역외거래 7년·10년은 2019.1.1. 이후 성립분부터. 법정신고기한이 2019년이고 offshore면 필요(예: 2018년 귀속 소득세는 성립일 2018-12-31)")] = None,
-                          start: Annotated[Literal["신고기한", "성립일", "추징사유발생일"], Field(description="due_date가 무슨 날인지. 신고기한(기본): 확정신고기한·원천징수분 법정납부기한 — 그 다음 날부터 / 성립일: 종합부동산세(고지분)·인지세의 납세의무 성립일 — 그 날부터 / 추징사유발생일: 공제·감면·비과세·낮은 세율 적용분을 의무불이행으로 추징하는 사유가 생긴 날 — 그 날부터(국세기본법 시행령 제12조의3)")] = "신고기한",
+                          start: Annotated[Literal["신고기한", "성립일", "추징사유발생일"], Field(description="due_date가 무슨 날인지. 신고기한(기본): 확정신고기한·원천징수분 법정납부기한 — 그 다음 날부터 / 성립일: 종합부동산세(고지분)는 과세기준일(6.1.)을 넣어 그 날부터, 인지세는 tax='인지세'·accrual_base와 함께 작성일을 넣어 그 다음 날부터 / 추징사유발생일: 공제·감면·비과세·낮은 세율 적용분을 의무불이행으로 추징하는 사유가 생긴 날 — 그 다음 날부터(국세기본법 시행령 제12조의3, 기간 셈은 민법 제157조)")] = "신고기한",
                           tax: Annotated[str | None, Field(description="세목(선택) — accrual_base와 함께 넣으면 납세의무 성립일을 계산해 accrued_on 대신 씀. 값은 tax_accrual_date의 tax와 같음(소득세·법인세·부가가치세·상속세·증여세·종합부동산세·인지세·원천징수 등)")] = None,
                           accrual_base: Annotated[str | None, Field(description="그 세목의 기준일(YYYY-MM-DD, 선택): 소득세·법인세·부가가치세는 과세기간이 끝나는 날, 상속세는 상속개시일, 증여세는 증여일, 원천징수는 지급일, 종합부동산세는 그 해 6월 1일")] = None) -> dict:
     """Statute of limitations: national tax assessment limitation period and expiry date (부과제척기간).

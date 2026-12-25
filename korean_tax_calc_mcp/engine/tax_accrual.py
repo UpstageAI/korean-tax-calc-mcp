@@ -163,6 +163,41 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
                  "근거": "국세기본법 제27조제1항"})
 
     # 중단: 마지막 중단 사유가 끝난 다음 날부터 새로 n년
+    spans = []
+    for i, row in enumerate(suspensions or []):
+        need(isinstance(row, dict) and row.get("kind") in SUSPEND_KINDS and row.get("from") and row.get("to"),
+             f"suspensions[{i}]는 {{kind: {' | '.join(SUSPEND_KINDS)}, from: YYYY-MM-DD, to: YYYY-MM-DD}}")
+        a, b = date.fromisoformat(str(row["from"])[:10]), date.fromisoformat(str(row["to"])[:10])
+        need(a <= b, f"suspensions[{i}] — from이 to보다 늦음")
+        spans.append((a, b, row["kind"]))
+    spans.sort()
+
+    def 완성(시작: date):
+        """시작일부터 새로 센 시효의 역법상 말일 — 정지는 진행 중인 날만, 겹치는 기간은 한 번만, 완성 뒤에 시작한 기간은 세지 않는다."""
+        말일, 일수, 줄, 밖 = DL.period_last_day(시작, 12 * years), 0, [], []
+        지난끝 = 시작 - timedelta(days=1)
+        for a, b, kind in spans:
+            a2 = max(a, 지난끝 + timedelta(days=1))          # 기산일 전과 앞 기간에 이미 센 날은 뺀다
+            _끝 = DL.roll(말일, labor_day=False)             # 역법상 말일이 토요일·공휴일이면 그 다음 날이 말일(제4조·민법 제161조)
+            실제끝 = _끝["날짜"]
+            밖 += _끝["표_밖_연도"]
+            days, 덧 = 0, "(기산일 전이거나 완성일 뒤, 또는 앞 기간과 겹침)"
+            if b >= a2 and a2 <= 말일:                       # 기간 안에서 시작 — 정지한 날수만큼 말일이 뒤로
+                days, 덧 = (b - a2).days + 1, ""
+                말일 += timedelta(days=days)
+                지난끝 = b
+            elif b >= a2 and a2 <= 실제끝:                   # 역법상 말일은 지났고 휴일로 넘어간 말일까지의 사이에 시작
+                if b >= 실제끝:                              # 넘어간 말일이 정지에 들어감 — 정지가 끝난 다음 날이 말일
+                    days, 덧 = (b - a2).days + 1, " — 휴일로 넘어간 말일이 정지 기간에 들어 정지가 끝난 다음 날이 말일"
+                    말일 = b + timedelta(days=1)
+                    지난끝 = b
+                else:
+                    덧 = "(휴일로 넘어간 말일 전에 끝나 완성일에 영향 없음)"
+            일수 += days
+            줄.append({"항목": f"정지 — {kind}", "결론": f"{DL.fmt(a)}~{DL.fmt(b)} 가운데 시효가 진행 중이던 {days}일은 진행하지 않음{덧}", "근거": "국세기본법 제28조제3항"})
+        return 말일, 일수, 줄, 밖
+
+    # 중단: 사유가 생긴 날(on)이 그때까지의 완성일(정지 반영) 뒤면 중단시킬 시효가 없다. on이 없는 것은 완성 전의 것으로 보고 먼저 반영
     새기산 = 기산일
     rows = []
     for i, row in enumerate(interruptions or []):
@@ -174,51 +209,34 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
         need(난날 is None or 난날 <= 끝, f"interruptions[{i}] — on(사유가 생긴 날)이 until보다 늦음")
         rows.append((끝, 난날, row["kind"]))
     날짜없는중단 = False
-    for 끝, 난날, kind in sorted(rows, key=lambda r: (r[1] or r[0], r[0])):
-        그때완성 = DL.roll(DL.period_last_day(새기산, 12 * years), labor_day=False)["날짜"]
-        if 난날 is not None and 난날 > 그때완성:           # 이미 완성된 뒤의 고지·독촉·압류는 중단시킬 시효가 없다
-            판단.append({"항목": f"중단 — {kind}", "결론": f"{DL.fmt(난날)}의 {kind}는 시효가 {DL.fmt(그때완성)}에 완성된 뒤라 중단 사유가 되지 않음(정지 기간이 있었다면 그만큼 늦춰 다시 볼 것)",
-                         "근거": "국세기본법 제27조제1항·제28조제1항"})
-            continue
+    for 끝, 난날, kind in sorted(rows, key=lambda r: (r[1] is not None, r[1] or r[0], r[0])):
+        if 난날 is not None:
+            _말일, _, _, _밖 = 완성(새기산)
+            _완 = DL.roll(_말일, labor_day=False)
+            outside += _밖 + _완["표_밖_연도"]
+            if 난날 > _완["날짜"]:                          # 이미 완성된 뒤의 고지·독촉·압류
+                판단.append({"항목": f"중단 — {kind}", "결론": f"{DL.fmt(난날)}의 {kind}는 시효가 {DL.fmt(_완['날짜'])}에 완성된 뒤라 중단 사유가 되지 않음(입력한 정지 기간은 반영한 완성일)",
+                             "근거": "국세기본법 제27조제1항·제28조제1항"})
+                continue
         날짜없는중단 = 날짜없는중단 or 난날 is None
+        뜻 = {"납부고지": "고지한 납부기간", "독촉": "독촉에 의한 납부기간", "교부청구": "교부청구 중의 기간", "압류": "압류해제까지의 기간"}[kind]
+        덧 = ""
+        if kind in ("납부고지", "독촉"):                    # 고지·독촉한 납부기한도 토·일·공휴일이면 그 다음 날(제5조제1항)
+            _r = DL.roll(끝)
+            outside += _r["표_밖_연도"]
+            if _r["건너뜀"]:
+                덧 = f"({DL.fmt(끝)}은 " + ", ".join(x["사유"] for x in _r["건너뜀"]) + " — 국세기본법 제5조제1항)"
+                끝 = _r["날짜"]
         if 끝 + timedelta(days=1) > 새기산:
             새기산 = 끝 + timedelta(days=1)
-        뜻 = {"납부고지": "고지한 납부기간", "독촉": "독촉에 의한 납부기간", "교부청구": "교부청구 중의 기간", "압류": "압류해제까지의 기간"}[kind]
-        판단.append({"항목": f"중단 — {kind}", "결론": f"{뜻}이 {DL.fmt(끝)}에 끝남 — {DL.fmt(끝 + timedelta(days=1))}부터 새로 진행",
+        판단.append({"항목": f"중단 — {kind}", "결론": f"{뜻}이 {DL.fmt(끝)}에 끝남{덧} — {DL.fmt(끝 + timedelta(days=1))}부터 새로 진행",
                      "근거": "국세기본법 제28조제1항·제2항"})
     if 날짜없는중단:
         주의.append("중단 사유가 생긴 날(on)을 넣지 않은 것은 시효 완성 전에 있었던 것으로 보고 계산 — 완성 뒤의 고지·독촉·압류는 중단 사유가 아니니 on을 넣어 확인")
-    역법만료 = DL.period_last_day(새기산, 12 * years)
 
-    # 정지: 시효가 진행 중인 날만 센다 — 겹치는 기간은 합쳐 한 번만, 완성일 뒤에 시작한 기간은 세지 않음
-    정지일수, 만료전 = 0, 역법만료
-    spans = []
-    for i, row in enumerate(suspensions or []):
-        need(isinstance(row, dict) and row.get("kind") in SUSPEND_KINDS and row.get("from") and row.get("to"),
-             f"suspensions[{i}]는 {{kind: {' | '.join(SUSPEND_KINDS)}, from: YYYY-MM-DD, to: YYYY-MM-DD}}")
-        a, b = date.fromisoformat(str(row["from"])[:10]), date.fromisoformat(str(row["to"])[:10])
-        need(a <= b, f"suspensions[{i}] — from이 to보다 늦음")
-        spans.append((a, b, row["kind"]))
-    지난끝 = 새기산 - timedelta(days=1)
-    for a, b, kind in sorted(spans):
-        a2 = max(a, 지난끝 + timedelta(days=1))          # 기산일 전과 앞 기간에 이미 센 날은 뺀다
-        _끝 = DL.roll(만료전, labor_day=False)             # 역법상 말일이 토요일·공휴일이면 그 다음 날이 말일(제4조·민법 제161조)
-        실제끝 = _끝["날짜"]
-        outside += _끝["표_밖_연도"]
-        days, 덧 = 0, "(기산일 전이거나 완성일 뒤, 또는 앞 기간과 겹침)"
-        if b >= a2 and a2 <= 만료전:                     # 기간 안에서 시작 — 정지한 날수만큼 말일이 뒤로
-            days, 덧 = (b - a2).days + 1, ""
-            만료전 += timedelta(days=days)
-            지난끝 = b
-        elif b >= a2 and a2 <= 실제끝:                   # 역법상 말일은 지났고 휴일로 넘어간 말일까지의 사이에 시작
-            if b >= 실제끝:                              # 넘어간 말일이 정지에 들어감 — 정지가 끝난 다음 날이 말일
-                days, 덧 = (b - a2).days + 1, " — 휴일로 넘어간 말일이 정지 기간에 들어 정지가 끝난 다음 날이 말일"
-                만료전 = b + timedelta(days=1)
-                지난끝 = b
-            else:
-                덧 = "(휴일로 넘어간 말일 전에 끝나 완성일에 영향 없음)"
-        정지일수 += days
-        판단.append({"항목": f"정지 — {kind}", "결론": f"{DL.fmt(a)}~{DL.fmt(b)} 가운데 시효가 진행 중이던 {days}일은 진행하지 않음{덧}", "근거": "국세기본법 제28조제3항"})
+    만료전, 정지일수, _줄, _밖 = 완성(새기산)
+    판단 += _줄
+    outside += _밖
     만료 = DL.roll(만료전, labor_day=False)             # 제4조(민법 제161조)
     outside += 만료["표_밖_연도"]
     if 만료["건너뜀"]:

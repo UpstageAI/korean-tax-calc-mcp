@@ -408,7 +408,7 @@ def invoice_penalty_bundle_impl(items) -> dict:
 
 
 # 제척기간을 따로 세지 않는 세목 — 예정신고·중간예납 등은 본세의 확정신고기한에서, 가산세는 본세를 따라 센다
-_LIM_NO_TAX = ("예정신고납부 소득세", "중간예납", "부가가치세 예정신고", "납세조합 징수 소득세", "수시부과",
+_LIM_NO_TAX = ("예정신고납부 소득세", "중간예납", "부가가치세 예정신고", "수시부과",
                "무신고·과소신고가산세", "납부지연가산세(일수분)", "원천징수 등 납부지연가산세(3%분)", "그 밖의 가산세")
 
 
@@ -425,16 +425,19 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
             계산 = date.fromisoformat(성립["성립일"])
             _chk.need(acc is None or acc == 계산, f"accrued_on={accrued_on} — {tax}의 성립일은 {계산.isoformat()}({성립['성립시기']}, {성립['근거']})라 서로 다름. 둘 중 하나만 넣거나 맞춰 넣음")
             acc = 계산
-            _chk.need(tax not in _LIM_NO_TAX, f"tax={tax} — 예정신고·중간예납·납세조합·수시부과분과 가산세는 따로 제척기간을 세지 않음"
+            _chk.need(tax not in _LIM_NO_TAX, f"tax={tax} — 예정신고·중간예납·수시부과분과 가산세는 따로 제척기간을 세지 않음"
                       "(예정신고·중간예납기한은 과세표준신고기한이 아님 — 국세기본법 시행령 제12조의3제1항제1호 후문). 본세의 세목과 확정신고기한을 넣음")
             _chk.need((tax in ("상속세", "증여세")) == bool(inheritance_gift), f"tax={tax}와 inheritance_gift={inheritance_gift}가 맞지 않음 — 상속세·증여세면 inheritance_gift=true")
-            _chk.need((tax == "원천징수") == bool(withholding), f"tax={tax}와 withholding={withholding}이 맞지 않음 — 원천징수의무자에게 부과하는 분이면 tax='원천징수', withholding=true, due_date는 법정납부기한")
+            _chk.need((tax in ("원천징수", "납세조합 징수 소득세")) == bool(withholding), f"tax={tax}와 withholding={withholding}이 맞지 않음 — "
+                      "원천징수의무자·납세조합에 부과하는 분이면 tax='원천징수'(또는 '납세조합 징수 소득세'), withholding=true, due_date는 법정납부기한(국세기본법 시행령 제12조의3제2항제1호)")
             if start == "성립일":
                 _chk.need(tax in ("종합부동산세", "인지세"), f"start='성립일'은 종합부동산세·인지세만(국세기본법 시행령 제12조의3제1항제2호) — tax={tax}는 확정신고기한을 due_date로 넣고 start='신고기한'")
                 _chk.need(d == 계산, f"due_date={due_date} — start='성립일'이면 due_date가 성립일({계산.isoformat()})이어야 함")
             elif start == "신고기한":
                 _chk.need(계산 <= d, f"due_date={due_date} — 신고기한(납부기한)이 납세의무 성립일({계산.isoformat()})보다 앞설 수 없음")
         if start == "성립일":                          # 넣은 날이 곧 성립일
+            _chk.need(tax is not None or (d.month, d.day) == (6, 1), f"due_date={due_date} — start='성립일'에 세목이 없으면 종합부동산세(과세기준일 6월 1일)로 보는데 6월 1일이 아님. "
+                      "인지세면 tax='인지세'와 accrual_base(작성일)를 함께 넣음(작성일 다음 날부터 셈)")
             _chk.need(not inheritance_gift, "start='성립일'은 종합부동산세(고지분)·인지세만 — 상속세·증여세는 신고기한을 due_date로 넣고 start='신고기한'")
             _chk.need(acc is None or acc == d, f"accrued_on={accrued_on} — start='성립일'이면 due_date({due_date})가 성립일이라 서로 같아야 함")
             acc = d
