@@ -1,0 +1,1 @@
+- 조문 MCP(korean-tax-mcp)가 쓰는 값을 그대로 받습니다: `capital_gains_income`에 `residence_periods`(여러 번 나눠 거주한 기간의 합산, 보유기간 밖은 제외), `sme_special_tax_reduction`의 `industry_group`에 업종 이름(제조업·위탁제조·통신판매업·도매업·소매업 등).

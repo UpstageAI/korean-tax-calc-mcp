@@ -1977,7 +1977,7 @@ def startup_tax_reduction(founded_on: Annotated[str, Field(description="창업�
 def sme_special_tax_reduction(year: YEAR_TO_2027,
                               size: Annotated[str, Field(description="소기업 | 중기업(중소기업 중 소기업이 아닌 기업) — 소기업은 매출액이 중소기업기본법 시행령 별표 3 기준 이내")],
                               hq_in_capital_area: Annotated[bool, Field(description="본점(사업장)이 수도권에 있으면 true — 본점이 수도권이면 모든 사업장을 수도권으로 봄")],
-                              industry_group: Annotated[str, Field(description="도매업등(도매·소매·의료업) | 그 밖의 감면 업종(제조업 등)")],
+                              industry_group: Annotated[str, Field(description="도매업등(도매·소매·의료업) | 그 밖의 감면 업종(제조업 등). 조문 MCP sme_tax_incentives_guide의 업종 이름(제조업·위탁제조·통신판매업·도매업·소매업·그 밖의 대상 업종)도 받음")],
                               tax: Annotated[int, Field(description="그 과세연도 법인세 산출세액(원)", ge=0)],
                               taxable_base: Annotated[int, Field(description="그 과세연도 과세표준(원)", gt=0)],
                               eligible_income: Annotated[int | None, Field(description="감면 업종 사업장에서 발생한 소득(원). 비우면 과세표준 전부", ge=0)] = None,
@@ -3263,7 +3263,7 @@ def _wh_small(out: dict, kind: str, year: int, paid_date, cps: bool) -> dict:
 _NONRES_2027 = [
     _V27.same("소득세법", "제119조(비거주자의 국내원천소득)·제126조·제156조제1항(원천징수 세율)·제156조의2·제156조의8"),
     _V27.same("법인세법", "제93조·제98조제1항제1호~제6호·제98조의4·제98조의7"),
-    "법인세법 제98조제1항제7호·제8호, 제92조제2항제1호 — 2027.1.1. 시행본에서 가상자산소득 규정이 들어오며 목이 나뉨(법률 제17652호, 법률 제22148호 부칙 제9조). "
+    "법인세법 제98조제1항제7호·제8호, 제92조제2항제1호 — 2027.1.1. 시행본에서 가상자산 원천징수 규정이 들어오며 목이 나뉨(법률 제17652호). 다만 소득 구분 조문인 제93조제10호카목은 종전 문언 그대로이고, 법률 제22148호 부칙 제9조가 2027.1.1.~2028.12.31.에는 다목의 '가목 및 나목'을 '가목'으로 보게 함. "
     "유가증권양도소득 10%·양도차익 20%와 그 밖의 기타소득 20%의 율·산식은 같음(대조일 " + _V27.VERIFIED_ON_TEXT + "). 가상자산소득은 계산하지 않음",
     "소득세법 시행령 제179조제11항·법인세법 시행령 제132조제8항(상장주식 25%), 지방세법 제103조의18·제103조의52(특별징수 10%) — "
     "2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")",
@@ -9716,6 +9716,7 @@ def capital_gains_income(
         residence_years: Annotated[int | None, Field(description="one_house=True일 때: 보유기간 중 거주기간(만 년수, 1년 미만 버림)", ge=0)] = None,
         residence_start: Annotated[str | None, Field(description="거주 시작일 YYYY-MM-DD — residence_end와 함께 입력하면 거주기간(만 년수)을 도구가 계산함. residence_years와 다르면 문제로 거부")] = None,
         residence_end: Annotated[str | None, Field(description="거주 종료일 YYYY-MM-DD — 생략 시 transfer_date를 사용")] = None,
+        residence_periods: Annotated[list | None, Field(description="여러 번 나눠 거주했으면 [{from: 전입일, to: 전출일(생략 시 양도일)}] — 보유기간 안의 거주기간을 합쳐 만 년수를 계산. 조문 MCP one_house_exemption_guide에 넣은 값을 그대로. residence_start·residence_end와 함께 쓰지 않음")] = None,
         heavy_multi_home: Annotated[bool | None, Field(description="1주택이 아닌 주택의 중과 여부. false는 대상 아님, true면 houses_count·adjusted_area 필요")] = None,
         houses_count: Annotated[int | None, Field(description="양도일 현재 세대 주택 수. 입주권 및 2021.1.1. 이후 취득 분양권 포함. 지방 저가주택 등 영 제167조의3·제167조의10의 제외 주택은 빼고 입력", ge=1)] = None,
         adjusted_area: Annotated[bool | None, Field(description="one_house=False인 주택: 양도일 현재 조정대상지역 소재 여부. 2018~2020년 양도 분양권에도 필수")] = None,
@@ -9814,7 +9815,15 @@ def capital_gains_income(
         exempt_met = None
 
     # residence_start/end로 residence_years 계산 (residence_years가 이미 있으면 검증만)
-    if residence_start is not None:
+    if residence_periods is not None:
+        if residence_start is not None or residence_end is not None:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": ["residence_periods와 residence_start·residence_end를 함께 입력할 수 없음 — 하나만 사용"]}
+        effective_residence_years = CG.residence_years_from_periods(residence_periods, date.fromisoformat(acquisition_date), 양도일_dt)
+        if residence_years is not None and residence_years != effective_residence_years:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"residence_years({residence_years})와 residence_periods로 계산한 거주기간({effective_residence_years}년)이 다름"]}
+    elif residence_start is not None:
         start_dt = date.fromisoformat(residence_start)
         end_dt = date.fromisoformat(residence_end) if residence_end else 양도일_dt
         calc_residence_years = CG.full_years(start_dt, end_dt)

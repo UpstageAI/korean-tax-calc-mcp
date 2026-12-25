@@ -238,6 +238,13 @@ SME_2027_NOTE = [
 ]
 
 
+# 조문 MCP sme_tax_incentives_guide의 업종 이름·업종 구분 → 이 도구의 업종 묶음. 통신판매업은 한국표준산업분류에서 소매업.
+# 위탁제조는 제조업으로 보는 요건을 갖춘 경우의 묶음(요건은 조문 MCP가 판정).
+_SME_GROUP_ALIAS = {"제조업": "그 밖의 감면 업종", "위탁제조": "그 밖의 감면 업종", "그 밖의 대상 업종": "그 밖의 감면 업종",
+                    "도매업": "도매업등", "소매업": "도매업등", "통신판매업": "도매업등", "의료업": "도매업등",
+                    "도매업등(도매 및 소매업)": "도매업등"}
+
+
 def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, tax, taxable_base, eligible_income=None,
                               employees_prev=None, employees_now=None):
     문제 = []
@@ -247,6 +254,8 @@ def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, ta
         문제.append("size — 소기업 | 중기업(중소기업 중 소기업이 아닌 기업)")
     if not isinstance(hq_in_capital_area, bool):
         문제.append("hq_in_capital_area — 본점(사업장)이 수도권이면 true")
+    given_group = industry_group
+    industry_group = _SME_GROUP_ALIAS.get(industry_group, industry_group) if isinstance(industry_group, str) else industry_group
     if industry_group not in SME_GROUPS:
         문제.append(f"industry_group={industry_group!r} — {' | '.join(SME_GROUPS)} (도매업등 = 도매·소매·의료업)")
     _won(tax, "tax(산출세액)", 문제); ok_b = _won(taxable_base, "taxable_base(과세표준)", 문제, allow_zero=False)
@@ -271,6 +280,8 @@ def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, ta
     계산 = {"구분": why, "감면율": rate, "감면_대상_세액": 대상세액, "산식": "산출세액 × 감면 대상 소득 ÷ 과세표준 × 감면율", "한도_전_감면세액": 감면}
     판단 = [f"{why} — 감면율 {rate:.0%}"]
     주의 = []
+    if given_group != industry_group:
+        판단.insert(0, f"업종 '{given_group}' → 감면 업종 묶음 '{industry_group}'(조세특례제한법 제7조제1항제2호)")
     if rate == 0.0 and year >= 2027:
         판단.append("수도권 중기업은 감면율이 없음. 예외(2027 과세연도: 대통령령으로 정하는 출판업·창작, 예술 및 여가 관련 서비스업 15% — 제7조제1항제2호다목)는 계산하지 않음 — 조문 도구로 해당 업종인지 확인")
     elif rate == 0.0:
