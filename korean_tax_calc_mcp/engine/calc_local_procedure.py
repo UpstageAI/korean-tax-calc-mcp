@@ -18,7 +18,7 @@ START_KINDS = ("신고납부", "납세의무성립일", "특별징수", "추징�
 
 
 def _skips(rolled: dict) -> str:
-    return ", ".join(x["사유"] for x in rolled["건너뜀"])
+    return DL.skip_reasons(rolled["건너뜀"])
 
 
 def assessment_limitation(base_date: date, start: str = "신고납부", case: str = "일반",

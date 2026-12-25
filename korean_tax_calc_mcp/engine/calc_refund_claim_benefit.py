@@ -23,7 +23,7 @@ UNKNOWN = "○○○"
 
 
 def _skips(rolled: dict) -> str:
-    return ", ".join(x["사유"] for x in rolled["건너뜀"])
+    return DL.skip_reasons(rolled["건너뜀"])
 
 
 def national_deadline(kind: str, due_date: date, event_date: date | None) -> dict:
