@@ -920,6 +920,7 @@ def _one(R, kind, corp, info, years, fs_pref, rmin, rmax):
     ms, okind, oname = owner_cells(prof)
     cn = control_note((prof.get("control_signals") or {}).get("value"))
     fn = function_cells(prof)
+    gaps = gap_cells(prof)
     for r in rows:
         is_last = r["year"] == last["year"]
         out.append({"company_id": corp, "company_name": name, "country": "KR", "industry_code": code, "currency": "KRW",
@@ -928,8 +929,23 @@ def _one(R, kind, corp, info, years, fs_pref, rmin, rmax):
                     "advertising_expense": expense_cell(prof, "advert_ratio", extra.get("adv")) if is_last else None,
                     "related_party_revenue": related_amount(extra.get("related_sales"), r) if is_last else None,
                     "related_party_purchase": related_amount(extra.get("related_purchases"), r) if is_last else None,
-                    "max_shareholder_pct": ms, "owner_kind": okind, "owner_name": oname, "control_note": cn, **fn})
+                    "max_shareholder_pct": ms, "owner_kind": okind, "owner_name": oname, "control_note": cn, **fn, **({"data_gaps": gaps} if gaps else {})})
     return out, prof
+
+
+GAP_CELLS = (("related_party_revenue", "related_sales_ratio"), ("related_party_purchase", "related_purchase_ratio"), ("relevant_segment_share", "mix_coverage"),
+             ("rnd_expense", "rnd_ratio"), ("advertising_expense", "advert_ratio"), ("max_shareholder_pct", "owner_pct"))
+
+
+def gap_cells(prof):
+    """프로필 → 후보 행의 data_gaps: 공시에서 값을 못 읽은 칸과 그 까닭(예: '특수관계자 절 못 찾음', '매출 열 못 찾음'). 선별(tp_comparable_screen)이 미확인 회사의
+    막는 사유에 '공개 자료에 없음'인지 '있으나 읽지 못함'인지 나눠 적는 데 쓴다."""
+    out = {}
+    for col, key in GAP_CELLS:
+        cell = prof.get(key) or {}
+        if cell.get("value") is None and cell.get("note") and not (key == "owner_pct" and (prof.get("max_shareholder_pct") or {}).get("value") is not None):
+            out[col] = str(cell["note"])[:80]
+    return out
 
 
 def expense_cell(prof, key, amount):
