@@ -1,4 +1,4 @@
-"""지방세기본법 제53조~제55조 및 제57조 일반 규정 (2026-12-17 대조).
+"""지방세기본법 제53조~제57조 일반 규정과 시행령 제34조 (2026-12-26 대조).
 현행 법률 제22017호·시행령 제36728호(2026-10-02 시행).
 https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1031175765
 https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1033812591
@@ -12,10 +12,18 @@ from .calc_deadline import add_months, nonbusiness, roll
 from .calc_income import _civil_months_elapsed
 from .calc_local_withholding_penalty import NEW_LAW_DATE, daily_rate_segments
 from .exact import exact, floor_won
+from .verified_note import after_verified_note
 
 # 법률 제16854호 부칙 제1조·제5조·제14조, 제17768호 부칙 제1조제5호·제6조.
 FIRST_DATE = date(2020, 1, 1)
 VERIFIED_THROUGH = date(2026, 12, 26)       # 제53조~제57조·시행령 제34조를 이 날 기준 시행본(2026.10.2.)으로 대조
+# 공포됐지만 시행 전인 개정: PENDING_CHECKED_ON에 제53조~제57조·시행령 제34조를 2027-01-01과 PENDING_CHECKED_UNTIL 기준으로 조회해
+# 같은 시행본(2026.10.2.)이 나와 없음(None). 새 개정이 공포되면 사람이 그 시행일을 PENDING_FROM에 넣는다(자동으로 알아내지 않음) —
+# 그날부터는 무신고·과소신고가산세와 신고 감면을 계산하지 않는다. 넣을 때 부칙 적용례를 보고 막는 기준 날짜(신고일인지 부과 시점인지)를 정한다.
+PENDING_CHECKED_ON = date(2026, 12, 26)
+PENDING_CHECKED_UNTIL = date(2028, 12, 31)
+PENDING_FROM: date | None = None
+_CHECKED_ARTICLES = "지방세기본법 제53조~제57조·시행령 제34조"
 # (본세 성립일, 제55조 제1·2호 한도, 고지 후 정률, 월 이율, 기간 한도, 소액 제외 기준)
 PAYMENT_RULES = (
     (FIRST_DATE, "0.75", None, None, None, None),
@@ -25,6 +33,26 @@ LATE_RELIEF = ((1, 50, "가"), (3, 30, "나"), (6, 20, "다"))
 AMENDED_RELIEF = ((1, 90, "가"), (3, 75, "나"), (6, 50, "다"), (12, 30, "라"),
                   (18, 20, "마"), (24, 10, "바"))
 DAY = timedelta(days=1)
+
+
+def latest_filing_date(filing_due, filed_on, amended_on):
+    return max(d for d in (filing_due, filed_on, amended_on) if d is not None)
+
+
+def filing_verification_note(items: dict, filing_due, filed_on, amended_on) -> str | None:
+    """무신고·과소신고가산세가 계산됐고 그 기준 날짜(법정신고기한·신고일·수정신고일)가 확인 기준일 뒤면 붙일 안내."""
+    if filing_due is None or not any(name in items for name in ("무신고가산세", "과소신고가산세")):
+        return None
+    latest = latest_filing_date(filing_due, filed_on, amended_on)
+    if latest <= VERIFIED_THROUGH:
+        return None
+    if PENDING_FROM is not None:
+        known = f"{_CHECKED_ARTICLES}에 {PENDING_FROM.isoformat()} 시행 개정이 공포되어 있음 — 이 날짜는 그 전이라 확인 기준일 현재 규정으로 계산"
+    elif latest <= PENDING_CHECKED_UNTIL:
+        known = f"{_CHECKED_ARTICLES}에 시행 예정으로 공포된 개정은 {PENDING_CHECKED_ON.isoformat()} 조회 기준 없음"
+    else:
+        known = None
+    return "무신고·과소신고가산세와 신고 감면: 법정신고기한·신고일·수정신고일이 " + after_verified_note(VERIFIED_THROUGH, known)
 
 
 def _payment_rate_segments(due, until):
@@ -137,9 +165,11 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
         if fraud_tax is not None and (late or not fraud or not 0 <= fraud_tax <= base):
             raise ValueError("부정 과소신고 세액은 기한 내 신고의 과소신고액 범위에서 입력하세요")
         if base:
-            # 무신고·과소신고가산세와 신고 감면은 법정신고기한·실제 신고일·수정신고일로 정해짐 — 계산 기준일(as_of)이 확인 기준일 뒤여도 그 날짜들이 안이면 계산
-            if max(d for d in (filing_due, filed_on, amended_on) if d is not None) > VERIFIED_THROUGH:
-                raise ValueError(f"무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일이 법령 확인 기준일({VERIFIED_THROUGH}) 이내인 경우까지 지원합니다.")
+            # 무신고·과소신고가산세와 신고 감면은 법정신고기한·실제 신고일·수정신고일로 정해짐(계산 기준일 as_of와 무관).
+            # 그 날짜가 시행 예정 개정의 시행일 이후면 막고, 확인 기준일 뒤일 뿐이면 값을 내고 도구가 주의를 붙인다(filing_dates_after_verified).
+            if PENDING_FROM is not None and latest_filing_date(filing_due, filed_on, amended_on) >= PENDING_FROM:
+                raise ValueError(f"무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일이 {PENDING_FROM} 전인 경우까지 지원합니다"
+                                 f"({PENDING_FROM} 시행 개정이 공포되어 있음 — 그날부터의 날짜는 계산하지 않음).")
             try:
                 value, formula, basis, relief_note = _filing_penalty(
                     late, base, fraud, fraud_tax, filing_due, filed_on if late else amended_on,
@@ -264,6 +294,9 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
             "합계": None if incomplete else subtotal, "합계_기준": "감면 전" if gross_relief else "입력한 일반 요건", "계산된_소계": subtotal,
             "한도_적용": any(item["한도_적용"] for item in items.values()),
             "기간별_이율": segments, "판정 필요": list(dict.fromkeys(pending))}
+    filing_note = filing_verification_note(items, filing_due, filed_on, amended_on)
+    if filing_note:
+        result["신고가산세_법령확인"] = filing_note
     if projected:
         confirmed = floor_won(verified_payment)
         result["납부지연가산세_구분"] = {

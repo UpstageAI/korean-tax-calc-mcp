@@ -12,6 +12,7 @@
 from datetime import date, timedelta
 
 from .calc_deadline import after_months, effective_due, outside_note_for
+from .verified_note import after_verified_note
 
 FIRST_DUE = date(2019, 1, 1)
 # 제48조제2항제2호의 50%·30%·20%는 2020-01-01 시행본부터. 법정신고기한과 신고일이 모두 이 날 이후일 때만 감면을 계산한다.
@@ -128,7 +129,8 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
     if not books_or_corporation and due < E_SERVICE_EXCLUSION_UNTIL:
         notes.append("부가가치세 무신고라면: 2020.12.22. 전에는 부가가치세법 제53조의2에 따라 전자적 용역을 공급하는 자의 부가가치세에 무신고가산세를 적용하지 않았음(당시 제47조의2제3항제1호)")
     if isinstance(due, date) and max(due, late_filed_on or due) > VERIFIED_ON:
-        notes.append("조문 대조일(2026-12-24) 뒤의 날짜임 — 그 사이 개정 여부를 조문에서 확인")
+        notes.append("법정신고기한·기한 후 신고일이 " + after_verified_note(
+            VERIFIED_ON, f"{RELIEF_2027_FROM.isoformat()} 시행 법률 제22143호의 기한 후 신고 감면 개정은 반영"))
     result = {"가산세": penalty, **result}
     out = {"결과": result, "근거": ", ".join(basis), "계산": {"산식": steps},
            "한계": list(EXCLUSIONS), "주의": notes + [
