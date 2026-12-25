@@ -138,6 +138,9 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     if 개정_관련 and (fiscal_end is None or fiscal_end < date(2025, 12, 31)):   # 과세기간·사업연도가 2025.1.1. 전에 개시했을 수 있음
         주의.append("결과 문구는 현행 조문 기준 — 제58조제3항~제8항·제59조제1항·제91조제1항·제2항·제4항·제5항 개정규정은 2025.1.1. 시행(법률 제19928호 부칙 제1조)이고 "
                   "해외신탁명세는 부칙 제3조의 적용례가 있음. 2025.1.1. 전에 개시한 과세기간·사업연도에 적용되던 조문은 조문 MCP에서 as_of로 확인")
+    if request_date is not None:
+        주의.append("자료 제출·보완 요구(제58조제5항 개정규정, 2025.1.1. 시행)는 2025.1.1. 전에 제58조제1항·제2항의 제출기한이 도래한 해외직접투자명세등·해외부동산등명세에도 "
+                  "2025.1.1. 당시 그 기한의 다음 날부터 2년이 지나지 않았으면 적용(법률 제19928호 부칙 제3조의2) — 그 2년이 이미 지난 명세서의 요구는 종전 조문을 조문 MCP에서 as_of로 확인")
     주의.append("이 도구는 대상 여부를 판정하지 않음 — 대상으로 확인된 신고·제출의 기한과 금액만 계산. 대상·적용 시기는 조문 MCP(korean-tax-mcp)의 offshore_case_guide에서 확인")
     주의.append("외국환거래법상 신고는 foreign_exchange_reporting, 신고하지 않은 해외 소득에 대한 세금의 부과제척기간은 tax_due_date를 넣거나 assessment_limitation(offshore=true)")
     return {"결과": out, "주의": 주의, "근거": "국제조세조정에 관한 법률 제53조·제56조·제58조·제59조·제90조·제91조, 국세기본법 제5조"}
