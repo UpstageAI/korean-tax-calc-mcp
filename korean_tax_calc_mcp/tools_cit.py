@@ -492,7 +492,7 @@ def retirement_allowance_adjustment_impl(year, allowance, prior_disallowed, esti
 def deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related) -> dict:
     """server.deemed_interest의 본문(서명·설명은 그쪽 참조)."""
     from .server import _TP_DISP, _adj, _ok, _tp_disp, _weighted_average_rate   # 순환 import 회피 — 호출 시점에 가져옴
-    from datetime import date as _date, timedelta
+    from datetime import date as _date
     from fractions import Fraction
     if received_interest is not None and charged_rate != 0.0:
         return {"error": "입력 확인 필요 — 계산하지 않음",

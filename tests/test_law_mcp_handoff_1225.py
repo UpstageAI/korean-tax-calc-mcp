@@ -1,9 +1,8 @@
 """조문 MCP가 쓰는 이름·값을 그대로 받는지 — 거주기간 목록, 중소기업 감면 업종 이름."""
-import json
 
 import pytest
 
-from tests._helpers import call
+from tests._helpers import call, dumps
 
 M = 1_000_000
 BASE = {"asset_type": "주택", "acquisition_date": "2012-05-10", "transfer_date": "2026-11-20", "transfer_price": 1800 * M,
@@ -12,10 +11,6 @@ BASE = {"asset_type": "주택", "acquisition_date": "2012-05-10", "transfer_date
 
 def income(**kw):
     return call("capital_gains_income", {**BASE, **kw})
-
-
-def dumps(x):
-    return json.dumps(x, ensure_ascii=False)
 
 
 def test_residence_periods_are_added_up():

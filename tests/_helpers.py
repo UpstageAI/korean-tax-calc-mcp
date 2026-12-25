@@ -31,6 +31,11 @@ def legacy_keys(r, _parent=""):
     return r
 
 
+def dumps(x) -> str:
+    """결과를 한글 그대로 한 줄 글로 — 문구가 들어 있는지 볼 때 쓴다."""
+    return json.dumps(x, ensure_ascii=False)
+
+
 def call_raw(tool: str, args: dict) -> dict:
     r = asyncio.run(mcp.call_tool(tool, args))
     return json.loads((r.content[0] if hasattr(r, "content") else r[0][0]).text)

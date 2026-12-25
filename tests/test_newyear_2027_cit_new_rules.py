@@ -1,15 +1,10 @@
 """2027.1.1. 시행 법인세법·소득세법 신설 조항 — 자기주식 취득 의제배당(제16조제1항제1호의2), 외국손자회사 주식 현물배당 100% 익금불산입(제18조의4제5항)."""
-import json
 
 import pytest
 
-from tests._helpers import call
+from tests._helpers import call, dumps
 
 M = 1_000_000
-
-
-def dumps(x):
-    return json.dumps(x, ensure_ascii=False)
 
 
 def _dd(event, day, **kw):
