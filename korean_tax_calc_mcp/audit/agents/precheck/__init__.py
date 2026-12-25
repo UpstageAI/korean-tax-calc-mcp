@@ -83,6 +83,9 @@ def run(data, 세목=None):
             out["자료 부족"].append({**head, "필요": str(e), "필요전체": allm}); continue
         except ZeroDivisionError:
             out["자료 부족"].append({**head, "필요": "분모 0"}); continue
+        except KeyError as e:                       # 목록 안 항목(부양가족·원장 행 등)에 칸이 빠진 경우 — 그 규칙만 자료 부족
+            if not (e.args and isinstance(e.args[0], str)): raise
+            out["자료 부족"].append({**head, "필요": f"목록 항목의 '{e.args[0]}' 칸", "필요전체": list(r.needs)}); continue
         out[res["결과"]].append({**head, **{k: v for k, v in res.items() if k != "결과"}})
     out["요약"] = {k: len(v) for k, v in out.items() if isinstance(v, list)}
     try:
