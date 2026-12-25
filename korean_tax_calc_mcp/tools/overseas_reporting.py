@@ -31,6 +31,8 @@ def overseas_reporting_obligations(
     예: 2026년 계좌 최고 6억원 → 2027-06-01~06-30 신고. 12월 결산 해외현지법인·부동산 3억원 취득 → 명세 제출기한 2027-06-30.
     계좌 과태료 금액은 overseas_account_reporting, 현지법인 서식은 overseas_subsidiary_statement, 외국환 신고는 foreign_exchange_reporting. 요건은 조문 MCP(korean-tax-mcp)."""
     try:
+        if tax_due_date is None and tax_case != "일반":
+            raise ValueError("tax_case는 tax_due_date(관련 세금의 법정신고기한)를 넣을 때만")
         r = _o.overseas_reporting_obligations(fiscal_end, account_peak, direct_investment, ownership, real_estate_acquired, real_estate_disposed,
                                               trust_value, trust_controlled, explanation_notice)
         if tax_due_date is not None:

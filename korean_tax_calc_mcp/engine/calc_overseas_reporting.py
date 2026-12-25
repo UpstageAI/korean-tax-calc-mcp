@@ -35,7 +35,8 @@ def overseas_reporting_obligations(fiscal_end: date, account_peak: int = 0, dire
     need(not trust_controlled or trust_value, "trust_controlled는 trust_value(해외신탁재산 가액)가 있을 때만")
     need(explanation_notice is None or _FIRST <= explanation_notice <= _LAST, "explanation_notice(소명 요구 통지를 받은 날)는 2022-01-01~2027-12-31")
     주의, rows = [], []
-    자료기한 = _due(DL.month_end_plus(fiscal_end, 6), "제출기한", 주의)
+    제58조_대상 = direct_investment or real_estate_acquired >= _RE_LIMIT or real_estate_disposed >= _RE_LIMIT or bool(trust_value)
+    자료기한 = _due(DL.month_end_plus(fiscal_end, 6), "제출기한", 주의) if 제58조_대상 else {}
     자료계산 = "과세기간·사업연도 종료일이 속하는 달의 말일부터 6개월"
 
     # 1. 해외금융계좌(제53조) — 그 해 매월 말일 중 어느 하루의 잔액 합계가 5억원 초과

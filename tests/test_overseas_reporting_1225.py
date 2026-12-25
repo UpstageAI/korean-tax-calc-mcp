@@ -31,6 +31,7 @@ def test_direct_investment_real_estate_and_trust():
     # 부동산: 취득 2억 미만·처분 2억 이상이면 처분 명세만, 둘 다 2억 미만이면 의무 없음(제58조②)
     e = row(ov(fiscal_end="2026-12-31", real_estate_acquired=150_000_000, real_estate_disposed=200_000_000), "해외부동산")
     assert e["의무"] == "있음" and e["판단"].endswith("처분 명세")
+    assert "제59조제1항제2호" in e["불이행"]  # 제59조①2호는 제58조②의 제1호 '또는 제2호' 자료 — 처분 명세만 내는 경우도 소명 대상
     assert row(ov(fiscal_end="2026-12-31", real_estate_acquired=199_999_999, real_estate_disposed=199_999_999), "해외부동산")["의무"] == "없음"
     # 실질 통제 신탁은 매 과세기간, 가액 20억이면 과태료 상한 1억원
     t = row(ov(fiscal_end="2026-12-31", trust_value=2_000_000_000, trust_controlled=True), "해외신탁")
@@ -44,4 +45,7 @@ def test_explanation_deadline_limitation_and_scope():
     assert (r["결과"]["역외거래 부과제척기간"]["제척기간(년)"], r["결과"]["역외거래 부과제척기간"]["만료일"]) == (10, "2032-05-31")
     assert "조문 MCP" in dumps(r["주의"]) and "제3조제1항 단서에 따른 외국인 거주자만 제외" in dumps(r["주의"])
     assert "조문 MCP" in dumps(r["주의"]) and "error" in ov(fiscal_end="2021-12-31") and "error" in ov(fiscal_end="2026-12-31", ownership=0.5)
+    # 제58조 대상이 없으면 제출기한을 계산하지 않아 공휴일표 범위 밖(2028) 알림도 없음. tax_case만 넣으면 오류
+    assert "2028" not in dumps(ov(fiscal_end="2027-12-31", real_estate_acquired=100_000_000)["주의"]) and "2028" in dumps(ov(fiscal_end="2027-12-31", direct_investment=True)["주의"])
+    assert "error" in ov(fiscal_end="2026-12-31", tax_case="무신고")
     assert call("find_tool", {"query": "해외부동산 명세서 제출"})["결과"]["후보"][0]["도구"] == "overseas_reporting_obligations"
