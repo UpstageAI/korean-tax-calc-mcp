@@ -158,7 +158,14 @@ def building_standard_price(year: int, area_m2: float, structure: str, use: str,
     R = _rules(); 판단: list[dict] = []
     base = R["base_price_by_year"].get(str(year))
     if not base:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2007~2026 적용연도만"], "허용값": [k for k in R["base_price_by_year"] if not k.startswith("_")]}
+        years = [k for k in R["base_price_by_year"] if not k.startswith("_")]
+        why = f"year={year} — 2007~2026 적용연도만"
+        if isinstance(year, int) and not isinstance(year, bool) and year > 2026:
+            last = R["base_price_by_year"]["2026"]["notice"]
+            why = (f"year={year} — {year}년에 적용할 국세청 「건물 기준시가 계산방법 고시」가 이 도구의 표에 아직 없어 계산하지 않음"
+                   f"(실린 마지막 고시: 2026년 적용 {last}). 신축가격기준액·지수가 새 고시로 바뀔 수 있으므로 2026년 값으로 {year}년분을 내지 않음 — "
+                   "새 고시는 국가법령정보센터 행정규칙 '건물 기준시가 계산방법 고시'에서 확인. 양도·상속·증여일이 2026년 안이거나 새 고시가 나오기 전이면 year=2026")
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [why], "허용값": years}
     sname, sidx = match_structure(structure)
     if sname is None:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"structure='{structure}'을(를) 고시 구조로 못 읽음"], "허용값": [k for k in R["structure_index_2026"] if not k.startswith("_")]}
