@@ -13,6 +13,7 @@ from .calc_capgains import held_years
 from .exact import floor_won
 from .rounding import pct_text
 from .periods import same_day_months_later as _add_months
+from . import calc_deadline as _DL
 
 _RULES: dict | None = None
 _MARKETS = ("코스피", "코스닥", "코넥스", "비상장", "K-OTC", "국외")
@@ -472,7 +473,14 @@ def stock_gains_tax(transfer_date: str, market: str, major_shareholder: bool | N
         예정 = {"기한": None, "설명": "국외주식은 예정신고 대상 아님 — 다음 해 5월 확정신고", "근거": "소득세법 제105조①2호 괄호(2020.1.1.~)"}
     else:
         dl = prelim_deadline(td, PR["단위"])
-        예정 = {"기한": dl.isoformat(), "설명": f"양도일이 속하는 {PR['단위']} 말일부터 2개월", "근거": PR["근거"]}
+        # 기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항) — 이월 전 날짜도 함께 낸다
+        dl_eff, dl_note = _DL.effective_due(dl, "예정신고기한")
+        예정 = {"기한": dl_eff.isoformat(), "기한(이월 전)": dl.isoformat(), "설명": f"양도일이 속하는 {PR['단위']} 말일부터 2개월", "근거": PR["근거"]}
+        if dl_note:
+            예정["기한 특례"] = dl_note
+            예정["근거"] = f"{PR['근거']}, 국세기본법 제5조제1항"
+        if _DL.roll(dl)["표_밖_연도"]:
+            예정["확인"] = _DL.outside_note(_DL.roll(dl)["표_밖_연도"])
     out = {"결과": {"과세대상": True, "양도차익": gain_v, "양도소득금액": gain_v, "기본공제": 공제, "과세표준": base, "적용세율": 적용[0], "산출세액": 적용[1],
                    "지방소득세": 적용[1] // 10, "예정신고기한": 예정["기한"]},
            "계산": {"양도차익 산식": 식, "기본공제 산식": f"min(2,500,000 − 기공제 {int(prior_basic_deduction or 0):,}, 양도차익) = {공제:,}", "세율 후보": [{"구분": c, "세액": t, "산식": s, "근거": b} for c, t, s, b in 후보],
