@@ -20,9 +20,10 @@ def test_abroad_stay_must_be_six_months():
     stay = lambda a, b: [{"kind": "국외 6개월 이상 체류", "start": a, "end": b}]
     assert "6개월" in dumps(pres(**base, suspensions=stay("2022-01-01", "2022-02-28")))
     assert "완성일" not in dumps(R(pres(**base, suspensions=stay("2022-01-01", "2022-02-28"))))
-    # 1.1.~6.30.은 꼭 6개월(181일) → 2026-03-31 + 181일 = 2026-09-28. 하루 모자라면(6.29.) 받지 않음
-    assert R(pres(**base, suspensions=stay("2022-01-01", "2022-06-30")))["완성일"] == "2026-09-28"
-    assert "완성일" not in dumps(R(pres(**base, suspensions=stay("2022-01-01", "2022-06-29"))))
+    # 첫날은 넣지 않고 셈(제4조·민법 제157조): 1.1. 출국이면 7.1.까지 있어야 6개월(182일) → 2026-03-31 + 182일 = 2026-09-29. 6.30.까지면 받지 않음
+    assert R(pres(**base, suspensions=stay("2022-01-01", "2022-07-01")))["완성일"] == "2026-09-29"
+    assert "완성일" not in dumps(R(pres(**base, suspensions=stay("2022-01-01", "2022-06-30"))))
+    assert "완성일" in dumps(R(pres(**base, suspensions=stay("2023-02-28", "2023-08-31")))) and "완성일" not in dumps(R(pres(**base, suspensions=stay("2023-02-28", "2023-08-30"))))
     # 소송이 각하·기각·취하되면 정지 효력 없음(제28조④) 안내
     suit = pres(**base, suspensions=[{"kind": "사해행위 취소·채권자대위 소송", "start": "2022-01-01", "end": "2022-12-31"}])
     assert "제28조제4항" in dumps(suit["주의"]) and "제28조제4항" not in dumps(pres(**base)["주의"])
@@ -36,6 +37,7 @@ def test_invoice_issued_before_supply():
     # 발급 2026-01-10, 공급 2026-07-10(6개월 되는 날)까지는 공제하되 조건을 알림, 7.11.이면 불공제(영 제75조8호)
     ok, over = _vat("2026-07-10", "2026-01-10"), _vat("2026-07-11", "2026-01-10")
     assert R(ok)["공제매입세액"] == 1_000_000 and "제75조8호" in dumps(ok) and "법 제17조" in dumps(ok)
+    assert "제75조8호" in dumps(ok["주의"]) and "폐업한 과세기간" not in dumps(ok["주의"]) and "폐업한 과세기간" not in dumps(over.get("주의", ""))
     assert R(over)["공제매입세액"] == 0 and R(over)["불공제매입세액"] == 1_000_000 and "6개월" in dumps(over)
     # 14개월 전에 발급받은 것 — 전에는 아무 말 없이 공제였음
     assert R(_vat("2026-09-10", "2025-07-10"))["공제매입세액"] == 0
@@ -52,7 +54,7 @@ def test_penalties_after_designated_due_date():
     # 기한이 일요일(2026-05-31)이면 6.1.(월)이 기한 → 월분 첫 성립 7.2., 3%분 6.2.
     assert R(acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2026-05-31"))["성립일"] == "2026-07-02"
     assert R(acc(tax="납부지연가산세(지정납부기한 후 3%분)", base_date="2026-05-31"))["성립일"] == "2026-06-02"
-    # 1.31. 기한 → 2.1.~2.28. 한 달 → 3.1.
+    # 1.30. 기한 → 1.31.~2.28. 한 달(말일 처리) → 3.1.
     assert R(acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2026-01-30"))["성립일"] == "2026-03-01"
     # 제39조 단서 안내는 나~라목에만, 2027 알림은 2027 날짜에만
     assert "제39조" in dumps(acc(tax="납부지연가산세(일수분)", base_date="2026-05-31")) and "제39조" not in dumps(acc(tax="무신고·과소신고가산세", base_date="2026-05-31"))
@@ -69,6 +71,8 @@ def test_inheritance_false_or_omitted_filing_is_15_years():
     assert R(r)["만료일"] == "2041-04-01" and "제26조의2제4항제3호" in dumps(r)
     assert "거짓·누락신고" in dumps(lim(due_date="2026-03-31", inheritance_gift=True)["주의"])
     assert "error" in lim(due_date="2026-03-31", case="거짓·누락신고")
+    for t in ("납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)"):      # 가산세는 따로 제척기간을 세지 않음
+        assert "error" in lim(due_date="2026-10-01", tax=t, accrual_base="2026-08-31")
     assert "제26조의2제2항제3호" in dumps(lim(due_date="2026-03-31", case="부정행위", offshore=True)["주의"])
 
 
@@ -104,3 +108,8 @@ def test_skipped_days_are_named_one_by_one():
     r = DL.roll(date(2021, 5, 1))
     assert len(r["건너뜀"]) == 2 and DL.skip_reasons(r["건너뜀"]) == r["건너뜀"][0]["사유"] + ", " + r["건너뜀"][1]["날짜"] + " " + r["건너뜀"][1]["사유"]
     assert DL.skip_reasons(DL.roll(date(2026, 5, 31))["건너뜀"]) == "일요일"
+
+
+def test_export_delivered_abroad_cites_the_timing_article():
+    r = call_raw("vat_supply_timing", {"transactions": [{"종류": "외국인도수출", "인도일": "2026-03-10", "공급가액": 1_000_000}]})
+    assert "제28조제6항" in dumps(r["거래별"])

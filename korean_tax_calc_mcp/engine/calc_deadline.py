@@ -117,7 +117,7 @@ month_end_plus = month_end_months_later             # 그 달 말일부터 n개�
 
 
 def skip_reasons(skipped: list) -> str:
-    """건너뛴 날의 사유를 한 문장 조각으로 — 하루면 사유만, 여러 날이면 날짜마다 사유를 붙인다('토요일, 5.2.(일) 일요일'처럼 한 날짜에 몰려 읽히지 않게)."""
+    """건너뛴 날의 사유를 한 문장 조각으로 — 하루면 사유만, 여러 날이면 날짜마다 사유를 붙인다('토요일, 2021-05-02(일) 일요일' — 한 날짜에 몰려 읽히지 않게)."""
     if len(skipped) <= 1:
         return ", ".join(x["사유"] for x in skipped)
     return skipped[0]["사유"] + ", " + ", ".join(f"{x['날짜']} {x['사유']}" for x in skipped[1:])

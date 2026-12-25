@@ -410,7 +410,8 @@ def invoice_penalty_bundle_impl(items) -> dict:
 
 # 제척기간을 따로 세지 않는 세목 — 예정신고·중간예납 등은 본세의 확정신고기한에서, 가산세는 본세를 따라 센다
 _LIM_NO_TAX = ("예정신고납부 소득세", "중간예납", "부가가치세 예정신고", "수시부과",
-               "무신고·과소신고가산세", "납부지연가산세(일수분)", "원천징수 등 납부지연가산세(3%분)", "그 밖의 가산세")
+               "무신고·과소신고가산세", "납부지연가산세(일수분)", "납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)",
+               "원천징수 등 납부지연가산세(3%분)", "그 밖의 가산세")
 
 
 def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start="신고기한", tax=None, accrual_base=None) -> dict:

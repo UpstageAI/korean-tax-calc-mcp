@@ -195,8 +195,9 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
              f"suspensions[{i}]는 {{kind: {' | '.join(SUSPEND_KINDS)}, from: YYYY-MM-DD, to: YYYY-MM-DD}}")
         a, b = date.fromisoformat(str(row["from"])[:10]), date.fromisoformat(str(row["to"])[:10])
         need(a <= b, f"suspensions[{i}] — from이 to보다 늦음")
-        need(row["kind"] != "국외 6개월 이상 체류" or DL.period_last_day(a, 6) <= b,
-             f"suspensions[{i}] — 국외 체류 {a.isoformat()}~{b.isoformat()}은 6개월({DL.period_last_day(a, 6).isoformat()}까지)에 못 미침. 6개월 이상 계속 체류한 경우만 정지 사유(국세기본법 제28조제3항제6호) — 빼고 계산")
+        need(row["kind"] != "국외 6개월 이상 체류" or DL.after_months(a, 6) <= b,
+             f"suspensions[{i}] — 국외 체류 {a.isoformat()}~{b.isoformat()}은 6개월({DL.after_months(a, 6).isoformat()}까지 — 첫날은 넣지 않고 셈, 국세기본법 제4조·민법 제157조)에 못 미침. "
+             "6개월 이상 계속 체류한 경우만 정지 사유(국세기본법 제28조제3항제6호) — 빼고 계산")
         if row["kind"] == "사해행위 취소·채권자대위 소송" and not any("각하" in x for x in 주의):
             주의.append("사해행위 취소소송·채권자대위 소송이 각하·기각 또는 취하되면 그 소송으로 인한 정지는 효력이 없음(국세기본법 제28조제4항) — 그 경우 suspensions에서 빼고 계산")
         spans.append((a, b, row["kind"]))

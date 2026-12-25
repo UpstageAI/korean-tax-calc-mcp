@@ -730,12 +730,15 @@ def vat_input_tax_deduction(period, filing, items):
                 try:
                     _cd, _sd = date.fromisoformat(str(폐업일)), date.fromisoformat(str(공급시기))
                 except ValueError:
-                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"'{항목}': 폐업일='{폐업일}' — YYYY-MM-DD"]}
+                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"'{항목}': 폐업일='{폐업일}'·공급시기='{공급시기}' — YYYY-MM-DD"]}
                 if not (_sd <= _cd and (_sd.year, _sd.month <= 6) == (_cd.year, _cd.month <= 6)):
                     return {"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": [f"'{항목}': 폐업일({폐업일})은 공급시기({공급시기})와 같은 과세기간 안의 공급시기 이후 날이어야 함 — 폐업한 과세기간의 매입에만 넣음"]}
             공제, msg, 지연수취 = _is_late_invoice_deduction(공급시기, 발급일, 발급특례, str(폐업일) if 폐업일 else None)
-            if (지연수취 or not 공제) and not 폐업일 and not any("폐업한 과세기간" in x for x in 주의):
+            if msg and "영 제75조8호" in msg and 공제:
+                주의.append(f"'{항목}': 공급시기 전에 발급받은 세금계산서 — 법 제17조에 해당하지 않으면 매입세액 공제는 거래사실이 확인되어 세무서장등이 결정·경정하는 경우에 한함(영 제75조8호). "
+                          "그 경우 해당 신고에서 바로 공제하지 못함")
+            if (지연수취 or not 공제) and 발급일 > 공급시기 and not 폐업일 and not any("폐업한 과세기간" in x for x in 주의):
                 주의.append("세금계산서를 늦게 받은 항목의 '확정신고기한'은 7.25.·다음 해 1.25.로 계산 — 폐업한 과세기간의 매입이면 폐업일이 속한 달의 다음 달 25일(법 제49조①)이므로 항목에 폐업일을 넣어 다시 계산")
             if not 공제:
                 불공제사유 = msg
