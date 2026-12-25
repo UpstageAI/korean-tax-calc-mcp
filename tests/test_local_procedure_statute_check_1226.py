@@ -15,7 +15,7 @@ def test_limitation_notes_and_same_values():
     notes = str(r["주의"])
     assert "가목" in notes and "start='신고납부'" in notes and "제51조" in notes and "제38조제3항" in notes
     filed = call_raw("local_assessment_limitation", {"base_date": "2025-05-13", "start": "신고납부"})      # 추징세액 신고기한을 넣는 경우(가목)
-    assert filed["결과"]["만료일"] == "2030-05-13" and "예정신고기한" in str(filed["주의"]) and "제3호가목" in str(filed["주의"])
+    assert filed["결과"]["만료일"] == "2030-05-13" and "예정신고기한" in str(filed["주의"]) and "비과세·감면세액등" in str(filed["주의"]) and "같은 호 가목" in str(filed["주의"])
     levy = call_raw("local_assessment_limitation", {"base_date": "2025-06-01", "start": "납세의무성립일"})
     assert "예정신고기한" not in str(levy["주의"]) and "가목" not in str(levy["주의"])
 
