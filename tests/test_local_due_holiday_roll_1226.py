@@ -20,6 +20,11 @@ def test_january_prepay_due_rolls_past_the_weekend():
     alt = r["달리_볼_때"]
     assert (alt["연납_공제일수"], alt["자동차세_연납공제액"], alt["공제_후_연간_합계"]) == (333, 12_759, 347_048)
     assert any("지방세기본법 제24조제1항" in n and "2027-01-31(일) 일요일" in n and "2027-02-01" in n for n in out["주의"])
+    # 어느 쪽이 기본인지와 까닭이 한 문장 묶음으로 읽힌다
+    why = next(n for n in out["주의"] if n.startswith("연납 공제액은 두 가지로"))
+    assert "기본값(결과의 `자동차세_연납공제액`)은 조문에 적힌 신고납부기간 말일(2027-01-31)의 다음 날부터 12월 31일까지 334일" in why
+    assert "넘어간 납부기한(2027-02-01)의 다음 날부터 333일" in why and "조문 원문에 없습니다" in why and "납부서" in why
+    assert "기본값은 조문에 적힌 말일(2027-01-31)의 다음 날부터" in alt["보는_방법"]
 
     r26 = call("vehicle_ownership_tax", CAR | {"year": 2026, "prepay_month": 1})["결과"]
     out26 = call("vehicle_ownership_tax", CAR | {"year": 2026, "prepay_month": 1})

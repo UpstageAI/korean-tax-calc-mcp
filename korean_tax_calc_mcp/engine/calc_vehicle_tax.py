@@ -143,7 +143,7 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
                 alt_days = (year_end - applied).days
                 alt_after = annual - discount_base * Fraction(alt_days * prepay_rate, denominator * 100)
                 result["달리_볼_때"] = {
-                    "보는_방법": "공제 일수를 넘어간 납부기한의 다음 날부터 12월 31일까지로 셀 때",
+                    "보는_방법": f"공제 일수를 넘어간 납부기한({applied.isoformat()})의 다음 날부터 12월 31일까지로 셀 때 — 기본값은 조문에 적힌 말일({due.isoformat()})의 다음 날부터",
                     "연납_공제일수": alt_days,
                     "자동차세_연납공제액": int(annual - alt_after),
                     "자동차세_공제_후_연세액": int(alt_after),
@@ -151,9 +151,11 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
                     "공제_후_연간_합계": int(alt_after) + int(alt_after * education_rate),
                 }
                 notes_extra.append(
-                    f"연납 공제 일수는 조문에 적힌 신고납부기간 말일({due.isoformat()})의 다음 날부터 세어 계산했습니다. 납부기한이 휴일이라 넘어갈 때 "
-                    "공제 일수도 넘어간 날의 다음 날부터 세는지는 지방세법 제128조제3항·시행령 제125조제3항 문언('납부기한의 다음 날부터')만으로 가르지 못해, "
-                    "그렇게 셀 때의 금액을 `달리_볼_때`에 함께 둡니다(기한 특례는 납부할 수 있는 날을 늦춰 주는 규정이라 공제 계산의 시작점은 조문에 적힌 말일로 두었습니다). 실제 공제액은 납부서(위택스·지방자치단체)에서 확인하세요.")
+                    f"연납 공제액은 두 가지로 볼 수 있습니다. 기본값(결과의 `자동차세_연납공제액`)은 조문에 적힌 신고납부기간 말일({due.isoformat()})의 다음 날부터 "
+                    f"12월 31일까지 {days}일로 센 금액이고, `달리_볼_때`는 휴일로 넘어간 납부기한({applied.isoformat()})의 다음 날부터 {alt_days}일로 센 금액입니다. "
+                    "까닭: 조문은 '납부기한의 다음 날부터'라고만 적고(지방세법 제128조제3항, 시행령 제125조제3항), 기한 특례(지방세기본법 제24조제1항)가 "
+                    "공제 계산의 시작점까지 바꾸는지는 조문 원문에 없습니다. 원문이 정하지 않아 조문에 적힌 날짜를 기본값으로 두었습니다. "
+                    "실제 공제액과 납부할 금액은 납부서(위택스·지방자치단체)로 확인하세요.")
         if outside:
             notes_extra.append(outside)
         basis.extend(["지방세법 제128조제3항", "지방세법 시행령 제125조제3항·제6항", "법률 제21308호 부칙 제1조·제16조"])
