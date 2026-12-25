@@ -308,6 +308,7 @@ def earned_tax_credit(calc_tax, gross, reduced_tax=0, year=_NOYEAR):
     한도 ②: 2016~2022 귀속 3구간(7천만 초과 max(50만, 66만 − 초과분/2)), 2023 귀속~ 1억2천만 초과 구간 신설
     (max(20만, 50만 − 초과분/2), 2022.12.31. 개정 부칙 제15조: 시행 전 개시 과세기간 종전).
     감면(중소기업 취업자 등)이 있으면 공제액 × (1 − 감면세액/산출세액)(원 미만 절사)."""
+    _y(year)                                   # 총급여 구간과 상관없이 연도가 없으면 멈춘다
     calc_tax, gross = _x(calc_tax), _x(gross)
     c = calc_tax * _x(0.55) if calc_tax <= 1_300_000 else 715_000 + (calc_tax - 1_300_000) * _x(0.30)
     if gross <= 33_000_000: cap = 740_000
@@ -324,7 +325,7 @@ def sme_youth_reduction(calc_tax, gross, reduced_gross, rate=0.9, cap=2_000_000)
     return min(_floor(calc_tax, reduced_gross, rate, div=gross), cap)
 
 
-def daily_worker_tax(daily_wage, year=2025, work_days=1):
+def daily_worker_tax(daily_wage, year=_NOYEAR, work_days=1):
     """같은 일급을 한 번에 지급할 때 일별 국세를 더한 뒤 1천원 미만 소액부징수를 판단한다(제86조·제134조③).
     일용 근로소득공제(제47조②): 1일 10만(~2018) → 15만(2018.12.31. 개정, 2019.1.1. 시행)."""
     if type(work_days) is not int or work_days < 1:

@@ -10,6 +10,10 @@ def test_income_tax_rates_by_year():  # 소득세법 제55조①
     import pytest as _pt
     with _pt.raises(TypeError):                # 엔진은 기본 연도가 없다 — 연도를 안 넣으면 멈춘다
         I.income_tax(50_000_000)
+    with _pt.raises(TypeError):
+        I.daily_worker_tax(200_000)
+    with _pt.raises(TypeError):
+        I.earned_tax_credit(900_000, 30_000_000)
 
 
 def test_earned_deduction_cap():  # 제47조① 단서(2020~)
