@@ -64,3 +64,12 @@ def test_financial_scope_and_income_notes_by_year():
     assert "정하지 않음" in dumps(r["주의"]) and "확인할 것" in r and "최근 차입한 금액부터" in dumps(r["주의"])
     assert "2022.2.15. 신설" in dumps(ex(year=2021, **BASE)["주의"])
     assert "error" in ex(year=2018, **BASE) and "error" in ex(year=2028, **BASE)
+
+
+def test_no_negative_note_without_net_interest_or_when_financial():
+    # 순이자비용 0이거나 금융업 배제면 낼 손금불산입액이 없으므로 음수 판단·확인할 것을 붙이지 않음
+    r = ex(year=2019, interest_paid=0, interest_received=0, income=-100, depreciation=0)
+    assert "해석" not in dumps(r.get("확인할 것", [])) and "조정소득금액이 음수" not in dumps(r["판단"])
+    r = ex(year=2021, **NEG, financial=True)
+    assert "확인할 것" not in r and r["결과"]["제24조 손금불산입액"] == 0
+    assert "부칙 제24조" in dumps(ex(year=2020, **BASE, hybrid_untaxed=1)["결과"]["적용 순서"]) and "부칙 제24조" in dumps(ex(year=2021, **BASE, hybrid_untaxed=1)["주의"])

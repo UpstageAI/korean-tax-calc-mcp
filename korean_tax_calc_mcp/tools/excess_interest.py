@@ -26,7 +26,7 @@ def excess_interest_limits(
     입력: 지급·수취 이자 → interest_paid·interest_received, 소득금액 → income, 감가상각비 → depreciation, 과소자본 손금불산입액 → thin_cap_disallowed.
     결과: 순이자비용, 조정소득금액, 30% 한도, 제24조 손금불산입액, 제22조와 비교해 적용할 규정 하나(같으면 제22조), 소득처분, 그 뒤 적용 순서(제25조 → 정상가격 조정·법인세법 제28조).
     예: 지급이자 50억원, 수취 5억원, 소득 60억원, 감가상각비 20억원 → 순이자비용 45억원, 조정소득금액 125억원, 한도 37.5억원, 손금불산입 7.5억원(기타사외유출).
-    조정소득금액 음수를 영으로 보는 것은 2022년 개시분부터(시행령 제54조제4항) — 그 전은 음수 그대로 두고 손금불산입은 순이자비용까지.
+    조정소득금액 음수를 영으로 보는 것은 2022년 개시분부터(시행령 제54조제4항) — 그 전은 음수 그대로 두고 손금불산입은 순이자비용까지(둘 다 해석, 금액은 같음).
     과소자본 금액 자체는 thin_capitalization. 국외특수관계인·혼성금융상품 해당 여부는 조문 MCP(korean-tax-mcp)에서 확인."""
     try:
         return _e.excess_interest_limits(year, interest_paid, interest_received, income, depreciation, thin_cap_disallowed, hybrid_untaxed, financial)
