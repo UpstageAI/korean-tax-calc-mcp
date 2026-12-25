@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from . import calc as K
 from . import calc_cit as C
-from .calc_deadline import add_months, after_months, fmt, nonbusiness
+from .calc_deadline import add_months, after_months, effective_due, fmt, nonbusiness
 from .calc_nofiling_penalty import late_relief_table, nofiling_penalty
 from .calc_vat import late_payment
 
@@ -73,6 +73,14 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
     if problems:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
 
+    shifted = []
+    due, note = effective_due(due)
+    if note:
+        shifted.append(note)
+    pay_due, note = effective_due(pay_due, "법정납부기한")
+    if note and payment_due is not None:
+        shifted.append(note)
+
     base_day = as_of or date.today()
     if dates:
         days = sorted(set(dates))
@@ -115,7 +123,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         row["첫_시점보다"] = row["가산세_합계"] - first
 
     table = amend_relief_table(due) if filing == "과소신고" else late_relief_bounds(due)
-    bounds, notes, upcoming = [], [], None
+    bounds, notes, upcoming = [], shifted, None
     for last_day, rate, item in table:
         bounds.append({"이_날까지": fmt(last_day), "감면율": f"{rate}%", "근거": f"제48조제2항제{'1' if filing == '과소신고' else '2'}호{item}"})
         if upcoming is None and last_day >= days[0]:

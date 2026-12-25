@@ -11,7 +11,7 @@
 
 from datetime import date, timedelta
 
-from .calc_deadline import after_months
+from .calc_deadline import after_months, effective_due
 
 FIRST_DUE = date(2019, 1, 1)
 # 제48조제2항제2호의 50%·30%·20%는 2020-01-01 시행본부터. 법정신고기한과 신고일이 모두 이 날 이후일 때만 감면을 계산한다.
@@ -71,6 +71,8 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
             problems.append("late_filed_on: 기한 후 신고일(YYYY-MM-DD)을 입력하세요.")
         elif late_filed_on <= due:
             problems.append("late_filed_on: 법정신고기한 다음 날 이후여야 합니다.")
+        elif late_filed_on <= effective_due(due)[0]:
+            problems.append(f"late_filed_on: {effective_due(due)[1]} — 그날까지 신고했으면 기한 안의 신고입니다.")
     if problems:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
 
@@ -95,6 +97,9 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
 
     penalty, notes, judgments = before, [], []
     if late_filed_on is not None:
+        적용기한, 넘김 = effective_due(due)
+        if 넘김:
+            notes.append(넘김)
         if foreknown:
             judgments.append({"항목": "기한 후 신고 감면", "결론": "결정할 것을 미리 알고 낸 기한 후 신고로 입력되어 감면하지 않음",
                               "근거": "국세기본법 제48조제2항제2호"})
@@ -103,7 +108,7 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
                               "개정 감면율 중 무엇이 적용되는지 부칙을 대조하지 않음. 감면 전 금액만 계산",
                               "근거": "국세기본법 제48조제2항제2호(2019.12.31. 개정 전후 시행본과 부칙을 조문에서 확인)"})
         else:
-            for last_day, rate, item in late_relief_table(due, late_filed_on):
+            for last_day, rate, item in late_relief_table(적용기한, late_filed_on):
                 if late_filed_on <= last_day:
                     relief = before * rate // 100
                     penalty = before - relief

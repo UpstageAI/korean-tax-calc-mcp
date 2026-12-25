@@ -2269,6 +2269,7 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
     가산세 = 감면전
     감면율 = 0.0
     감면액 = 0
+    기한_넘김 = None
 
     if reduction and not (due and amended_on):
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["reduction을 주면 due(법정신고기한)와 amended_on(수정신고일)이 둘 다 필요"]}
@@ -2288,9 +2289,9 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
     # 감면 적용
     if reduction and due and amended_on:
         from datetime import date
-        from .engine.calc_deadline import after_months
+        from .engine.calc_deadline import after_months, effective_due
 
-        due_d = date.fromisoformat(due)
+        due_d, 기한_넘김 = effective_due(date.fromisoformat(due))
         amended_d = date.fromisoformat(amended_on)
 
         # foreknown=True면 감면 없음
@@ -2351,6 +2352,8 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
         out["계산"] = {"감면_전": 계산줄 + [f"합계 {감면전:,}원"]}
         if fraud_revenue is not None:
             out["주의"] = ["수입금액 기준은 소득세법 제70조·제124조 또는 법인세법 제60조·제76조의17·제97조의 신고를 한 복식부기의무자·법인만(제47조의3제2항제1호)"]
+    if 기한_넘김:
+        out["주의"] = out.get("주의", []) + [기한_넘김]
     if 종전_재수정 and not foreknown:
         out["판단"] = [{"항목": "감면율", "결론": f"{prior_amended_on}(2020.1.1. 전)에 수정신고한 분을 {amended_on}에 다시 수정신고 — 종전 제48조제2항제1호 비율(6개월 50%·1년 20%·2년 10%)",
                        "근거": "법률 제16841호 부칙 제22조 후단, 구 국세기본법 제48조제2항제1호"}]
