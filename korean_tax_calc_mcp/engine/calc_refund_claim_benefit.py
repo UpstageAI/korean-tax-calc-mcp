@@ -56,10 +56,13 @@ def national_deadline(kind: str, due_date: date, event_date: date | None) -> dic
     return {"기한": end, "결과": out, "근거": basis, "참고": notes, "표_밖_연도": sorted(set(outside))}
 
 
-def _refusal(claim_date: date, end: date, basis: str, kind: str, other: date | None = None) -> str:
+def _refusal(claim_date: date, end: date, basis: str, kind: str, other: date | None = None, tax: str = "") -> str:
     text = f"경정청구일 {DL.fmt(claim_date)}이 기한 {DL.fmt(end)} 뒤 — {basis}의 청구기간이 지남"
     if kind == "후발적" and other is not None and claim_date <= other:
         text += f". 신고 세액이 과다한 통상 사유라면 5년 기한 {DL.fmt(other)}까지는 kind='통상'으로 다시 계산"
+    if kind == "통상" and tax in ("소득세", "법인세") and date(2025, 1, 1) <= claim_date <= date(2025, 12, 31):
+        text += (". 다만 이월하여 공제받는 세액공제액(조세특례제한법 제144조제1항, 법인세법·소득세법 제57조제2항 본문)의 경정청구였다면 5년이 지났어도 2025.12.31.까지 "
+                 "청구할 수 있었음(국세기본법 부칙 법률 제20611호 제6조제2항·제3항) — 이 도구는 그 특례의 환급액을 계산하지 않으니 기한은 refund_claim_deadline(carryforward_credit=true)로 확인")
     return text
 
 
@@ -119,7 +122,7 @@ def refund_claim_benefit(
         근거 += ["국세기본법 제52조제1항, 시행령 제43조의3제1항제1호·제2항 본문, 시행규칙 제19조의3", "국고금 관리법 제47조제1항"]
     else:
         five = date.fromisoformat(nat["결과"]["5년 기한"])
-        국세["청구 불가 까닭"] = _refusal(claim_date, nat["기한"], nat["근거"], kind, five)
+        국세["청구 불가 까닭"] = _refusal(claim_date, nat["기한"], nat["근거"], kind, five, tax)
 
     out: dict = {"국세": 국세}
     if tax != "부가가치세":
