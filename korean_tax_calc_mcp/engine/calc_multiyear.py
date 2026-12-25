@@ -12,12 +12,18 @@ from datetime import date
 from . import tp_era as ERA
 
 from . import calc_cit as CC
+from .inputs import year_limit
 
 YEAR_MIN, YEAR_MAX = 2016, 2026
 
 
 def _carry_years(loss_year):
     return 15 if loss_year >= 2020 else 10
+
+
+def _last_year():
+    """여러 해 표가 받는 마지막 해 — 대조한 도구를 부르는 동안만 넓어진다(inputs.years_to)."""
+    return max(YEAR_MAX, year_limit())
 
 
 def loss_carryforward_ledger(years, sme=True, opening_losses=None):
@@ -28,8 +34,8 @@ def loss_carryforward_ledger(years, sme=True, opening_losses=None):
     seen = []
     for i, y in enumerate(years):
         yr, inc = (y or {}).get("year"), (y or {}).get("income")
-        if not isinstance(yr, int) or not YEAR_MIN <= yr <= YEAR_MAX:
-            문제.append(f"years[{i}].year={yr!r} — {YEAR_MIN}~{YEAR_MAX}")
+        if not isinstance(yr, int) or not YEAR_MIN <= yr <= _last_year():
+            문제.append(f"years[{i}].year={yr!r} — {YEAR_MIN}~{_last_year()}")
         if isinstance(inc, bool) or not isinstance(inc, int):
             문제.append(f"years[{i}].income — 각 사업연도 소득(원, 정수. 결손이면 음수)")
         if "sme" in (y or {}) and not isinstance(y["sme"], bool):
@@ -42,7 +48,7 @@ def loss_carryforward_ledger(years, sme=True, opening_losses=None):
         문제.append(f"years — {ok_years[0]}~{ok_years[-1]} 사이에 빠진 연도가 있음(소득이 0인 해도 넣어야 잔액·소멸을 맞게 계산)")
     for i, o in enumerate(opening_losses or []):
         yr, amt = (o or {}).get("year"), (o or {}).get("amount")
-        if not isinstance(yr, int) or not 2009 <= yr < (ok_years[0] if ok_years else YEAR_MAX):
+        if not isinstance(yr, int) or not 2009 <= yr < (ok_years[0] if ok_years else _last_year()):
             문제.append(f"opening_losses[{i}].year={yr!r} — 2009년부터 첫 사업연도 전까지(2008.12.31. 이전 개시 사업연도 발생분은 공제기간 5년이라 2016년 이후 사업연도에 남는 잔액이 없음 — 구 법인세법 제13조제1호(2008.12.26. 시행본 '개시일전 5년이내'), 법률 제9267호 부칙 제3조: 10년은 2009.1.1. 이후 최초로 개시하는 사업연도 발생분부터)")
         if isinstance(amt, bool) or not isinstance(amt, int) or amt <= 0:
             문제.append(f"opening_losses[{i}].amount — 미공제 결손금 잔액(원, 양의 정수)")
@@ -65,7 +71,7 @@ def loss_carryforward_ledger(years, sme=True, opening_losses=None):
             pool[yr] = pool.get(yr, 0) - inc
             row.update({"한도율": None, "공제한도": 0, "공제": [], "공제액": 0, "과세표준": 0, "당기결손금": -inc})
         else:
-            ratio = CC.loss_limit_ratio(yr, is_sme)
+            ratio = CC.loss_limit_ratio(min(yr, YEAR_MAX), is_sme)   # 2027: 제13조①이 2027.1.1. 시행본에서 그대로
             limit = int(inc * ratio) if ratio < 1 else inc
             left, used = limit, []
             for L in sorted(pool):
@@ -166,8 +172,8 @@ def tax_adjustment_schedule(years, sme=True, opening_reserves=None, opening_loss
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["years — [{year, book_income, adjustments: [{name, amount, kind, disposition}]}] 1건 이상"]}
     for i, y in enumerate(years):
         yr, bi = (y or {}).get("year"), (y or {}).get("book_income")
-        if not isinstance(yr, int) or not YEAR_MIN <= yr <= YEAR_MAX:
-            문제.append(f"years[{i}].year={yr!r} — {YEAR_MIN}~{YEAR_MAX}")
+        if not isinstance(yr, int) or not YEAR_MIN <= yr <= _last_year():
+            문제.append(f"years[{i}].year={yr!r} — {YEAR_MIN}~{_last_year()}")
         if isinstance(bi, bool) or not isinstance(bi, int):
             문제.append(f"years[{i}].book_income — 결산서상 당기순손익(원, 정수. 손실이면 음수)")
         for j, a in enumerate((y or {}).get("adjustments") or []):
@@ -242,7 +248,7 @@ def tax_adjustment_schedule(years, sme=True, opening_reserves=None, opening_loss
     for r, lr in zip(rows, led["계산"]["연도별"]):
         base = lr["과세표준"]
         r.update({"이월결손금_공제": lr["공제액"], "이월결손금_공제_내역": lr["공제"], "과세표준": base,
-                  "산출세액": CC.corp_tax(base, r["year"], 12) if base > 0 else 0,
+                  "산출세액": CC.corp_tax(base, min(r["year"], YEAR_MAX), 12) if base > 0 else 0,
                   "결손금_잔액": lr["결손금_잔액_합계"], "결손금_소멸": sum(x["금액"] for x in lr["소멸"])})
         if any(k in r["소득처분_사외유출"] for k in ("상여", "배당", "기타소득", "이전소득 배당")):
             판단.append({"항목": f"{r['year']}년 소득처분", "결론": "상여·배당·기타소득 처분액은 원천징수와 귀속자의 소득세 신고가 따름(상여는 deemed_bonus_resettlement)", "근거": "법인세법 제67조, 시행령 제106조"})

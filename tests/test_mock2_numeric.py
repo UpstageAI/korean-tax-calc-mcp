@@ -201,7 +201,7 @@ def test_row17_deemed_interest_negative_balance():
 
 
 def test_row17_deemed_interest_year_outside_range():
-    r = calc.deemed_interest(movements=_mv(("2027-01-01", 100_000_000)), year_end="2027-12-31")
+    r = calc.deemed_interest(movements=_mv(("2028-01-01", 100_000_000)), year_end="2028-12-31")
     assert _err(r)
 
 
@@ -211,14 +211,14 @@ def test_row17_deemed_interest_normal_unchanged():
     assert r["적수"] == 100_000_000 * 181 + 50_000_000 * 184
 
 
-# ── #18 날짜 기반 도구의 지원 연도(2016~2026) ─────────────────────
+# ── #18 날짜 기반 도구의 지원 연도(2016~2027) ─────────────────────
 
 def test_row18_stock_basis_income_tax_2015():
     r = calc.stock_basis_income_tax(transfer_date='2015-05-01', shares=100000, prior_year_income=50_000_000, book_net_asset=700_000_000)
-    assert _err(r) and "2016~2026" in json.dumps(r, ensure_ascii=False)
+    assert _err(r) and "2016~2027" in json.dumps(r, ensure_ascii=False)
 
 
-@pytest.mark.parametrize("d", ["2014-06-30", "2027-06-30"])
+@pytest.mark.parametrize("d", ["2014-06-30", "2028-06-30"])
 def test_row18_unlisted_stock_valuation_years(d):
     r = calc.unlisted_stock_valuation(valuation_date=d, shares=10000, net_asset=1_000_000_000,
                                       incomes=[{"사업연도": 2013, "순손익액": 100_000_000}, {"사업연도": 2012, "순손익액": 100_000_000},

@@ -962,7 +962,7 @@ def exec_retirement_limit_detail(
     (m0, m1, m2), total = _exec_service_months(
         retire, hire, (months_before_2012, months_2012_2019, months_2020_on),
     )
-    mult1, mult2 = _EXEC_RETIREMENT_MULTIPLIERS[retire.year]
+    mult1, mult2 = _EXEC_RETIREMENT_MULTIPLIERS[min(retire.year, 2026)]   # 2027: 제22조③·영 제42조의2가 2027.1.1. 시행본에서 그대로
     avg1 = _exec_annual_pay(m1 if mult2 else m0 + m1, avg_pay_2019, pay_3y_to_2019,
                             "avg_pay_2019", "pay_3y_to_2019")
     avg2 = _exec_annual_pay(m2, avg_pay_final, pay_3y_to_retire, "avg_pay_final", "pay_3y_to_retire")
@@ -991,7 +991,7 @@ def exec_retirement_limit_detail(
         years = service_years_for_tax if service_years_for_tax is not None else (total + 11) // 12
         _chk.int_range("service_years_for_tax", years, 1, 60)
         if mult2:
-            tax = retirement_tax_steps(income, years, retire.year)
+            tax = retirement_tax_steps(income, years, min(retire.year, 2026))
         else:
             if hire is not None:
                 pre_2013 = _service_months_ceil(hire, date(2012, 12, 31))
@@ -1001,7 +1001,7 @@ def exec_retirement_limit_detail(
                 pre_2013 = m0 + max(0, m1 - post_2012)
             pre_years = (pre_2013 + 11) // 12
             _chk.need(pre_years <= years, "service_years_for_tax가 2012년 말까지의 근속연수보다 짧습니다")
-            tax = retirement_tax_transition(income, years, retire.year, pre_years)
+            tax = retirement_tax_transition(income, years, min(retire.year, 2026), pre_years)
             tax["2012년까지_근속연수"] = pre_years
         tax["근속연수"] = years
 
