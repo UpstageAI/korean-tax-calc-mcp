@@ -1948,7 +1948,7 @@ def rnd_tax_credit(year: YEAR,
 @_guard
 def startup_tax_reduction(founded_on: Annotated[str, Field(description="창업일(법인 설립등기일) YYYY-MM-DD — 2016.1.1.~2026.12.31.(2027년 창업은 제6조 전부개정·권역 시행령 미공포로 계산하지 않음)")],
                           region: Annotated[str, Field(description="창업 지역: 수도권과밀억제권역 | 수도권(과밀억제권역도 인구감소지역도 아닌 수도권) | 수도권 인구감소지역 | 수도권 밖")],
-                          year: Annotated[int, Field(description="과세연도(2016~2026 — 2027은 받되 계산하지 않고 사유를 알림)", ge=2016, le=2027)],
+                          year: Annotated[int, Field(description="과세연도(2016~2027 — 2027은 2026.12.31.까지 창업한 경우의 종전 규정)", ge=2016, le=2027)],
                           first_income_year: Annotated[int, Field(description="해당 사업에서 최초로 소득이 발생한 과세연도(벤처 확인으로 적용받으면 확인일 이후 최초 소득 과세연도)")],
                           tax: Annotated[int, Field(description="그 과세연도 법인세 산출세액(원)", ge=0)],
                           taxable_base: Annotated[int, Field(description="그 과세연도 과세표준(원)", gt=0)],
@@ -1969,6 +1969,8 @@ def startup_tax_reduction(founded_on: Annotated[str, Field(description="창업�
     r = INC.startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxable_base, eligible_income, youth, industry, oem, venture_confirmed_on, business_started_on)
     if "error" in r:
         return r
+    if year >= 2027:
+        return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"], 대조=list(INC._STARTUP_2027_NOTE))
     return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
 
 

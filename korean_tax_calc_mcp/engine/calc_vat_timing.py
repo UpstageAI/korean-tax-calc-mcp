@@ -35,6 +35,7 @@ import calendar
 from datetime import date, timedelta
 
 from . import verified2027 as V27
+from .inputs import years_to
 
 FIRST, LAST = date(2016, 1, 1), date(2026, 12, 31)
 # 2027년 공급분: 2026.12.22. 공포 부가가치세법 개정(법률 제22149호)은 제26조·제27조·제34조·제42조·제46조(2027.1.1.)와
@@ -526,7 +527,8 @@ def _deemed_parts(tx, i, kind, 간이):
         return f"{kind} (공급 제외)", [], [{"항목": kind, "결론": excluded, "근거": basis}]
     if not transfer and item.get("시가") is not None:
         amount(item["시가"], "시가")
-    result = vat_deemed_supply_items(f"{day.year}-{1 if day.month <= 6 else 2}", [item])
+    with years_to(LAST_VERIFIED.year):       # 간주공급 조문(제10조·제29조, 시행령 제66조)도 2027.1.1. 시행본에서 그대로
+        result = vat_deemed_supply_items(f"{day.year}-{1 if day.month <= 6 else 2}", [item])
     if "error" in result:
         raise InputError(" / ".join(result.get("문제", [result["error"]])))
     return kind, [{"공급시기": day, "금액": result["과세표준"], "사유": f"재화의 {event}", "근거": basis}], []

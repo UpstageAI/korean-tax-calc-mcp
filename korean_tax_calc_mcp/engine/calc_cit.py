@@ -1757,7 +1757,7 @@ _LIFE_CHANGE_LIMITS = {
     "KIFRS최초": 25, "기준내용연수변경": 25,
 }
 # 사업연도가 아닌 신고·결정·경정일의 연도표. 대통령령 제36130호 부칙 제4조.
-_MINE_REMAINING_UNITS_FROM = {2026: date(2026, 2, 27)}
+_MINE_REMAINING_UNITS_FROM = date(2026, 2, 27)      # 이날 이후 신고·결정·경정분. 시행령 제26조는 2027.1.1. 시행본에서 그대로
 
 
 def _depreciation_error(field, problem):
@@ -1873,9 +1873,8 @@ def _production_depreciation(units, asset_class, change, converted, tax_action_d
     revised = False
     if unit_basis == "광구" and not change_year:
         action = to_date("tax_action_date", tax_action_date)
-        supported_year("tax_action_date", action)
-        effective = _MINE_REMAINING_UNITS_FROM.get(action.year)
-        revised = effective is not None and action >= effective
+        supported_year("tax_action_date", action, max_year=2027)
+        revised = action >= _MINE_REMAINING_UNITS_FROM
     article = "법인세법 시행령 제26조②3호" + ("가목" if unit_basis == "광구" else "나목")
     if change_year or revised:
         base = opening

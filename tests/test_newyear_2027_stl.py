@@ -94,7 +94,6 @@ def test_startup_founded_in_2027_is_refused_with_reason():
     t = text(r)
     assert "error" in r
     assert "법률 제22152호" in t and "지방우대권역" in t and "대통령령" in t and VERIFIED in t
-    assert "부칙 제40조" in t  # 2027 과세연도 사유(2026 이전 창업은 종전 규정이나 최저한세·연도표 대조 전)
 
 
 def test_startup_venture_confirmed_in_2027_is_refused_with_reason():
