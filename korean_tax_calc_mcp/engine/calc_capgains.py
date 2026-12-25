@@ -76,6 +76,42 @@ def full_years(start: date, end: date) -> int:
     return n
 
 
+def residence_years_from_periods(periods, acquired: date, transferred: date) -> int:
+    """여러 번 나눠 거주한 기간을 합쳐 만 년수로. 조문 MCP one_house_exemption_guide의 residence_periods와 같은 꼴([{from, to}]).
+    보유기간(취득일~양도일) 밖은 뺀다. 한 번이면 날짜로 세고, 여러 번이면 일수를 더한다 — 윤년 때문에 만 년수가 갈리는 경계면 정하지 않고 오류."""
+    if not isinstance(periods, list):
+        raise ValueError("residence_periods — [{from, to}] 목록으로 넣으세요(거주하지 않았으면 빈 목록)")
+    spans = []
+    for i, p in enumerate(periods):
+        if not isinstance(p, dict) or not p.get("from"):
+            raise ValueError(f"residence_periods[{i}] — {{from: 전입일, to: 전출일}} 형식(to를 생략하면 양도일)")
+        try:
+            a, b = date.fromisoformat(str(p["from"])), date.fromisoformat(str(p["to"])) if p.get("to") else transferred
+        except ValueError:
+            raise ValueError(f"residence_periods[{i}] — YYYY-MM-DD 형식의 실제 날짜로 넣으세요") from None
+        if b < a:
+            raise ValueError(f"residence_periods[{i}] — to({b})가 from({a})보다 앞섬")
+        a, b = max(a, acquired), min(b, transferred)
+        if b > a:
+            spans.append((a, b))
+    spans.sort()
+    for (_, b0), (a1, _) in zip(spans, spans[1:]):
+        if a1 < b0:
+            raise ValueError(f"residence_periods — 기간이 겹침({a1}~{b0}). 겹치지 않게 나눠 넣으세요")
+    if not spans:
+        return 0
+    if len(spans) == 1:
+        return full_years(*spans[0])
+    days = sum((b - a).days for a, b in spans)
+    low, high = days // 366, days // 365          # 합산 일수로 확실한 년수와 가능한 년수
+    if low != high:
+        n = high
+        if days < 365 * n + (n + 3) // 4:         # n년에 드는 윤일은 많아야 ⌈n/4⌉일
+            raise ValueError(f"residence_periods — 합산 {days}일은 만 {n}년이 되는지가 윤년 계산에 달린 경계. 주민등록초본으로 확인한 만 년수를 residence_years로 넣으세요")
+        low = n
+    return low
+
+
 # ── vocab 조회 ─────────────────────────────────────────────────────────────
 
 
