@@ -12,6 +12,24 @@ Won = Annotated[StrictInt, Field(ge=0)]
 Filing = Literal["해외금융계좌 신고", "해외직접투자명세등", "해외부동산등명세", "해외신탁명세"]
 
 
+def _limitation_2019(due, case, impl):
+    """법정신고기한 2019년 — 역외거래 가중(일반 7년·무신고 10년, 국제거래가 아닌 역외거래의 부정행위 15년)은 2019.1.1. 이후 성립분부터
+    (법률 제16097호 부칙 제10조). 성립일 두 경우의 결과를 경우별로."""
+    from ..engine import offshore_scope as OS
+    new = impl(due, case, True, False, False, "2019-01-01")
+    if case == "부정행위":
+        old = impl(due, case, True, False, False, "2018-12-31", offshore_kind="국외자산·용역")
+        a, b = "15년: 국제거래에서 발생한 부정행위, 또는 2019.1.1. 이후 성립분", "10년: 2018.12.31.까지 성립한 거주자끼리의 국외 자산·용역 거래에서 발생한 부정행위"
+    else:
+        old = impl(due, case, True, False, False, "2018-12-31")
+        a, b = "2019.1.1. 이후 성립분(역외거래 가중)", "2018.12.31.까지 성립분(가중 없음)"
+    if "error" in new or "error" in old:
+        return new if "error" in new else old
+    판단 = {"항목": "역외거래 부과제척기간", "결론": f"법정신고기한 {due} — 납세의무 성립일이 2019.1.1. 전인지에 따라 기간이 갈려 두 결과를 함께 보임",
+            "근거": "국세기본법 제26조의2제1항, 법률 제16097호 부칙 제10조"}
+    return OS.both(a, new, b, old, 판단)
+
+
 def overseas_reporting_obligations(
     fiscal_end: Annotated[CalendarDate | None, Field(description="과세기간·사업연도 종료일(YYYY-MM-DD, 개인은 12-31). 2022-01-01~2027-12-31. filings를 넣으면 필수. 해외금융계좌는 이 날이 속하는 연도 보유분. 소명·자료 요구만 계산할 때는 그 요구의 대상이 된 과세기간 종료일(선택)")] = None,
     filings: Annotated[list[Filing] | None, Field(description="대상으로 확인된 신고·제출(여러 개) — 대상 여부는 조문 MCP offshore_case_guide에서 먼저 확인")] = None,
@@ -41,11 +59,20 @@ def overseas_reporting_obligations(
         if tax_due_date is not None:
             from ..tools_procedure import assessment_limitation_impl
             lim = assessment_limitation_impl(tax_due_date.isoformat(), tax_case, True, False, False, None)
+            if "error" in lim and tax_due_date.year == 2019:
+                # 법정신고기한이 2019년이면 성립일(2018년인지 2019년인지)로 갈리는데 이 도구는 성립일을 받지 않는다 — 두 경우를 함께 보인다
+                lim = _limitation_2019(tax_due_date.isoformat(), tax_case, assessment_limitation_impl)
             if "error" in lim:
                 return lim
             res = lim.get("결과", lim)
+            _keep = ("제척기간(년)", "기산일", "만료일")
+            if "경우별" in res:          # 2018.12.31.까지 성립분의 부정행위 — 국제거래 15년 / 거주자끼리의 국외 자산·용역 거래 10년
+                _body = {"경우별": {c: {k: v[k] for k in _keep if k in v} for c, v in res["경우별"].items()},
+                         "확인할 것": lim["판단"][0]["결론"] + " — assessment_limitation의 offshore_kind·accrued_on"}
+            else:
+                _body = {k: res[k] for k in _keep if k in res}
             r["결과"]["역외거래 부과제척기간"] = ({"전제": "관련 세금이 역외거래에 해당할 때의 기간 — 해당 여부는 조문 MCP에서 확인"}
-                                    | {k: res[k] for k in ("제척기간(년)", "기산일", "만료일") if k in res}
+                                    | _body
                                     | {"근거": "국세기본법 제26조의2 — 자세한 계산은 assessment_limitation(offshore=true)"})
             r["결과"]["조문 MCP에서 확인"]["확인할 것"] += ", 관련 세금이 역외거래(국세기본법 제26조의2)에 해당하는지"
             _주의 = lim.get("주의") or []
