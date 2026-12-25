@@ -107,9 +107,9 @@ def foreign_subsidiary_liquidation(tax_basis, distribution, completed_on="", fy_
     if completed_on:
         try:
             comp = date.fromisoformat(completed_on)
-            if not YEAR_MIN <= comp.year <= YEAR_MAX: raise ValueError
+            if not YEAR_MIN <= comp.year <= _last_year(): raise ValueError
         except ValueError:
-            문제.append(f"completed_on={completed_on!r} — YYYY-MM-DD({YEAR_MIN}~{YEAR_MAX})")
+            문제.append(f"completed_on={completed_on!r} — YYYY-MM-DD({YEAR_MIN}~{_last_year()})")
     fe = None
     if fy_end:
         try: fe = date.fromisoformat(fy_end)

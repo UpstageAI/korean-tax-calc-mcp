@@ -370,6 +370,16 @@ _UNLISTED_2027 = ("상속세 및 증여세법 제63조제1항·제3항 — 2027.
                   "대통령령으로 평가방법을 정하는 대상이라 이 도구의 보충적 평가를 쓰지 않음(부칙 제8조: 2027.1.1. 이후 상속·증여분부터)")
 _TUNNEL_2027 = ("상속세 및 증여세법 제45조의3 — 2027.1.1. 시행본은 '주식보유비율'을 '주식등 보유비율'로 바꾼 것 등 용어 정리뿐이고 계산식의 율은 같음"
                 f"(대조: 법률 제22150호 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})")
+_TREASURY_DIVIDEND_2027 = [
+    "법인세법 제16조제1항제1호 단서·제1호의2 신설(자기주식등의 취득·소각) — 법률 제22148호 부칙 제2조: 2027.1.1. 이후 취득분부터. 제4호 등 나머지는 그대로"
+    f"(2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
+    f"소득세법 제17조제2항제1호 단서·제1호의2 신설 — 법률 제22151호(2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
+]
+_FOREIGN_SUB_DIVIDEND_2027 = [
+    "법인세법 제18조의4제1항(95%)·제4항, 제57조 — 2027.1.1. 시행본이 2026 시행본과 같음. 제5항 신설(현물배당 100%)은 in_kind_restructuring으로 반영"
+    f"(법률 제22148호 2026.12.22. 공포, 부칙 제4조: 2027.1.1. 이후 받는 수입배당금액부터, 대조일 {_V27.VERIFIED_ON_TEXT})",
+    "조세특례제한법 제23조의2(2026년 수령분 100%) — 2027.1.1. 시행본에서도 2026.12.31.까지 받은 경우로 한정되어 2027년 수령분에는 적용하지 않음",
+    _same_text_2027("법인세법 시행령", "제18조(6개월 보유, 특정외국법인 15퍼센트 이하)")]
 _VAT_JULY_2027 = ("부가가치세법 제32조제1항제4호·제34조제3항·제54조제1항제3호(세금계산서 '작성' 연월일 → '공급' 연월일)는 2027.7.1. 시행"
                   "(법률 제22149호 부칙 단서) — 가산세율은 바뀌지 않음")
 _VAT_RENT_2027 = ("부가가치세법 시행규칙 제47조(정기예금이자율) — 2027년에 적용할 개정은 대조일 현재 공포 전(통상 3월 개정, 그 해 제1기부터 적용)이라 "
@@ -2032,6 +2042,7 @@ def qualified_merger_asset_adjustment(assets: Annotated[list[dict], Field(descri
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("법인세법", "제16조제1항제4호·제19조·제40조"), "의제배당의 익금불산입(제18조의4)은 foreign_subsidiary_dividend로 따로 판정"])
 def foreign_subsidiary_liquidation(tax_basis: Annotated[int, Field(description="청산하는 자회사 주식의 세무상 취득가액(원) — 출자액에 손금불산입된 평가손실·지분법손실 등 유보를 반영한 금액", ge=0)],
                                    distribution: Annotated[int, Field(description="잔여재산 분배로 받은 금전과 그 밖의 재산의 가액(원, 없으면 0)", ge=0)],
                                    completed_on: Annotated[str, Field(description="청산이 끝나 잔여재산 분배가 완료된 날(배분 가능한 잔여재산이 없음이 확인된 날) YYYY-MM-DD. 비우면 손금 귀속을 정하지 않음")] = "",
@@ -9235,22 +9246,24 @@ def main():
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027(_TREASURY_DIVIDEND_2027)
 def deemed_dividend_capital_reduction(
     shareholder_type: Annotated[Literal["법인", "개인"], Field(description="주주 구분 — 법인세법 제16조·영 제14조(법인) / 소득세법 제17조·영 제27조(개인)")],
-    event: Annotated[Literal["감자", "주식소각", "퇴사·탈퇴", "해산"], Field(description="사유 — 감자(유상감자)·주식소각은 일부 소멸 가능, 퇴사·탈퇴·해산은 보유 주식 전부 소멸")],
-    resolution_date: Annotated[str, Field(description="감자·소각 결의일(퇴사·탈퇴는 그 날, 해산은 잔여재산가액 확정일), YYYY-MM-DD. 단기소각 2년 기간의 기준")],
+    event: Annotated[Literal["감자", "주식소각", "퇴사·탈퇴", "해산", "자기주식취득"], Field(description="사유 — 감자(유상감자)·주식소각은 일부 소멸 가능, 퇴사·탈퇴·해산은 보유 주식 전부 소멸. 자기주식취득 = 2027.1.1. 이후 발행법인이 자기주식을 사들여 주주가 대가를 받은 경우(on_market 필수)")],
+    resolution_date: Annotated[str, Field(description="감자·소각 결의일(퇴사·탈퇴는 그 날, 해산은 잔여재산가액 확정일, 자기주식취득은 발행법인이 주식을 취득한 날 — 결의일이 아님), YYYY-MM-DD. 단기소각 2년 기간의 기준")],
     acquisitions: Annotated[list, Field(description="주식 취득·처분 이력 [{date:'YYYY-MM-DD', shares, kind:'유상취득'|'무상주_과세'|'무상주_비과세'|'처분', unit_cost?(유상취득 1주당 취득가액), source?(무상주_비과세 재원: 주식발행초과금·자본준비금·재평가적립금)}] — 무상주 date는 자본전입 결의일")],
     cash_received: Annotated[int, Field(description="받은 금전(원)", ge=0)],
     property_value: Annotated[int, Field(description="받은 금전 외 재산의 가액(원) — 취득 당시 시가(주식이면 영 제14조제1항·소득세법 시행령 제27조제1항 평가액). 없으면 0", ge=0)] = 0,
     cancelled_shares: Annotated[int | None, Field(description="소멸(소각·감자)된 주식 수. 퇴사·탈퇴·해산은 생략하면 보유 주식 전부", ge=1)] = None,
     par_value: Annotated[int | None, Field(description="1주당 액면가액(원) — 무상주_과세가 있으면 필수(취득가액 = 액면가액)", ge=1)] = None,
+    on_market: Annotated[bool | None, Field(description="자기주식취득이면 필수 — 발행법인이 증권시장·다자간매매체결회사를 통해 취득했으면 true(의제배당 아님), 장외에서 주주에게 직접 샀으면 false")] = None,
 ) -> dict:
     """Deemed dividend on capital reduction, share cancellation, withdrawal or dissolution (의제배당).
     감자·주식소각·퇴사·탈퇴·해산 시 의제배당 = 받은 금전·재산가액 − 소멸 주식 취득가액. 언제: 유상감자·주식소각·퇴사·탈퇴·해산으로 주주가 대가를 받았을 때 의제배당을 계산한다. 무상주 과세 여부는 deemed_dividend_bonus_shares로 먼저 판단해 kind에 넣는다.
     입력:
       shareholder_type — '법인' | '개인'.
-      event — '감자' | '주식소각' | '퇴사·탈퇴' | '해산'.
-      resolution_date — 결의일 등(YYYY-MM-DD).
+      event — '감자' | '주식소각' | '퇴사·탈퇴' | '해산' | '자기주식취득'(2027.1.1. 이후 취득분, 증권시장을 통한 취득인지 → on_market).
+      resolution_date — 결의일 등(YYYY-MM-DD). 자기주식취득은 취득일(2027.1.1. 전후를 이날로 가름).
       acquisitions — [{date, shares, kind, unit_cost?, source?}]: 유상취득은 unit_cost, 무상주_과세는 액면가액, 무상주_비과세는 0. 처분은 보유 감소.
       cash_received — 받은 금전(원). property_value — 금전 외 재산 시가(원).
       cancelled_shares — 소멸 주식 수(퇴사·탈퇴·해산은 생략 시 전부).
@@ -9283,6 +9296,12 @@ def deemed_dividend_capital_reduction(
     취득가액근거 = rule.get("취득가액_근거", {})
 
     # ── event·shareholder_type 검증 ──
+    if event == "자기주식취득":
+        _e = _treasury_acquisition_error(res_dt, on_market)
+        if _e:
+            return _e
+        사유별근거 = {**사유별근거, event: {"법인": "법인세법 제16조제1항제1호의2(법률 제22148호 부칙 제2조: 2027.1.1. 이후 취득분).",
+                                    "개인": "소득세법 제17조제2항제1호의2(법률 제22151호: 2027.1.1. 이후 취득분)."}}
     if event not in 사유별근거:
         허용 = list(사유별근거.keys())
         return {"error": f"지원하지 않는 사유 '{event}' — 계산 안 함",
@@ -9325,6 +9344,11 @@ def deemed_dividend_capital_reduction(
 
     # ── cancelled_shares 검증 ──
     short_term_event = event in 단기소각_적용사유
+    treasury_on_market = event == "자기주식취득" and on_market is True
+    if event == "자기주식취득" and not (treasury_on_market and cancelled_shares is None) and (type(cancelled_shares) is not int or cancelled_shares <= 0):
+        problems.append("자기주식취득은 cancelled_shares(발행법인에 넘긴 주식 수, 양수 정수) 필수")
+    if event == "자기주식취득":
+        problems += [f"{name}={v!r} — 0 이상의 정수(원)" for name, v in (("cash_received", cash_received), ("property_value", property_value)) if type(v) is not int or v < 0]
     if short_term_event and (cancelled_shares is None or not isinstance(cancelled_shares, int) or cancelled_shares <= 0):
         problems.append(f"{event}은(는) cancelled_shares(소멸 주식 수, 양수 정수) 필수")
 
@@ -9336,6 +9360,9 @@ def deemed_dividend_capital_reduction(
                 "필요 입력": _capital_reduction_필요입력(has_taxable_bonus, short_term_event, problems, event, has_missing_unit_cost),
                 "허용값": {"kind": {"유상취득": "주식 유상 매입", "무상주_과세": "과세 무상주(액면가)", "무상주_비과세": "비과세 무상주(취득가액 0)", "처분": "보유 주식 처분"},
                            "단기소각_재원": {"주식발행초과금": "주식발행초과금 전입", "자본준비금": "자본준비금 전입", "재평가적립금": "재평가적립금 전입"}}}
+
+    if treasury_on_market:
+        return _treasury_on_market_result(shareholder_type)
 
     # ── cutoff 계산 + short_term_event 판정 ──
     cutoff = date(res_dt.year - 단기소각_기간_년, res_dt.month, res_dt.day)
@@ -9511,6 +9538,14 @@ def deemed_dividend_capital_reduction(
     주의: list[str] = []
     if event in ("감자", "주식소각") and 단기소각_재원.get(shareholder_type, {}).get("재평가적립금") == "확인 필요":
         주의.append(f"개인 주주의 재평가적립금 재원 비과세 무상주는 단기소각 해당 여부를 별도 확인 필요")
+    if event == "자기주식취득":
+        주의.append("결의일 전 2년 이내 비과세 무상주를 먼저 소각한 것으로 보는 규정(법인세법 시행령 제14조제3항·소득세법 시행령 제27조제3항)은 주식소각·자본감소에만 있어 적용하지 않고 총평균 단가로 계산 — "
+                  "제1호의2에 맞춘 시행령 개정은 대조일(2026-12-24) 현재 공포 전")
+        if shareholder_type == "개인":
+            주의.append("배당가산(Gross-up): 소각을 위해 이익잉여금으로 취득한 것이 아니고 법인세가 과세되지 않은 소득에서 나온 배당이면 대상에서 뺌(소득세법 제17조제3항제1호의2)")
+    elif event == "주식소각" and res_dt >= _V27.YEAR_2027_START:
+        주의.append("발행법인이 먼저 취득해 둔 자기주식을 소각하는 것은 2027.1.1. 이후 의제배당에서 빠짐(법인세법 제16조제1항제1호 단서, 소득세법 제17조제2항제1호 단서) — "
+                  "주주에게서 사들이는 단계는 event='자기주식취득'으로 계산")
     if G > 0 and 평균단가 == 0:
         주의.append("평균단가 0 — 소멸주식 취득가액 0, 의제배당 = 받은 대가 전액")
     if property_value > 0:
@@ -9604,6 +9639,27 @@ def deemed_dividend_capital_reduction(
         "산식": "\n".join(산식_parts),
         "취득이력": 취득이력,
     }, 근거_전체, 주의=주의)
+
+
+def _treasury_acquisition_error(acquired: date, on_market):
+    if acquired < _V27.YEAR_2027_START:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": [f"event='자기주식취득' — 자기주식 취득에 따른 의제배당은 2027.1.1. 이후 취득분부터(법률 제22148호 부칙 제2조). {acquired.isoformat()} 취득분은 종전 규정: "
+                       "소각 목적이면 '주식소각'으로, 그 밖의 매매이면 주식 양도로 판단"]}
+    if not isinstance(on_market, bool):
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["on_market 필요(true 또는 false) — 증권시장·다자간매매체결회사를 통한 취득은 의제배당으로 보지 않음(법인세법 제16조제1항제1호의2 단서, 소득세법 제17조제2항제1호의2가목)"],
+                "필요 입력": ["on_market — true(증권시장·다자간매매체결회사) | false(장외에서 직접 취득)"]}
+    return None
+
+
+def _treasury_on_market_result(shareholder_type: str) -> dict:
+    corp = shareholder_type == "법인"
+    return _ok({"의제배당금액": 0},
+               "법인세법 제16조제1항제1호의2 단서" if corp else "소득세법 제17조제2항제1호의2가목",
+               판단=[{"항목": "의제배당", "결론": "증권시장 또는 다자간매매체결회사를 통한 자기주식 취득 — 배당으로 보지 않음. 주식 양도로 " + ("처분손익을 계산" if corp else "양도소득을 판단"),
+                    "근거": "법인세법 제16조제1항제1호의2 단서" if corp else "소득세법 제17조제2항제1호의2가목"}],
+               주의=["불특정 다수인 간의 거래로 볼 수 없어 대통령령으로 정하는 거래로 취득한 경우는 의제배당 — 그 범위를 정하는 시행령은 대조일(2026-12-24) 현재 공포 전"])
 
 
 def _capital_reduction_필요입력(has_taxable_bonus: bool, short_term_event: bool, problems: list[str], event: str, has_missing_unit_cost: bool) -> list[str]:
@@ -12395,6 +12451,7 @@ def individual_donation_expense(year: YEAR_TO_2027,
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027(_FOREIGN_SUB_DIVIDEND_2027)
 def foreign_subsidiary_dividend(
     received_on: Annotated[str, Field(description="배당 받은 날(YYYY-MM-DD, 필수)")],
     ownership_ratio: Annotated[float, Field(description="내국법인의 외국자회사 지분율(소수, 0 초과 1 이하, 필수)")],
@@ -12410,6 +12467,7 @@ def foreign_subsidiary_dividend(
     borrowing_interest: Annotated[int | None, Field(description="그 사업연도에 지급한 차입금 이자(원, 선택 — 2026년 수령분 100% 특례의 차감 계산용, 조세특례제한법 제23조의2제3항)")] = None,
     subsidiary_book_value_daily_sum: Annotated[int | None, Field(description="외국자회사 주식 등 장부가액의 일별 잔액 합계액(원, borrowing_interest를 넣으면 필수, 시행령 제20조제2항 B)")] = None,
     total_assets_daily_sum: Annotated[int | None, Field(description="재무상태표상 자산총액의 일별 잔액 합계액(원, borrowing_interest를 넣으면 필수, 시행령 제20조제2항 C)")] = None,
+    in_kind_restructuring: Annotated[bool, Field(description="2027.1.1. 이후 받는 분만: 법인세법 제18조의4제5항 세 요건을 모두 충족하면 true(100% 익금불산입) — 100% 외국자회사가 100% 외국손자회사 주식 전부를 현물배당, 두 회사가 같은 조세조약 상대국에서 배당기준일 현재 각각 5년 이상 계속 사업, 그 나라가 그 사업구조 변경에 법인세를 과세하지 않거나 이연")] = False,
 ) -> dict:
     """Foreign subsidiary dividends received: 95% participation exemption vs foreign tax credit (외국자회사 수입배당금).
     외국자회사 수입배당금: 익금불산입(법인세법 제18조의4, 2023.1.1. 시행, 지분 10%·해외자원개발 5% 이상 외국자회사 배당의 95% 익금불산입 — 2026.1.1.~2026.12.31. 수령분은 조세특례제한법 제23조의2로 100%) vs 외국납부세액공제(제57조) 판정·계산.
@@ -12441,13 +12499,14 @@ def foreign_subsidiary_dividend(
         "borrowing_interest": borrowing_interest,
         "subsidiary_book_value_daily_sum": subsidiary_book_value_daily_sum,
         "total_assets_daily_sum": total_assets_daily_sum,
+        "in_kind_restructuring": in_kind_restructuring,
     })
     if "error" in r:
         return r
     res = r["결과"]
     세무조정 = [a for a in (
         _adj("외국자회사 수입배당금", "익금불산입", res.get("익금불산입액") or 0, "기타",
-             "조세특례제한법 제23조의2·법인세법 제18조의4①" if "제23조의2" in r["근거"] else "법인세법 제18조의4①"),
+             "조세특례제한법 제23조의2·법인세법 제18조의4①" if "제23조의2" in r["근거"] else "법인세법 제18조의4" + ("⑤" if in_kind_restructuring and res.get("제도") == "익금불산입" else "①")),
         _adj("외국자회사 배당 관련 외국법인세액", "손금불산입", res.get("외국세_손금불산입") or 0, "기타사외유출", "법인세법 제21조1호"),
         _adj("간접외국납부세액 익금산입(Gross-up)", "익금산입", res.get("Gross_up_익금산입") or 0, "기타사외유출", "법인세법 제15조②2호·제57조④")) if a["금액"]]
     return _ok(res, r["근거"], 판단=r.get("판단", []), 세무조정=세무조정, 서식=r.get("서식", ""),

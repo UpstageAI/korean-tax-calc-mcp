@@ -4072,6 +4072,9 @@ def foreign_subsidiary_dividend(args: dict):
     assets_days = args.get("total_assets_daily_sum", None)
 
     # ── 입력 검증 ──────────────────────────────────────────────────────
+    in_kind = args.get("in_kind_restructuring", False)
+    if not isinstance(in_kind, bool):
+        return {"error": "입력 오류: in_kind_restructuring — true 또는 false로 넣으세요"}
     if not isinstance(cfc_no_retained, bool):
         return {"error": "입력 오류: cfc_no_retained_earnings — true 또는 false로 넣으세요"}
     for _k, _v in (("borrowing_interest", borrowing_interest), ("subsidiary_book_value_daily_sum", sub_book_days),
@@ -4113,6 +4116,13 @@ def foreign_subsidiary_dividend(args: dict):
     # 자회사 법인세액·소득금액은 선택 입력 — 둘 다 넣었을 때만 대소를 본다(안 넣으면 간접외국납부세액 없이 계산)
     if _tax_in is not None and _inc_in is not None and subsidiary_income <= subsidiary_tax:
         return {"error": "입력 오류: subsidiary_income(≤ subsidiary_tax) — 간접외국납부세액 계산 불가 (소득 ≤ 법인세)"}
+
+    if in_kind and ymd < 20270101:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": [f"in_kind_restructuring — 법인세법 제18조의4제5항(현물배당 100% 익금불산입)은 2027.1.1. 이후 받는 수입배당금액부터(법률 제22148호 부칙 제4조). received_on={received_on}"]}
+    if in_kind and ownership != 1:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": [f"in_kind_restructuring — 내국법인이 발행주식총수를 전부 소유한 외국자회사여야 함(제18조의4제5항제1호). ownership_ratio={ownership}"]}
 
     # ── 지분율 요건 ─────────────────────────────────────────────────────
     자원지분 = 0.05 if resource_dev else 0.10
@@ -4189,13 +4199,17 @@ def foreign_subsidiary_dividend(args: dict):
         서식 = "외국자회사 수입배당금액 명세서(제18조의4제5항)"
     elif 요건충족:
         제도 = "익금불산입"
-        익금불산입액 = int(dividend * 95 // 100)          # trunc(dividend × 95/100), 원 미만 절사
+        익금불산입액 = dividend if in_kind else int(dividend * 95 // 100)          # trunc(dividend × 95/100), 원 미만 절사
         익금산입액 = dividend - 익금불산입액
         직접외국납부세액 = 0
         간접외국납부세액 = 0
         공제대상_외국법인세액 = 0
         grossup = 0
         외국세_손금불산입 = foreign_withholding
+        if in_kind:
+            판단.append({"항목": "현물배당 100% 익금불산입", "결론": "외국손자회사 주식 전부의 현물배당으로 제5항 세 요건을 모두 충족한다고 입력됨 → 95% 대신 100% 익금불산입. 요건 충족 여부는 판단하지 않음",
+                         "근거": "법인세법 제18조의4제5항, 법률 제22148호 부칙 제4조"})
+            주의.append("과세표준 신고 때 제5항 각 호의 사실을 증명하는 서류를 명세서와 함께 제출(법인세법 제18조의4제6항제2호)")
         판단.append({"항목": "제도 적용", "결론": "제18조의4 제1항 익금불산입 적용 — 제57조제7항에 따라 외국납부세액공제 불가",
                      "근거": "법인세법 제18조의4제1항·제57조제7항"})
         근거 = "법인세법 제18조의4(수입배당금 익금불산입)·제57조제7항(익금불산입 배당은 외국납부세액공제 배제)·제21조제1호(외국납부 세액은 손금불산입)"
