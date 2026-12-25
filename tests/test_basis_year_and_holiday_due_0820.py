@@ -102,3 +102,55 @@ def test_overseas_subsidiary_due_rolls_over_sunday():
     assert any("제5조제1항" in x for x in r["판단"])
     r = O.statement(2024, "법인", "2024-12-31", ownership_direct=0.6, equity_investment=500_000_000)
     assert r["결과"]["제출기한"] == "2025-06-30" == r["결과"]["제출기한(이월 전)"]
+
+
+# ── 검증을 거치는 실제 호출 경로(mcp.call_tool) — 서명·대조 기록·표 밖 연도 ─────────────
+
+from tests._helpers import call_raw, dumps  # noqa: E402
+
+
+def test_year_can_be_omitted_or_null_through_mcp():
+    for tool, args, key in [
+        ("retirement_income_tax", {"income": 100_000_000, "years_of_service": 10}, "적용 연도(퇴직한 해)"),
+        ("retirement_income_tax", {"income": 100_000_000, "years_of_service": 10, "retire_year": None}, "적용 연도(퇴직한 해)"),
+        ("withholding_tax", {"kind": "사업", "amount": 1_000_000, "year": None}, "적용 연도"),
+        ("daily_worker_withholding", {"daily_wage": 200_000, "year": None}, "적용 연도(지급연도)"),
+    ]:
+        r = call_raw(tool, args)
+        assert "error" not in r and r[key] == THIS, (tool, r)
+
+
+def test_daily_worker_2027_from_work_date_keeps_law_check_record():
+    by_date = call_raw("daily_worker_withholding", {"daily_wage": 200_000, "work_date": "2027-03-02"})
+    by_year = call_raw("daily_worker_withholding", {"daily_wage": 200_000, "year": 2027})
+    assert by_date["적용 연도(지급연도)"] == 2027 and by_date["결과"] == by_year["결과"]
+    assert by_date["대조"] == by_year["대조"]            # 연도를 날짜로 정해도 2027년 대조 기록이 붙는다
+    bad = call_raw("daily_worker_withholding", {"daily_wage": 200_000, "work_date": "2027-13-40"})
+    assert "error" in bad
+
+
+def test_explicit_year_gives_same_amounts_and_no_guess_note():
+    a = call_raw("vat_simplified_taxpayer", {"supply_incl_vat": 78_000_000, "value_added_rate": 0.15, "year": 2026})
+    assert a["적용 연도(과세기간)"] == 2026 and "넣지 않아" not in dumps(a.get("주의", ""))
+    b = call_raw("thin_capitalization", {"equity": 1_000_000_000, "borrowings": 3_000_000_000, "total_interest": 150_000_000, "year": 2025})
+    assert b["적용 연도(사업연도)"] == 2025 and "넣지 않아" not in dumps(b.get("주의", ""))
+
+
+def test_year_or_today_asks_when_today_is_past_supported_range(monkeypatch):
+    class Later(date):
+        @classmethod
+        def today(cls):
+            return date(2028, 2, 1)
+    monkeypatch.setattr(S, "date", Later)
+    with pytest.raises(ValueError):
+        S._year_or_today(None, "year", "지급연도")
+    assert S._year_or_today(2027, "year", "지급연도") == (2027, None)
+
+
+def test_due_dates_outside_holiday_table_say_so():
+    r = call_raw("overseas_subsidiary_statement", {"year": 2027, "ownership_direct": 0.1, "equity_investment": 100_000_000})
+    assert "error" not in r and "내장 공휴일표" in dumps(r)        # 제출기한 2028-06-30은 표 밖
+    r = call_raw("overseas_account_reporting", {"year": 2027, "month_end_totals_krw": [600_000_000] * 12})
+    assert "error" not in r and "내장 공휴일표" in dumps(r)
+    r = call_raw("stock_capital_gains_tax", {"transfer_date": "2027-08-20", "market": "코스피", "major_shareholder": True, "sme": False, "transfer_price": 1_000_000_000, "acquisition_price": 400_000_000, "acquisition_date": "2020-01-01"})
+    assert "error" not in r and "내장 공휴일표" in dumps(r)        # 예정신고기한 2028-02-29

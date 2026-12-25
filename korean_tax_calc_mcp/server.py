@@ -369,6 +369,8 @@ def _open_2027(articles=None, decree=None, rule=None, records=None, year_of=None
                 year = year_of(bound.arguments) if year_of else bound.arguments.get("year")
             except (TypeError, ValueError):
                 year = kwargs.get("year")
+            if year is None and isinstance(r, dict):     # 연도를 안 넣어 지급일·오늘로 정한 도구 — 결과에 적힌 적용 연도로 본다
+                year = next((v for k, v in r.items() if k.startswith("적용 연도")), None)
             if year == 2027 and isinstance(r, dict) and "error" not in r:
                 if records is not None:
                     rec = list(records) + [_V27.LIMIT]
@@ -2672,7 +2674,7 @@ def nonresident_inheritance_gift(
 @_guard
 def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득금액(퇴직급여, 비과세 제외, 원)")],
                           years_of_service: Annotated[int, Field(description="근속연수(1~60년)")],
-                          retire_year: Annotated[int, Field(description="퇴직한 해(2016~2027). 2016~2019년 퇴직은 종전 규정 세액과 개정규정 세액을 퇴직연도별 비율로 더함(법률 제12852호 부칙 제25조). 근속연수공제표(2023 개정)·기본세율표가 이 해 기준. 생략하면 오늘이 속하는 해로 보고 결과의 '적용 연도'·'주의'에 알림 — 2022년 이전 퇴직은 근속연수공제표가 달라 꼭 넣는다", ge=2016, le=2027)] = None,
+                          retire_year: Annotated[int | None, Field(description="퇴직한 해(2016~2027). 2016~2019년 퇴직은 종전 규정 세액과 개정규정 세액을 퇴직연도별 비율로 더함(법률 제12852호 부칙 제25조). 근속연수공제표(2023 개정)·기본세율표가 이 해 기준. 생략하면 오늘이 속하는 해로 보고 결과의 '적용 연도'·'주의'에 알림 — 2022년 이전 퇴직은 근속연수공제표가 달라 꼭 넣는다", ge=2016, le=2027)] = None,
                           years_before_2013: Annotated[int, Field(description="2012.12.31. 이전 근속연수(년, 1년 미만은 1년으로 올림) — 2016~2019년 퇴직의 종전 규정 세액에서만 씀(법률 제11611호 부칙 제22조제2항). 2013.1.1. 이후 입사면 0", ge=0, le=60)] = 0) -> dict:
     """Retirement income tax on severance pay with service-year deduction (퇴직소득세).
     퇴직소득세(근속연수공제·환산급여 방식). 언제: 퇴직금(퇴직급여)을 지급할 때 퇴직소득세를 계산한다.
