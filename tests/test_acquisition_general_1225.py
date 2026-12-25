@@ -1,0 +1,81 @@
+"""부동산 취득세(일반)와 과점주주 간주취득 — 조문에서 손으로 계산한 금액과 대조."""
+from tests._helpers import call_raw, dumps
+
+
+def acq(**a): return call_raw("acquisition_tax", a)
+def deemed(**a): return call_raw("deemed_acquisition_majority_shareholder", a)
+def amounts(r): return tuple(r["결과"][k] for k in ("취득세", "지방교육세", "농어촌특별세", "합계"))
+
+
+def test_purchase_of_non_farmland_and_farmland():
+    # 지방세법 제11조①7호나목 4%: 10억 × 4% = 4,000만. 지방교육세 (4%−2%)×20% = 0.4% → 400만(제151조①1호). 농특세 2%×10% = 0.2% → 200만(농특세법 제5조①6호)
+    r = acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1_000_000_000, acquired_on="2026-03-10")
+    assert amounts(r) == (40_000_000, 4_000_000, 2_000_000, 46_000_000)
+    # 취득일부터 60일: 3.10. + 60일 = 5.9.(토) → 5.11.(월) (지방세법 제20조①, 지방세기본법 제24조①)
+    assert (r["결과"]["기한(이월 전)"], r["결과"]["신고·납부기한"], r["결과"]["납세의무 성립일"]) == ("2026-05-09", "2026-05-11", "2026-03-10")
+    # 7호가목 농지 3%: 2억 × 3% = 600만, 지방교육세 2억 × 1% × 20% = 40만, 농특세 2억 × 0.2% = 40만
+    r = acq(cause="매매·교환", asset="농지", tax_base=200_000_000, acquired_on="2026-10-26")
+    assert amounts(r) == (6_000_000, 400_000, 400_000, 6_800_000)
+    assert (r["결과"]["기한(이월 전)"], r["결과"]["신고·납부기한"]) == ("2026-12-25", "2026-12-28")     # 12.25.(금) 성탄절 → 12.28.(월)
+
+
+def test_inheritance_gift_and_original_acquisition():
+    # 1호나목 상속 2.8%: 5억 → 1,400만, 지방교육세 5억 × 0.8% × 20% = 80만, 농특세 100만. 기한: 상속개시일이 속하는 달의 말일(1.31.)부터 6개월 → 7.31.
+    r = acq(cause="상속", asset="농지 외 부동산", tax_base=500_000_000, acquired_on="2026-01-15")
+    assert amounts(r) == (14_000_000, 800_000, 1_000_000, 15_800_000) and r["결과"]["신고·납부기한"] == "2026-07-31"
+    assert acq(cause="상속", asset="농지 외 부동산", tax_base=500_000_000, acquired_on="2026-01-15", heir_abroad=True)["결과"]["기한(이월 전)"] == "2026-10-31"
+    # 1호가목 상속 농지 2.3%: 1억 → 230만, 지방교육세 1억 × 0.3% × 20% = 6만, 농특세 20만
+    assert amounts(acq(cause="상속", asset="농지", tax_base=100_000_000, acquired_on="2026-01-15")) == (2_300_000, 60_000, 200_000, 2_560_000)
+    # 2호 증여 3.5%: 3억 → 1,050만, 지방교육세 3억 × 1.5% × 20% = 90만, 농특세 60만. 기한: 취득일이 속하는 달의 말일(5.31.)부터 3개월 → 8.31.
+    r = acq(cause="증여", asset="주택", tax_base=300_000_000, acquired_on="2026-05-20")
+    assert amounts(r) == (10_500_000, 900_000, 600_000, 12_000_000) and r["결과"]["신고·납부기한"] == "2026-08-31"
+    # 2호 단서 비영리사업자 2.8%
+    assert amounts(acq(cause="증여", asset="농지 외 부동산", tax_base=300_000_000, acquired_on="2026-05-20", nonprofit=True))[:2] == (8_400_000, 480_000)
+    # 3호 원시취득 2.8%: 8억 → 2,240만, 128만, 160만
+    assert amounts(acq(cause="원시취득", asset="농지 외 부동산", tax_base=800_000_000, acquired_on="2026-08-03")) == (22_400_000, 1_280_000, 1_600_000, 25_280_000)
+
+
+def test_one_house_inheritance_special_rate_and_exemptions():
+    # 제15조①2호가목: 2.8% − 2% = 0.8% → 4억 × 0.8% = 320만. 지방교육세는 표준세율 기준 4억 × 0.8% × 20% = 64만. 농특세는 비과세(농특세법 제4조10호의4)
+    r = acq(cause="상속", asset="주택", tax_base=400_000_000, acquired_on="2026-02-10", one_house_inheritance=True)
+    assert amounts(r) == (3_200_000, 640_000, 0, 3_840_000) and "제4조제10호의4" in dumps(r["판단"])
+    # 면세점: 취득가액 50만원 이하(제17조①)
+    r = acq(cause="매매·교환", asset="농지 외 부동산", tax_base=500_000, acquired_on="2026-03-10")
+    assert amounts(r) == (0, 0, 0, 0) and "제17조" in dumps(r["판단"])
+    assert amounts(acq(cause="매매·교환", asset="농지 외 부동산", tax_base=500_010, acquired_on="2026-03-10"))[0] == 20_000
+    # 등기 접수일이 기한보다 빠르면 그 날까지(제20조④)
+    assert acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1_000_000_000, acquired_on="2026-03-10", registered_on="2026-03-20")["결과"]["신고·납부기한"] == "2026-03-20"
+
+
+def test_scope_and_notices():
+    r = acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1_000_000_000, acquired_on="2026-03-10")
+    assert "제13조" in dumps(r["주의"]) and "조문 MCP" in dumps(r["주의"])
+    assert "calc_acquisition_house" in acq(cause="매매·교환", asset="주택", tax_base=500_000_000, acquired_on="2026-03-10")["error"]
+    assert "error" in acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1_000_000_000, acquired_on="2022-12-31")
+    assert "error" in acq(cause="상속", asset="농지", tax_base=1, acquired_on="2026-03-10", nonprofit=True)
+
+
+def test_deemed_acquisition_of_majority_shareholder():
+    # 최초(시행령 제11조①): 60% 전부. 과세표준 50억 × 60% = 30억(제10조의6④), 취득세 2%(제15조②3호) = 6,000만, 농특세 = 취득세 × 10% = 600만(농특세법 제5조⑤), 지방교육세 없음(제151조①1호 괄호)
+    r = deemed(case="최초", ratio_after=0.6, property_total=5_000_000_000, acquired_on="2026-03-10")
+    assert (r["결과"]["과세표준"],) + amounts(r) == (3_000_000_000, 60_000_000, 0, 6_000_000, 66_000_000) and r["결과"]["신고·납부기한"] == "2026-05-11"
+    # 지분 증가(시행령 제11조②): 60% → 70%는 증가분 10%만
+    r = deemed(case="지분 증가", ratio_after=0.7, ratio_before_max=0.6, property_total=5_000_000_000, acquired_on="2026-03-10")
+    assert (r["결과"]["과세표준"],) + amounts(r) == (500_000_000, 10_000_000, 0, 1_000_000, 11_000_000)
+    # 이전 최고비율(70%)보다 늘지 않으면 부과하지 않음(같은 항 단서)
+    r = deemed(case="지분 증가", ratio_after=0.65, ratio_before_max=0.7, property_total=5_000_000_000, acquired_on="2026-03-10")
+    assert amounts(r) == (0, 0, 0, 0) and "부과하지 않음" in dumps(r["판단"])
+    # 다시 과점주주(시행령 제11조③): 이전에 과점주주가 된 당시 55% → 다시 62%면 7%만
+    r = deemed(case="다시 과점주주", ratio_after=0.62, ratio_before_max=0.55, property_total=5_000_000_000, acquired_on="2026-03-10")
+    assert r["결과"]["과세표준"] == 350_000_000 and r["결과"]["취득세"] == 7_000_000
+    # 법인설립 때 취득은 취득으로 보지 않음(법 제7조⑤ 괄호)
+    assert amounts(deemed(case="최초", ratio_after=1.0, property_total=5_000_000_000, acquired_on="2026-03-10", at_incorporation=True)) == (0, 0, 0, 0)
+    assert "error" in deemed(case="최초", ratio_after=0.5, property_total=1, acquired_on="2026-03-10")
+    assert "error" in deemed(case="지분 증가", ratio_after=0.7, ratio_before_max=0.4, property_total=1, acquired_on="2026-03-10")
+
+
+def test_find_tool_routes_to_new_tools():
+    from tests._helpers import call
+    assert call("find_tool", {"query": "상가 매매 취득세"})["결과"]["후보"][0]["도구"] == "acquisition_tax"
+    assert call("find_tool", {"query": "과점주주 간주취득세"})["결과"]["후보"][0]["도구"] == "deemed_acquisition_majority_shareholder"
+    assert call("find_tool", {"query": "중고차 취득세"})["결과"]["후보"][0]["도구"] == "vehicle_acquisition_tax"

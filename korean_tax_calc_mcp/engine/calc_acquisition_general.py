@@ -1,0 +1,183 @@
+"""부동산 취득세(일반) — 취득 원인별 표준세율과 지방교육세·농어촌특별세, 신고기한. 과점주주 간주취득.
+
+근거: 지방세법 제10조~제10조의6(과세표준), 제11조(세율), 제15조(세율의 특례), 제17조(면세점), 제20조(신고·납부),
+제151조제1항제1호(지방교육세), 농어촌특별세법 제4조·제5조, 지방세기본법 제24조(기한의 특례)·제34조(성립).
+요건 판단(중과·감면·1가구 1주택·과점주주 해당 여부)은 하지 않는다 — 조문 MCP(korean-tax-mcp)에서 확인한 값을 받는다.
+중과(제13조·제13조의2·제13조의3), 조례 가감(제14조), 감면(지방세특례제한법)은 반영하지 않고 알린다.
+"""
+from datetime import date, timedelta
+from fractions import Fraction
+
+from . import calc_deadline as DL
+from .inputs import need
+
+CAUSES = ("매매·교환", "상속", "증여", "원시취득", "합병·분할")
+ASSETS = ("농지", "농지 외 부동산", "주택")
+
+# 표준세율(만분율) — 적용 구간의 첫날. 지방세법 제11조제1항(2026-07-01 시행본 대조): 상속 농지 23/1000·그 밖 28/1000,
+# 그 밖의 무상취득 35/1000(비영리사업자 28/1000), 원시취득 28/1000, 그 밖의 원인 농지 30/1000·그 밖 40/1000.
+# 2023.1.1.은 과세표준 체계(제10조의2~제10조의6, 2021.12.28. 개정)가 시행된 날 — 그 전 취득분은 과세표준 규정이 달라 받지 않는다.
+_RATES = {
+    date(2023, 1, 1): {"상속_농지": 230, "상속": 280, "증여": 350, "증여_비영리": 280, "원시취득": 280, "유상_농지": 300, "유상": 400,
+                       "중과기준": 200, "농특_기준": 200, "면세점": 500_000},
+}
+_FIRST, _LAST = min(_RATES), date(2027, 12, 31)
+
+
+def _won(x: Fraction) -> int:
+    return int(x // 10 * 10)          # 10원 미만 버림(국고금 관리법 제47조)
+
+
+def _due(raw: date, 주의: list) -> dict:
+    r = DL.roll(raw)
+    out = {"신고·납부기한": r["날짜"].isoformat(), "기한(이월 전)": raw.isoformat()}
+    if r["날짜"] != raw:
+        out["기한 이월"] = f"{DL.fmt(raw)}이 토·일·공휴일·대체공휴일·노동절이라 그 다음 날(지방세기본법 제24조제1항)"
+    if r["표_밖_연도"]:
+        주의.append(DL.outside_note(r["표_밖_연도"]))
+    return out
+
+
+def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, nonprofit: bool = False,
+                    one_house_inheritance: bool = False, rural_exempt: bool = False, heir_abroad: bool = False,
+                    registered_on: date | None = None) -> dict:
+    need(cause in CAUSES, f"cause는 {' | '.join(CAUSES)}")
+    need(asset in ASSETS, f"asset은 {' | '.join(ASSETS)}")
+    need(type(tax_base) is int and tax_base >= 0, "tax_base(과세표준, 원)는 0 이상의 정수")
+    need(_FIRST <= acquired_on <= _LAST, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()} 취득분만 지원(그 전은 과세표준 규정이 다름)")
+    need(not (asset == "주택" and cause == "매매·교환"), "주택의 유상취득은 가액별 세율(1~3%)과 다주택·법인 중과가 걸림 — 개인의 주택 매매는 calc_acquisition_house, "
+         "법인의 주택 취득(지방세법 제13조의2)은 조문 MCP에서 요건을 확인")
+    need(not nonprofit or cause == "증여", "nonprofit(비영리사업자)은 cause='증여'일 때만(지방세법 제11조제1항제2호 단서)")
+    need(not one_house_inheritance or (cause == "상속" and asset == "주택"), "one_house_inheritance(1가구 1주택 상속)는 cause='상속', asset='주택'일 때만(지방세법 제15조제1항제2호가목)")
+    need(not heir_abroad or cause == "상속", "heir_abroad(외국에 주소를 둔 상속인)는 cause='상속'일 때만")
+    need(registered_on is None or registered_on >= acquired_on, "registered_on(등기·등록 신청서 접수일)이 취득일보다 앞섬")
+    R = _RATES[max(d for d in _RATES if d <= acquired_on)]
+    농지 = asset == "농지"
+    판단, 주의 = [], []
+
+    if cause == "상속":
+        rate, 조 = (R["상속_농지"], "제11조제1항제1호가목") if 농지 else (R["상속"], "제11조제1항제1호나목")
+        기준 = "시가표준액(지방세법 제10조의2제2항제1호)"
+    elif cause == "증여":
+        rate, 조 = (R["증여_비영리"], "제11조제1항제2호 단서") if nonprofit else (R["증여"], "제11조제1항제2호")
+        기준 = "시가인정액(매매사례가액·감정가액·공매가액 등) — 대통령령으로 정하는 가액 이하면 시가인정액과 시가표준액 중 납세자가 정하는 가액, 시가인정액을 산정하기 어려우면 시가표준액(지방세법 제10조의2)"
+    elif cause == "원시취득":
+        rate, 조 = R["원시취득"], "제11조제1항제3호"
+        기준 = "사실상취득가격 — 법인이 아닌 자가 건축물을 건축해 사실상취득가격을 확인할 수 없으면 시가표준액(지방세법 제10조의4)"
+    else:
+        rate, 조 = (R["유상_농지"], "제11조제1항제7호가목") if 농지 else (R["유상"], "제11조제1항제7호나목")
+        기준 = ("사실상취득가격 — 취득하려고 거래 상대방이나 제3자에게 지급했거나 지급할 일체의 비용(지방세법 제10조의3)" if cause == "매매·교환"
+              else "법인의 합병·분할에 따른 취득은 제11조제1항제7호 세율(같은 조 제5항) — 과세표준은 지방세법 제10조의5")
+    표준 = rate
+    특례 = one_house_inheritance
+    if 특례:                                    # 제15조제1항: 제11조 세율에서 중과기준세율을 뺀 세율
+        rate -= R["중과기준"]
+        판단.append({"항목": "세율의 특례", "결론": f"1가구 1주택 상속 — 표준세율 {표준 / 100:g}%에서 중과기준세율 {R['중과기준'] / 100:g}%를 뺀 {rate / 100:g}%",
+                     "근거": "지방세법 제15조제1항제2호가목"})
+    면세 = tax_base <= R["면세점"]
+    if 면세:
+        판단.append({"항목": "면세점", "결론": f"취득가액 {tax_base:,}원이 50만원 이하 — 취득세를 부과하지 않음(1년 안에 인접한 토지·건축물을 취득하면 합쳐서 봄)", "근거": "지방세법 제17조"})
+    b = Fraction(tax_base)
+    취득세 = Fraction(0) if 면세 else b * rate / 10_000
+    # 지방교육세: 과세표준 × (제11조제1항제1호~제7호 세율 − 2%) × 20% (제151조제1항제1호)
+    교육 = Fraction(0) if 면세 else b * (표준 - R["중과기준"]) / 10_000 / 5
+    # 농어촌특별세: 표준세율을 2%로 적용해 산출한 취득세액의 10% (농어촌특별세법 제5조제1항제6호). 제15조제1항제1호~제3호 취득은 비과세(제4조제10호의4)
+    농특_비과세 = 면세 or 특례 or rural_exempt
+    농특 = Fraction(0) if 농특_비과세 else b * R["농특_기준"] / 10_000 / 10
+    if 특례:
+        판단.append({"항목": "농어촌특별세", "결론": "지방세법 제15조제1항제1호~제3호에 따른 취득세에는 부과하지 않음", "근거": "농어촌특별세법 제4조제10호의4"})
+    elif rural_exempt:
+        판단.append({"항목": "농어촌특별세", "결론": "비과세 대상이라고 넣은 대로 0원 — 서민주택·농가주택(제4조제11호), 자경농민의 감면 대상 농지(제4조제10호) 등 해당 여부는 조문 MCP에서 확인",
+                     "근거": "농어촌특별세법 제4조"})
+    세 = {"취득세": _won(취득세), "지방교육세": _won(교육), "농어촌특별세": _won(농특)}
+
+    if cause == "상속":
+        raw = DL.month_end_plus(acquired_on, 9 if heir_abroad else 6)
+        기한설명 = f"상속개시일이 속하는 달의 말일부터 {'9개월(외국에 주소를 둔 상속인이 있는 경우)' if heir_abroad else '6개월'}"
+    elif cause == "증여":
+        raw = DL.month_end_plus(acquired_on, 3)
+        기한설명 = "취득일이 속하는 달의 말일부터 3개월(상속 외의 무상취득)"
+    else:
+        raw = acquired_on + timedelta(days=60)
+        기한설명 = "취득한 날부터 60일"
+    기한 = _due(raw, 주의)
+    기한["계산"] = 기한설명
+    if registered_on is not None and registered_on < date.fromisoformat(기한["신고·납부기한"]):
+        기한["신고·납부기한"] = registered_on.isoformat()
+        기한["계산"] += " — 그 전에 등기·등록하므로 신청서를 접수하는 날까지(지방세법 제20조제4항)"
+    else:
+        주의.append("신고·납부기한 전에 등기·등록하려면 신청서를 접수하는 날까지 신고·납부해야 함(지방세법 제20조제4항) — 그 날을 registered_on으로 넣으면 기한에 반영")
+
+    주의.insert(0, "표준세율로 계산함 — 과밀억제권역·대도시 법인 중과와 사치성 재산(지방세법 제13조), 법인·다주택의 주택 취득과 시가표준액 3억원 이상 주택 증여(제13조의2), "
+                   "조례에 따른 세율 가감(제14조), 지방세특례제한법 감면은 반영하지 않음. 해당 여부는 조문 MCP(korean-tax-mcp)에서 확인")
+    if cause == "증여":
+        주의.append("증여자의 채무를 인수하는 부담부 증여는 채무액 부분을 유상취득(cause='매매·교환')으로, 나머지를 증여로 나눠 각각 계산(지방세법 제10조의2제6항)")
+    if cause == "상속" and 농지:
+        주의.append("지방세특례제한법 제6조제1항 감면 대상 농지의 상속은 세율의 특례(지방세법 제15조제1항제2호나목) 대상 — 이 도구는 계산하지 않음")
+    if cause == "원시취득":
+        주의.append("건축(신축·재축 제외)·개수로 건축물 면적이 늘면 그 늘어난 부분만 원시취득으로 봄(지방세법 제11조제3항). 취득일은 사용승인서를 내주는 날과 사실상 사용일 중 빠른 날 등 — 조문 MCP에서 확인")
+    if acquired_on > date.today():
+        주의.append("취득일이 오늘 뒤 — 오늘 시행 중인 세율로 계산했고 그 사이 개정은 반영돼 있지 않음")
+    return {
+        "결과": {"과세표준": tax_base, "세율": {"취득세": f"{rate / 100:g}%", "표준세율": f"{표준 / 100:g}%"}, **세, "합계": sum(세.values()),
+                 "납세의무 성립일": acquired_on.isoformat(), **기한},
+        "판단": [{"항목": "표준세율", "결론": f"{cause} · {asset} — {표준 / 100:g}%", "근거": "지방세법 " + 조},
+                 {"항목": "과세표준에 넣을 가액", "결론": 기준, "근거": "지방세법 제10조~제10조의5"}] + 판단,
+        "계산": {"취득세": f"{tax_base:,} × {rate / 100:g}%", "지방교육세": f"{tax_base:,} × ({표준 / 100:g}% − 2%) × 20%",
+                 "농어촌특별세": "부과하지 않음" if 농특_비과세 else f"{tax_base:,} × 2% × 10%"},
+        "주의": 주의,
+        "근거": "지방세법 제11조·제15조·제17조·제20조·제151조제1항제1호, 농어촌특별세법 제4조·제5조제1항제6호, 지방세기본법 제24조·제34조제1항제1호",
+    }
+
+
+MAJORITY_CASES = ("최초", "지분 증가", "다시 과점주주")
+
+
+def deemed_acquisition(case: str, ratio_after: float, property_total: int, acquired_on: date, ratio_before_max: float = 0.0,
+                       at_incorporation: bool = False) -> dict:
+    """과점주주 간주취득(지방세법 제7조제5항, 시행령 제11조) — 취득으로 보는 지분과 취득세·농어촌특별세."""
+    need(case in MAJORITY_CASES, f"case는 {' | '.join(MAJORITY_CASES)}")
+    need(0.5 < ratio_after <= 1, f"ratio_after={ratio_after} — 과점주주는 주식·출자 비율이 50%를 넘어야 함(0.5 초과 1 이하의 소수, 지방세기본법 제46조제2호)")
+    need(0 <= ratio_before_max <= 1, "ratio_before_max는 0~1의 소수")
+    need(type(property_total) is int and property_total >= 0, "property_total(법인 장부상 부동산등 총가액, 원)은 0 이상의 정수")
+    need(_FIRST <= acquired_on <= _LAST, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원")
+    need(case == "최초" or ratio_before_max > 0, f"case='{case}'는 ratio_before_max(이전 비율)가 필요")
+    need(case != "지분 증가" or ratio_before_max > 0.5, "case='지분 증가'는 이미 과점주주였던 경우 — ratio_before_max(이전 최고비율)가 50%를 넘어야 함")
+    need(not at_incorporation or case == "최초", "at_incorporation(법인설립 때 취득)은 case='최초'일 때만")
+    R = _RATES[max(d for d in _RATES if d <= acquired_on)]
+    after, before = Fraction(str(ratio_after)), Fraction(str(ratio_before_max))
+    판단, 주의 = [], []
+    if at_incorporation:
+        간주 = Fraction(0)
+        판단.append({"항목": "취득으로 보는 지분", "결론": "법인설립 시에 발행하는 주식·지분을 취득해 과점주주가 된 경우는 취득으로 보지 않음", "근거": "지방세법 제7조제5항 괄호"})
+    elif case == "최초":
+        간주 = after
+        판단.append({"항목": "취득으로 보는 지분", "결론": f"최초로 과점주주가 된 날 현재 가진 주식등 전부 — {float(after):.2%}", "근거": "지방세법 시행령 제11조제1항"})
+    elif case == "지분 증가":
+        간주 = max(after - before, Fraction(0))
+        판단.append({"항목": "취득으로 보는 지분", "결론": (f"늘어난 비율 {float(간주):.2%}(이전 최고비율 {float(before):.2%} → {float(after):.2%})" if 간주
+                     else f"늘어난 뒤 비율 {float(after):.2%}가 이전 최고비율 {float(before):.2%}보다 높지 않아 취득세를 부과하지 않음"), "근거": "지방세법 시행령 제11조제2항"})
+    else:
+        간주 = max(after - before, Fraction(0))
+        판단.append({"항목": "취득으로 보는 지분", "결론": (f"다시 과점주주가 된 당시 비율 {float(after):.2%}가 그 이전에 과점주주가 된 당시 비율 {float(before):.2%}보다 늘어난 부분 {float(간주):.2%}" if 간주
+                     else f"다시 과점주주가 된 당시 비율 {float(after):.2%}가 그 이전에 과점주주가 된 당시 비율 {float(before):.2%}보다 늘지 않아 취득세를 부과하지 않음"),
+                     "근거": "지방세법 시행령 제11조제3항"})
+    과표 = Fraction(property_total) * 간주
+    면세 = 과표 <= R["면세점"]
+    취득세 = Fraction(0) if 면세 else 과표 * R["중과기준"] / 10_000
+    농특 = 취득세 / 10                            # 제15조제2항에 따라 계산한 취득세액이 과세표준(농어촌특별세법 제5조제5항)
+    세 = {"취득세": _won(취득세), "지방교육세": 0, "농어촌특별세": _won(농특)}
+    기한 = _due(acquired_on + timedelta(days=60), 주의)
+    기한["계산"] = "과점주주가 된 날(지분이 늘어난 날)부터 60일"
+    주의 += ["과점주주 해당 여부(특수관계인 범위, 실질적 권리 행사, 상장법인 제외 등 — 지방세기본법 제46조제2호, 지방세법 시행령 제10조의2)는 조문 MCP(korean-tax-mcp)에서 확인하고 그 비율을 넣음",
+             "과세표준에 넣는 것은 법인의 결산서·장부상 취득세 과세대상(부동산·차량·기계장비·회원권 등, 신탁한 재산 포함)의 총가액 — 과밀억제권역 본점용 부동산 등 중과 대상(지방세법 제13조제1항·제5항)이 있으면 그 부분 세율은 중과기준세율의 3배·5배(제15조제2항 단서)라 이 도구는 계산하지 않음",
+             "지방세특례제한법 감면(예: 제57조의2제5항)은 반영하지 않음"]
+    return {
+        "결과": {"취득으로 보는 지분": f"{float(간주):.4%}", "과세표준": int(과표), "세율": {"취득세": f"{R['중과기준'] / 100:g}%(중과기준세율)"}, **세, "합계": sum(세.values()),
+                 "납세의무 성립일": acquired_on.isoformat(), **기한},
+        "판단": 판단 + [{"항목": "지방교육세", "결론": "지방세법 제15조제2항에 해당하는 취득은 지방교육세 과세표준에서 빠짐", "근거": "지방세법 제151조제1항제1호 괄호"}],
+        "계산": {"과세표준": f"법인 부동산등 총가액 {property_total:,} × 취득으로 보는 지분 {float(간주):.4%}(주식 총수로 나눈 가액 × 취득한 주식 수 — 지방세법 제10조의6제4항)",
+                 "취득세": "과세표준 × 2%(지방세법 제15조제2항제3호)", "농어촌특별세": "취득세액 × 10%(농어촌특별세법 제5조제1항제6호·제5항)"},
+        "주의": 주의,
+        "근거": "지방세법 제7조제5항·제10조의6제4항·제15조제2항제3호·제17조·제20조·제151조제1항제1호, 지방세법 시행령 제11조, 농어촌특별세법 제5조, 지방세기본법 제24조",
+    }

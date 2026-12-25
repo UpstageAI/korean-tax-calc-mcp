@@ -67,12 +67,13 @@ def test_rural_tax():
 @pytest.mark.parametrize("kind", ["법인", "상속", "증여", "원시취득"])
 def test_unsupported(kind):
     assert calculate(acquisition_type=kind)["상태"] == "지원하지 않음"
-    assert "없는 계산" in find_tool(query=f"{kind} 주택 취득세")["결과"]
+    # 주택 매매 도구가 받지 않는 취득은 일반 취득세 도구로 안내한다
+    assert find_tool(query=f"{kind} 주택 취득세")["결과"]["후보"][0]["도구"] == "acquisition_tax"
 
 
 def test_find_tool_and_registration():
     assert find_tool(query="아파트 매매 취득세")["결과"]["후보"][0]["도구"] == "calc_acquisition_house"
-    assert "없는 계산" in find_tool(query="취득세")["결과"]
+    assert find_tool(query="취득세")["결과"]["후보"][0]["도구"] == "acquisition_tax"
     assert calculate(registration_date="2026-11-18")["신고기한"] == "2026-11-18"
 
 
