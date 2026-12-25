@@ -134,6 +134,33 @@ ZERO_COGS = "특수관계 매입 금액은 있으나 매출원가(cogs)가 0(영
 STATE_NONE, STATE_UNREAD, STATE_JUDGE, STATE_GIVEN = "공개 자료에 없음", "공개 자료에 있으나 값을 읽지 못함", "자료는 있음 — 사람 판단 필요", "받은 자료에 없음"
 
 
+# 회사별 확인 질문지 — 막는 사유마다 '왜 필요한지' 한 줄. 이름이 없는 사유는 그 사유의 까닭을 그대로 쓴다.
+ASK_WHY = {
+    "거래단계": "분석대상과 같은 거래단계(누구에게 파는지)인지 보아야 기능이 비슷한 회사인지 판단할 수 있음",
+    "품목": "취급 품목이 분석대상과 비슷한지 보아야 비교가능성을 판단할 수 있음",
+    "특수관계 매출": "특수관계자에 대한 매출 비중이 기준 이상이면 독립된 회사로 볼 수 없어 비교대상에서 빠짐",
+    "특수관계 매입": "특수관계자로부터의 매입 비중이 기준 이상이면 독립된 회사로 볼 수 없어 비교대상에서 빠짐",
+    "지분·지배 관계": "지배주주·계열사와의 거래에 의존하는 회사인지 보아야 독립성을 판단할 수 있음",
+    "해당 부문 비중": "분석대상과 같은 사업 부문의 매출 비중이 낮으면 회사 전체 이익률을 비교에 쓰기 어려움",
+    "기능 대분류": "제조·유통·용역 가운데 무엇이 주된 기능인지 보아야 분석대상과 같은 기능인지 판단할 수 있음",
+    "연구개발 강도": "연구개발 비중이 크면 무형자산을 가진 회사일 수 있어 단순 기능 회사와 견주기 어려움",
+    "광고 강도": "광고 비중이 크면 자체 브랜드·마케팅 기능을 가진 회사일 수 있어 단순 기능 회사와 견주기 어려움",
+    "연도 자료": "분석 연도 전체의 이익률을 내야 범위에 넣을 수 있음",
+}
+
+
+def _ask_list(blockers, years):
+    """막는 사유 가운데 '공개 자료에 없음'인 것만 — 그 회사에 그대로 요청할 자료 목록 [{무엇을, 어느_기간, 왜}]. 판정·칸에는 쓰지 않는다."""
+    ys = sorted(years or [])
+    period = (f"{ys[0]}~{ys[-1]} 사업연도" if len(ys) > 1 else f"{ys[0]} 사업연도") if ys else "분석 연도"
+    out = []
+    for b in blockers:
+        if not str(b.get("상태") or "").startswith(STATE_NONE) or not b.get("받으면_풀리는_것"):
+            continue
+        out.append({"사유": b["사유"], "무엇을": b["받으면_풀리는_것"], "어느_기간": period, "왜": ASK_WHY.get(b["사유"]) or str(b.get("까닭") or "")[:120] or "이 사유가 풀려야 비교대상으로 확인할 수 있음"})
+    return out
+
+
 def _blockers(meta, res):
     """미확인 회사를 막는 사유 전부 — [{기준, 사유, 상태, 까닭, 받으면_풀리는_것}]. 앞 단계 정성 검토(S0b)는 review_blockers가 있으면 그 사유들로 펼친다."""
     gaps = meta.get("data_gaps") if isinstance(meta.get("data_gaps"), dict) else {}
@@ -964,6 +991,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
         for x in {b["사유"] for b in blk[c]}:
             dist[x] = dist.get(x, 0) + 1
     one = sum(len(b) == 1 for b in blk.values())
+    ask = {c: _ask_list(blk[c], analysis_years) for c in unconf}
     by_hand = [c for c in confirmed if any(st.startswith("통과(수동") for st, _w in rows_res[c].values())]     # 사람 판단(accept)으로 상태가 바뀐 곳만 — 자료만으로 통과한 회사에 단 accept는 세지 않음
     요약 = (f"받은 자료만으로 확인된 곳 {len(confirmed) - len(by_hand)}곳" + (f"(따로, 사람 판단으로 확인됨에 넣은 곳 {len(by_hand)}곳)" if by_hand else "") + (f" — 미확인 {len(unconf)}곳을 막는 사유(한 회사에 여럿이면 겹쳐 셈): "
                                                 + ", ".join(f"{k} {v}" for k, v in sorted(dist.items(), key=lambda kv: (-kv[1], kv[0])))
@@ -983,10 +1011,14 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
           "확인됨_회사": [{"company_id": cid, "이름": companies[cid]["meta"].get("company_name"), "지표%": _pct(vals[cid]),
                        "확인 신호": [f"{k} {SCREEN_NAMES[k]}: {why}" for k, (st, why) in rows_res[cid].items() if st == "표시"]} for cid in sorted(confirmed, key=lambda c: vals[c])],
           "미확인_회사": [{"company_id": cid, "이름": companies[cid]["meta"].get("company_name"), "지표%": _pct(vals[cid]),
-                       "막는_사유_수": len(blk[cid]), "막는_사유": blk[cid],
+                       "막는_사유_수": len(blk[cid]), "막는_사유": blk[cid], **({"요청_자료": ask[cid]} if ask[cid] else {}),
                        "물을_것": [f"{k} {SCREEN_NAMES[k]}: {why}" for k, (st, why) in rows_res[cid].items() if st in UNCONFIRMED],
                        "확인하면": "막는 사유를 모두 확인한 뒤 manual_decisions에 {company_id, decision:'accept', reason}로 넣으면 확인됨으로, 'reject'면 제외로"}
                       for cid in sorted(unconf, key=lambda c: (len(blk[c]), vals[c]))],
+          **({"회사별_확인_질문지": {"읽는 법": "미확인 회사마다 막는 사유 가운데 '공개 자료에 없음'인 것만 모은 요청 자료 목록 — 그 회사(또는 자료를 가진 쪽)에 그대로 보낼 수 있게 무엇을·어느 기간·왜 필요한지 한 줄씩. "
+                                                "공시에 있으나 못 읽은 것·사람 판단이 필요한 것은 여기 싣지 않음(미확인_회사의 막는_사유 참고). 받은 답은 후보 행의 해당 열이나 manual_decisions로 넣음",
+                                         "회사": [{"company_id": cid, "이름": companies[cid]["meta"].get("company_name"), "요청_자료": ask[cid]}
+                                                for cid in sorted(unconf, key=lambda c: (len(blk[c]), vals[c])) if ask[cid]]}} if any(ask.values()) else {}),
           "제외_회사": _excluded(companies, rows_res),
           "같은_잣대_점검": _same_yardstick(companies, rows_res, final, decisions, analysis_years),
           "내부_비교대상": internal_comparable or "입력 없음 — 못_한_검사 참고",
