@@ -37,7 +37,7 @@ def _period(p):
             if len(a) != 4 or h not in (1, 2): raise ValueError
     except ValueError:
         raise ValueError(f"과세기간 {p!r} — 'YYYY-1'(제1기)·'YYYY-2'(제2기) 또는 그 기간의 날짜 'YYYY-MM-DD'") from None
-    if not (VAT_FIRST <= (y, h) <= VAT_LAST): raise NoYearTable(f"부가가치세 연도표 없음: {p}")
+    if not (VAT_FIRST <= (y, h) <= (max(VAT_LAST[0], _chk.year_limit()), 2)): raise NoYearTable(f"부가가치세 연도표 없음: {p}")
     return (y, h)
 
 
@@ -71,12 +71,19 @@ DEEMED_RENT_RATE = {2016: 0.018,   # 2016.3.9. 개정(제546호)
                     2025: 0.031, 2026: 0.031}  # 2025.3.21.(제1116호) 1,000분의 31, 2026.9.30. 현재 유지
 
 
+def _deemed_rent_rate(year):
+    """그 해 정기예금이자율. 시행규칙 제47조 개정(통상 3월)이 공포되지 않은 해는 지난해 이율로 대신하지 않는다."""
+    if year not in DEEMED_RENT_RATE:
+        raise NoYearTable(f"{year}년 정기예금이자율(부가가치세법 시행규칙 제47조)이 연도표에 없음 — 그 해 이율을 rate로 넣으면 계산(시행규칙은 통상 3월에 개정되어 그 해 제1기부터 적용)")
+    return DEEMED_RENT_RATE[year]
+
+
 def deemed_rent(deposit, days, year_days=None, rate=None, period=None):
     """간주임대료(부가령 제65조): 보증금 × 정기예금이자율 × 과세기간 일수/연 일수. 연 일수는 윤년이면 366, 아니면 365(부가령 제65조①). 이율은 rate > period 연도표 > 현행 3.1%."""
     y = _period(period)[0] if period else 2026
     if year_days is None:
         year_days = 366 if calendar.isleap(y) else 365
-    if rate is None: rate = DEEMED_RENT_RATE[y] if period else 0.031
+    if rate is None: rate = _deemed_rent_rate(y) if period else 0.031
     return _floor(deposit, rate, days, div=year_days)  # 원 미만 절사(분수 계산이라 3,257,999.9999 같은 오차 없음)
 
 
@@ -110,7 +117,7 @@ def housing_land_rent_split(
         _chk.supported_year("period", year)
     except (AttributeError, ValueError):
         return _housing_land_error(
-            "period는 2016~2026년의 YYYY-1, YYYY-2 또는 유효한 YYYY-MM-DD로 입력하세요.", "period"
+            "period는 2016~2027년의 YYYY-1, YYYY-2 또는 유효한 YYYY-MM-DD로 입력하세요.", "period"
         )
 
     for field, value, hint in (
@@ -163,8 +170,14 @@ def housing_land_rent_split(
         )
     if _x(commercial_area) == 0 and (commercial_rent or commercial_deposit):
         return _housing_land_error("상가 계약 금액을 입력하려면 상가 면적이 필요합니다.", "commercial_area")
+    rate_pending = False
+    if rate is None and year not in DEEMED_RENT_RATE:
+        if deposit or housing_deposit or commercial_deposit:
+            return _housing_land_error(f"{year}년 정기예금이자율(부가가치세법 시행규칙 제47조)이 연도표에 없습니다. 보증금이 있으면 그 해 이율을 rate로 입력하세요"
+                                       "(시행규칙은 통상 3월에 개정되어 그 해 제1기부터 적용).", "rate")
+        rate, rate_pending = 0, True   # 보증금이 없어 간주임대료가 생기지 않음
     try:
-        applied_rate = _x(DEEMED_RENT_RATE[year] if rate is None else rate)
+        applied_rate = _x(_deemed_rent_rate(year) if rate is None else rate)
         if not 0 <= applied_rate <= 1:
             raise ValueError
     except (TypeError, ValueError, OverflowError, ZeroDivisionError):
@@ -251,7 +264,7 @@ def housing_land_rent_split(
             "간주임대료": deemed,
             "토지비율": float(land_share),
             "건물비율": float(building_share),
-            "적용_이자율": float(applied_rate),
+            "적용_이자율": None if rate_pending else float(applied_rate),
         },
         "판단": [decision, f"{mode}, 안분 가액 기준: {value_basis}"],
         "산식": [
@@ -1629,7 +1642,7 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
         y, h = _period(period)
         if len(str(period)) != 6: raise ValueError
     except ValueError:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"period {period!r} — 'YYYY-1' 또는 'YYYY-2'(2016-1~2026-2)"]}
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"period {period!r} — 'YYYY-1' 또는 'YYYY-2'(2016-1~2027-2)"]}
     p_start, p_end = (f"{y}-01-01", f"{y}-06-30") if h == 1 else (f"{y}-07-01", f"{y}-12-31")
     if not isinstance(sales, int) or sales < 0:
         문제.append("sales — 조정 전 매출 공급가액(원, 0 이상 정수)")

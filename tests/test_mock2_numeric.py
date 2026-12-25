@@ -237,8 +237,8 @@ def test_row18_pension_account_withdrawal_2015():
     assert _err(r)
 
 
-def test_row18_vat_exempt_use_deemed_supply_2027():
-    r = calc.vat_exempt_use_deemed_supply(use_date="2027-03-01", mode="전부",
+def test_row18_vat_exempt_use_deemed_supply_2028():
+    r = calc.vat_exempt_use_deemed_supply(use_date="2028-03-01", mode="전부",
                                           assets=[{"구분": "건물", "취득일": "2020-01-10", "취득가액": 100_000_000, "매입세액공제": True}])
     assert _err(r)
 

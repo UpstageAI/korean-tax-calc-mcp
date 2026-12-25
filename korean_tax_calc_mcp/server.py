@@ -321,6 +321,46 @@ def _open_2027(articles=None, decree=None, rule=None, records=None, year_of=None
     return deco
 
 
+_YEARISH_KEY = re.compile(r"year|연도|period|과세기간", re.IGNORECASE)
+
+
+def _uses_2027(value, key: str = "") -> bool:
+    """인자 안에 2027년 날짜·과세기간·연도가 하나라도 있는지."""
+    if isinstance(value, dict):
+        return any(_uses_2027(v, str(k)) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return any(_uses_2027(v, key) for v in value)
+    if isinstance(value, BaseModel):
+        return _uses_2027(value.model_dump(), key)
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return value == 2027 and bool(_YEARISH_KEY.search(key))
+    return isinstance(value, str) and bool(re.match(r"2027(-\d{1,2}){1,2}$|2027\d{4}$", value.strip()))
+
+
+def _dates_2027(records):
+    """날짜·과세기간으로 규정을 고르는 도구가 2027년을 받게 한다 — 쓰는 조문이 2027.1.1. 시행본에서 그대로인 것을 읽고 확인한 도구만.
+    이 호출 동안만 연도 상한을 2027로 넓히고, 2027년 값을 쓴 결과에 대조 기록을 붙인다."""
+    def deco(fn):
+        sig = inspect.signature(fn)
+
+        @functools.wraps(fn)
+        def wrap(*args, **kwargs):
+            with _chk.years_to(2027):
+                r = fn(*args, **kwargs)
+            if isinstance(r, dict) and "error" not in r and _uses_2027(dict(sig.bind_partial(*args, **kwargs).arguments)):
+                r = {**r, "대조": list(records) + [_V27.LIMIT]}
+            return r
+        return wrap
+    return deco
+
+
+_VAT_JULY_2027 = ("부가가치세법 제32조제1항제4호·제34조제3항·제54조제1항제3호(세금계산서 '작성' 연월일 → '공급' 연월일)는 2027.7.1. 시행"
+                  "(법률 제22149호 부칙 단서) — 가산세율은 바뀌지 않음")
+_VAT_RENT_2027 = ("부가가치세법 시행규칙 제47조(정기예금이자율) — 2027년에 적용할 개정은 대조일 현재 공포 전(통상 3월 개정, 그 해 제1기부터 적용)이라 "
+                  "보증금이 있으면 rate 입력이 있어야 계산")
+
 WON = Annotated[int, Field(description="금액(원)", ge=0)]
 
 
@@ -875,7 +915,8 @@ def _guard(fn):
         count = _CALL_HISTORY.get().repeat_count(key)
         repeat = count >= 2
         try:
-            inner = _attach_pay_amount(fn.__name__, fn(*a, **k))
+            with _chk.years_to(_chk.YEAR_MAX):   # 다른 도구가 넓힌 연도 상한을 물려받지 않게
+                inner = _attach_pay_amount(fn.__name__, fn(*a, **k))
             if fn.__name__ not in _NO_TIDY:
                 inner = _tidy_amounts(inner)   # 금액 키의 25000000.0 → 25000000(값 그대로, 표기만)
             r = _front(inner)
@@ -2595,9 +2636,9 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
     return out
 
 
-def _range_err(*pairs, max_year: int = _chk.YEAR_MAX):
+def _range_err(*pairs, max_year: int | None = None):
     """(이름, 값) 쌍마다 연도(int) 또는 날짜(YYYY-MM-DD)가 2016~2026 안인지 — 벗어나면 오류 dict, 모두 안이면 None. 값이 비면 건너뜀.
-    max_year는 다음 해 시행본과 대조를 마친 도구만 넓힌다."""
+    max_year는 다음 해 시행본과 대조를 마친 도구만 넓힌다(없으면 지금 도구의 상한 — _dates_2027)."""
     문제 = []
     for name, value in pairs:
         if value in (None, ""):
@@ -2611,6 +2652,7 @@ def _range_err(*pairs, max_year: int = _chk.YEAR_MAX):
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제60조(가산세)·제54조제2항"), _VAT_JULY_2027])
 def invoice_penalty(supply_amount: WON, kind: Annotated[Literal["가공", "지연발급", "미발급", "미발급_종이", "지연전송", "미전송", "지연수취",
                                                                "매출처별합계표_미제출", "매출처별합계표_예정분확정제출", "신용카드매입공제"],
                                                        Field(description="가산세 유형 — 가공=실물 없는 발급·수취")],
@@ -2688,6 +2730,7 @@ def _nonneg_int(v) -> bool:
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제60조(가산세)·제54조제2항"), _VAT_JULY_2027])
 def invoice_penalty_bundle(items: Annotated[list, Field(description="[{deal(거래 이름), kind(invoice_penalty의 kind와 같은 값), supply_amount, supplied_on?, issued_on?(가공 세금계산서등 발급·수취일 — kind='가공'은 issued_on 또는 supplied_on 필수)}] — 같은 거래(deal) 안에서 중복 배제 적용")]) -> dict:
     """VAT tax invoice penalty tax bundle with overlap exclusion for one supply (세금계산서 가산세).
     세금계산서 가산세 묶음 계산(부가가치세법 제60조2항 후문·9항 중복 배제 적용). 언제: 하나의 거래(공급건)에 여러 가산세 사유가 함께 있을 때 중복을 배제하고 합계를 구한다.
@@ -3463,6 +3506,7 @@ def executive_retirement_limit(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제29조제10항(부동산임대용역의 공급가액)"), _V27.no_pending("부가가치세법 시행령", "제65조"), _VAT_RENT_2027])
 def vat_deemed_rent(deposit: WON, days: Annotated[int, Field(description="과세기간 중 임대 일수(1~184)")],
                     period: Annotated[str, Field(description="과세기간('YYYY-1' 또는 'YYYY-2', 정기예금이자율 연도표 기준)")],
                     rate: Annotated[float | None, Field(description="적용 이자율(소수, 예 0.015 = 1.5%). 생략 시 연도표")]=None) -> dict:
@@ -3476,12 +3520,13 @@ def vat_deemed_rent(deposit: WON, days: Annotated[int, Field(description="과세
             _chk.int_range("days", days, 1, (date(y, 7, 1) - date(y, 1, 1)).days if h == 1 else 184, f"{y}년 제{h}기 임대 일수 ")
     _chk.int_range("days", days, 1, 184, "과세기간 중 임대 일수 ")
     결과 = V.deemed_rent(deposit, days, period=period, rate=rate)
-    적용이자율 = rate if rate is not None else V.DEEMED_RENT_RATE.get(V._period(period)[0], 0.031) if period else 0.031
+    적용이자율 = rate if rate is not None else V._deemed_rent_rate(V._period(period)[0]) if period else 0.031
     return _ok({"간주임대료": 결과, "적용_이자율": 적용이자율}, "부가가치세법 시행령 제65조")
 
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제26조제1항제12호(주택과 부수토지 임대 면세)·제29조제10항"), _V27.no_pending("부가가치세법 시행령", "제41조·제65조"), _VAT_RENT_2027])
 def vat_housing_land_rent_split(
     period: Annotated[str, Field(description="공급분 과세기간(YYYY-1·YYYY-2) 또는 그 기간의 공급일(YYYY-MM-DD)")],
     housing_area: Annotated[float, Field(description="상시주거용 주택 연면적(㎡, 지하층·지상층 주차용·주민공동시설 제외)")],
@@ -3535,6 +3580,7 @@ def vat_housing_land_rent_split(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제38조·제39조(매입세액 공제·불공제)·제46조제3항"), _V27.no_pending("부가가치세법 시행령", "제74조·제75조·제88조")])
 def vat_input_tax_deduction(period: Annotated[str, Field(description="과세기간('YYYY-1' 또는 'YYYY-2')")],
                             filing: Annotated[Literal["예정", "확정"], Field(description="예정신고 또는 확정신고")],
                             items: Annotated[list, Field(description="[{항목, 증빙, 공급가액?|공급대가?, 성격, 공급자?, 공급시기?, 발급일?, 실제공급가액?}]")]) -> dict:
@@ -3563,7 +3609,8 @@ def vat_input_tax_deduction(period: Annotated[str, Field(description="과세기�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def vat_tax_base_adjustments(period: Annotated[str, Field(description="과세기간('YYYY-1' 또는 'YYYY-2', 2016-1~2026-2)")],
+@_dates_2027([_V27.same("부가가치세법", "제29조제3항·제5항·제6항(공급가액)"), _V27.no_pending("부가가치세법 시행령", "제61조·제70조")])
+def vat_tax_base_adjustments(period: Annotated[str, Field(description="과세기간('YYYY-1' 또는 'YYYY-2', 2016-1~2027-2)")],
                              sales: Annotated[int, Field(description="조정 전 매출 공급가액 합계(원, 부가세 제외) — 마일리지등으로 결제받은 거래는 빼고 mileage_sales에 따로 넣는다", ge=0)] = 0,
                              adjustments: Annotated[list | None, Field(description="조정 항목 [{종류, 금액(원, 공급가액 기준), 이름?, 발생일?(YYYY-MM-DD)}] — 종류: 매출에누리·환입·도달전파손·매출할인·연체이자·보조금(공급가액에 포함하지 않음) / 판매장려금·대손금(과세표준에서 공제하지 않음). 환입은 발생일(환입된 날)이 과세기간 밖이면 차감하지 않음")] = None,
                              mileage_sales: Annotated[list | None, Field(description="마일리지·포인트 등으로 대금 일부를 결제받은 거래 [{이름?, 공급일(YYYY-MM-DD), 현금등(마일리지등 외 결제액), 자기적립마일리지(자기가 적립해 준 마일리지등 결제액), 그외마일리지(제휴사 등 다른 사업자가 적립한 마일리지등 결제액), 보전금액(그외마일리지 결제분에 대해 제3자에게서 보전받는 금액), 시가?, 자기생산취득재화?(bool), 특수관계_저가보전?(bool)}]")] = None,
@@ -3576,7 +3623,7 @@ def vat_tax_base_adjustments(period: Annotated[str, Field(description="과세기
       과세표준에서 공제하지 않음(제29조제6항): 판매장려금, 대손금.
       마일리지등 결제(시행령 제61조 9호·10호, 2017.4.1. 이후 공급분): 공급가액 = 마일리지등 외 결제액 + 자기적립 외 마일리지등 결제분에 대해 제3자에게서 보전받는 금액. 자기적립마일리지등 결제분은 포함하지 않음.
         자기적립 외 마일리지등 결제분을 보전받지 않고 자기생산·취득재화를 공급했거나(자기생산취득재화=True) 특수관계인에게서 부당하게 낮게 보전받으면(특수관계_저가보전=True) 시가가 공급가액(시가 입력 필요).
-    연도: 제29조제5항·제6항은 2016~2026 같음. 마일리지등 규정은 2017.4.1. 공급분부터(대통령령 제27838호 부칙 제1조·제2조). 2017.3.31.까지 공급분은 적립 마일리지 결제액을 에누리액으로 본 대법원 2015두58959 전원합의체·2019두58766 기준 금액과 구 시행령 제61조제4항 문언(마일리지 상당액 포함) 기준 금액을 함께 돌려줌.
+    연도: 제29조제5항·제6항은 2016~2027 같음. 마일리지등 규정은 2017.4.1. 공급분부터(대통령령 제27838호 부칙 제1조·제2조). 2017.3.31.까지 공급분은 적립 마일리지 결제액을 에누리액으로 본 대법원 2015두58959 전원합의체·2019두58766 기준 금액과 구 시행령 제61조제4항 문언(마일리지 상당액 포함) 기준 금액을 함께 돌려줌.
     결과: 과세표준·조정 전 매출·차감 합계·마일리지등 거래 공급가액·매출세액, 계산(항목별), 판단·근거."""
     r = V.vat_tax_base_adjustments(period, sales, adjustments, mileage_sales, vat_included)
     if "error" in r:
@@ -3586,6 +3633,7 @@ def vat_tax_base_adjustments(period: Annotated[str, Field(description="과세기
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제10조·제29조(간주공급과 공급가액)"), _V27.no_pending("부가가치세법 시행령", "제19조의2·제20조·제66조")])
 def vat_deemed_supply_items(period: Annotated[str, Field(description="과세기간('YYYY-1' 또는 'YYYY-2')")],
                             items: Annotated[list, Field(description="[{항목, 거래, 매입세액공제(bool), 금액?|시가?|감가상각?, 사용인_구분?('경조사'|'설날·추석'|'창립기념일·생일'), 인원?, 1인당_연간금액?, 견본_광고선전물?, 취득구분?('자기매입'|'사업양수'|'수출영세율'), 반출?('국내'|'국외')}]")]) -> dict:
     """VAT deemed supply and sales tax base by item (간주공급).
@@ -8160,8 +8208,9 @@ def _inventory_credit_error(problem: str) -> dict:
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제44조(재고매입세액)"), _V27.no_pending("부가가치세법 시행령", "제86조")])
 def vat_inventory_input_credit(
-    switch_date: Annotated[str, Field(description="일반과세 전환일(YYYY-MM-DD, 2016~2026년)")],
+    switch_date: Annotated[str, Field(description="일반과세 전환일(YYYY-MM-DD, 2016~2027년)")],
     items: Annotated[list[dict], Field(description=(
         "전환일 현재 보유 자산 목록. 각 행: 항목(선택), 구분(재고품/건설중인자산/건물·구축물/기타감가상각자산), "
         "취득일, 취득방식(매입/자가건설제작, 기본 매입), 취득가액(부가세 포함 원) 또는 매입세액(공제대상 원), "
@@ -8361,6 +8410,7 @@ def vat_return_general(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제29조제3항·제52조"), _V27.no_pending("부가가치세법 시행령", "제59조·제95조제3항")])
 def vat_foreign_currency_base(context: Annotated[str, Field(description="맥락: '공급'(부가가치세법 시행령 제59조, 기본) | '대리납부'(시행령 제95조제3항)")] = "공급",
                               items: Annotated[list, Field(description="항목 목록. 각 항목: {이름?(선택), 외화금액(숫자, >0, 필수), 통화?(str, 기본 'USD'), 공급시기?(YYYY-MM-DD, 공급 맥락 필수), 공급시기_환율?(숫자, 미환가분 있으면 필수), 환가?([{환가일, 외화금액, 원화금액}] 선택), 지급일?(YYYY-MM-DD, 대리납부 필수), 지급방식?('원화매입'|'보유외화', 대리납부 필수), 지급일_환율?(숫자, 대리납부 필수)}]")] = []) -> dict:
     """VAT foreign currency tax base conversion at a user-given exchange rate (외화 과세표준 환산).
@@ -8495,6 +8545,7 @@ def common_input_tax(year: YEAR_TO_2027,                     period: Annotated[s
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제41조(공통매입세액 재계산)·제29조제9항"), _V27.no_pending("부가가치세법 시행령", "제83조·제64조")])
 def input_tax_recalculation(asset_type: Annotated[str, Field(description="자산 종류('건물·구축물'|'기타감가상각자산')")],
                             acquired: Annotated[dict, Field(description="{year, period} — 취득 과세기간")],
                             ratios: Annotated[list, Field(description="[{year, period, exempt_ratio}] — 취득 과세기간부터 당기까지 순서대로(마지막이 당기)")],
@@ -8725,6 +8776,7 @@ def _bundled_supply_general(total_price, vat_included, appraisal, standard_value
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제29조제9항(토지·건물 일괄공급)"), _V27.no_pending("부가가치세법 시행령", "제64조")])
 def bundled_supply_split(total_price: WON,
                          vat_included: Annotated[bool, Field(description="부가세 포함 여부")],
                          appraisal: Annotated[dict | None, Field(description="{building, land} — 감정평가가액(선택)")] = None,
@@ -11460,6 +11512,7 @@ def estimated_business_income(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("부가가치세법", "제10조제1항·제29조제3항제4호·제11항"), _V27.no_pending("부가가치세법 시행령", "제63조·제66조")])
 def vat_exempt_use_deemed_supply(
     use_date: Annotated[str, Field(description="면세사업에 쓰기 시작한 날(YYYY-MM-DD)")],
     mode: Annotated[Literal["전부", "일부"], Field(description="전용 범위: '전부'=전액 면세전용, '일부'=과세·면세 공통 사용")],

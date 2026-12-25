@@ -87,7 +87,7 @@ def test_mileage_rule_dates():
 
 
 def test_input_errors():
-    assert "error" in f(period="2027-1", sales=1)
+    assert "error" in f(period="2028-1", sales=1)
     assert "error" in f(period="2025-3", sales=1)
     r = f(period="2025-1", sales=1, adjustments=[{"종류": "반품비", "금액": 1}])
     assert "error" in r and "허용값" in r["문제"][0]
