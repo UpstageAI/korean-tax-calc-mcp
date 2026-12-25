@@ -82,9 +82,15 @@ _STARTUP_2027_FOUNDED = (
     "founded_on — 2016.1.1.~2026.12.31. 창업만 지원. 2027.1.1. 이후 창업은 조세특례제한법 제6조가 전부 개정되어(법률 제22152호, 2026.12.22. 공포) "
     "감면율이 지방우대권역 1~4권역별로 정해지는데(제1항제2호), 권역을 정하는 대통령령이 대조일(2026-12-24) 현재 공포되지 않아 계산하지 않음 — "
     "시행령 공포 뒤 korean-tax-mcp law_article(조세특례제한법 제6조·시행령 제5조, as_of=창업일)로 확인")
-_STARTUP_2027_YEAR = (
-    " (2027 과세연도: 2026.12.31. 이전 창업분은 종전 제6조를 그대로 적용하지만(법률 제22152호 부칙 제40조제1항) "
-    "이 도구가 함께 계산하는 최저한세(제132조 — 2027.1.1. 이후 개시 과세연도부터 개정, 부칙 제34조)와 법인세·소득세 2027 연도표는 대조 전이라 계산하지 않음)")
+# 2027 과세연도의 종전 창업분: 부칙 제40조제1항으로 종전 제6조, 최저한세는 제132조제1항(2027.1.1. 이후 개시 과세연도부터 개정 — 부칙 제34조제1항)의
+# 중소기업 100분의 7과 제4호가목(제6조제1항 100% 감면 과세연도 제외)이 그대로임을 확인.
+_STARTUP_YEAR_MAX = 2027
+_STARTUP_2027_NOTE = [
+    "조세특례제한법 제6조 — 2026.12.31. 이전 창업분은 2027 과세연도에도 종전 규정(법률 제22152호 부칙 제40조제1항, 대조일 2026-12-24)",
+    "제132조제1항 — 중소기업 최저한세율 100분의 7과 제4호가목(제6조제1항에 따라 100% 감면받는 과세연도는 최저한세 제외)이 2027.1.1. 시행본에서 그대로(같은 대조)",
+    "제127조제4항 단서(제6조 감면과 제29조의7·제29조의8을 함께 적용하지 않음) — 2027.1.1. 시행본에서 그대로. 본문의 '하나만 선택' 대상에는 제7조의3·제29조가 더해짐(같은 대조)",
+    "대조일 뒤에 공포되는 개정(시행령 포함)은 반영 전 — korean-tax-mcp law_article(as_of=과세연도 종료일)로 확인",
+]
 
 
 def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxable_base, eligible_income=None, youth=False,
@@ -97,8 +103,8 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
         문제.append(f"region={region!r} — {' | '.join(REGIONS)} (수도권 = 과밀억제권역도 인구감소지역도 아닌 수도권)")
     if industry not in STARTUP_INDUSTRIES:
         문제.append(f"industry={industry!r} — {' | '.join(STARTUP_INDUSTRIES)}")
-    if not isinstance(year, int) or not YEAR_MIN <= year <= YEAR_MAX:
-        문제.append(f"year={year!r} — {YEAR_MIN}~{YEAR_MAX}" + (_STARTUP_2027_YEAR if year == 2027 else ""))
+    if not isinstance(year, int) or not YEAR_MIN <= year <= _STARTUP_YEAR_MAX:
+        문제.append(f"year={year!r} — {YEAR_MIN}~{_STARTUP_YEAR_MAX}")
     if not isinstance(first_income_year, int) or isinstance(first_income_year, bool):
         문제.append("first_income_year — 해당 사업에서 최초로 소득이 발생한 과세연도(정수)")
     _won(tax, "tax(산출세액)", 문제); ok_b = _won(taxable_base, "taxable_base(과세표준)", 문제, allow_zero=False)
@@ -195,7 +201,7 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
         판단.append("감면세액 합계 한도 5억원 적용(제13항 — 2025.1.1. 이후 창업)")
         근거.append("조세특례제한법 제6조제13항, 법률 제20617호 부칙 제2조")
         감면 = 500_000_000
-    최저한세 = CC.min_tax(taxable_base, sme=True, grace_year=0, year=year)
+    최저한세 = CC.min_tax(taxable_base, sme=True, grace_year=0, year=min(year, YEAR_MAX))   # 2027: 중소기업 7% 그대로(_STARTUP_2027_NOTE)
     if rate == 1.0:
         적용액 = 감면
         판단.append("100% 감면받는 과세연도 — 최저한세 적용 대상에서 제외(제132조제1항제4호)")
@@ -214,6 +220,9 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
            "수입금액이 작은 창업기업 감면(제6항)과 상시근로자 증가에 따른 추가 감면(제7항)은 계산하지 않음"
            + (" — 2018.1.1.~5.28. 창업은 신성장 서비스업 75% 특례(당시 제5항)와 고용 증가 추가 감면(당시 제6항)" if date(2018, 1, 1) <= founded <= date(2018, 5, 28) else ""),
            "industry='그 밖의 대상 업종'은 창업일 당시 제6조제3항 목록 기준 — 2020.1.1. 이후 창업분부터 개정 목록(정보통신업·전문, 과학 및 기술 서비스업 등 대분류 방식, 법률 제16835호 부칙 제4조). 업종 해당 여부는 조문 MCP sme_incentives_guide"]
+    if year >= 2027:
+        근거.append("법률 제22152호 부칙 제40조제1항")
+        주의.append("2027.1.1. 이후 신산업청년창업·에너지신기술·창업도약중소기업에 해당하게 되거나 벤처기업으로 확인받은 경우는 개정 제6조를 적용(부칙 제40조제2항) — 이 계산과 다름")
     if youth:
         age = "15~34세" if founded >= date(2018, 5, 29) else "15~29세(2018.5.29. 이후 창업부터 34세 — 대통령령 제29116호 부칙 제2조)"
         주의.append(f"청년창업: 대표자가 창업 당시 {age}(병역 기간은 6년 한도로 뺌)이고 법인은 최대주주여야 함. 감면기간 중 최대주주가 아니게 되면 그 과세연도부터 감면율이 낮아짐(시행령 제5조제1항·제2항)")
