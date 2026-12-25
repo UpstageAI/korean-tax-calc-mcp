@@ -288,7 +288,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>국제조세·해외 거래</b> (21)</summary>
+<summary><b>국제조세·해외 거래</b> (23)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -313,6 +313,8 @@ flowchart LR
 | `foreign_exchange_reporting` | 해외직접투자 해당 여부·외국환 신고(사전/사후) 기한·기관·서류, 사후관리 보고서 일정, 청산, 해외직접투자명세 기한 |
 | `overseas_account_reporting` | 해외금융계좌 신고의무(월말 잔액 5억 초과)·면제·신고기한·미신고 과태료·수정신고 감경·소명 불이행 과태료(국조법 제53조·제90조) |
 | `corporate_filing_obligations` | 외부감사·외부세무조정·국제거래 자료 제출 의무 판정 |
+| `excess_interest_limits` | 지급이자 손금불산입 적용 순서 — 소득 대비 과다이자(조정소득금액 30%) 계산, 과소자본과 비교해 하나만 적용, 혼성금융상품·정상가격 조정 순서 |
+| `tp_adjustment_followup` | 이전가격 조정 뒤 처리 — 임시유보, 반환 확인서 기한(90일), 반환이자, 미반환 금액의 배당·출자의 증가, 대응조정 신청기한 |
 
 </details>
 <details>
