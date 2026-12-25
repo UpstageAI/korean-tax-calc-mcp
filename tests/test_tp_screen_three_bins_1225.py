@@ -420,3 +420,9 @@ def test_unconfirmed_blockers_review_fixes_1225():
     rb = [{"사유": "품목"}]
     res = run(GOOD + _dist("Q", "정성", 0.12, qualitative_review="사람 확인", review_questions="품목 확인", review_blockers=rb))["결과"]
     assert res["미확인_회사"][0]["막는_사유"][0]["까닭"]
+    # 재검토 반영: 자료만으로 통과한 회사에 단 accept는 사람 판단으로 세지 않음, 앞 단계 사유 이름이 스크린 이름과 같으면 하나로
+    assert run(GOOD, manual_decisions=[{"company_id": "A", "decision": "accept", "reason": "중복 확인"}])["결과"]["확인_요약"] == "받은 자료만으로 확인된 곳 3곳"
+    res = run(GOOD + _dist("U", "겹침", 0.10, related_party_revenue=None, qualitative_review="사람 확인", review_blockers=[{"사유": "특수관계 매출", "까닭": "앞 단계"}]))["결과"]
+    u = res["미확인_회사"][0]
+    assert u["막는_사유_수"] == 1 and u["막는_사유"][0]["기준"] == "S0b·S9" and "특수관계 매출 1" in res["확인_요약"]
+    assert run(GOOD, function=None)["결과"]["미확인_회사"][0]["막는_사유"][0]["상태"] == "분석대상 입력에 없음"

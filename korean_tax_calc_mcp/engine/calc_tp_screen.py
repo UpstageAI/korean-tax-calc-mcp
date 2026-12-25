@@ -156,12 +156,18 @@ def _blockers(meta, res):
                 state = f"{STATE_NONE}({note})"
             elif _GAP_UNREAD.search(note):
                 state = f"{STATE_UNREAD}({note}) — 공시 원문의 그 표를 직접 확인"
+            elif k == "S0" and "분석대상 기능" in why:
+                state = "분석대상 입력에 없음" if "입력 없음" in why else STATE_JUDGE
             else:                                             # 까닭이 없거나 위 두 갈래가 아닌 까닭(분모 없음·표 구조가 애매함 등) — 공시에 있는지 단정하지 않음
                 state = f"{STATE_GIVEN}({note or '공시에 있는지는 이 도구가 알 수 없음'})" + (" — 공시 원문을 직접 확인" if note else "")
-        same = next((b for b in out if b["사유"] == name and b["기준"] != "S0b"), None)
-        if same:                                              # 이름이 같은 사유(지분·지배 관계: S1a·S1b)는 하나로 — 한 가지를 두 번 세지 않음
+        same = next((b for b in out if b["사유"] == name), None)
+        if same:                                              # 이름이 같은 사유(지분·지배 관계: S1a·S1b, 앞 단계가 같은 이름으로 넘긴 사유)는 하나로 — 한 가지를 두 번 세지 않음
             same["기준"] += "·" + k
             same["까닭"] = (same["까닭"] + " / " + why)[:400]
+            if state != same["상태"] and state not in same["상태"]:
+                same["상태"] = (same["상태"] + " / " + state)[:200]
+            if need and need not in same["받으면_풀리는_것"]:
+                same["받으면_풀리는_것"] = (same["받으면_풀리는_것"] + " / " + need)[:300]
             continue
         out.append({"기준": k, "사유": name, "상태": state, "까닭": why[:300], "받으면_풀리는_것": need})
     return out
@@ -941,7 +947,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
         for x in {b["사유"] for b in blk[c]}:
             dist[x] = dist.get(x, 0) + 1
     one = sum(len(b) == 1 for b in blk.values())
-    by_hand = [c for c in confirmed if str((_manual(companies[c], decisions) or {}).get("decision") or "").lower() == "accept"]
+    by_hand = [c for c in confirmed if any(st.startswith("통과(수동") for st, _w in rows_res[c].values())]     # 사람 판단(accept)으로 상태가 바뀐 곳만 — 자료만으로 통과한 회사에 단 accept는 세지 않음
     요약 = (f"받은 자료만으로 확인된 곳 {len(confirmed) - len(by_hand)}곳" + (f"(따로, 사람 판단으로 확인됨에 넣은 곳 {len(by_hand)}곳)" if by_hand else "") + (f" — 미확인 {len(unconf)}곳을 막는 사유(한 회사에 여럿이면 겹쳐 셈): "
                                                 + ", ".join(f"{k} {v}" for k, v in sorted(dist.items(), key=lambda kv: (-kv[1], kv[0])))
                                                 + f". 한 가지만 풀면 확인됨이 되는 곳 {one}곳 — 미확인_회사는 막는 사유가 적은 순" if unconf else ""))
