@@ -21,6 +21,7 @@ def overseas_reporting_obligations(
     unexplained_amount: Annotated[Won, Field(description="소명하지 않거나 거짓으로 소명한 금액(원, 선택) — 20% 과태료 계산")] = 0,
     requested_amount: Annotated[Won, Field(description="소명을 요구받은 금액(원, 선택, 취득자금만) — 80% 이상 소명하면 전액 소명으로 보는 기준 계산")] = 0,
     request_date: Annotated[CalendarDate | None, Field(description="해외직접투자·해외부동산·해외신탁 명세의 제출·보완 요구를 받은 날(선택) — 60일 기한 계산")] = None,
+    violation_date: Annotated[CalendarDate | None, Field(description="해외신탁명세 위반행위일(선택, YYYY-MM-DD) — 2027.1.1. 전이면 종전 한도 1억원, 이후면 개정 한도 10억원(법률 제22146호 부칙 제4조). 어느 날이 위반행위일인지는 도구가 판정하지 않음. 비우면 제출기한이 2026.12.31. 이후일 때 두 경우 금액을 함께 냄")] = None,
     tax_due_date: Annotated[CalendarDate | None, Field(description="관련 세금의 법정신고기한(선택) — 넣으면 그 세금이 역외거래에 해당할 때의 부과제척기간 만료일을 함께 냄(역외거래 해당 여부는 조문 MCP에서 확인)")] = None,
     tax_case: Annotated[Literal["일반", "무신고", "부정행위"], Field(description="제척기간용(tax_due_date와 함께): 일반(과소신고) / 무신고 / 부정행위")] = "일반",
 ) -> dict:
@@ -35,7 +36,8 @@ def overseas_reporting_obligations(
             raise ValueError("tax_case는 tax_due_date(관련 세금의 법정신고기한)를 넣을 때만")
         r = _o.overseas_reporting_obligations(fiscal_end=fiscal_end, filings=filings, trust_value=trust_value, explanation_notice=explanation_notice,
                                               explanation_for=explanation_for, unexplained_amount=unexplained_amount, request_date=request_date,
-                                              requested_amount=requested_amount, allow_empty=tax_due_date is not None)
+                                              requested_amount=requested_amount, allow_empty=tax_due_date is not None,
+                                              violation_date=violation_date)
         if tax_due_date is not None:
             from ..tools_procedure import assessment_limitation_impl
             lim = assessment_limitation_impl(tax_due_date.isoformat(), tax_case, True, False, False, None)
