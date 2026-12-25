@@ -94,7 +94,7 @@ def test_deemed_bonus_resettlement_includes_standard_credit():
 def test_deemed_bonus_resettlement_engine_tc22_with_standard_credit():
     """TC-22(총급여 8천만·과세표준 61,250,000·상여 3천만, 2025): 종전 당초 8,440,000 / 재정산 15,577,500에서 표준세액공제 130,000씩(제59조의4⑨) 빠져
     8,310,000 / 15,447,500, 추가 원천징수 7,137,500은 그대로."""
-    r = I.deemed_bonus_resettlement(80 * M, 61_250_000, 30 * M)
+    r = I.deemed_bonus_resettlement(80 * M, 61_250_000, 30 * M, year=2025)
     assert (r["당초결정세액"], r["재정산과세표준"], r["재정산결정세액"], r["추가원천징수세액"]) == (8_310_000, 90_050_000, 15_447_500, 7_137_500)
 
 

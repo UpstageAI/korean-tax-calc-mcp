@@ -544,7 +544,7 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
     발급특례=True면 발급기한=공급시기 다음 달 10일(법 제34조③), False면 공급시기 당일.
     반환: (공제여부, 판단메시지, 지연수취여부)."""
     from datetime import date
-    from .calc_deadline import roll as _roll
+    from .calc_deadline import after_months as _after, roll as _roll
 
     sd = date.fromisoformat(supply_date)
     id_ = date.fromisoformat(issue_date)
@@ -567,7 +567,11 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
     발급기한 = rolled["날짜"]
 
     # 확정신고기한 — 공급시기가 속하는 과세기간의 확정신고기한(예정신고에서도 같음, 영 제75조3호·7호)
-    확정신고기한 = date(sd.year, 7, 25) if sd.month <= 6 else date(sd.year + 1, 1, 25)
+    # 7.25.·1.25.이 토·일·공휴일이면 그 다음 날이 기한(국세기본법 제5조①) — 그 날 발급받은 것은 '확정신고기한까지'(영 제75조3호)
+    _raw = date(sd.year, 7, 25) if sd.month <= 6 else date(sd.year + 1, 1, 25)
+    _r0 = _roll(_raw)
+    확정신고기한, _밖 = _r0["날짜"], list(_r0["표_밖_연도"])
+    넘김 = "" if 확정신고기한 == _raw else f" — 확정신고기한 {_raw.isoformat()}이 휴일이라 다음 날 {확정신고기한.isoformat()}로 넘어감(국세기본법 제5조①)"
 
     # 확정신고기한 뒤 발급분(영 제75조7호)은 공급시기별로 다름:
     #  - 2019.2.11.까지 공급분: 7호 없음 → 확정신고기한 뒤 발급분은 불공제
@@ -576,27 +580,36 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
     if sd < date(2019, 2, 12):
         oya, 기간 = 확정신고기한, None
     elif sd < date(2022, 2, 15):
-        oya = date(확정신고기한.year + 1, 1, 25) if 확정신고기한.month == 7 else date(확정신고기한.year, 7, 25)
-        기간 = "6개월"
+        oya, 기간 = _after(확정신고기한, 6), "6개월"      # 확정신고기한 다음 날부터 6개월이 되는 날
     else:
-        oya, 기간 = 확정신고기한.replace(year=확정신고기한.year + 1), "1년"
+        oya, 기간 = _after(확정신고기한, 12), "1년"       # 확정신고기한 다음 날부터 1년이 되는 날
+    if 기간:                                             # 그 말일이 휴일이면 다음 날까지(국세기본법 제5조① — 조세심판 결정례, 조문 MCP에서 '확정신고기한의 다음날부터 6월 세금계산서 발급 공휴일')
+        _r1 = _roll(oya)
+        _end = _r1["날짜"]
+        _밖 += _r1["표_밖_연도"]
+        if _end != oya:
+            넘김 += f" — {기간}이 되는 날 {oya.isoformat()}이 휴일이라 {_end.isoformat()}까지(국세기본법 제5조①)"
+            oya = _end
 
+    if _밖:                                              # 공휴일표 밖 연도 — 토·일과 날짜 고정 공휴일만 넘겼다는 것을 알린다
+        from .calc_deadline import outside_note as _outside_note
+        넘김 += " — " + _outside_note(sorted(set(_밖)))
     if id_ <= sd or id_ <= 발급기한:
         # 정상: 발급일 ≤ 공급시기(선발급 포함) 또는 발급일 ≤ 발급기한
         return True, None, False
     elif 발급기한 < id_ <= 확정신고기한:
         # 지연수취(법 제60조⑦1호, 영 제75조3호): 발급기한 < 발급일 ≤ 확정신고기한
-        return True, f"지연수취 — 가산세 대상(법 제60조⑦1호, 영 제75조3호)", True
+        return True, "지연수취 — 가산세 대상(법 제60조⑦1호, 영 제75조3호)" + (넘김 if (id_ > _raw or _r0["표_밖_연도"]) else ""), True
     elif 확정신고기한 < id_ <= oya:
         # 지연수취(영 제75조7호): 확정신고기한 < 발급일 ≤ 확정신고기한 + 6개월(2022.2.15. 이후 공급분 1년) — 공제는 수정신고·경정청구서 제출 또는 결정·경정이 있어야(7호 각 목)
-        return True, f"지연수취 — 가산세 대상(법 제60조⑦), 확정신고기한 뒤 {기간} 이내 발급분 공제는 수정신고·경정청구 또는 결정·경정이 있는 경우에 한함(영 제75조7호)", True
+        return True, f"지연수취 — 가산세 대상(법 제60조⑦), 확정신고기한 뒤 {기간} 이내 발급분 공제는 수정신고·경정청구 또는 결정·경정이 있는 경우에 한함(영 제75조7호)" + 넘김, True
     elif 기간 is None:
         return False, (f"발급일이 확정신고기한({확정신고기한.isoformat()}) 뒤 — 불공제(법 제39조①2호). 확정신고기한 뒤 발급분을 공제하는 영 제75조7호는 "
                        "2019.2.12. 이후 공급받는 분부터(영 제29535호 부칙 제2조)"), False
     else:
         # 불공제(법 제39조①2호, 영 제75조)
         return False, (f"발급일이 확정신고기한({확정신고기한.isoformat()})으로부터 {기간} 초과 — 불공제(법 제39조①2호, 영 제75조7호"
-                       + ("; 2022.2.14.까지 공급분은 6개월, 영 제32419호 부칙 제10조" if 기간 == "6개월" else "") + ")"), False
+                       + ("; 2022.2.14.까지 공급분은 6개월, 영 제32419호 부칙 제10조" if 기간 == "6개월" else "") + ")" + 넘김), False
 
 
 def vat_input_tax_deduction(period, filing, items):

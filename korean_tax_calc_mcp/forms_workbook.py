@@ -939,7 +939,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
             return data
         y, ymd = int(gd[:4]), int(gd.replace("-", ""))
         rel = ((판단.get("관계") or {}).get("결론")) or a.get("relation", "")
-        voc = vocab.rule("증여재산공제", ymd)
+        voc = vocab.rule_on("증여재산공제", ymd)          # 증여일 기준 — rule(연도)에 날짜를 넣으면 늘 최신 구간이 잡힌다
         limit = voc.get("직계존속_미성년", 0) if (rel == "직계존속" and a.get("recipient_minor")) else voc.get(rel, 0)
         합산 = bool(판단.get("합산여부"))
         used = (a.get("prior_deduction_used") or 0) + (0 if 합산 else (a.get("prior_deduction_same_donor") or 0))
@@ -955,7 +955,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
                     "1 배우자 · 2 직계존속 · 3 직계비속 · 4 그 밖의 친족 · 0 친족 아님"),
                _inp("증여재산공제한도", limit, "제53조 관계별 10년 한도"),
                _inp("기공제액", used, "10년 내 이미 받은 공제(합산하는 같은 증여자분 제외)"),
-               _inp("혼인출산한도", vocab.rule("혼인출산_증여재산공제", ymd)["한도"] if mb else 0, "제53조의2 한도(해당 없으면 0)"),
+               _inp("혼인출산한도", vocab.rule_on("혼인출산_증여재산공제", ymd).get("한도", 0) if mb else 0, "제53조의2 한도(해당 없으면 0)"),
                _inp("혼인출산기공제액", (a.get("marriage_birth_used") or 0) if mb else 0),
                _inp("감정평가수수료", res.get("감정평가수수료", 0), "㉝ 공제 한도 적용 후"),
                _inp("과세최저한", vocab.rule("상증_과세최저한", y)["금액"], "과세표준이 이 금액 미만이면 산출세액 0(제55조②)"),

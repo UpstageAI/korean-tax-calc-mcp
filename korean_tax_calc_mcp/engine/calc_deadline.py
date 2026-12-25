@@ -97,6 +97,13 @@ def effective_due(d: date, 이름: str = "법정신고기한") -> tuple[date, st
     return day, f"{이름} {fmt(d)}은(는) {nonbusiness(d)} — 다음 날인 {fmt(day)}을 기한으로 보고 계산함(국세기본법 제5조제1항)"
 
 
+def due_with_notes(d: date, 이름: str = "제출기한") -> tuple[date, str | None, str | None]:
+    """기한 특례를 적용한 날, 넘겼으면 알림 문장, 그 해가 공휴일표 밖이면 알림 문장 — 기한을 내는 도구가 같은 말로 알리게 한다."""
+    r = roll(d)
+    day, note = effective_due(d, 이름)
+    return day, note, (outside_note(r["표_밖_연도"]) if r["표_밖_연도"] else None)
+
+
 add_months = same_day_months_later                    # n개월 뒤 같은 날(없으면 말일) — 옛 이름
 
 

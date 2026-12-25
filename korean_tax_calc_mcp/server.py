@@ -47,6 +47,7 @@ from .engine import calc_building as BL
 from .engine import calc_property_tax as PT
 from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
+from .engine import tax_accrual as _ACC
 from .engine import calc_local_withholding_penalty as LWP
 from .engine import calc_registration_license as RL
 from .engine import calc_vehicle_acquisition as VA
@@ -1362,6 +1363,9 @@ def arm_length_range(comparables: Annotated[list, Field(description="비교대�
     if "error" in r:
         return r
     res, 주의 = r["결과"], list(r["주의"])
+    if year is None:
+        주의.insert(0, "year(사업연도 개시연도)를 넣지 않아 현행 조문(2021년 이후 개시 사업연도 — 국제조세조정에 관한 법률 시행령 제15조)으로 근거와 세무조정을 적음. "
+                    "계산값은 같고, 2020년까지 개시한 사업연도면 year를 넣어야 구 시행령 제6조 근거로 나옴")
     세무조정 = []
     if res.get("조정_필요") and res.get("조정액") and res.get("거주자_소득") == "과소":
         _db, _dn = _tp_disp(year)
@@ -5465,11 +5469,17 @@ def inheritance_tax(
     other_credits: WON = 0,
     filed: Annotated[bool, Field(description="법정신고기한 내 신고")] = True,
     late_filed_on: Annotated[str | None, Field(description="기한후신고일(YYYY-MM-DD, filed=false일 때만). 2020.1.1. 이후 기한후신고면 인적공제 합계와 일괄공제 5억원 중 큰 금액(법률 제16846호 부칙 제5조), 비우면 무신고로 보고 5억원")] = None,
+    death_date: Annotated[str | None, Field(description="상속개시일(YYYY-MM-DD, 선택) — 넣으면 year와 맞는지 확인하고 납세의무 성립일과 신고기한(상속개시일이 속하는 달의 말일부터 6개월, 토·일·공휴일이면 다음 날)을 함께 냄")] = None,
+    abroad: Annotated[bool, Field(description="피상속인이나 상속인이 외국에 주소 — 신고기한 9개월(death_date를 넣었을 때만 씀)")] = False,
 ) -> dict:
     """Inheritance tax: taxable value, deductions, tax base, calculated tax and tax payable (상속세).
     언제: 거주자 피상속인의 상속공제와 납부할 상속세를 계산할 때.
-    입력: 상속개시연도(2016~2027)를 넣는다. 기한 내 신고는 filed=true, 기한후 신고는 false와 late_filed_on을 함께 넣는다. 2020.1.1. 이후 기한후신고 공제는 실제 신고일 기준이다."""
-    return IG.inheritance_tax(
+    입력: 상속개시연도(2016~2027)를 넣는다 — 세율·공제는 상속개시일 현재 법령이 기준이라 상속개시일(death_date)을 함께 넣으면 연도와 맞는지 확인하고 성립일·신고기한을 낸다. 기한 내 신고는 filed=true, 기한후 신고는 false와 late_filed_on을 함께 넣는다. 2020.1.1. 이후 기한후신고 공제는 실제 신고일 기준이다."""
+    _dd = None
+    if death_date is not None:
+        _dd = _chk.to_date("death_date", death_date)
+        _chk.need(_dd.year == year, f"death_date={death_date} — 상속개시일의 연도가 year={year}와 다름. year에는 상속개시일이 속하는 연도를 넣으세요")
+    out = IG.inheritance_tax(
         year=year, estate_value=estate_value, deemed_estate=deemed_estate,
         presumed_items=presumed_items, nontaxable=nontaxable, excluded=excluded,
         public_charges=public_charges, funeral_cost=funeral_cost, enshrinement_cost=enshrinement_cost,
@@ -5483,6 +5493,16 @@ def inheritance_tax(
         generation_skip_surcharge=generation_skip_surcharge, gift_tax_credit=gift_tax_credit,
         other_credits=other_credits, filed=filed, late_filed_on=late_filed_on,
     )
+    if _dd is not None and isinstance(out, dict) and "error" not in out:
+        _m = 9 if abroad else 6
+        _raw = DL.month_end_plus(_dd, _m)
+        _due, _note, _outside = DL.due_with_notes(_raw, "신고기한")
+        out["기준일"] = {"상속개시일": _dd.isoformat(), "납세의무 성립일": _ACC.accrual("상속세", _dd)["성립일"], "신고기한": _due.isoformat(),
+                        "신고기한(이월 전)": _raw.isoformat(),
+                        "근거": "국세기본법 제21조제2항제2호, 상속세 및 증여세법 제67조" + ("제4항" if abroad else "제1항") + (", 국세기본법 제5조제1항" if _note else "")}
+        if _outside:
+            out["기준일"]["확인"] = _outside
+    return out
 
 
 # ── 증여세 ──────────────────────────────────────────────────────────
