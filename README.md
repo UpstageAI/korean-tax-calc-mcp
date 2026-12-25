@@ -460,7 +460,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>지방세</b> (16)</summary>
+<summary><b>지방세</b> (18)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -470,6 +470,7 @@ flowchart LR
 | `vehicle_acquisition_tax` | 자동차 일반 매매 취득세(2026년) — 신고가액·시가표준액 비교, 표준세율·면세점, 지방교육세·농어촌특별세 판정. 확인된 다자녀 감면 전후 세액 |
 | `residential_property_tax` | 주택 재산세(과세표준·세부담 상한, 도시지역분, 지방교육세) |
 | `acquisition_tax` | 부동산 취득세(일반) — 매매·상속·증여·원시취득·합병의 표준세율, 지방교육세·농어촌특별세, 신고·납부기한 |
+| `corporate_local_income_tax` | 법인지방소득세 — 사업연도 개시일별 세율표, 산출세액, 사업장(시·군·구)별 안분, 신고·납부기한 |
 | `deemed_acquisition_majority_shareholder` | 과점주주 간주취득세 — 취득으로 보는 지분(최초·증가·재취득), 과세표준, 취득세 2%·농어촌특별세, 신고기한 |
 | `housing_holding_tax` | 개인 일반주택의 종부세 산출내역과 농어촌특별세(2023~2026년, 원 단위). 검색어 ‘주택분 보유세’ |
 | `local_assessment_limitation` | 지방세 부과 제척기간 — 일반 5년·무신고 7년·부정행위 10년, 상속·증여 등 무신고 10년, 기산일과 만료일 |
@@ -478,6 +479,7 @@ flowchart LR
 | `local_tax_penalty` | 지방세 무신고·과소신고·납부지연 가산세와 기한 후 신고·수정신고 감면 |
 | `local_tax_refund_interest` | 지방세환급가산금 — 착오·이중납부, 경정·취소 환급의 납부일 다음 날부터 이율 구간별 계산, 불복 환급 지연 시 1.5배 |
 | `nonresidential_property_tax` | 일반 상가 건물분 및 토지 재산세(2026·2027년) — 시가표준액, 토지 과세 구분별 세율, 세부담상한 전후 본세 |
+| `resident_tax_business` | 주민세 사업소분(기본세율·연면적분·지방교육세)과 종업원분(면세점·0.5%), 신고·납부기한 |
 | `vehicle_tax_prepaid_refund` | 자동차세 연납 환급 — 한꺼번에 낸 뒤 이전·말소 때 일할 환급액, 지방세환급가산금, 지급결정일 기준 합계 |
 | `vehicle_tax_proration` | 자동차세 일할 계산 — 신규·이전·말소 때 확인된 귀속기간과 기납부 본세로 부과액·추가납부액·환급액 정산 |
 
