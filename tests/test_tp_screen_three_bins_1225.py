@@ -244,6 +244,10 @@ def test_sample_sensitivity_and_widening_guide():
     assert "정해져 있지 않음" in w["주의"] and "먼저" in w and "미확인_회사" in w["먼저"]
     unc = run([dict(x, related_party_revenue=None, related_party_purchase=None) for x in GOOD])["결과"]     # 확인됨 0 → 안내
     assert unc["세_칸"]["확인됨"] == 0 and "넓히는_길" in unc
+    assert unc["범위_판정"].startswith("잠정 — 범위와 범위 안/밖을 단정하지 않음: 확인된 회사가 0곳")
+    full = run(GOOD)
+    assert full["결과"]["범위_판정"].startswith("산정" if "넓히는_길" not in full["결과"] else "잠정")
+    assert full["판단"][1]["결론"].startswith("[잠정") == ("넓히는_길" in full["결과"])
     one = run([x for x in GOOD if x["company_id"] == GOOD_IDS[0]])
     assert "error" in one and "넓히는_길" in one
 

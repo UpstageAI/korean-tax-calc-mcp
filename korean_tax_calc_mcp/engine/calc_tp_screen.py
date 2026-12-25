@@ -861,6 +861,8 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
           "내부_비교대상": internal_comparable or "입력 없음 — 못_한_검사 참고",
           "단계별_근거": {"표": EVIDENCE, "읽는 법": "법제처 시행본·OECD 이전가격지침(2022) 원문과 대조한 근거만 실음. 단계별 판례·심판례·통칙은 " + CASES_AT + "에서 확인"}}
     결과["범위"]["대상"] = "미확인 포함(제외를 뺀 전부) — 확인된 회사만의 범위는 범위_두_줄의 '확인됨만'"
+    why_not = ([f"확인된 회사가 {len(confirmed)}곳(둘 미만)"] if len(confirmed) < 2 else []) + (["한 곳이 빠지면 범위 안/밖 결론이 뒤집힘"] if 민감.get("결론_뒤집힘") else [])
+    결과["범위_판정"] = ("잠정 — 범위와 범위 안/밖을 단정하지 않음: " + ", ".join(why_not) + ". 미확인_회사의 물을 것을 확인하고 넓히는_길을 검토한 뒤 다시 돌림") if why_not else "산정 — 확인된 회사 둘 이상이고 한 곳이 빠져도 결론이 같음"
     if len(confirmed) >= 2 and 두줄["확인됨만"]["범위_안"] != inside:      # 주 범위(미확인 포함)와 다음 단계 입력(확인됨만)의 결론이 다르면 알림
         경고.insert(0, f"범위 안/밖 결론이 대상에 따라 다름 — 미확인 포함({len(final)}곳)은 {'범위 안' if inside else '범위 밖'}, 확인됨만({len(confirmed)}곳)은 "
                       f"{'범위 안' if 두줄['확인됨만']['범위_안'] else '범위 밖'}. arm_length_range_입력은 확인됨만을 씀 — 미확인_회사의 물을 것을 확인해 한쪽으로 정한 뒤 결론을 냄")
@@ -900,7 +902,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
           "개별기업보고서_연결": {"Ⅱ-11": "다년도 분석 사유(multi_year_reason)", "Ⅱ-12": "탐색 조건·단계별 탈락·최종 비교대상 재무 요약(행별 접수번호·연결/별도·회계기준·수집 기준 시점)·사람 판단", "Ⅱ-8": "Ⅱ-8_지표_선정_이유", "Ⅱ-9": "Ⅱ-9_분석대상_선정_이유",
                            "Ⅱ-13": "차이 조정(적용 쪽·조정 전후 값)", "Ⅱ-15": "범위·분석대상 값·판정"}}
     판단 = [{"항목": "선정", "결론": f"후보 {len(companies)}개 — 확인됨 {len(confirmed)}개, 미확인 {len(unconf)}개, " + (f"판정 갈림 {len(split)}개, " if split else "") + f"제외 {n_excl}개", "근거": "시행규칙 제7조①5호·7호(외부 비교대상 수집·선정)" if tested_year >= 2021 else "구 시행규칙 제2조의2"},
-          {"항목": "범위", "결론": f"{PLI[pli]} 사분위 범위(미확인 포함 {len(final)}개) {_pct(stats['q1'])}% ~ {_pct(stats['q3'])}%, 분석대상 {_pct(tv)}% → " + ("범위 안" if inside else "범위 밖")
+          {"항목": "범위", "결론": ("[잠정 — 단정하지 않음] " if why_not else "") + f"{PLI[pli]} 사분위 범위(미확인 포함 {len(final)}개) {_pct(stats['q1'])}% ~ {_pct(stats['q3'])}%, 분석대상 {_pct(tv)}% → " + ("범위 안" if inside else "범위 밖")
            + (f" · 확인됨만 {len(confirmed)}개 {두줄['확인됨만']['제1사분위%']}% ~ {두줄['확인됨만']['제3사분위%']}% → " + ("범위 안" if 두줄['확인됨만']['범위_안'] else "범위 밖") if len(confirmed) >= 2 else f" · 확인됨만은 {len(confirmed)}개라 산정하지 않음"),
            "근거": ("시행령 제15조⑤⑥, 시행규칙 별지 제1호서식 작성방법 10(정상사분위범위)" if tested_year >= 2022 else "시행령 제15조⑤⑥" if tested_year >= 2021 else "구 시행령 제6조④⑤")}]
     return {"결과": 결과, "탈락_매트릭스": _matrix(companies, rows_res, analysis_years), "최종_비교대상": final_rows, "민감도": 시나리오,
