@@ -41,7 +41,15 @@ def test_direct_investment_real_estate_and_trust():
 def test_explanation_deadline_limitation_and_scope():
     # 제59조②: 통지를 받은 날부터 90일 — 2026-03-10 → 6.8.(월). 역외거래 무신고 10년: 기한 2022-05-31 → 2032-05-31
     r = ov(fiscal_end="2026-12-31", account_peak=600_000_000, explanation_notice="2026-03-10", tax_due_date="2022-05-31", tax_case="무신고")
-    assert r["결과"]["취득자금 출처 소명"]["기한"] == "2026-06-08" and "80%" in r["결과"]["취득자금 출처 소명"]["기준"]
+    assert r["결과"]["신고의무 위반금액 출처 소명(해외금융계좌)"]["기한"] == "2026-06-08" and "제56조" in r["결과"]["신고의무 위반금액 출처 소명(해외금융계좌)"]["근거"]
+    assert not any(k.startswith("취득자금") for k in r["결과"])  # 계좌만 있으면 제59조 소명은 내지 않음
+    q = ov(fiscal_end="2026-12-31", direct_investment=True, ownership=1.0, explanation_notice="2026-03-10")["결과"]["취득자금 출처 소명(해외직접투자·해외부동산·해외신탁)"]
+    assert q["기한"] == "2026-06-08" and "80%" in q["기준"] and "제59조" in q["근거"]
+    assert "error" in ov(fiscal_end="2026-12-31", explanation_notice="2026-03-10")  # 대상이 없으면 소명기한을 내지 않음
+    # 해외신탁명세는 2025.1.1. 이후 개시하는 과세기간부터(법률 제19928호 부칙 제3조)
+    assert row(ov(fiscal_end="2024-12-31", trust_value=500_000_000), "해외신탁")["의무"] == "없음"
+    assert row(ov(fiscal_end="2025-03-31", trust_value=500_000_000), "해외신탁")["의무"] == "없음"  # 2024-04-01 개시
+    assert row(ov(fiscal_end="2025-12-31", trust_value=500_000_000), "해외신탁")["기한"] == "2026-06-30"
     assert (r["결과"]["역외거래 부과제척기간"]["제척기간(년)"], r["결과"]["역외거래 부과제척기간"]["만료일"]) == (10, "2032-05-31")
     assert "조문 MCP" in dumps(r["주의"]) and "제3조제1항 단서에 따른 외국인 거주자만 제외" in dumps(r["주의"])
     assert "조문 MCP" in dumps(r["주의"]) and "error" in ov(fiscal_end="2021-12-31") and "error" in ov(fiscal_end="2026-12-31", ownership=0.5)
