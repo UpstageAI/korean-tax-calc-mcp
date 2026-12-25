@@ -572,6 +572,8 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
     _r0 = _roll(_raw)
     확정신고기한, _밖 = _r0["날짜"], list(_r0["표_밖_연도"])
     넘김 = "" if 확정신고기한 == _raw else f" — 확정신고기한 {_raw.isoformat()}이 휴일이라 다음 날 {확정신고기한.isoformat()}로 넘어감(국세기본법 제5조①)"
+    from .calc_deadline import outside_note as _outside_note
+    넘김3 = 넘김 + (" — " + _outside_note(sorted(set(_밖))) if _밖 else "")      # 3호(확정신고기한까지 발급) 판단에 붙일 문장 — 7호의 1년 끝날 이야기는 붙이지 않는다
 
     # 확정신고기한 뒤 발급분(영 제75조7호)은 공급시기별로 다름:
     #  - 2019.2.11.까지 공급분: 7호 없음 → 확정신고기한 뒤 발급분은 불공제
@@ -583,23 +585,22 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
         oya, 기간 = _after(확정신고기한, 6), "6개월"      # 확정신고기한 다음 날부터 6개월이 되는 날
     else:
         oya, 기간 = _after(확정신고기한, 12), "1년"       # 확정신고기한 다음 날부터 1년이 되는 날
-    if 기간:                                             # 그 말일이 휴일이면 다음 날까지(국세기본법 제5조① — 조세심판 결정례, 조문 MCP에서 '확정신고기한의 다음날부터 6월 세금계산서 발급 공휴일')
+    if 기간:                                             # 기간의 말일이 토·일·공휴일이면 그 다음 날까지(국세기본법 제4조·민법 제161조 — 조세심판 결정례는 제5조①로 설명, 조문 MCP에서 '확정신고기한의 다음날부터 6월 세금계산서 발급 공휴일')
         _r1 = _roll(oya)
         _end = _r1["날짜"]
         _밖 += _r1["표_밖_연도"]
         if _end != oya:
-            넘김 += f" — {기간}이 되는 날 {oya.isoformat()}이 휴일이라 {_end.isoformat()}까지(국세기본법 제5조①)"
+            넘김 += f" — {기간}이 되는 날 {oya.isoformat()}이 휴일이라 {_end.isoformat()}까지(기간의 말일 — 국세기본법 제4조·민법 제161조, 같은 법 제5조①)"
             oya = _end
 
     if _밖:                                              # 공휴일표 밖 연도 — 토·일과 날짜 고정 공휴일만 넘겼다는 것을 알린다
-        from .calc_deadline import outside_note as _outside_note
         넘김 += " — " + _outside_note(sorted(set(_밖)))
     if id_ <= sd or id_ <= 발급기한:
         # 정상: 발급일 ≤ 공급시기(선발급 포함) 또는 발급일 ≤ 발급기한
         return True, None, False
     elif 발급기한 < id_ <= 확정신고기한:
         # 지연수취(법 제60조⑦1호, 영 제75조3호): 발급기한 < 발급일 ≤ 확정신고기한
-        return True, "지연수취 — 가산세 대상(법 제60조⑦1호, 영 제75조3호)" + (넘김 if (id_ > _raw or _r0["표_밖_연도"]) else ""), True
+        return True, "지연수취 — 가산세 대상(법 제60조⑦1호, 영 제75조3호)" + (넘김3 if (id_ > _raw or _r0["표_밖_연도"]) else ""), True
     elif 확정신고기한 < id_ <= oya:
         # 지연수취(영 제75조7호): 확정신고기한 < 발급일 ≤ 확정신고기한 + 6개월(2022.2.15. 이후 공급분 1년) — 공제는 수정신고·경정청구서 제출 또는 결정·경정이 있어야(7호 각 목)
         return True, f"지연수취 — 가산세 대상(법 제60조⑦), 확정신고기한 뒤 {기간} 이내 발급분 공제는 수정신고·경정청구 또는 결정·경정이 있는 경우에 한함(영 제75조7호)" + 넘김, True
