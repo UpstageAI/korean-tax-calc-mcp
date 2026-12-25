@@ -50,6 +50,8 @@ def test_every_day_2008_2035_matches_law_mcp_calendar():
 
 CASES = [
     ("underreporting_penalty", {"additional_tax": 1 * M, "due": "2032-07-21", "amended_on": "2032-08-20", "reduction": "수정신고"}),
+    ("late_payment_penalty", {"unpaid_tax": 1 * M, "due": "2032-07-21", "until": "2032-07-30"}),
+    ("withholding_late_payment_penalty", {"unpaid_tax": 1 * M, "due": "2032-07-12", "until": "2032-07-30"}),
     ("withholding_late_payment_penalty", {"unpaid_tax": 1 * M, "due": "2032-07-12", "until": "2032-07-30", "tax": "local"}),
     ("nofiling_penalty", {"unfiled_tax": 1 * M, "due": "2032-07-21", "late_filed_on": "2032-08-20"}),
     ("amended_return_timing_compare", {"additional_tax": 1 * M, "due": "2032-07-21", "dates": ["2032-08-20"]}),
@@ -74,3 +76,5 @@ def test_values_that_were_wrong_before():
     assert "error" in r and "기한 안의 신고" in str(r["문제"])
     r = call_raw("underreporting_penalty", {"additional_tax": 1 * M, "due": "2032-07-17", "amended_on": "2032-07-20", "reduction": "수정신고"})
     assert "error" in r and "2032-07-20" in str(r["문제"])
+    r = call_raw("late_payment_penalty", {"unpaid_tax": 1 * M, "due": "2032-07-19", "until": "2032-07-20"})
+    assert r["결과"]["가산세"] == 0 and r["결과"]["법정납부기한(적용)"] == "2032-07-20"

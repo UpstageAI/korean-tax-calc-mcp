@@ -2052,7 +2052,10 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
 def late_payment_penalty(unpaid_tax: WON, due: Annotated[str, Field(description="법정납부기한(YYYY-MM-DD)")],
                          until: Annotated[str, Field(description="납부일·고지일(YYYY-MM-DD)")],
                          notice: Annotated[bool | None, Field(description="until이 납부고지일이면 true, 고지 전 자진납부일이면 false. 2020.1.1. 이후 성립분은 고지일을 일수에서 뺌")] = None,
-                         accrued_on: Annotated[str | None, Field(description="납세의무 성립일(YYYY-MM-DD, 선택 — 소득세·법인세·부가가치세는 과세기간 끝나는 날). 2020.1.1. 전이면 종전 규정(고지일까지 포함). 생략하면 due가 2020.1.1. 전인지로 봄")] = None) -> dict:
+                         accrued_on: Annotated[str | None, Field(description="납세의무 성립일(YYYY-MM-DD, 선택 — 소득세·법인세·부가가치세는 과세기간 끝나는 날). 2020.1.1. 전이면 종전 규정(고지일까지 포함). 생략하면 due가 2020.1.1. 전인지로 봄")] = None,
+                         tax_item: Annotated[Literal["일반", "인지세"], Field(description="세목 구분 — 「인지세법」 제8조제1항에 따른 인지세면 '인지세'(일수분 대상이 아니라 계산하지 않고 제47조의4제9항을 안내). 그 밖의 국세는 '일반'")] = "일반",
+                         exclusion: Annotated[Literal["", "1호", "2호", "4호", "5호", "6호", "7호"], Field(description="제47조의4제3항 각 호(가산세를 적용하지 않는 경우)에 해당하면 그 호 — 1호 다른 사업장 부가가치세에 더해 신고납부, 2호 대손세액 상당분, 4호 법인세 결정·경정으로 증여의제이익 변경(부정행위 제외), 5호 그로 인한 주식등 취득가액 감소, 6호 상속세·증여세 신고·납부 뒤 재산 평가로 결정·경정, 7호 부담부증여 양도소득세 신고·납부 뒤 재산 평가로 결정·경정. 비우면 해당 없음으로 보고 계산")] = "",
+                         overlap: Annotated[Literal["", "원천징수 등 납부지연가산세", "중간예납·예정신고납부"], Field(description="넣은 미납 세액에 이미 다른 납부지연가산세가 부과되면 그 종류 — 원천징수 등 납부지연가산세(제47조의5, 제4항) / 중간예납·예정신고납부·중간신고납부분(제5항). 넣으면 0원. 비우면 겹치지 않는다고 보고 계산")] = "") -> dict:
     """Late payment penalty tax: unpaid tax x days x daily rate, split at rate changes (납부지연가산세).
     납부지연가산세(미납 세액 × 일수 × 이율, 이율 변경일 기준 기간 안분). 언제: 세금을 법정납부기한보다 늦게 납부했을 때 일수분 가산세를 계산한다.
 입력: 미납 세액(원) → unpaid_tax, 법정납부기한(YYYY-MM-DD) → due, 납부일·고지일(YYYY-MM-DD) → until, 납부고지 여부 → notice, 납세의무 성립일 → accrued_on.
@@ -2061,21 +2064,9 @@ def late_payment_penalty(unpaid_tax: WON, due: Annotated[str, Field(description=
   until이 2026.7.1. 이후면 납부고지일(고지 전 납부는 납부일)의 전날까지(법률 제21212호).
   법정납부기한이 2027.1.1. 이후면 자진납부는 납부일까지, 납부고지는 고지일 전날까지(법률 제22143호 부칙 제5조).
 결과: 가산세 총액·일수, 판단(일수 끝점과 근거), 근거(국세기본법 제47조의4, 시행령 제27조의4). 법정납부기한 2016.1.1. 이후만 지원. 납부고지서에 따른 납부기한 뒤의 가산세(3%·일수분·월 이율)는 계산하지 않음.
-until이 due와 같은 날이면 가산세 0, due가 토·일·공휴일이면 주의(기한 연장은 자동 반영 안 함). Late payment penalty with daily rate split at rate-change dates."""
-    return _late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on)
-
-
-def _due_holiday_note(due: str) -> str | None:
-    """법정납부기한이 토·일·공휴일이면 주의 문장(국세기본법 제5조① 기한 특례) — 날짜를 옮기지 않고 알리기만 한다."""
-    try:
-        d = date.fromisoformat(due)
-    except ValueError:
-        return None
-    why = DL.nonbusiness(d)
-    if not why:
-        return None
-    return (f"납부기한 {due}은(는) {why} — 납부기한이 토요일·공휴일이면 다음 날로 연장(국세기본법 제5조①). "
-            "계산은 입력한 due 그대로이니, 연장된 기한으로 보려면 due를 그 다음 영업일로 넣으세요")
+until이 due와 같은 날이면 가산세 0. due가 토·일·공휴일·대체공휴일·노동절이면 그 다음 날을 기한으로 보고 계산(국세기본법 제5조제1항 — 결과에 넘긴 기한을 적음).
+인지세(tax_item='인지세')는 일수분 대상이 아니라 계산하지 않고 제9항을 안내. 제3항 각 호에 해당하면(exclusion) 0원, 제47조의5 가산세나 중간예납·예정신고납부분 가산세와 겹치면(overlap) 0원. 이 입력들을 비우면 해당 없음으로 보고 계산하며 그 가정을 결과의 '가정'에 적음(제6항 과세기간 오적용은 until에 실제 신고납부일). Late payment penalty with daily rate split at rate-change dates."""
+    return _late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on, tax_item, exclusion, overlap)
 
 
 @mcp.tool(annotations=CALC)
@@ -2091,7 +2082,7 @@ def withholding_late_payment_penalty(unpaid_tax: WON,
                                      tax: Annotated[Literal["national", "local"], Field(description="세목 — 'national'(기본, 원천징수한 소득세·법인세: 국세기본법 제47조의5) 또는 'local'(함께 특별징수한 지방소득세: 지방세기본법 제56조). 'local'이면 unpaid_tax에 미납 지방소득세액을 넣고, accrued_on(원천징수한 날)은 2024.1.1. 전후 규정을 가름")] = "national") -> dict:
     """Withholding tax late payment penalty tax: 3% plus daily portion, 50% cap (원천징수 납부지연가산세).
     언제: 원천징수 국세 또는 특별징수 지방소득세의 미납·과소납부 가산세를 계산할 때.
-    입력: 국세 national·지방세 local → tax. 지방세는 미납 지방세액을 넣는다. 성립일·법정기한·고지일·지정납부기한·납부일은 실제 날짜 그대로 입력한다. 국세는 2020.1.1. 전 성립분, 2026.7.1. 개정 전후, 법정·지정납부기한 2027.1.1. 전후를, 지방세는 2024.1.1. 전후 원천징수분을 구분한다."""
+    입력: 국세 national·지방세 local → tax. 지방세는 미납 지방세액을 넣는다. 성립일·법정기한·고지일·지정납부기한·납부일은 실제 날짜 그대로 입력한다(국세의 법정납부기한·지정납부기한이 토·일·공휴일·노동절이면 도구가 그 다음 날을 기한으로 보고 계산). 국세는 2020.1.1. 전 성립분, 2026.7.1. 개정 전후, 법정·지정납부기한 2027.1.1. 전후를, 지방세는 2024.1.1. 전후 원천징수분을 구분한다."""
     return _withholding_late_payment_penalty_impl(unpaid_tax, due, until, notice_due, paid_on, dunning_fee, notice_amount, accrued_on, tax)
 
 def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunning_fee, notice_amount, accrued_on):

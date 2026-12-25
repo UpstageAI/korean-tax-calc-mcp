@@ -396,7 +396,8 @@ def _spec_wh_penalty(args: dict, data: dict) -> dict | None:
     if args.get("notice_due") or args.get("paid_on") or res.get("고지후분") or "일수" not in res:
         return None
     try:
-        d0, d1 = _date.fromisoformat(str(args.get("due"))), _date.fromisoformat(str(args.get("until")))
+        d0 = _date.fromisoformat(str(res.get("법정납부기한(적용)") or args.get("due")))            # 기한이 휴일이면 도구가 넘긴 날(국세기본법 제5조①)
+        d1 = _date.fromisoformat(str(res.get("납부일·고지일(적용)") or args.get("until")))
     except ValueError:
         return None
     days = int(res.get("일수") or 0)
@@ -462,8 +463,9 @@ def _spec_wh_penalty_notice(args: dict, data: dict) -> dict | None:
     if "제5항 소액 기준 경과조치" in judges:
         return None
     try:
-        d0, d1 = _date.fromisoformat(str(args.get("due"))), _date.fromisoformat(str(args.get("until")))
-        nd, pd = _date.fromisoformat(str(args.get("notice_due"))), _date.fromisoformat(str(args.get("paid_on")))
+        d0 = _date.fromisoformat(str(res.get("법정납부기한(적용)") or args.get("due")))            # 기한이 휴일이면 도구가 넘긴 날(국세기본법 제5조①)
+        d1 = _date.fromisoformat(str(res.get("납부일·고지일(적용)") or args.get("until")))
+        nd, pd = _date.fromisoformat(str(res.get("지정납부기한(적용)") or args.get("notice_due"))), _date.fromisoformat(str(args.get("paid_on")))
     except ValueError:
         return None
     days = int(res.get("일수") or 0)

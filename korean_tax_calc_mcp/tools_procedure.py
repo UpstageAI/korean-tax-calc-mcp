@@ -115,9 +115,54 @@ def underreporting_penalty_impl(additional_tax, fraud, reduction, due, amended_o
     return out
 
 
-def late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on) -> dict:
+def _rolled_due(d0, d1, 이름):
+    """기한이 토·일·공휴일·대체공휴일·노동절이면 그 다음 날(국세기본법 제5조제1항). 원래 기한과 넘긴 기한 사이에 낸 것은 기한 안의 납부.
+    (적용 기한, 그 ISO 문자열, until 날짜, 그 ISO 문자열, 알림 문장 또는 None)"""
+    r = DL.roll(d0)
+    eff = r["날짜"]
+    note = None
+    if eff != d0:
+        note = (f"{이름} {DL.fmt(d0)}은 " + DL.skip_reasons(r["건너뜀"]) + f" — 그 다음 날인 {DL.fmt(eff)}을 기한으로 보고 계산(국세기본법 제5조제1항)")
+        if d0 <= d1 < eff:
+            note += f". 납부일·고지일 {d1.isoformat()}은 넘긴 기한 안이라 기한 당일로 봄"
+            d1 = eff
+    if r["표_밖_연도"]:
+        note = (note + ". " if note else "") + DL.outside_note(r["표_밖_연도"])
+    return eff, eff.isoformat(), d1, d1.isoformat(), note
+
+
+_LPP_EXCLUSIONS = {
+    "1호": "「부가가치세법」에 따른 사업자가 납부기한까지 어느 사업장에 대한 부가가치세를 다른 사업장에 대한 부가가치세에 더하여 신고납부한 경우",
+    "2호": "「부가가치세법」 제45조제3항 단서에 따른 대손세액에 상당하는 부분",
+    "4호": "법인세 과세표준·세액의 결정·경정으로 「상속세 및 증여세법」 제45조의3부터 제45조의5까지의 증여의제이익이 변경되는 경우(부정행위로 법인세를 결정·경정하는 경우는 제외)",
+    "5호": "제4호에 해당하는 사유로 「소득세법」 제88조제2호에 따른 주식등의 취득가액이 감소된 경우",
+    "6호": "상속세·증여세를 신고한 자가 법정신고기한까지 납부한 경우로서 그 뒤 대통령령으로 정하는 방법으로 재산을 평가하여 결정·경정한 경우",
+    "7호": "부담부증여의 양도로 보는 부분에 양도소득세를 신고한 자가 법정신고기한까지 납부한 경우로서 그 뒤 대통령령으로 정하는 방법으로 재산을 평가하여 결정·경정한 경우",
+}
+_LPP_OVERLAPS = {
+    "원천징수 등 납부지연가산세": ("제47조의5에 따른 가산세가 부과되는 부분에는 국세의 납부와 관련하여 제1항의 가산세를 부과하지 않음", "국세기본법 제47조의4제4항"),
+    "중간예납·예정신고납부": ("중간예납·예정신고납부·중간신고납부와 관련하여 제1항의 가산세가 부과되는 부분에는 확정신고납부와 관련하여 다시 부과하지 않음", "국세기본법 제47조의4제5항"),
+}
+_LPP_CLOSED = "이 도구가 다루지 않는 경우 — 계산하지 않음"
+
+
+def late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on, tax_item="일반", exclusion="", overlap="") -> dict:
     """server.late_payment_penalty의 본문(서명·설명은 그쪽 참조)."""
-    from .server import _due_holiday_note, _ok   # 순환 import 회피 — 호출 시점에 가져옴
+    from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
+    if tax_item not in ("일반", "인지세") or exclusion not in ("", *_LPP_EXCLUSIONS) or overlap not in ("", *_LPP_OVERLAPS):
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": [f"tax_item은 일반·인지세, exclusion은 {'·'.join(_LPP_EXCLUSIONS)}(없으면 비움), overlap은 {' | '.join(_LPP_OVERLAPS)}(없으면 비움)"]}
+    if tax_item == "인지세":
+        # 제47조의4제1항 괄호: 「인지세법」 제8조제1항에 따른 인지세는 제외 — 일수분을 내지 않는다
+        if str(due)[:4] < "2019":     # 제9항은 2018.12.31. 신설 — 그 전 기한에는 현행 문언을 단정해 알리지 않는다
+            return {"error": _LPP_CLOSED,
+                    "문제": [f"due={due} — 인지세의 납부지연가산세를 따로 정한 국세기본법 제47조의4제9항과 제1항의 인지세 제외 괄호는 2018.12.31. 개정으로 생김. "
+                           "그 전 법정납부기한의 인지세에 적용되는 규정은 이 도구가 대조하지 않음 — 조문 MCP law_article(as_of=그 기한)로 확인. 일수분을 계산하지 않음"]}
+        return {"error": _LPP_CLOSED,
+                "문제": ["「인지세법」 제8조제1항에 따른 인지세는 일수분 납부지연가산세(국세기본법 제47조의4제1항) 대상이 아님(같은 항 괄호). 제9항: 납부하지 않거나 과소납부한 세액의 100분의 300 — "
+                       "법정납부기한이 지난 후 3개월 이내 납부 100분의 100, 3개월 초과 6개월 이내 납부 100분의 200(과세표준과 세액을 경정할 것을 미리 알고 납부하는 경우는 제외). "
+                       "부동산의 소유권 이전에 관한 증서에 대한 인지세는 제9항에서 빠져 있으니 적용 규정을 조문 MCP에서 확인. 이 도구는 제9항 금액을 계산하지 않음. "
+                       "제9항은 2018.12.31. 신설 뒤 2020.12.22.·2022.12.31. 개정 — 기한 무렵 문언과 적용례는 조문 MCP law_article(as_of)로 확인"]}
     try:
         _d0 = _chk.to_date("due", due)
         _d1 = _chk.to_date("until", until)
@@ -128,6 +173,7 @@ def late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on) -> dic
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"due={due} — 2016.1.1. 이후 법정납부기한만 지원(그 전 이율·규정은 대조하지 않음)"]}
     if _da is not None and _da > _d0:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"accrued_on={accrued_on} — 납세의무 성립일이 법정납부기한 due={due}보다 뒤일 수 없음"]}
+    _d0, due, _d1, until, 주의 = _rolled_due(_d0, _d1, "법정납부기한")      # 기한이 토·일·공휴일·노동절이면 그 다음 날이 기한(국세기본법 제5조①)
     pre2020 = (_da < date(2020, 1, 1)) if _da is not None else _d0 < date(2020, 1, 1)
     성립일_추정 = _da is None and date(2020, 1, 1) <= _d0 < date(2021, 1, 1)
     out = _ok(C.late_payment_penalty(unpaid_tax, due, until, notice=bool(notice), pre2020=pre2020), "국세기본법 제47조의4, 시행령 제27조의4")
@@ -141,14 +187,15 @@ def late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on) -> dic
             _alt = C.late_payment_penalty(unpaid_tax, due, until, notice=bool(notice), pre2020=False)
             out["결과"]["달리_볼_때"] = {"가정": "법률 제21212호 개정규정(납부고지일 또는 납부일의 전날까지)을 적용", "일수": _alt["일수"], "가산세": _alt["가산세"]}
             주의목록.append("2020.1.1. 전 성립분을 2026.7.1. 이후 납부·고지한 경우 — 법률 제16097호 부칙 제11조(종전 규정)로 끝날을 포함해 계산. "
-                        "법률 제21212호 부칙(제1조~제4조)은 2026.6.30. 이전에 지정납부기한이 지난 경우만 종전 규정으로 두고 2020.1.1. 전 성립분은 따로 정하지 않음 — "
+                        "법률 제21212호 부칙(제1조 단서·제3조)은 2026.6.30. 이전에 지정납부기한이 지난 경우만 종전 규정으로 두고 2020.1.1. 전 성립분은 따로 정하지 않음 — "
                         "근거 없음(국세법령정보시스템 검색 '납부지연가산세 2020년 1월 1일 전 납세의무 성립 종전 규정 납부일' 2026-11-15, 해당 문서 없음), 서면질의 필요. "
                         f"개정규정으로 보면 {_alt['일수']}일·{_alt['가산세']:,}원(결과의 '달리_볼_때')")
     elif _d0 >= date(2027, 1, 1):
         판단 = {"항목": "일수", "결론": "법정납부기한이 2027.1.1. 이후 — 법정납부기한 다음 날부터 " + ("납부고지일의 전날까지" if notice else "납부일까지(납부일 포함)"),
               "근거": "국세기본법 제47조의4①1호(법률 제22143호, 2027.1.1. 시행), 부칙 제5조①"}
     elif _d1 >= date(2026, 7, 1):
-        판단 = {"항목": "일수", "결론": "법정납부기한 다음 날부터 납부고지일(고지 전 납부는 납부일)의 전날까지 — 2026.7.1. 시행 개정", "근거": "국세기본법 제47조의4①1호(법률 제21212호)"}
+        판단 = {"항목": "일수", "결론": "법정납부기한 다음 날부터 납부고지일(고지 전 납부는 납부일)의 전날까지 — 2026.7.1. 시행 개정. 제1호에는 따로 적용례가 없어 "
+                                    "납부일·고지일이 시행일 이후인지로 가름", "근거": "국세기본법 제47조의4①1호(법률 제21212호), 같은 법률 부칙 제1조 단서"}
     elif notice:
         판단 = {"항목": "일수", "결론": "2020.1.1. 이후 성립분 — 법정납부기한 다음 날부터 납세고지일 전날까지(납세고지일부터 고지서 납부기한까지 제외)",
               "근거": "국세기본법 제47조의4제1항제1호(법률 제16097호, 2020.1.1. 시행)"}
@@ -159,17 +206,55 @@ def late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on) -> dic
     out["판단"] = [판단]
     if 성립일_추정 and (notice or _d1 >= date(2026, 7, 1)):
         주의목록.append("법정납부기한이 2020년이라 2020.1.1. 이후 성립분으로 보고 계산 — 2019년에 성립한 세금(예: 2019 과세기간 소득세·법인세)이면 accrued_on에 성립일을 넣는다(종전 규정은 끝날 포함)")
-    주의 = _due_holiday_note(due)
     if 주의:
         주의목록.insert(0, 주의)
+        out["결과"]["법정납부기한(적용)"] = due
     if 주의목록:
         out["주의"] = 주의목록 if len(주의목록) > 1 else 주의목록[0]
+    가정 = []
+    if exclusion:
+        _전 = out["결과"]["가산세"]
+        out["결과"]["적용 제외 전 금액"] = _전
+        out["결과"]["가산세"] = 0
+        out["판단"].append({"항목": "적용 제외", "결론": f"제3항 {exclusion}에 해당한다고 입력 — 제1항제1호·제2호의 가산세를 적용하지 않음(0원, 제외 전 {_전:,}원). {exclusion}: {_LPP_EXCLUSIONS[exclusion]}. "
+                          "해당 여부는 입력을 그대로 따름 — 요건과 그 호가 기한 당시에 있었는지는 조문 MCP에서 확인. "
+                          "넣은 미납 세액 전부가 그 호에 해당한다고 보고 0원 — 일부만 해당하면(예: 제2호는 대손세액에 상당하는 부분만) 해당하지 않는 세액만 unpaid_tax로 넣어 다시 계산",
+                          "근거": f"국세기본법 제47조의4제3항제{exclusion}"})
+    else:
+        가정.append("제47조의4제3항 각 호(가산세를 적용하지 않는 경우)에 해당하지 않는다고 보고 계산 — 해당하면 exclusion에 그 호를 넣음")
+    if overlap:
+        _전 = out["결과"].get("적용 제외 전 금액", out["결과"]["가산세"])
+        out["결과"]["적용 제외 전 금액"] = _전
+        out["결과"]["가산세"] = 0
+        out["판단"].append({"항목": "중복 배제", "결론": f"{_LPP_OVERLAPS[overlap][0]} — 넣은 미납 세액 전부가 그 부분이라고 보고 0원(제외 전 {_전:,}원). 일부만 겹치면 겹치지 않는 세액만 unpaid_tax로 넣어 다시 계산",
+                          "근거": _LPP_OVERLAPS[overlap][1]})
+    else:
+        가정.append("원천징수 등 납부지연가산세(제47조의5)나 중간예납·예정신고납부분 가산세가 이미 부과되는 부분이 아니라고 보고 계산(제4항·제5항) — 겹치면 overlap에 넣음")
+    if (exclusion or overlap) and "달리_볼_때" in out["결과"]:
+        # 적용 제외·중복 배제는 일수를 어떻게 세든 가산세가 없다 — 다른 해석의 금액도 0으로 두고 원래 값은 제외 전 금액으로 남긴다
+        _alt = out["결과"]["달리_볼_때"]
+        _alt["적용 제외 전 금액"], _alt["가산세"] = _alt["가산세"], 0
+        _고침 = lambda m: m.replace("개정규정으로 보면", "적용 제외·중복 배제 전 금액으로는 개정규정으로 보면")
+        if "주의" in out:
+            out["주의"] = _고침(out["주의"]) if isinstance(out["주의"], str) else [_고침(m) for m in out["주의"]]
+    가정.append("소득세·법인세·부가가치세를 과세기간을 잘못 적용해 신고납부한 경우(제6항, 부정행위로 무신고하거나 과소신고·초과신고한 경우 제외)는 실제 신고납부한 날에 그 금액 범위에서 자진납부한 것으로 봄 — "
+              "그 경우 until에 실제 신고납부일을 넣고 notice=false")
+    가정.append("「인지세법」 제8조제1항에 따른 인지세가 아니라고 보고 계산 — 인지세면 tax_item='인지세'(제9항으로 따로 정함)")
+    out["가정"] = 가정
     return out
 
 
 def withholding_late_payment_penalty_impl(unpaid_tax, due, until, notice_due, paid_on, dunning_fee, notice_amount, accrued_on, tax) -> dict:
-    """server.withholding_late_payment_penalty의 본문(서명·설명은 그쪽 참조)."""
-    from .server import _due_holiday_note, _local_withholding_penalty, _ok   # 순환 import 회피 — 호출 시점에 가져옴
+    """server.withholding_late_payment_penalty의 본문(서명·설명은 그쪽 참조). 휴일로 넘긴 기한이 있으면 결과에 적용한 날짜를 함께 적는다."""
+    applied: dict = {}
+    out = _withholding_late_payment_penalty(unpaid_tax, due, until, notice_due, paid_on, dunning_fee, notice_amount, accrued_on, tax, applied)
+    if applied and isinstance(out, dict) and isinstance(out.get("결과"), dict):
+        out["결과"].update(applied)
+    return out
+
+
+def _withholding_late_payment_penalty(unpaid_tax, due, until, notice_due, paid_on, dunning_fee, notice_amount, accrued_on, tax, applied) -> dict:
+    from .server import _local_withholding_penalty, _ok   # 순환 import 회피 — 호출 시점에 가져옴
     if tax == "local":
         return _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunning_fee, notice_amount, accrued_on)
     if tax != "national":
@@ -181,6 +266,25 @@ def withholding_late_payment_penalty_impl(unpaid_tax, due, until, notice_due, pa
     except ValueError as e:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
     문제 = []
+    주의 = None
+    if d1 >= d0 >= date(2016, 1, 1):
+        _raw0, _raw1 = d0, d1
+        d0, due, d1, until, 주의 = _rolled_due(d0, d1, "법정납부기한")      # 국세기본법 제5조① — 기한이 휴일이면 그 다음 날
+        if d0 != _raw0:
+            applied["법정납부기한(적용)"] = due
+        if d1 != _raw1:
+            applied["납부일·고지일(적용)"] = until
+    if nd is not None:
+        _rn = DL.roll(nd)                                                   # 지정납부기한도 납부 기한 — 같은 특례
+        if _rn["날짜"] != nd or _rn["표_밖_연도"]:
+            _m = (f"지정납부기한 {DL.fmt(nd)}은 " + DL.skip_reasons(_rn["건너뜀"]) + f" — 그 다음 날인 {DL.fmt(_rn['날짜'])}을 기한으로 보고 계산(국세기본법 제5조제1항)"
+                  if _rn["날짜"] != nd else "")
+            if _rn["표_밖_연도"]:
+                _m = (_m + ". " if _m else "") + DL.outside_note(_rn["표_밖_연도"])
+            주의 = (주의 + " / " + _m) if 주의 else _m
+            if _rn["날짜"] != nd:
+                applied["지정납부기한(적용)"] = _rn["날짜"].isoformat()
+            nd, notice_due = _rn["날짜"], _rn["날짜"].isoformat()
     if d1 < d0:
         문제.append(f"until={until} — 법정납부기한 due={due}보다 앞 날짜(기한 안 납부면 가산세 없음 — 기한 당일 납부는 until=due로 넣으면 가산세 0)")
     if d0 < date(2016, 1, 1):
@@ -207,7 +311,6 @@ def withholding_late_payment_penalty_impl(unpaid_tax, due, until, notice_due, pa
         문제.append("notice_amount — 납부고지가 있을 때만(notice_due와 함께)")
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
-    주의 = _due_holiday_note(due)
     if d1 == d0 and nd is None:
         # 법정납부기한 당일 납부 — 미납이 아니므로 1호 3%·2호 일수분 모두 없음
         결과 = {"가산세": 0, "3%분": 0, "일수분": 0, "한도_10%": _floor_won(unpaid_tax, 0.10), "한도_적용": False, "일수": 0,
