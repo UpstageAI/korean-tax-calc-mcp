@@ -65,7 +65,7 @@ def test_no_eligibility_judgment_and_inputs():
     g = r["결과"]["조문 MCP에서 확인"]
     assert g["도구"].startswith("offshore_case_guide") and g["인자"] == {"year": 2026, "holdings": ["해외금융계좌", "해외현지법인"]}
     assert "대상 여부를 판정하지 않음" in dumps(r["주의"])
-    assert "year" not in ov(fiscal_end="2027-12-31", filings=["해외신탁명세"])["결과"]["조문 MCP에서 확인"]["인자"]
+    assert ov(fiscal_end="2027-12-31", filings=["해외신탁명세"])["결과"]["조문 MCP에서 확인"]["인자"] == {"year": 2027, "holdings": ["해외신탁"]}  # offshore_case_guide는 2027년분까지
     for bad in ({"fiscal_end": "2021-12-31", "filings": ["해외신탁명세"]}, {"fiscal_end": "2026-12-31"}, {}, {"filings": ["해외신탁명세"]}, {"tax_case": "무신고"},
                 {"fiscal_end": "2026-12-31", "explanation_notice": "2026-03-10"}, {"fiscal_end": "2026-12-31", "filings": ["해외금융계좌 신고"], "trust_value": 1},
                 {"fiscal_end": "2026-12-31", "filings": ["해외금융계좌 신고"], "unexplained_amount": 1},
