@@ -1,8 +1,12 @@
 """겸영사업자 공통매입세액 안분·정산(common_input_tax) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
+import re
+from datetime import date
 from fractions import Fraction
 
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won
 from . import vocab
+from .engine import calc_vat as V, inputs as _chk, verified2027 as _V27
+from .engine.exact import exact as _exact
 
 
 def _settlement_row(s):
@@ -542,3 +546,753 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
                     "정산분(4)·재계산분(5)은 합치지 않는다. 불공제 합계를 물을 때만 더한다")
     공통_결과["결과"]["별지22_줄별_불공제"] = 구분
     return 공통_결과
+
+
+def vat_deemed_input_credit_impl(period, industry, purchase, items, base, individual, sme, purchase_total, freight_included, used_taxable, used_exempt, ending_inventory_common, taxable_supply, exempt_supply, filing) -> dict:
+    """server.vat_deemed_input_credit의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _USAGE_ERROR_FORMAT, _merge_items_with_same_identity, _neg_err, _normalize_usage, _ok, _rows   # 순환 import 회피 — 호출 시점에 가져옴
+    from .engine.calc_vat import deemed_input, deemed_input_rate, deemed_input_limit_ratio
+
+    # 2027년 과세기간: 법 제42조① 표(음식점 개인 과세표준 2억원 이하 109분의 9 — 2028.12.31.까지로 연장, 법률 제22149호)와
+    # 시행령 제84조②(한도 특례 2027.12.31.까지)가 2026년 과세기간과 같은 값 — 2026년 표로 계산한다(부가가치세 연도표는 늘리지 않음)
+    calc_period = period
+    extra_2027 = {}
+    if period in ("2027-1", "2027-2"):
+        calc_period = "2026-" + period[-1]
+        extra_2027["대조"] = [
+            "부가가치세법 제42조제1항 표 — 2027.1.1. 시행본: 음식점 개인사업자 과세표준 2억원 이하 109분의 9의 기한이 2026.12.31. → 2028.12.31.로 연장, "
+            f"나머지 율은 2026 시행본과 같음(대조: {_V27.ACTS['부가가치세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
+            _V27.no_pending("부가가치세법 시행령", "제84조제2항(한도 특례 2027.12.31.까지)"), _V27.LIMIT]
+
+    _e = _neg_err(("purchase", purchase, "공제대상 매입가액"), ("base", base, "과세표준"), ("purchase_total", purchase_total, "면세농산물 등 총 구입액"),
+                  ("freight_included", freight_included, "운반비"), ("used_taxable", used_taxable, "과세사업 사용액"), ("used_exempt", used_exempt, "면세사업 사용액"),
+                  ("ending_inventory_common", ending_inventory_common, "기말재고"), ("taxable_supply", taxable_supply, "과세 공급가액"),
+                  ("exempt_supply", exempt_supply, "면세 공급가액"),
+                  *[(f"items[{_i}].{_k}", _x.get(_k), "매입가액·관세 과세가격·관세") for _i, _x in _rows(items)
+                    for _k in ("purchase_price", "customs_value", "customs_duty")])
+    if _e:
+        return _e
+    # items와 purchase/purchase_total 동시 입력 거부
+    if items is not None and (purchase > 0 or purchase_total > 0):
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["items와 purchase/purchase_total을 동시에 입력할 수 없음 — 둘 중 하나만 사용"]}
+
+    # items 기반 계산
+    품목별_결과 = None
+    if items is not None:
+        try:
+            items = _merge_items_with_same_identity(items)
+            품목별_결과 = []
+            총_공제대상 = 0
+            for item in items:
+                name = item.get("name", "")
+                purchase_price = int(item.get("purchase_price", 0))
+                imported = bool(item.get("imported", False))
+                customs_value = int(item.get("customs_value", 0))
+                customs_duty = int(item.get("customs_duty", 0))
+                freight_included = int(item.get("freight_included", 0))
+                taxable_goods = bool(item.get("taxable_goods", False))
+                usage = _normalize_usage(item.get("usage", {}))
+
+                # usage 비율 합 검증
+                usage_sum = sum(usage.values()) if usage else 0
+                if usage_sum != 100:
+                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                            "문제": [f"품목 '{name}'의 usage 비율 합이 {usage_sum}%로 100이 아님"]}
+
+                # 기준 매입가액 계산
+                if imported:
+                    기준매입가액 = customs_value  # 관세의 과세가격 (관세 미포함)
+                else:
+                    기준매입가액 = max(0, purchase_price - freight_included)
+
+                # taxable_goods (세금계산서 수취 과세 물품)면 공제대상 0
+                if taxable_goods:
+                    공제대상 = 0
+                    판단_문구 = "과세 물품은 의제매입세액 대상 아님"
+                else:
+                    # usage별 포함/제외 판정
+                    포함_usage = {"제조", "재고"}
+                    제외_usage = {"재판매", "종업원제공", "면세사업"}
+                    공제대상 = 0
+                    판단_부분 = []
+                    for 구분, 비율 in usage.items():
+                        비율_int = int(비율)
+                        if 구분 in 포함_usage:
+                            공제대상 += int(기준매입가액 * 비율_int / 100)
+                            판단_부분.append(f"{구분} {비율_int}% 포함")
+                        elif 구분 in 제외_usage:
+                            판단_부분.append(f"{구분} {비율_int}% 제외")
+                        else:
+                            return {"error": "입력 확인 필요 — 계산하지 않음",
+                                    "문제": [f"품목 '{name}'의 usage 구분 '{구분}'은(는) 허용되지 않음 — 허용: 제조, 재판매, 재고, 종업원제공, 면세사업"]}
+                    판단_문구 = ", ".join(판단_부분) if 판단_부분 else ""
+
+                품목별_결과.append({
+                    "name": name,
+                    "기준매입가액": 기준매입가액,
+                    "공제대상": 공제대상,
+                    "판단": 판단_문구,
+                })
+                총_공제대상 += 공제대상
+            eligible_purchase = 총_공제대상
+        except Exception as e:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [_USAGE_ERROR_FORMAT]}
+    else:
+        품목별_결과 = None
+
+    # base가 없으면 taxable_supply를 base로 사용 (명세서 검산 예시 호환)
+    effective_base = base if base > 0 else taxable_supply
+
+    # 운반비 제외 비율: purchase_total > 0이면 항상 계산 (freight_included 기본 0)
+    if purchase_total > 0:
+        freight_ratio = freight_included / purchase_total if purchase_total > 0 else 0
+        non_freight_factor = 1 - freight_ratio
+        # 운반비 제외 = 금액 × (총구입액 − 운반비) ÷ 총구입액 — 분수로 계산 후 원 미만 버림(0.94 같은 부동소수 곱의 1원 절사 오차 방지)
+        used_taxable_adj = _floor_won(used_taxable, purchase_total - freight_included, div=purchase_total)
+        used_exempt_adj = _floor_won(used_exempt, purchase_total - freight_included, div=purchase_total)
+        inventory_adj = _floor_won(ending_inventory_common, purchase_total - freight_included, div=purchase_total)
+    else:
+        used_taxable_adj = used_taxable
+        used_exempt_adj = used_exempt
+        inventory_adj = ending_inventory_common
+
+    # 과세 공급가액 비율 계산
+    if taxable_supply > 0 and exempt_supply > 0:
+        taxable_ratio = taxable_supply / (taxable_supply + exempt_supply)
+    else:
+        taxable_ratio = 1.0  # 과세만 있는 경우
+
+    # items가 제공되면 items 기반 계산 결과 사용, 아니면 기존 로직
+    if items is None:
+        # 공제대상 매입가액 = 과세 사용분 + 공통 재고 × 과세 공급가액 비율
+        eligible_purchase = used_taxable_adj + (_floor_won(inventory_adj, taxable_supply, div=taxable_supply + exempt_supply)
+                                                if taxable_supply > 0 and exempt_supply > 0 else inventory_adj)
+
+        # 사용처 구분이 모두 0이면 purchase 또는 purchase_total − freight_included
+        if used_taxable == 0 and used_exempt == 0 and ending_inventory_common == 0:
+            if purchase > 0:
+                eligible_purchase = purchase
+            else:
+                eligible_purchase = max(0, purchase_total - freight_included)
+
+        # used_taxable이 매입가액 초과 시 오류
+        매입가액 = purchase if purchase > 0 else max(0, purchase_total - freight_included)
+        if used_taxable > 매입가액 and 매입가액 > 0:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"used_taxable({used_taxable:,}원) > 매입가액({매입가액:,}원) — used_taxable이 매입가액보다 클 수 없음"]}
+
+    # 기존 방식(purchase, base 사용)의 공제율·한도율
+    num, den = deemed_input_rate(industry, calc_period, individual, effective_base, sme)
+    # effective_base가 0이면 한도 계산 생략 (한도 무한대)
+    if filing == "예정":
+        limit_ratio = float("inf")  # 예정신고는 한도 없이 공제, 확정신고 때 과세기간 전체로 정산
+    elif effective_base > 0:
+        limit_ratio = deemed_input_limit_ratio(calc_period, individual, industry == "음식점", effective_base)
+    else:
+        limit_ratio = None  # 한도 없음
+
+    # 의제매입세액 계산
+    deemed_tax = deemed_input(
+        eligible_purchase if eligible_purchase > 0 else purchase,
+        effective_base,
+        rate_num=num, rate_den=den, limit_ratio=limit_ratio,
+        period=calc_period, industry=industry, individual=individual, sme=sme
+    )
+    if filing == "예정":
+        limit_ratio = None  # 출력용 — JSON에 Infinity를 내보내지 않음
+
+    # 운반비율 적용 결과
+    freight_exclusion = {
+        "총_구입액": purchase_total,
+        "운반비": freight_included,
+        "운반비_비율": freight_ratio if purchase_total > 0 else 0,
+        "운반비_제외_계수": non_freight_factor if purchase_total > 0 else 1,
+        "과세_사용분_조정": used_taxable_adj,
+        "면세_사용분_조정": used_exempt_adj,
+        "공통_재고_조정": inventory_adj,
+    } if purchase_total > 0 else {}
+
+    # 과세 공급가액 비율
+    allocation = {
+        "과세_공급가액": taxable_supply,
+        "면세_공급가액": exempt_supply,
+        "과세_공급가액_비율": taxable_ratio,
+    } if taxable_supply > 0 else {}
+
+    # 한도액 = 과세표준 × 한도율(원 미만 버림), 한도 적용 매입가액 = min(공제대상 매입가액, 한도액)
+    한도액 = _floor_won(effective_base, limit_ratio) if limit_ratio is not None else None
+    매입가액_적용 = eligible_purchase if eligible_purchase > 0 else purchase
+    한도적용_매입 = min(매입가액_적용, 한도액) if 한도액 is not None else 매입가액_적용
+
+    # 단계별 계산: 입력한 단계만(간단 입력이면 운반비·안분 단계는 빼고, 쓰지 않은 0·비율 1.0을 보이지 않음)
+    steps = []
+    if purchase_total > 0:
+        steps.extend([
+            {"항목": "총 구입액(운반비 포함)", "금액": purchase_total, "근거": "부가가치세법 제42조"},
+            {"항목": "채취 운반비", "금액": freight_included, "근거": "부가가치세법 제42조"},
+            {"항목": "운반비 제외 비율", "비율": freight_ratio, "근거": "부가가치세법 제42조"},
+            {"항목": "운송비 제외 계수 (1 − 운반비 비율)", "비율": non_freight_factor, "근거": "부가가치세법 제42조"},
+        ])
+        if used_taxable or used_exempt or ending_inventory_common:
+            steps.extend([
+                {"항목": "과세 사용·소비액(운반비 제외)", "금액": used_taxable_adj, "근거": "부가가치세법 제42조"},
+                {"항목": "면세 사용·판매액(운반비 제외)", "금액": used_exempt_adj, "근거": "부가가치세법 제42조"},
+                {"항목": "공통 기말재고(실지귀속 불분명, 운반비 제외)", "금액": inventory_adj, "근거": "부가가치세법 제42조"},
+            ])
+    if taxable_supply > 0 and exempt_supply > 0:
+        steps.extend([
+            {"항목": "과세 공급가액", "금액": taxable_supply, "근거": "부가가치세법 시행령 제81조"},
+            {"항목": "면세 공급가액", "금액": exempt_supply, "근거": "부가가치세법 시행령 제81조"},
+            {"항목": "과세 공급가액 비율", "비율": taxable_ratio, "근거": "부가가치세법 시행령 제81조"},
+        ])
+    if items is not None:
+        매입_항목 = "공제대상 매입가액 = 품목별 공제대상 합계(제조·재고 사용분)"
+    elif used_taxable or used_exempt or ending_inventory_common:
+        매입_항목 = "공제대상 매입가액 = 과세 사용분 + 공통 재고 × 과세비율"
+    elif purchase_total > 0:
+        매입_항목 = "공제대상 매입가액 = 총 구입액 − 운반비"
+    else:
+        매입_항목 = "공제대상 매입가액(입력)"
+    # 근거 위치: 공제율은 2017년 과세기간까지 시행령 제84조① 표, 2018년부터 법 제42조① 표(2017.12.19. 개정). 한도는 시행령 제84조②(전 기간)
+    _old_law = int(period[:4]) <= 2017
+    _b_rate = "부가가치세법 시행령 제84조① 표(2017.12.19. 법 개정 전)" if _old_law else "부가가치세법 제42조① 표"
+    _b_limit = "부가가치세법 시행령 제84조②" if _old_law else "부가가치세법 제42조① 괄호, 시행령 제84조②"
+    _b_all = ("부가가치세법 제42조, 시행령 제81조·제84조(공제율 제84조① 표·한도 제84조②)" if _old_law
+              else "부가가치세법 제42조(공제율 ① 표), 시행령 제81조·제84조(한도 제84조②)")
+    steps.append({"항목": 매입_항목, "금액": 매입가액_적용, "근거": "부가가치세법 제42조, 시행령 제84조, 제81조"})
+    if 한도액 is not None:
+        steps.extend([
+            {"항목": "과세표준", "금액": effective_base, "근거": _b_limit},
+            {"항목": f"한도율 ({limit_ratio})", "비율": limit_ratio, "근거": _b_limit},
+            {"항목": "한도액 = 과세표준 × 한도율", "금액": 한도액, "근거": _b_limit},
+            {"항목": "한도 적용 매입가액 = min(공제대상 매입가액, 한도액)", "금액": 한도적용_매입, "근거": _b_limit},
+        ])
+    else:
+        steps.append({"항목": "한도 — " + ("예정신고라 한도 없이 공제(확정신고 때 과세기간 전체로 정산)" if filing == "예정"
+                                          else "과세표준 없음(base·taxable_supply 0)이라 한도 미적용"),
+                      "근거": _b_limit})
+    steps.extend([
+        {"항목": f"공제율 ({num}/{den})", "비율": f"{num}/{den}", "근거": _b_rate},
+        {"항목": "의제매입세액 = 한도 적용 매입가액 × 공제율", "금액": deemed_tax, "근거": _b_rate},
+    ])
+
+    result = {
+        "공제대상_매입가액": eligible_purchase,
+        "의제매입세액": deemed_tax,
+        "공제율_분자": num,
+        "공제율_분모": den,
+        "한도율": limit_ratio,
+        "한도액": 한도액,
+        "한도_적용_매입가액": 한도적용_매입,
+        "과세_공급가액_비율": taxable_ratio,
+        "운반비율_적용": freight_exclusion,
+        "안분_정보": allocation,
+        "단계별_계산": steps,
+    }
+    if 품목별_결과 is not None:
+        return _ok(result, _b_all,
+                   계산={"품목별": 품목별_결과},
+                   산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율", **extra_2027)
+    return _ok(result, _b_all,
+               산식="공제대상 매입 = 과세 사용분 + 공통 재고 × 과세비율(운반비 제외 후), 의제매입세액 = min(공제대상 매입, 과세표준 × 한도율) × 공제율", **extra_2027)
+
+
+def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purchase_incl_vat, mileage_supply_incl_vat, card_cash_receipt_supply_incl_vat, no_invoice_purchase_incl_vat, prior_year_supply_incl_vat, prepaid_tax, year, business_start, closed_on, industries, food_lodging, invoice_purchase_before_202107, card_cash_receipt_before_202107, no_invoice_purchase_before_202107, e_filing, filed_on, e_invoice_count, e_invoice_credit_used) -> dict:
+    """server.vat_simplified_taxpayer의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _neg_err, _ok, _rows, _simplified_annualize   # 순환 import 회피 — 호출 시점에 가져옴
+    _e = _neg_err(("supply_incl_vat", supply_incl_vat, "공급대가"), ("invoice_purchase_incl_vat", invoice_purchase_incl_vat, "세금계산서 등 수취 매입 공급대가"),
+                  ("mileage_supply_incl_vat", mileage_supply_incl_vat, "마일리지 결제분 공급대가"),
+                  ("card_cash_receipt_supply_incl_vat", card_cash_receipt_supply_incl_vat, "카드·현금영수증 발급분 공급대가"),
+                  ("no_invoice_purchase_incl_vat", no_invoice_purchase_incl_vat, "세금계산서 미수취 매입 공급대가"),
+                  ("prior_year_supply_incl_vat", prior_year_supply_incl_vat, "직전 연도 공급대가"),
+                  *[(f"industries[{_i}].supply_incl_vat", _x.get("supply_incl_vat"), "업종별 공급대가") for _i, _x in _rows(industries)])
+    if _e:
+        return _e
+    from .engine.calc_vat import (
+        SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS,
+        simplified_electronic_credits, simplified_exempt_threshold,
+    )
+
+    # ── 2021.7.1. 전후 구분(법률 제17653호 부칙 제8조·제10조·제12조: 2021.7.1. 전에 공급하거나 공급받은 분은 종전 규정) ──
+    try:
+        _chk.supported_year("year", year, max_year=2027)
+    except ValueError as _e:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(_e)]}
+    _splits = {"invoice_purchase": (invoice_purchase_incl_vat, invoice_purchase_before_202107),
+               "card_cash_receipt": (card_cash_receipt_supply_incl_vat, card_cash_receipt_before_202107),
+               "no_invoice_purchase": (no_invoice_purchase_incl_vat, no_invoice_purchase_before_202107)}
+    _문제 = []
+    _before = {}
+    for _k, (_tot, _b) in _splits.items():
+        if year <= 2020:
+            _before[_k] = _tot
+            if _b is not None:
+                _문제.append(f"{_k}_before_202107는 year=2021일 때만 사용 — {year}년은 전부 2021.6.30. 이전 규정으로 계산")
+        elif year == 2021:
+            if _tot and _b is None:
+                _문제.append(f"year=2021 — {_k} 금액 {_tot:,}원 가운데 2021.6.30.까지분을 {_k}_before_202107에 넣어야 함"
+                            "(2021.7.1. 전후 산식이 다름: 법률 제17653호 부칙 제8조·제10조·제12조)")
+            elif _b is not None and _b > _tot:
+                _문제.append(f"{_k}_before_202107={_b:,}원이 전체 {_tot:,}원보다 큼")
+            _before[_k] = _b or 0
+        else:
+            _before[_k] = 0
+            if _b is not None:
+                _문제.append(f"{_k}_before_202107는 year=2021일 때만 사용 — {year}년은 전부 2021.7.1. 이후 규정으로 계산")
+    if industries is not None and _before["invoice_purchase"]:
+        _문제.append("겸영(industries)이면서 2021.6.30. 이전 매입분이 있음 — 종전 매입 공제는 업종별 부가가치율을 곱하므로 업종을 나눠 각각 계산")
+    if _문제:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": _문제}
+
+    # 입력 검증: supply_incl_vat와 industries 동시 제공 시 error
+    if industries is not None and supply_incl_vat != 0:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["supply_incl_vat와 industries를 같이 입력할 수 없음 — 둘 중 하나만 사용"]}
+
+    # industries 제공 시: 공급대가 합계, 업종별 납부세액 계산(제63조2항 후문)
+    if industries is not None:
+        total_supply = 0
+        tax_due = 0
+        for ind in industries:
+            ind_supply = int(ind.get("supply_incl_vat", 0))
+            ind_var = float(ind.get("value_added_rate", 0.15))
+            total_supply += ind_supply
+            tax_due += _floor_won(ind_supply, ind_var, 0.1)
+        tax_base = total_supply - mileage_supply_incl_vat
+        supply_incl_vat = total_supply  # 면제 판정 등에 사용
+    else:
+        # 과세표준 = 공급대가 − 마일리지
+        tax_base = supply_incl_vat - mileage_supply_incl_vat
+        # 납부세액 = 과세표준 × 부가가치율 × 10%
+        tax_due = _floor_won(tax_base, value_added_rate, 0.1)
+
+    # 매입세금계산서 등 공제: 2021.6.30.까지 공급받은 분 = 매입세액(공급대가 × 10/110) × 부가가치율(구 제63조③), 이후 = 공급대가 × 0.5%
+    _inv_old = _before["invoice_purchase"]
+    input_credit_old = _floor_won(_floor_won(_inv_old, 10, div=110), value_added_rate) if _inv_old else 0
+    input_credit = input_credit_old + _floor_won(invoice_purchase_incl_vat - _inv_old, 0.005)
+
+    # 신용카드매출전표등 발행세액공제(제46조①): 2021.6.30.까지 공급분은 음식점업·숙박업 간이과세자 2.6%, 그 밖 1.3% / 이후 1.3%.
+    # 연 한도 500만원(2017 과세기간까지) → 1,000만원(2018.12.31. 개정 부칙 제4조: 시행 이후 신고분 → 간이과세자는 2018 과세기간부터)
+    _card_old = _before["card_cash_receipt"]
+    _card_rate_old = 0.026 if food_lodging else 0.013
+    _card_cap = 5_000_000 if year <= 2017 else 10_000_000
+    card_credit = min(_floor_won(_card_old, _card_rate_old) + _floor_won(card_cash_receipt_supply_incl_vat - _card_old, 0.013), _card_cap)
+
+    # 세금계산서 미수취 가산세(제68조의2②, 0.5%): 2021.7.1. 이후 공급받은 분만(부칙 제12조)
+    no_invoice_penalty = _floor_won(no_invoice_purchase_incl_vat - _before["no_invoice_purchase"], 0.005)
+
+    # 공제 합계 (납부세액 한도)
+    total_credits = min(input_credit + card_credit, tax_due)
+
+    # 가산세 합계
+    total_penalties = no_invoice_penalty
+
+    # ── 납부의무 면제 판정 (제69조) ──
+    exempt_threshold = simplified_exempt_threshold(year)
+
+    # 제69조3항: 사업 개시일·휴업·폐업·유형전환일이 있으면 12개월 환산
+    면제_판정_공급대가, 환산_개월수 = _simplified_annualize(supply_incl_vat, year, business_start, closed_on)
+
+    exempt = 면제_판정_공급대가 < exempt_threshold
+
+    electronic = e_filing or e_invoice_count
+    if electronic:
+        filing_credit, invoice_credit = simplified_electronic_credits(
+            year, 0 if exempt else max(0, tax_due - total_credits),
+            e_filing, filed_on, e_invoice_count, e_invoice_credit_used,
+        )
+        total_credits += filing_credit + invoice_credit
+
+    # 차가감 납부세액 = 납부세액 − 공제 합계 + 가산세 (공제는 납부세액 한도, 음수이면 0)
+    # 제69조①: 납부의무 면제면 차가감_납부세액 0 (납부세액은 계산된 값 유지, 판단에만 0 기재)
+    if exempt:
+        # 제69조①: 면제되는 것은 제63조② 납부세액뿐 — 가산세(제68조의2 등)는 남고, 제60조①(미등록)만 적용 안 함(제69조②)
+        net_before_prepaid = total_penalties
+        tax_due_display = tax_due  # 계산된 납부세액은 유지
+    else:
+        net_before_prepaid = max(0, tax_due - total_credits) + total_penalties
+        tax_due_display = tax_due
+
+    # 제67조②: 예정부과(제66조①본문)·예정신고 납부(제66조⑤)·수시부과(제68조②) 세액은 확정신고 때 공제하고 납부
+    # 공제 뒤 음수면 환급세액(면제 사업자의 자진 납부분 환급은 제69조④)
+    prepaid_tax = int(prepaid_tax or 0)
+    net_tax = net_before_prepaid - prepaid_tax
+    refund = max(0, -net_tax)
+
+    # 판단 문구
+    exempt_reason = "납부의무 면제 — 납부세액 0, 가산세는 남음(제69조①②, 재고납부세액은 별도)" if exempt else None
+    if exempt and prepaid_tax > 0:
+        exempt_reason += f"; 자진 납부한 예정부과세액 {prepaid_tax:,}원은 환급(제69조④)" + (f" — 남은 가산세 {total_penalties:,}원 충당 뒤 {refund:,}원" if total_penalties else "")
+
+    steps = [
+        {"항목": "공급대가(부가세 포함)", "금액": supply_incl_vat, "근거": "부가법 제63조"},
+        {"항목": "자기적립마일리지 등 차감", "금액": mileage_supply_incl_vat, "근거": "부가가치세법 제63조"},
+        {"항목": "과세표준(공급대가 − 마일리지)", "금액": tax_base, "근거": "부가법 제63조"},
+        {"항목": f"납부세액(과세표준 × 부가가치율 {value_added_rate} × 10%)", "금액": tax_due_display, "근거": "부가가치세법 제63조"},
+        {"항목": ("매입세금계산서 등 공제(수취 매입 × 0.5%)" if not _inv_old else
+                 f"매입세금계산서 등 공제(2021.6.30.까지 {_inv_old:,}원 × 10/110 × 부가가치율 {value_added_rate} = {input_credit_old:,}원"
+                 + (f" + 이후 {invoice_purchase_incl_vat - _inv_old:,}원 × 0.5%)" if invoice_purchase_incl_vat > _inv_old else ")")),
+         "금액": input_credit, "근거": "부가가치세법 제63조" + ("(2020.12.22. 개정 전 제3항), 법률 제17653호 부칙 제10조" if _inv_old else "")},
+        {"항목": (f"신용카드매출전표등 발행세액공제({'2021.6.30.까지 ' + format(_card_rate_old * 100, '.1f') + '%' + (', 이후 1.3%' if card_cash_receipt_supply_incl_vat > _card_old else '') if _card_old else '1.3%'}, "
+                 f"한도 {_card_cap // 10_000:,}만원)"), "금액": card_credit, "근거": "부가가치세법 제46조"},
+        *([
+            {"항목": "전자신고세액공제", "금액": filing_credit, "근거": SIMPLIFIED_E_FILING_BASIS},
+            {"항목": "전자세금계산서발급세액공제", "금액": invoice_credit, "근거": SIMPLIFIED_E_INVOICE_BASIS},
+        ] if electronic else []),
+        {"항목": "공제 합계(납부세액 한도)", "금액": total_credits, "근거": "부가가치세법 제63조"},
+        {"항목": "세금계산서 미수취 가산세(0.5%" + (", 2021.7.1. 이후 공급받은 분만)" if year <= 2021 else ")"), "금액": no_invoice_penalty,
+         "근거": "부가가치세법 제68조의2" + ("(2021.7.1. 시행, 법률 제17653호 부칙 제12조)" if year <= 2021 else "")},
+        {"항목": "가산세 합계", "금액": total_penalties, "근거": "부가가치세법 제68조의2"},
+        {"항목": "납부세액 − 공제 + 가산세(음수 0)", "금액": net_before_prepaid, "근거": "부가가치세법 제63조"},
+        {"항목": "예정부과·예정신고·수시부과 세액 공제", "금액": prepaid_tax, "근거": "부가가치세법 제67조2항"},
+        {"항목": "차가감 납부세액(음수면 환급세액)", "금액": net_tax, "근거": "부가가치세법 제67조2항"},
+    ]
+
+    if business_start is not None or closed_on is not None:
+        steps.append({"항목": f"면제 판정용 환산 공급대가(12개월 환산, {환산_개월수}개월)", "금액": 면제_판정_공급대가, "근거": "부가가치세법 제69조3항"})
+        if exempt:
+            steps.append({"항목": f"납부의무 면제 여부(환산 공급대가 {면제_판정_공급대가:,}원, 기준 {exempt_threshold:,}원 미만)", "금액": "면제", "근거": "부가가치세법 제69조3항"})
+        else:
+            steps.append({"항목": f"납부의무 면제 여부(환산 공급대가 {면제_판정_공급대가:,}원, 기준 {exempt_threshold:,}원 미만)", "금액": "해당없음", "근거": "부가가치세법 제69조3항"})
+    else:
+        steps.append({"항목": f"납부의무 면제 여부(해당 과세기간 공급대가 {supply_incl_vat:,}원, 기준 {exempt_threshold:,}원 미만)", "금액": "면제" if exempt else "해당없음", "근거": "부가가치세법 제69조"})
+
+    result = {
+        "과세표준": tax_base,
+        "납부세액": tax_due_display,
+        "매입세금계산서등_공제": input_credit,
+        "카드발행세액공제": card_credit,
+        "가산세": total_penalties,
+        **({"전자신고세액공제": filing_credit, "전자세금계산서발급세액공제": invoice_credit} if electronic else {}),
+        "공제_합계": total_credits,
+        "예정부과세액_공제": prepaid_tax,
+        "차가감_납부세액": net_tax,
+        "환급세액": refund,
+        "납부의무_면제": exempt,
+        "직전_연도_공급대가": prior_year_supply_incl_vat,
+        "면제_기준": exempt_threshold,
+        "면제_판정_공급대가": 면제_판정_공급대가,
+        "환산_개월수": 환산_개월수,
+        "단계별_계산": steps,
+    }
+    if exempt_reason:
+        result["판단"] = exempt_reason
+    if year <= 2021:
+        result["주의"] = ("2021.6.30.까지 공급분은 종전 규정 — 업종별 부가가치율도 2021.7.1.에 바뀌었으므로(5~30% → 15~40%) 그 과세기간의 율을 넣어야 함. "
+                        "종전 규정의 의제매입세액공제(음식점업 등)는 이 도구가 계산하지 않음")
+    return _ok(result, "부가가치세법 제46조·제63조·제67조·제68조의2·제69조" + (", 법률 제17653호 부칙 제8조·제10조·제12조" if year <= 2021 else ""),
+               산식="과세표준 = 공급대가 − 마일리지, 납부세액 = 과세표준 × 부가가치율 × 10%, 차가감 = max(0, 납부세액 − min(매입공제+카드공제" +
+               ("+전자신고공제+전자세금계산서발급공제" if electronic else "") +
+               ", 납부세액)) + 가산세 − 예정부과·수시부과세액(음수면 환급)" +
+               (" (면제 — 납부세액 0)" if exempt else ""))
+
+
+def vat_bad_debt_credit_impl(bad_debt_incl_vat, supply_receivable, recovered, reason, reason_date, receivable, sme, mortgage, supply_date, period) -> dict:
+    """server.vat_bad_debt_credit의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _neg_err, _ok   # 순환 import 회피 — 호출 시점에 가져옴
+    _e = _neg_err(("bad_debt_incl_vat", bad_debt_incl_vat, "대손금액(회수분이면 회수한 대손금액 — 회수는 recovered=True로 표시)"))
+    if _e:
+        return _e
+    if not supply_receivable:
+        return _ok({"대손세액": 0, "구분": "대상 아님", "회수": bool(recovered), "공급_대가_채권_여부": False},
+                   "부가가치세법 제45조① — 재화·용역의 공급 대가가 아닌 채권은 대손세액공제 대상 아님")
+    if recovered:
+        세액 = V.bad_debt_vat(bad_debt_incl_vat)
+        return _ok({"대손세액": 세액, "구분": "회수 — 매출세액에 가산", "회수": True, "매출세액_가산": 세액, "공급_대가_채권_여부": True},
+                   "부가가치세법 제45조① 단서(회수한 대손금액에 관련된 대손세액은 회수한 날이 속하는 과세기간 매출세액에 더함)")
+
+    # 대손 사유·확정일 확인
+    if reason is None or reason_date is None:
+        return _ok({"대손세액": V.bad_debt_vat(bad_debt_incl_vat), "구분": "공제 — 매출세액에서 뺌", "회수": False, "공급_대가_채권_여부": True,
+                    "대손확정일": None, "공제_과세기간": None, "공제가능": None},
+                   "부가가치세법 제45조① — 대손 사유·확정일을 확인하지 않음 — reason·reason_date를 주면 공제 과세기간을 판정")
+
+    from datetime import date, timedelta
+    from .engine.calc_deadline import after_months
+
+    # 범위 밖·서로 맞지 않는 날짜(0.59.1): 신고 과세기간은 지원 범위(2016년) 이후 — 2026년 사유가 2027년에 확정되면 2027년 과세기간도 맞으므로 뒤쪽은 막지 않음.
+    # 공급일은 대손 사유 발생일보다 앞(공급 전에는 그 공급대가 채권이 없음)
+    if period is not None:
+        _m = re.fullmatch(r"(\d{4})-([12])", str(period))
+        _chk.need(_m is not None, f"period={period!r} — 과세기간은 'YYYY-1'(1기) 또는 'YYYY-2'(2기)로 넣으세요(예: 2025-2)")
+        _chk.need(int(_m.group(1)) >= _chk.YEAR_MIN, f"period={period} — {_chk.YEAR_MIN}년 이후 과세기간만 지원(그 전 과세기간은 계산하지 않음)")
+    _chk.to_date("reason_date", reason_date)
+    if supply_date:
+        _chk.need(_chk.to_date("supply_date", supply_date) <= _chk.to_date("reason_date", reason_date),
+                  f"supply_date={supply_date} — 공급일이 대손 사유 발생일 reason_date={reason_date}보다 뒤. 공급 전에는 그 공급대가 채권이 없어 대손 사유가 생길 수 없음 — 날짜를 확인하세요")
+
+    # 대손확정일 계산
+    if reason == "부도":
+        부도발생일 = date.fromisoformat(reason_date)
+        # 부도발생일 다음 날부터 센 6개월의 말일(민법 제157조·제160조)이 지난 다음 날(법인령 제19조의2①9호) — 6.30. 부도면 12.31. 만료, 다음 해 1.1.
+        대손확정일 = after_months(부도발생일, 6) + timedelta(days=1)
+    else:
+        대손확정일 = date.fromisoformat(reason_date)
+
+    # 공제_과세기간 = 대손확정일이 속하는 과세기간
+    d = 대손확정일
+    if d.month <= 6:
+        공제_과세기간 = f"{d.year}-1"
+    else:
+        공제_과세기간 = f"{d.year}-2"
+
+    # 부도 사유 제한 검사
+    if reason == "부도":
+        if mortgage:
+            # mortgage=True면 부도 사유 불가
+            return _ok({"대손세액": 0, "구분": "공제 불가 — 대상 아님", "회수": False, "공급_대가_채권_여부": True,
+                        "대손확정일": 대손확정일.isoformat(), "공제_과세기간": 공제_과세기간, "공제가능": False,
+                        "사유": "저당권 설정(mortgage=True) — 부도 사유 불가"},
+                       "부가가치세법 제45조① — 채무자 재산에 저당권이 설정된 경우 부도 사유로 대손세액 공제 불가")
+        if receivable in ("외상매출금", "미수금") and not sme:
+            # 외상매출금·미수금은 sme=True일 때만 부도 사유 인정
+            return _ok({"대손세액": 0, "구분": "공제 불가 — 대상 아님", "회수": False, "공급_대가_채권_여부": True,
+                        "대손확정일": 대손확정일.isoformat(), "공제_과세기간": 공제_과세기간, "공제가능": False,
+                        "사유": "외상매출금·미수금은 중소기업(sme=True)일 때만 부도 사유 인정 — sme=False"},
+                       "부가가치세법 제45조① — 외상매출금·미수금은 중소기업일 때만 부도 사유로 대손세액 공제 가능")
+
+    # supply_date가 있으면 부가령 제87조② 기간 요건 검사
+    공제가능 = True
+    if supply_date:
+        eligibility = V.bad_debt_eligible(supply_date, 공제_과세기간)
+        if not eligibility["공제가능"]:
+            공제가능 = False
+
+    # period를 줬고 공제_과세기간과 다르면 대손세액 0 (단, period < 공제_과세기간이면 공제가능은 True 유지)
+    대손세액 = 0
+    사유 = None
+    if 공제가능:
+        if period is not None and period != 공제_과세기간:
+            if period < 공제_과세기간:
+                사유 = f"아직 대손 확정 전 — {공제_과세기간} 확정신고에서 공제"
+            else:
+                사유 = f"대손 확정 과세기간은 {공제_과세기간} — 그 기간 확정신고에서 공제했어야 함(경정청구 검토)"
+                공제가능 = False
+        else:
+            대손세액 = V.bad_debt_vat(bad_debt_incl_vat)
+
+    if not 공제가능:
+        msg = "부가가치세법 제45조① — "
+        if 사유:
+            msg += 사유
+        elif supply_date:
+            msg += f"공급일부터 {eligibility['기간(년)']}년 경과 과세기간 안에 대손 확정되어야 함(부가령 제87조②)"
+        else:
+            msg += "공제 요건 미충족"
+        return _ok({"대손세액": 0, "구분": "공제 불가 — 대상 아님", "회수": False, "공급_대가_채권_여부": True,
+                    "대손확정일": 대손확정일.isoformat(), "공제_과세기간": 공제_과세기간, "공제가능": False,
+                    "사유": 사유} if 사유 else
+                   {"대손세액": 0, "구분": "공제 불가 — 대상 아님", "회수": False, "공급_대가_채권_여부": True,
+                    "대손확정일": 대손확정일.isoformat(), "공제_과세기간": 공제_과세기간, "공제가능": False},
+                   msg)
+
+    # period 불일치로 대손세액 0이지만 공제가능은 True인 경우
+    if 사유:
+        return _ok({"대손세액": 0, "구분": "공제 대기 — 대손 확정 전", "회수": False, "공급_대가_채권_여부": True,
+                    "대손확정일": 대손확정일.isoformat(), "공제_과세기간": 공제_과세기간, "공제가능": True,
+                    "사유": 사유},
+                   "부가가치세법 제45조① — " + 사유)
+
+    return _ok({"대손세액": 대손세액, "구분": "공제 — 매출세액에서 뺌", "회수": False, "공급_대가_채권_여부": True,
+                "대손확정일": 대손확정일.isoformat(), "공제_과세기간": 공제_과세기간, "공제가능": True},
+               "부가가치세법 제45조①")
+
+
+def vat_supply_timing_impl(transactions, business, period) -> dict:
+    """server.vat_supply_timing의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
+    from .engine import calc_vat_timing as VT
+    try:
+        r, rows, 판단 = VT.judge(transactions, business, period)
+    except VT.InputError as e:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+    # ── 계산식 단계: 거래별·공급시기별 금액(공급시기 판정 결과)을 입력으로, 기간별 합계는 그 행들의 합 ──
+    계산식_입력: list[dict] = []
+    기간행: dict[str, list[str]] = {}
+    조회행: list[str] = []
+    q = VT.parse_query(period, business.startswith("간이"))
+    for n, row in enumerate(rows, 1):
+        for m, it in enumerate(row["공급시기별"], 1):
+            nm = f"거래{n}_공급{m}"
+            계산식_입력.append({"이름": nm, "값": it["금액"],
+                             "설명": f"{row['거래']} — 공급시기 {it['공급시기']} · {it['신고기간']} ({it['사유']}; {it['근거']})"})
+            기간행.setdefault(it["신고기간"], []).append(nm)
+            if q and q[0] <= date.fromisoformat(it["공급시기"]) <= q[1]:
+                조회행.append(nm)
+    계산식 = []
+    기간이름: list[str] = []
+    for k, (기간, 이름들) in enumerate(sorted(기간행.items()), 1):
+        nm = "과세표준_" + re.sub(r"_+", "_", re.sub(r"[^가-힣A-Za-z0-9]", "_", 기간.split("(")[0])).strip("_")
+        if nm in 기간이름:
+            nm = f"{nm}_{k}"
+        기간이름.append(nm)
+        계산식.append({"이름": nm, "식": "+".join(이름들), "값": r["기간별_과세표준"][기간],
+                     "설명": f"{기간} 과세표준(공급가액) 합계 — 이 기간에 공급시기가 든 거래 행의 합"})
+    if 계산식:
+        계산식.append({"이름": "거래_합계", "식": "+".join(기간이름), "값": r["거래_합계"], "설명": "모든 기간 합계"})
+    if q:
+        if 조회행:
+            계산식.append({"이름": "조회기간_과세표준", "식": "+".join(조회행), "값": r["조회기간_과세표준"], "설명": f"조회기간 {r['조회기간']} 귀속 합계"})
+        else:
+            계산식_입력.append({"이름": "조회기간_과세표준", "값": 0, "설명": f"조회기간 {r['조회기간']} 귀속 공급 없음"})
+    basis = "부가가치세법 제15조·제16조·제17조, 시행령 제28조·제29조·제30조, 시행규칙 제17조~제20조, 제5조①·제48조①·제66조①"
+    if any(str(tx.get("종류", "")).replace(" ", "") in VT.DEEMED_KINDS for tx in transactions):
+        basis += " / 간주공급: 부가가치세법 제10조③·⑤·제29조③4·5호, 시행령 제20조·제28조④·제60조①·제66조"
+    return _ok(r, basis,
+               거래별=rows, 판단=판단, 계산식_입력=계산식_입력, 계산식=계산식)
+
+
+def vat_inventory_input_credit_impl(switch_date, items, value_added_rate, switch_reason) -> dict:
+    """server.vat_inventory_input_credit의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _inventory_credit_error, _neg_err, _ok, _rows   # 순환 import 회피 — 호출 시점에 가져옴
+    from .engine.calc_vat import inventory_input_credit
+
+    negative = _neg_err(*(
+        (f"items[{index}].{field}", row.get(field), field)
+        for index, row in _rows(items) for field in ("취득가액", "매입세액", "경과과세기간수")
+    )) if isinstance(items, list) else None
+    if negative:
+        return _inventory_credit_error(negative["문제"][0])
+    try:
+        result = inventory_input_credit(switch_date, items, value_added_rate, switch_reason)
+    except ValueError as exc:
+        return _inventory_credit_error(str(exc))
+
+    rows = result["계산"]["자산별"]
+    return _ok(
+        result["결과"],
+        "부가가치세법 제5조·제44조·제62조·제67조·제70조, 시행령 제66조·제86조, "
+        "대통령령 제31445호 부칙 제1조·제15조, 시행규칙 제59조(별지 제18호서식)",
+        계산=result["계산"],
+        판단=[
+            {"항목": row["항목"], "결론": row["제외사유"] or "재고매입세액 산정 대상"}
+            for row in rows
+        ],
+        산식=result["산식"],
+        주의=[
+            "전환 직전 간이과세 확정신고에 별지 제18호서식을 첨부하세요. 승인된 금액을 "
+            "승인일이 속하는 vat_return_general의 purchase_other_credit에 반영하세요.",
+            "자산별 계산 결과의 원 미만을 버린 뒤 합산합니다.",
+        ],
+        한계=[
+            "종전 업종별 부가가치율은 감가상각자산의 취득일 또는 그 밖의 자산의 전환 직전일이 "
+            "속한 과세기간 기준입니다. 단일 입력값이므로 적용률이 다른 자산은 나누어 계산하세요.",
+            "경과 과세기간은 취득부터 전환 직전까지 간이과세가 이어졌다고 보고 계산합니다. "
+            "실제 과세기간 수가 다르면 감가상각자산별 경과과세기간수를 입력하세요.",
+            "취득일은 공제계수의 적용 기준인 공급받은 날로 입력하세요. "
+            "건설·제작 매입이 개정 경계를 걸치면 공급분별 적용 규정과 경과 과세기간을 확인하세요.",
+        ],
+    )
+
+
+def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
+    """server.vat_exempt_use_deemed_supply의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _ok, _re_iso   # 순환 import 회피 — 호출 시점에 가져옴
+    _chk.supported_year("use_date", use_date)
+    if mode == "일부" and (supplies is None or not isinstance(supplies, dict) or "taxable" not in supplies or "exempt" not in supplies):
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["일부 전용 시 supplies={taxable, exempt} 필요"]}
+
+    판단 = []
+    자산별 = []
+    간주시가_합 = 0
+
+    for a in assets:
+        구분 = a.get("구분", "")
+        취득일 = str(a.get("취득일", ""))
+        취득가액 = int(a.get("취득가액", 0) or 0)
+        매입세액공제 = bool(a.get("매입세액공제", True))
+        시가 = a.get("시가")
+        취득구분 = a.get("취득구분", "자기매입")  # 기본: 자기매입
+        if 취득구분 not in ("자기매입", "사업양수", "수출영세율"):
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"취득구분 '{취득구분}' — 허용값: 자기매입, 사업양수, 수출영세율"]}
+
+        if 구분 not in ("건물", "구축물", "기타", "토지", "비상각"):
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"assets: 구분='{구분}'은(는) 허용값 아님 — '건물'|'구축물'|'기타'|'토지'|'비상각'"]}
+
+        # 아직 취득하지 않은 재화는 면세사업에 쓸 수 없음 — 구분과 무관하게 서로 맞지 않는 입력(0.59.1, 상각 자산은 종전에도 아래 경과 계산에서 막음)
+        if _re_iso.fullmatch(취득일[:10]) and 취득일[:10] > str(use_date)[:10]:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"자산 '{구분}': 취득일 {취득일}이 전용일 use_date={use_date}보다 뒤 — 취득 전에 면세사업에 쓸 수 없음. 날짜를 확인하세요"]}
+
+        # 토지 제외
+        if 구분 == "토지":
+            자산별.append({"구분": 구분, "제외사유": "토지 — 면세 재화(부가법 제10조① 괄호)",
+                           "근거": "부가법 제10조①"})
+            판단.append({"항목": f"{구분} {취득일} 취득가액 {취득가액:,}원", "결론": "제외 — 토지(면세 재화)",
+                         "근거": "부가법 제10조①"})
+            continue
+
+        # 매입세액공제 받지 않은 자산 제외 (자기매입만 해당, 사업양수·수출영세율은 제외)
+        if not 매입세액공제 and 취득구분 == "자기매입":
+            자산별.append({"구분": 구분, "제외사유": "매입세액공제 받지 않은 자산(부가법 제10조① 괄호)",
+                           "근거": "부가법 제10조①"})
+            판단.append({"항목": f"{구분} {취득일} 취득가액 {취득가액:,}원", "결론": "제외 — 매입세액공제 미수령 자산",
+                         "근거": "부가법 제10조①"})
+            continue
+
+        # 취득구분에 따른 근거 표시
+        if 취득구분 == "사업양수":
+            판단.append({"항목": f"{구분} {취득일} 취득가액 {취득가액:,}원", "결론": "사업양수 재화 — 양도자가 매입세액 공제받은 재화(제10조①2호). 경과 과세기간은 사업을 양도한 자가 당초 취득한 날부터 셈 — 취득일에 양도자의 당초 취득일을 입력(부가46015-1921, 1999.7.3.)",
+                         "근거": "부가가치세법 제10조①2호"})
+        elif 취득구분 == "수출영세율":
+            판단.append({"항목": f"{구분} {취득일} 취득가액 {취득가액:,}원", "결론": "수출영세율 재화 — 영세율 적용받은 재화(제10조①3호)",
+                         "근거": "부가가치세법 제10조①3호"})
+
+        # 비상각 재화
+        if 구분 == "비상각":
+            if 시가 is None:
+                return {"error": "입력 확인 필요 — 계산하지 않음",
+                        "문제": [f"assets: 비상각 자산은 시가 필수"]}
+            간주시가 = int(시가)
+            자산별.append({"구분": 구분, "경과과세기간수": 0, "간주시가": 간주시가})
+            간주시가_합 += 간주시가
+            판단.append({"항목": f"{구분} {취득일} 취득가액 {취득가액:,}원, 시가 {간주시가:,}원",
+                         "결론": f"비상각 재화 — 시가 {간주시가:,}원 적용",
+                         "근거": "부가령 제66조①"})
+            continue
+
+        # 감가상각자산
+        체감률 = 0.05 if 구분 in ("건물", "구축물") else 0.25
+        경과 = V.elapsed_periods(취득일, use_date)
+        if 경과 < 0:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"자산 '{구분}': 전용일이 취득일보다 앞섬"]}
+        간주시가 = _trunc_won(max(0, _exact(취득가액) * (1 - _exact(체감률) * 경과)))
+        자산별.append({"구분": 구분, "경과과세기간수": 경과, "간주시가": 간주시가})
+        간주시가_합 += 간주시가
+        판단.append({"항목": f"{구분} {취득일} 취득, 취득가액 {취득가액:,}원",
+                     "결론": f"경과과세기간수 {경과}기, 간주시가 {취득가액:,}×(1−{체감률}×{경과})={간주시가:,}원",
+                     "근거": "부가령 제66조①"})
+
+    if mode == "전부":
+        과세표준 = 간주시가_합
+        면세비율 = None
+    else:
+        taxable = int(supplies.get("taxable", 0) or 0)
+        exempt = int(supplies.get("exempt", 0) or 0)
+        total = taxable + exempt
+        면세비율 = exempt / total if total > 0 else 0
+        if 면세비율 < 0.05:
+            과세표준 = 0
+            판단.append({"항목": "면세비율", "결론": f"{면세비율*100:.1f}% < 5% → 과세표준 0 (부가령 제66조③ 단서)",
+                         "근거": "부가령 제66조③"})
+        else:
+            과세표준 = _trunc_won(간주시가_합, 면세비율)
+            판단.append({"항목": "면세비율", "결론": f"면세 공급가액 {exempt:,} / 총 {total:,} = {면세비율*100:.1f}% ≥ 5%",
+                         "근거": "부가령 제66조③"})
+
+    계산 = {"자산별": 자산별}
+    if mode == "일부":
+        계산["면세비율"] = 면세비율
+
+    return _ok({"과세표준": 과세표준},
+               "부가가치세법 제10조①, 시행령 제66조",
+               계산=계산,
+               판단=판단,
+               산식=("전부: 간주시가 합 = " + f"{간주시가_합:,}원" if mode == "전부" else
+                     f"간주시가 합 {간주시가_합:,} × 면세비율 {면세비율*100:.1f}% = {과세표준:,}원"))
