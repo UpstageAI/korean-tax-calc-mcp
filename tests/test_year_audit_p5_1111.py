@@ -94,7 +94,7 @@ def test_gift_relative_scope_by_gift_date(on, scope):
 # ── 범위 밖 날짜·연도 거절 ────────────────────────────────────────────────────
 @pytest.mark.parametrize("tool,args", [
     ("invoice_penalty", {"supply_amount": 10 * M, "kind": "지연발급", "supplied_on": "2015-05-01"}),
-    ("invoice_penalty_bundle", {"items": [{"deal": "A", "kind": "지연발급", "supply_amount": 10 * M, "supplied_on": "2027-05-01"}]}),
+    ("invoice_penalty_bundle", {"items": [{"deal": "A", "kind": "지연발급", "supply_amount": 10 * M, "supplied_on": "2028-05-01"}]}),
     ("vat_reverse_charge", {"year": 2015, "items": []}),
     ("bundled_supply_split", {"total_price": 100 * M, "vat_included": False, "standard_value": {"building": 40 * M, "land": 60 * M}, "supply_date": "2015-03-01"}),
 ])

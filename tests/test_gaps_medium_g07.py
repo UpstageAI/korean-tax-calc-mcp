@@ -140,7 +140,7 @@ def test_taxable_land_and_building_are_floored_separately():
         ({"period": "2024-02-30"}, "period"),
         ({"period": "2024-07-01suffix"}, "period"),
         ({"period": "2015-2"}, "period"),
-        ({"period": "2027-1"}, "period"),
+        ({"period": "2028-1"}, "period"),
         ({"housing_area": 0}, "housing_area"),
         ({"footprint_area": 0}, "footprint_area"),
         ({"total_land_area": 0}, "total_land_area"),

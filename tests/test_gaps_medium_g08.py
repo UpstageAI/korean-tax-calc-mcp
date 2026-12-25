@@ -105,7 +105,7 @@ def test_inventory_input_credit_eligibility_exclusions_and_asset_age():
     ([asset(acquired="2023-07-01", 취득가액=M)], {}, "items[0].취득일"),
     ([asset(취득가액=-1)], {}, "items[0].취득가액"),
     ([asset("건설중인자산", 취득가액=M)], {}, "items[0].매입세액"),
-    ([asset(취득가액=M)], {"switched": "2027-07-01"}, "switch_date"),
+    ([asset(취득가액=M)], {"switched": "2028-07-01"}, "switch_date"),
     ([asset(취득가액=M)], {"switched": "20230230"}, "switch_date"),
     ([asset(취득가액=M)], {"switched": "2023-04-01"}, "switch_date"),
     ([asset(취득가액=M)], {"value_added_rate": "120%"}, "value_added_rate"),

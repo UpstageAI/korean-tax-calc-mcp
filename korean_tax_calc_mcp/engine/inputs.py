@@ -5,9 +5,28 @@ ValueError를 던지면 서버 _guard가 {"error": "입력 오류: …"}로 돌�
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
 
 YEAR_MIN, YEAR_MAX = 2016, 2026
+
+# 지금 부른 도구가 받는 마지막 해. 쓰는 조문을 다음 해 시행본과 대조한 도구만 그 호출 동안 넓힌다(engine/verified2027.py).
+_YEAR_LIMIT: ContextVar[int] = ContextVar("year_limit", default=YEAR_MAX)
+
+
+def year_limit() -> int:
+    return _YEAR_LIMIT.get()
+
+
+@contextmanager
+def years_to(last: int):
+    """이 블록 안에서만 연도 상한을 last로 둔다."""
+    token = _YEAR_LIMIT.set(last)
+    try:
+        yield
+    finally:
+        _YEAR_LIMIT.reset(token)
 
 
 def need(ok, msg: str) -> None:
@@ -101,9 +120,10 @@ def normalize_date_args(args: dict) -> dict:
     return {k: normalize_dates(v, k, bool(DATE_KEY.search(k))) for k, v in args.items()}
 
 
-def supported_year(name: str, value, max_year: int = YEAR_MAX) -> None:
+def supported_year(name: str, value, max_year: int | None = None) -> None:
     """연도(int) 또는 날짜(YYYY-MM-DD)가 연도표 범위(2016~2026) 안인지.
 
-    max_year: 그 도구가 쓰는 조문을 다음 해 시행본과 대조해 넣은 경우에만 넓힌다(engine/verified2027.py)."""
+    max_year: 그 도구가 쓰는 조문을 다음 해 시행본과 대조해 넣은 경우에만 넓힌다(engine/verified2027.py). 없으면 지금 도구의 상한(year_limit)."""
+    max_year = year_limit() if max_year is None else max_year
     y = value if isinstance(value, int) and not isinstance(value, bool) else to_date(name, value).year
     need(YEAR_MIN <= y <= max_year, f"{name}={value} — {YEAR_MIN}~{max_year}만 지원(연도표 없는 해는 계산하지 않음)")
