@@ -9,6 +9,12 @@ from korean_tax_calc_mcp.engine import calc_local_penalty
 from tests._helpers import call
 
 
+@pytest.fixture
+def verified_1217(monkeypatch):
+    """확인 기준일 앞뒤로 나누는 계산을 보는 시험은 기준일을 2026-12-17로 고정한다(기준일을 올려도 시험 날짜를 다시 맞추지 않게)."""
+    monkeypatch.setattr(calc_local_penalty, "VERIFIED_THROUGH", date(2026, 12, 17))
+
+
 def calculate(**overrides):
     args = dict(tax="취득세", principal=1_000_000, reported_tax=1_000_000,
                 paid_tax=1_000_000, filing_due="2026-04-30", filed_on="2026-04-30",
@@ -244,7 +250,6 @@ def test_month_cap_for_unpaid_balance():
 
 
 @pytest.mark.parametrize("tax, overrides, message", [
-    ("취득세", {"as_of": "2026-12-18", "filing_due": "2026-04-30"}, "법령 확인 기준일"),
     ("취득세", {"as_of": "2026-12-18"}, "법정신고기한"),
     ("부가가치세", {}, "지방세"), ("취득세", {"notice": True}, "신고기한"),
     ("재산세", {"filing_due": "2026-04-30"}, "부과고지"),
@@ -261,7 +266,7 @@ def test_input_scope(tax, overrides, message):
 @pytest.mark.parametrize("day, expected, estimated", [
     (16, 220, 0), (17, 440, 0), (18, 660, 220), (21, 1_320, 880),
 ])
-def test_payment_verification_boundary(field, day, expected, estimated):
+def test_payment_verification_boundary(verified_1217, field, day, expected, estimated):
     due = date(2026, 12, 15)
     end = date(2026, 12, day)
     args = dict(tax="취득세", principal=1_000_000, reported_tax=1_000_000,
@@ -290,7 +295,7 @@ def test_payment_verification_boundary(field, day, expected, estimated):
         assert "납부지연가산세_구분" not in result and "예상액" not in str(result)
 
 
-def test_projection_tracks_unpaid_portions_and_rounds_once():
+def test_projection_tracks_unpaid_portions_and_rounds_once(verified_1217):
     facts = dict(principal=333_333, reported_tax=333_333, filing_due="2026-12-15", filed_on="2026-12-15",
                  payment_due="2026-12-15", paid_on="2026-12-16", as_of="2026-12-21")
     settled = calculate(**facts, paid_tax=333_333)
@@ -303,7 +308,7 @@ def test_projection_tracks_unpaid_portions_and_rounds_once():
     assert [s["대상세액"] for s in partial["기간별_이율"] if s.get("예상액")] == [233_334]
 
 
-def test_daily_charge_entirely_after_verification():
+def test_daily_charge_entirely_after_verification(verified_1217):
     result = calculate(filing_due="2026-12-18", filed_on="2026-12-18", payment_due="2026-12-18",
                        paid_on="2026-12-21")
     segment, = result["기간별_이율"]
@@ -316,7 +321,7 @@ def test_daily_charge_entirely_after_verification():
 @pytest.mark.parametrize("due, confirmed, estimate", [
     ("2026-11-17", 30_000, 6_600), ("2026-12-17", 0, 30_000),
 ])
-def test_post_notice_projection(due, confirmed, estimate):
+def test_post_notice_projection(verified_1217, due, confirmed, estimate):
     result = calculate(tax="재산세", filed_on=None, filing_due=None, reported_tax=0, paid_tax=0, paid_on=None,
                        payment_due=due, as_of="2026-12-21", notice=True, accrued_on="2026-01-01",
                        notice_amount=1_000_000)
@@ -326,17 +331,45 @@ def test_post_notice_projection(due, confirmed, estimate):
 
 
 @pytest.mark.parametrize("overrides, message", [
-    ({"filed_on": None, "reported_tax": 0}, "법령 확인 기준일"),
     ({"filed_on": "2026-12-18", "foreknown": False}, "법령 확인 기준일"),
     ({"reported_tax": 900_000, "amended_on": "2026-12-18"}, "법령 확인 기준일"),
     ({"paid_on": "2026-12-21", "paid_tax": 1_000_000, "as_of": "2026-12-18"}, "실제 신고·납부"),
     ({"paid_on": "2026-12-21"}, "실제 납부일"),
 ])
-def test_projection_preserves_other_penalties_and_input_errors(overrides, message):
+def test_projection_preserves_other_penalties_and_input_errors(verified_1217, overrides, message):
     args = dict(tax="취득세", principal=1_000_000, reported_tax=1_000_000, paid_tax=0,
                 filing_due="2026-12-15", filed_on="2026-12-15", payment_due="2026-12-15", as_of="2026-12-21")
     response = call("local_tax_penalty", args | overrides)
     assert "결과" not in response and message in response["error"]
+
+
+def test_nonfiling_is_calculated_when_only_as_of_is_after_verification(verified_1217):
+    # 무신고가산세는 법정신고기한(12.15.)으로 정해짐 — 계산 기준일(12.21.)이 확인 기준일(12.17.) 뒤여도 계산. 납부지연가산세만 확인분·예상액으로 나뉨.
+    result = calculate(principal=1_000_000, reported_tax=0, paid_tax=0, filed_on=None, paid_on=None,
+                       filing_due="2026-12-15", payment_due="2026-12-15", as_of="2026-12-21")
+    assert result["가산세별"]["무신고가산세"]["금액"] == 200_000
+    assert result["납부지연가산세_구분"] == {"법령_확인일": "2026-12-17", "확인일까지_금액": 440, "확인일_이후_예상액": 880}
+
+
+def test_verification_date_blocks_by_filing_dates_not_as_of():
+    """법령 확인 기준일 2026-12-26(지방세기본법 제53조~제57조·시행령 제34조, 2026.10.2. 시행본).
+    무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일로 정해지고, as_of에 달린 것은 납부지연가산세뿐."""
+    assert calc_local_penalty.VERIFIED_THROUGH == date(2026, 12, 26)
+    unfiled = dict(principal=1_000_000, reported_tax=0, paid_tax=0, filed_on=None, paid_on=None)
+    early, late = calculate(**unfiled, as_of="2026-12-01"), calculate(**unfiled, as_of="2026-12-28")
+    assert early["가산세별"]["무신고가산세"] == late["가산세별"]["무신고가산세"] and late["가산세별"]["무신고가산세"]["금액"] == 200_000
+    assert "납부지연가산세_구분" not in early and late["납부지연가산세_구분"]["법령_확인일"] == "2026-12-26"
+    assert late["납부지연가산세_구분"]["확인일_이후_예상액"] == 440            # 12.27.~12.28. 2일 × 100만원 × 0.00022
+    # 기한 후 신고의 감면율은 신고일로 정해짐 — 신고일이 확인 기준일 안이면 as_of가 뒤여도 같은 감면
+    filed = dict(principal=1_000_000, reported_tax=1_000_000, paid_tax=0, paid_on=None, filed_on="2026-05-20", foreknown=False)
+    a, b = calculate(**filed, as_of="2026-12-01"), calculate(**filed, as_of="2026-12-28")
+    assert a["가산세별"]["무신고가산세"] == b["가산세별"]["무신고가산세"] and b["가산세별"]["무신고가산세"]["금액"] == 100_000     # 1개월 이내 50% 감면
+    # 법정신고기한·신고일·수정신고일 가운데 하나라도 확인 기준일 뒤면 막음
+    for blocked in (dict(unfiled, filing_due="2026-12-28", payment_due="2026-12-28", as_of="2026-12-29"),
+                    dict(unfiled, reported_tax=1_000_000, filed_on="2026-12-28", as_of="2026-12-29"),
+                    dict(principal=1_000_000, reported_tax=900_000, paid_tax=0, paid_on=None, amended_on="2026-12-28", as_of="2026-12-29")):
+        response = call("local_tax_penalty", dict(tax="취득세", filing_due="2026-04-30", filed_on="2026-04-30", payment_due="2026-04-30") | blocked)
+        assert "결과" not in response and "법령 확인 기준일(2026-12-26)" in response["error"], blocked
 
 
 @pytest.mark.parametrize("field", ["as_of", "paid_on"])

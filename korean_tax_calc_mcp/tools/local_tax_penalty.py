@@ -44,7 +44,7 @@ def local_tax_penalty(
 ) -> dict:
     """Calculate Korean local tax penalties for nonfiling, underreporting and late payment (지방세 가산세).
     언제: 지방세 신고납부·부과고지 세목의 무신고·과소신고·납부지연가산세를 계산할 때.
-    입력: 연장·휴일을 반영한 2020년 이후 실제 기한을 넣는다. 부과고지는 filing_due를 비우고 payment_due에 고지서 납부기한을 넣는다. 미납은 as_of가 필수다. 2026.12.17. 이후는 납부지연 예상액만 지원한다. 복수 납부·부분 수정 등 특례는 별도 판정, 지방소득세 특별징수는 withholding_late_payment_penalty(tax='local')."""
+    입력: 연장·휴일을 반영한 2020년 이후 실제 기한을 넣는다. 부과고지는 filing_due를 비우고 payment_due에 고지서 납부기한을 넣는다. 미납은 as_of가 필수다. 법령 확인 기준일은 2026.12.26.이다 — 무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일이 그 안이면 계산하고, 납부지연가산세의 그 뒤 기간분은 예상액으로 나눠 낸다. 복수 납부·부분 수정 등 특례는 별도 판정, 지방소득세 특별징수는 withholding_late_payment_penalty(tax='local')."""
     tax = tax.strip()
     if "특별징수" in tax:
         return {"판정 필요": ["지방세기본법 제56조는 withholding_late_payment_penalty(tax='local')로 계산하세요."]}
