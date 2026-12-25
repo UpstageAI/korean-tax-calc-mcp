@@ -1807,7 +1807,8 @@ def employment_increase_credit(year: Annotated[int, Field(description="과세연
                                outside_capital_area: Annotated[bool, Field(description="인원이 수도권 밖에서 늘었으면 true")] = False,
                                credits_taken: Annotated[list | None, Field(description="추가 납부 한도용 — 실제로 공제받은 세액 [{first_year, year, amount(원)}]")] = None,
                                carryforward_left: Annotated[list | None, Field(description="추가 납부 때 차감할 이월 공제액 [{first_year, amount(원)}]")] = None,
-                               only_first_years: Annotated[list | None, Field(description="이 공제를 적용한 최초 공제 과세연도 목록(예: [2021, 2022] — 2023년부터는 통합고용세액공제를 고른 경우). 비우면 늘어난 해 전부")] = None) -> dict:
+                               only_first_years: Annotated[list | None, Field(description="이 공제를 적용한 최초 공제 과세연도 목록(예: [2021, 2022] — 2023년부터는 통합고용세액공제를 고른 경우). 비우면 늘어난 해 전부")] = None,
+                               fy_start: Annotated[str | None, Field(description="과세연도 개시일 YYYY-MM-DD(선택) — year=2027일 때만 씀: 2026년에 개시해 2027년에 끝나는 과세연도인지, 2027.1.1. 이후 개시인지를 가름. 비우면 12월 결산으로 봄. 12월 결산이 아니면 year는 개시일이 속하는 연도(2027만 2026년 개시분도 받음)")] = None) -> dict:
     """Employment increase tax credit for 2018-2024 headcount growth and clawback (고용증대 세액공제).
     고용을 증대시킨 기업에 대한 세액공제 — 2018~2024년에 상시근로자가 늘어난 기업의 과세연도별 공제 대상 세액과 인원 감소 시 추가 납부액(조세특례제한법 제29조의7). 언제: 2022년까지 직원이 늘어난 회사가 그 해와 뒤 1~2년의 공제를 구하거나, 2023·2024년 증가분을 통합고용세액공제와 비교할 때.
     입력: 과세연도 → year, 기업 규모 → size, 연도별 상시근로자 수 → headcounts, 수도권 밖 여부 → outside_capital_area, 이 공제를 적용한 해 → only_first_years.
@@ -1816,7 +1817,7 @@ def employment_increase_credit(year: Annotated[int, Field(description="과세연
     결과: 공제 대상 세액, 추가 납부세액, 계산(최초 공제 과세연도별 증가 인원·차수·1인당 금액·공제액·추가 납부), 판단·근거·주의.
       2020년에 인원이 준 2018·2019년 최초 공제분은 사후관리 유예(제29조의7제5항~제7항): 2020년은 추가 납부 없음, 2021년에 회복하면 공제 재개, 2021·2022년에 줄면 추가 납부 — headcounts에 2018년부터 넣음.
     범위 밖: 2019.1.1. 전에 신고한 2018 과세연도분, 2020.1.1. 전에 신고한 감소 과세연도의 종전 사후관리 식, 2017년 이전 제도, 최저한세·이월(minimum_tax_adjustment), 통합고용세액공제(integrated_employment_credit)."""
-    r = INC.employment_increase_credit(year, size, headcounts, outside_capital_area, credits_taken, carryforward_left, only_first_years)
+    r = INC.employment_increase_credit(year, size, headcounts, outside_capital_area, credits_taken, carryforward_left, only_first_years, fy_start)
     if "error" in r:
         return r
     return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
@@ -1824,7 +1825,7 @@ def employment_increase_credit(year: Annotated[int, Field(description="과세연
 
 @mcp.tool(annotations=CALC)
 @_guard
-def integrated_investment_credit(year: Annotated[int, Field(description="과세연도(2020~2026 — 2020은 2021.1.1. 이후 신고분, 법률 제17759호 부칙 제4조제1항). 2027은 투자지역별 비율의 권역 규정이 확인되지 않아(시행령 제5조·제9조·제21조 기준) 까닭을 알리고 멈춤")],
+def integrated_investment_credit(year: Annotated[int, Field(description="과세연도(2020~2026 — 2020은 2021.1.1. 이후 신고분, 법률 제17759호 부칙 제4조제1항). 2027은 투자지역별 비율의 권역 규정을 시행령 2027.1.1. 시행본에서 찾지 못해 까닭을 알리고 멈춤")],
                                  size: Annotated[str, Field(description="중소기업 | 중견기업 | 일반 | 졸업 뒤 3년(2025년부터 — 최초로 중소기업에 해당하지 않게 된 과세연도 개시일부터 3년 안에 끝나는 과세연도, graduated_year와 함께)")],
                                  investments: Annotated[list, Field(description="그 과세연도 투자금액 [{kind(일반 | 신성장 | 국가전략 | 반도체), amount(원)}] — 신성장·국가전략·반도체는 시설 인정을 받은 금액")],
                                  prior3_total: Annotated[int, Field(description="해당 과세연도 개시일부터 소급해 3년간 투자한 금액의 합계(원). 추가공제 계산용", ge=0)] = 0,
@@ -1833,7 +1834,8 @@ def integrated_investment_credit(year: Annotated[int, Field(description="과세�
                                  in_overconcentration_zone: Annotated[bool, Field(description="투자한 사업장이 수도권과밀억제권역 안이면 true(산업단지·공업지역은 false)")] = False,
                                  expansion: Annotated[bool, Field(description="증설투자면 true, 낡은 설비를 바꾸는 대체투자면 false")] = False,
                                  graduated_year: Annotated[int | None, Field(description="size='졸업 뒤 3년'일 때 최초로 중소기업에 해당하지 않게 된 과세연도 — 2025 이후여야 졸업 뒤 3년 율, 그 전이면 중견기업 율(법률 제20617호 부칙 제5조제2항)")] = None,
-                                 graduate_status: Annotated[str | None, Field(description="size='졸업 뒤 3년'일 때 그 과세연도의 지위: 중견기업 | 일반 — 임시 투자 세액공제(제24조제1항제3호) 율을 정함. 비우면 본칙만 적용하고 두 경우 금액을 판단에 표시")] = None) -> dict:
+                                 graduate_status: Annotated[str | None, Field(description="size='졸업 뒤 3년'일 때 그 과세연도의 지위: 중견기업 | 일반 — 임시 투자 세액공제(제24조제1항제3호) 율을 정함. 비우면 본칙만 적용하고 두 경우 금액을 판단에 표시")] = None,
+                                 fy_start: Annotated[str | None, Field(description="과세연도 개시일 YYYY-MM-DD(선택) — year=2027일 때만 씀: 2026년에 개시해 2027년에 끝나는 과세연도인지, 2027.1.1. 이후 개시인지를 가름. 비우면 12월 결산으로 봄. 12월 결산이 아니면 year는 개시일이 속하는 연도(2027만 2026년 개시분도 받음)")] = None) -> dict:
     """Integrated investment tax credit for business asset investment, basic and additional (통합투자세액공제).
     통합투자세액공제 — 사업용 자산 투자금액에 대한 기본공제와 추가공제(조세특례제한법 제24조). 언제: 기계장치 등 설비에 투자한 회사가 그 해 공제받을 금액을 구하거나, 창업감면·특별세액감면과 어느 쪽이 유리한지 비교할 때.
     입력: 과세연도 → year, 기업 규모 → size, 자산 구분별 투자금액 → investments, 직전 3년 투자 합계 → prior3_total, 수도권과밀억제권역·증설 여부 → in_overconcentration_zone·expansion.
@@ -1844,7 +1846,7 @@ def integrated_investment_credit(year: Annotated[int, Field(description="과세�
       졸업 기업의 임시 공제(2025 과세연도)는 제3호에 중소·중견·그 밖 율만 있어 graduate_status(중견기업·일반)의 율로 본칙과 비교.
     결과: 기본공제, 추가공제, 공제 대상 세액, 적용(본칙·임시·배제), 계산(구분별 공제율·3년 연평균·초과 투자액·본칙과 임시 비교), 판단·근거·주의.
     범위 밖: 공제 대상 자산 판정, 종전 자산별 투자세액공제(2020 과세연도 선택분 포함), 다른 목적 전용 시 납부세액, 최저한세·이월(minimum_tax_adjustment), 농어촌특별세(rural_special_tax)."""
-    r = INC.integrated_investment_credit(year, size, investments, prior3_total, history_months, months, in_overconcentration_zone, expansion, graduated_year, graduate_status)
+    r = INC.integrated_investment_credit(year, size, investments, prior3_total, history_months, months, in_overconcentration_zone, expansion, graduated_year, graduate_status, fy_start)
     if "error" in r:
         return r
     return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
@@ -1852,13 +1854,14 @@ def integrated_investment_credit(year: Annotated[int, Field(description="과세�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def rnd_tax_credit(year: Annotated[int, Field(description="과세연도(2016~2026). 2027은 지역별 비율의 권역 규정이 확인되지 않아(시행령 제5조·제9조·제21조 기준) 까닭을 알리고 멈춤", ge=2016)],
+def rnd_tax_credit(year: Annotated[int, Field(description="과세연도(2016~2026). 2027은 지역별 비율의 권역 규정을 시행령 2027.1.1. 시행본에서 찾지 못해 까닭을 알리고 멈춤", ge=2016)],
                    size: Annotated[str, Field(description="중소기업 | 졸업 뒤 3년(최초로 중소기업에 해당하지 않게 된 과세연도 개시일부터 3년 안에 끝나는 과세연도) | 졸업 뒤 4~5년 | 중견기업 | 일반")],
                    current: Annotated[int, Field(description="해당 과세연도에 발생한 일반연구·인력개발비(원)", ge=0)],
                    prior4: Annotated[list, Field(description="직전 4개 과세연도의 일반연구·인력개발비 [직전, 2년 전, 3년 전, 4년 전](원, 없던 해는 0)")],
                    revenue: Annotated[int | None, Field(description="해당 과세연도 수입금액(원) — 일반기업의 당기분 공제율 계산용", gt=0)] = None,
                    graduated_year: Annotated[int | None, Field(description="최초로 중소기업에 해당하지 않게 된 과세연도(졸업 뒤 구간, 2025 과세연도부터 필요)")] = None,
-                   months: Annotated[int, Field(description="해당 과세연도 개월 수", ge=1, le=12)] = 12) -> dict:
+                   months: Annotated[int, Field(description="해당 과세연도 개월 수", ge=1, le=12)] = 12,
+                   fy_start: Annotated[str | None, Field(description="과세연도 개시일 YYYY-MM-DD(선택) — year=2027일 때만 씀: 2026년에 개시해 2027년에 끝나는 과세연도인지, 2027.1.1. 이후 개시인지를 가름. 비우면 12월 결산으로 봄. 12월 결산이 아니면 year는 개시일이 속하는 연도(2027만 2026년 개시분도 받음)")] = None) -> dict:
     """R&D tax credit: research and human resources development tax credit, current vs incremental (연구·인력개발비 세액공제).
     연구·인력개발비 세액공제 — 일반연구·인력개발비의 당기분과 증가분을 계산해 큰 쪽을 고른 공제 대상 세액(조세특례제한법 제10조제1항제3호). 언제: 연구소·전담부서를 둔 회사가 그 해 연구개발비로 공제받을 세액을 구하거나, 창업감면과 함께 적용했을 때의 세 부담을 볼 때.
     입력: 과세연도 → year, 기업 규모 → size, 당기 발생액 → current, 직전 4개 과세연도 발생액 → prior4, 수입금액 → revenue, 졸업 연도 → graduated_year.
@@ -1866,7 +1869,7 @@ def rnd_tax_credit(year: Annotated[int, Field(description="과세연도(2016~202
       증가분 = 직전 과세연도를 넘는 금액 × 50%(중견 40%, 일반 25%). 소급 4년간 발생이 없거나 직전 발생액이 4년 연평균보다 적으면 당기분만.
     결과: 공제 대상 세액, 선택(당기분·증가분), 당기분, 증가분, 계산(공제율·4년 연평균·증가분 적용 가능 여부), 판단·근거·주의.
     범위 밖: 신성장·원천기술과 국가전략기술 연구개발비, 연구·인력개발비 해당 여부 판정, 합병·분할 승계분 조정, 최저한세·이월(minimum_tax_adjustment)."""
-    r = INC.rnd_tax_credit(year, size, current, prior4, revenue, graduated_year, months)
+    r = INC.rnd_tax_credit(year, size, current, prior4, revenue, graduated_year, months, fy_start)
     if "error" in r:
         return r
     return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
@@ -6381,14 +6384,14 @@ _DEEMED_RENT_2027 = [
     "조세특례제한법 시행령 제132조 — 2026-12-26 기준(2026.12.3. 시행본)과 2027-01-01·2027-12-31 기준(2027.1.1. 시행본)의 본문이 같음(조회일 2026-12-26)",
     "조세특례제한법 시행규칙 제59조 — 세 기준일 모두 2026.9.18. 시행본(조회일 현재 2027년 시행으로 공포된 개정 없음, 조회일 2026-12-26)",
     "정기예금이자율은 연도표에 넣지 않았고 rate로 입력한 값만 씀 — 법인세법 시행규칙 제6조(조세특례제한법 시행규칙 제59조제4항)는 2027.1.1. 시행본에서도 "
-    "연 1천분의 31로 2026 시행본과 같으나(조회일 2026-12-26), 이 이율은 시행규칙 개정으로 바뀌어 왔으므로(이 도구 연도표 2016~2026: 1.2~3.5%) 2027 사업연도에 적용되는 이율인지는 개정 규칙과 그 부칙 적용례로 확인"]
+    "연 1천분의 31로 2026 시행본과 같으나(조회일 2026-12-26), 이 이율은 시행규칙 개정으로 바뀌어 왔으므로(연도표 2016~2026: 1.2~3.5%, 2020·2021·2023·2024·2025년 개정 부칙은 그 해 1월 1일 이후 개시 사업연도부터 적용) 2027 사업연도에 적용되는 이율인지는 개정 규칙과 그 부칙 적용례로 확인"]
 
 
 @mcp.tool(annotations=CALC)
 @_guard
 @_open_2027(records=_DEEMED_RENT_2027, limit=_TP_LIMIT_2027)
 def corporate_deemed_rent_income(
-    year: Annotated[int, Field(description="사업연도(2016~2027). 2027은 정기예금이자율을 rate에 넣을 때만 계산(2027 사업연도에 적용될 이율 미확정)", ge=2016, le=2027)],
+    year: Annotated[int, Field(description="사업연도(개시일이 속하는 연도, 2016~2027) — 정기예금이자율은 그 해 1월 1일 이후 개시하는 사업연도분부터 바뀜(법인세법 시행규칙 제6조의 2020·2021·2023·2024·2025년 개정 부칙). 2027은 정기예금이자율을 rate에 넣을 때만 계산(2027년 개시 사업연도에 적용될 이율 미확정)", ge=2016, le=2027)],
     rentals: Annotated[list, Field(description="[{구분:'주택'|'비주택', 보증금(원), 건설비(건물 취득·건설 누계, 원), 임대면적비율?(기본1=건물 전체, 소수), 일수?(기본 그 해 일수)}]")],
     financial_income: Annotated[int, Field(description="비주택 임대사업 금융수익 합계(수입이자·할인료·배당금 등, 원)", ge=0)] = 0,
     rate: Annotated[str | float | None, Field(description="정기예금이자율(소수 또는 '%' 표기 예 '5%', 1 초과면 ÷100, 생략 시 연도표)")]=None,
@@ -6402,10 +6405,20 @@ def corporate_deemed_rent_income(
     return _corporate_deemed_rent_income_impl(year, rentals, financial_income, rate, debt_over_2x, rental_main_business)
 
 
+_ESTIMATED_2027 = [
+    "소득세법 제19조(사업소득)·제80조(결정과 경정)·제160조(장부의 비치·기록) — 2026-12-26 기준(2026.7.1. 시행본)과 2027-01-01 기준(2027.1.1. 시행본, 법률 제22151호 반영)의 본문이 같음(조회일 2026-12-26)",
+    "소득세법 시행령 제143조(추계 산식·단순경비율 대상 수입금액 기준)·제208조제5항(간편장부대상자 수입금액 기준) — 2026-12-26 기준(2026.12.3. 시행본)과 "
+    "2027-01-01·2027-12-31 기준(2027.1.1. 시행본)의 본문이 같음. 두 조를 고친 부칙 가운데 가장 최근 것은 2025.12.30. 대통령령 제35947호(부처 이름 변경)이고 "
+    "2027.1.1. 시행본에 두 조를 고친 개정령 부칙이 없음(조회일 2026-12-26)",
+    "소득세법 시행규칙 제67조(배율 3.4, 간편장부대상자 2.8) — 2026-12-26 기준(2026.7.1. 시행본)과 2027-01-01·2027-12-31 기준(2027.1.1. 시행본)의 본문이 같음(조회일 2026-12-26)",
+    "기준경비율·단순경비율은 입력값 — 2027년 귀속분 경비율은 국세청 고시로 확인"]
+
+
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_ESTIMATED_2027, limit=_TP_LIMIT_2027)
 def estimated_business_income(
-    year: Annotated[int, Field(description="귀속연도(2016~2026). 2027은 대조가 끝나지 않아 까닭을 알리고 멈춤", ge=2016)],
+    year: Annotated[int, Field(description="귀속연도(2016~2027)", ge=2016)],
     industry_group: Annotated[Literal["가", "나", "다"], Field(description="업종군: '가'=농업·도소매·부동산매매 등, '나'=제조·숙박음식·건설 등, '다'=부동산임대·서비스 등")],
     prior_year_revenue: Annotated[int, Field(description="직전연도 수입금액(원)", ge=0)],
     revenues: Annotated[list, Field(description="[{구분:'매출'|'보조금'|'유형자산처분'|'기타', 금액(원)}]")],
@@ -6418,7 +6431,7 @@ def estimated_business_income(
 ) -> dict:
     """Estimated business income for businesses without adequate books (추계 사업소득금액).
     추계 사업소득금액(소득령 제143조, 제208조제5항). 언제: 장부가 없거나 불충분한 사업자의 사업소득금액을 추계로 계산할 때.
-입력: 귀속연도(2016~2026) → year, 업종군(가·나·다) → industry_group, 직전연도 수입금액(원) → prior_year_revenue, 수입금액 목록 [{구분, 금액}] → revenues, 증빙 입증 지출 목록 [{구분, 금액}] → expenses, 기준경비율 → base_rate, 단순경비율 → simple_rate, 신규 사업 여부 → new_business, 배율(소수·% 허용, 생략 시 귀속연도 기본) → multiplier.
+입력: 귀속연도(2016~2027) → year, 업종군(가·나·다) → industry_group, 직전연도 수입금액(원) → prior_year_revenue, 수입금액 목록 [{구분, 금액}] → revenues, 증빙 입증 지출 목록 [{구분, 금액}] → expenses, 기준경비율 → base_rate, 단순경비율 → simple_rate, 신규 사업 여부 → new_business, 배율(소수·% 허용, 생략 시 귀속연도 기본) → multiplier.
 연도: 단순경비율 대상의 '해당 과세기간 수입금액' 요건은 2019년 귀속부터(영 제143조제4항, 2018.2.13. 개정), 2018년까지는 신규사업자에만 적용.
 복식부기의무자의 사업용 유형자산 처분액 수입금액 산입은 2018년 귀속부터(법 제19조제1항제20호, 2017.12.19. 신설).
 배율(규칙 제67조): 2019 과세기간까지 간편 2.6·복식 3.2, 2020 과세기간부터 간편 2.8·복식 3.4 — 기획재정부령 제781호(2020.3.13.) 부칙 제9조: 시행일이 속하는 과세기간 전 발생 소득분은 종전 배율(결정·경정 시점과 무관).

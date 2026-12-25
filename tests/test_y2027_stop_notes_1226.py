@@ -2,11 +2,11 @@
 
 조문 근거(법제처 시행본, 2026-12-26·2027-01-01·2027-12-31 기준 조회 — 조회일 2026-12-26):
 - 조세특례제한법 제10조제1항제3호·제24조제1항제2호가목: 2027.1.1. 시행본(법률 제22152호)에서 지방우대권역별 비율(100·110·130·150%)을 곱함.
-  부칙 제41조·제44조: 시행 전에 개시한 과세연도분은 종전 규정. 시행령 제9조·제21조의 2027.1.1. 시행본은 2026 시행본과 글자가 같음. 지방우대권역은 법 제6조제1항제2호가 정의(대통령령으로 정하는 권역)하는데
-  시행령 제5조·제9조·제21조의 2027.1.1. 시행본 본문에 '지방우대' 글자가 없음.
+  부칙 제41조(시행 전에 개시한 과세연도에 발생한 연구·인력개발비는 종전 규정)·제44조(시행 전에 개시한 과세연도에 투자한 경우의 기본공제금액은 종전 규정).
+  지방우대권역은 법 제6조제1항제2호가 정의(대통령령으로 정하는 권역)하는데 시행령 2027.1.1. 시행본의 조문 450개·별표 18개·부칙 284개에 '지방우대' 글자가 없음.
 - 제29조의7: 세 기준일 본문 같음 — 증가분은 2024.12.31.이 속하는 과세연도까지, 공제는 종료일부터 2년(일반 1년), 사후관리 2년.
 - 제138조·시행령 제132조·시행규칙 제59조: 세 기준일 본문 같음. 정기예금이자율은 법인세법 시행규칙 제6조(2027.1.1. 시행본도 1천분의 31).
-- 소득세법 시행령 제143조·시행규칙 제67조: 세 기준일 본문 같음.
+- 소득세법 시행령 제143조·시행규칙 제67조: 세 기준일 본문 같음(추계 도구 2027 열기는 test_y2027_zone_estimated_fy_1226.py).
 """
 import pytest
 
@@ -30,15 +30,13 @@ def _why(tool, args):
 
 @pytest.mark.parametrize("tool,args,words", [
     ("rnd_tax_credit", RND, ["제10조제1항제3호", "법률 제22152호", "부칙 제41조", "1권역 100%·2권역 110%·3권역 130%·4권역 150%", "100분의 50 한도",
-                             "시행령 2027.1.1. 시행본의 제5조·제9조·제21조에서 찾지 못해", "다른 조는 보지 않음", "조회일 2026-12-26", "korean-tax-mcp law_article", "12월 결산 기준"]),
+                             "시행령 2027.1.1. 시행본에서 찾지 못해 계산하지 않음", "조문 450개(조 제목·본문)·별표 18개·부칙 284개", "조회일 2026-12-26", "korean-tax-mcp law_article", "fy_start"]),
     ("integrated_investment_credit", IIC, ["제24조제1항제2호가목", "법률 제22152호", "부칙 제44조", "1권역 100%·2권역 110%·3권역 130%·4권역 150%",
-                                           "대통령령 규정(제10조제1항제1호나목·제24조제5항)을 시행령 2027.1.1. 시행본의 제5조·제9조·제21조에서 찾지 못해", "기본공제금액은 종전 규정",
-                                           "다른 조는 보지 않음", "조회일 2026-12-26", "korean-tax-mcp law_article", "12월 결산 기준"]),
+                                           "대통령령으로 판정하는데(제10조제1항제1호나목·제24조제5항)", "기본공제금액은 종전 규정",
+                                           "시행령 2027.1.1. 시행본에서 찾지 못해 계산하지 않음", "조문 450개(조 제목·본문)·별표 18개·부칙 284개", "조회일 2026-12-26", "korean-tax-mcp law_article", "fy_start"]),
     ("employment_increase_credit", EIC, ["연차가 남지 않음", "2024년 12월 31일이 속하는 과세연도", "제29조의7제1항", "2년(일반기업 1년)", "제2항",
                                          "글자가 같고", "조회일 2026-12-26", "minimum_tax_adjustment", "부칙 제69조", "2027 과세연도의 통합고용세액공제는 integrated_employment_credit", "12월 결산이 아닌"]),
     ("building_standard_price", BLD, ["건물 기준시가 계산방법 고시", "표에 아직 없어", "국세청고시 제2025-39호", "국가법령정보센터 행정규칙", "year=2026"]),
-    ("estimated_business_income", EST, ["확인한 것", "시행령 제143조", "시행규칙 제67조", "아직 안 본 것", "제208조제5항", "국세청 고시", "조회일 2026-12-26",
-                                        "korean-tax-mcp law_article"]),
 ])
 def test_2027_stop_says_why(tool, args, words):
     why = _why(tool, {"year": 2027, **args})
@@ -49,7 +47,7 @@ def test_2027_stop_says_why(tool, args, words):
 
 @pytest.mark.parametrize("tool,args,text", [
     ("rnd_tax_credit", RND, "year=2028 — 2016~2026 과세연도"),
-    ("estimated_business_income", EST, "year=2028 — 2016~2026 귀속연도"),
+    ("estimated_business_income", EST, "year=2028 — 2016~2027 귀속연도"),
     ("building_standard_price", BLD, None),
 ])
 def test_2028_stays_plain_range_error(tool, args, text):
@@ -79,14 +77,14 @@ def test_2026_results_unchanged():
 
 def test_deemed_rent_rate_table_covers_2016_to_2026():
     """요건에 해당하지 않을 때 rate를 보지 않게 순서를 바꿨다 — 2016~2026이 모두 표에 있어야 종전 결과와 같다."""
-    from korean_tax_calc_mcp.engine import calc_vat as V
-    assert sorted(V.DEEMED_RENT_RATE) == list(range(2016, 2027))
-    assert min(V.DEEMED_RENT_RATE.values()) == 0.012 and max(V.DEEMED_RENT_RATE.values()) == 0.035
+    from korean_tax_calc_mcp.engine import calc_cit as C
+    assert sorted(C.CORP_DEEMED_RENT_RATE) == list(range(2016, 2027))
+    assert min(C.CORP_DEEMED_RENT_RATE.values()) == 0.012 and max(C.CORP_DEEMED_RENT_RATE.values()) == 0.035
 
 
 def test_corporate_deemed_rent_2027_needs_rate():
     why = _why("corporate_deemed_rent_income", {"year": 2027, "rentals": RENT})
-    for w in ["rate: 2027 사업연도", "조세특례제한법 시행규칙 제59조제4항", "법인세법 시행규칙 제6조", "1천분의 31", "시행규칙 개정으로 바뀌어 왔으므로", "지난해 이율로 대신하지 않음",
+    for w in ["rate: 2027 사업연도", "조세특례제한법 시행규칙 제59조제4항", "법인세법 시행규칙 제6조", "1천분의 31", "시행규칙 개정으로 바뀌어 왔고", "1월 1일 이후 개시하는 사업연도", "지난해 이율로 대신하지 않음",
               "조회일 2026-12-26", "korean-tax-mcp law_article", "부칙 적용례"]:
         assert w in why, (w, why)
 

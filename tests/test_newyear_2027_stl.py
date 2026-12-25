@@ -93,10 +93,13 @@ def test_startup_founded_in_2027_is_refused_with_reason():
     r = _startup("2027-01-01", 2027)
     t = text(r)
     assert "error" in r
-    assert "법률 제22152호" in t and "지방우대권역" in t and "대통령령" in t and VERIFIED in t
+    assert "법률 제22152호" in t and "지방우대권역" in t and "대통령령" in t
+    # 12/26: '공포되지 않아'라는 단정 대신 시행령 2027.1.1. 시행본 전체를 훑은 결과를 적는다
+    assert "시행령 2027.1.1. 시행본에서 찾지 못해 계산하지 않음" in t and "조문 450개(조 제목·본문)·별표 18개·부칙 284개" in t and "조회일 2026-12-26" in t and "공포되지 않아" not in t
 
 
 def test_startup_venture_confirmed_in_2027_is_refused_with_reason():
     r = call("startup_tax_reduction", {"founded_on": "2025-06-01", "region": "수도권과밀억제권역", "year": 2026, "first_income_year": 2026,
                                        "tax": 10_000_000, "taxable_base": 100_000_000, "venture_confirmed_on": "2027-01-01"})
     assert "error" in r and "부칙 제40조제2항" in text(r)
+    assert "시행령 2027.1.1. 시행본에서 찾지 못해 계산하지 않음" in text(r) and "공포되지 않아" not in text(r)
