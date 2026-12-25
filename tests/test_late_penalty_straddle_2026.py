@@ -35,3 +35,10 @@ def test_exclusion_zeroes_second_reading():
     r = call_raw("late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2026-06-01", "until": "2026-07-01", "exclusion": "6호"})
     assert r["결과"]["가산세"] == 0 and r["결과"]["달리_볼_때"]["가산세"] == 0 and r["결과"]["달리_볼_때"]["적용 제외 전 금액"] == 66_000
     assert "적용 제외·중복 배제 전 금액으로는 종전 규정으로 보면" in str(r["주의"])
+
+
+def test_pre2020_accrual_gets_no_straddle_reading():
+    """2020.1.1. 전 성립분은 종전 규정(끝날 포함)으로만 계산 — 걸친 경우의 두 방식 표시 대상이 아니다."""
+    a = {"unpaid_tax": 10 * M, "due": "2020-01-10", "until": "2026-07-10", "accrued_on": "2019-12-31"}
+    w = call_raw("withholding_late_payment_penalty", a)
+    assert "달리_볼_때" not in w["결과"] and "적용례 원문 미확인" not in str(w.get("주의"))

@@ -391,7 +391,7 @@ def _withholding_late_payment_penalty(unpaid_tax, due, until, notice_due, paid_o
     결과["적용_규정"] = {"고지 전": r["고지전_규정"], "고지 후": r["고지후_규정"]}
     out = _ok(결과, ", ".join(근거), 산식=산식)
     out["판단"] = 판단
-    if nd is None and d0 < date(2026, 7, 1) <= d1:
+    if nd is None and not pre2020 and d0 < date(2026, 7, 1) <= d1:
         # 걸친 경우: 고지 전 일수분을 종전 규정(납부일 포함)으로 센 금액을 함께 보인다
         _alt = I.withholding_late_penalty_full(unpaid_tax, d0, d1, nd, pd, dunning_fee, notice_amount, pre2020=pre2020, old_pre_rule=True)
         out["결과"]["달리_볼_때"] = {"가정": "종전 규정(법률 제21212호 개정 전 제47조의5①2호 — 법정납부기한의 다음 날부터 납부일까지)을 적용",
