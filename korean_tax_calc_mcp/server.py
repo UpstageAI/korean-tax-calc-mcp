@@ -2293,14 +2293,17 @@ def assessment_limitation(due_date: Annotated[str, Field(description="법정신�
                           offshore: Annotated[bool, Field(description="역외거래(국제거래 또는 국외 자산·용역 관련 거래) 여부")] = False,
                           inheritance_gift: Annotated[bool, Field(description="상속세·증여세 여부")] = False,
                           withholding: Annotated[bool, Field(description="원천징수의무자(또는 납세조합)에게 부과하는 원천징수세액이면 True — 기산일이 법정납부기한 다음 날(국세기본법 시행령 제12조의3제2항제1호)")] = False,
-                          accrued_on: Annotated[str | None, Field(description="납세의무 성립일(YYYY-MM-DD, 선택) — 역외거래 7년·10년은 2019.1.1. 이후 성립분부터. 법정신고기한이 2019년이고 offshore면 필요(예: 2018년 귀속 소득세는 성립일 2018-12-31)")] = None) -> dict:
+                          accrued_on: Annotated[str | None, Field(description="납세의무 성립일(YYYY-MM-DD, 선택) — 역외거래 7년·10년은 2019.1.1. 이후 성립분부터. 법정신고기한이 2019년이고 offshore면 필요(예: 2018년 귀속 소득세는 성립일 2018-12-31)")] = None,
+                          start: Annotated[Literal["신고기한", "성립일", "추징사유발생일"], Field(description="due_date가 무슨 날인지. 신고기한(기본): 확정신고기한·원천징수분 법정납부기한 — 그 다음 날부터 / 성립일: 종합부동산세(고지분)는 과세기준일(6.1.)을 넣어 그 날부터, 인지세는 tax='인지세'·accrual_base와 함께 작성일을 넣어 그 다음 날부터 / 추징사유발생일: 공제·감면·비과세·낮은 세율 적용분을 의무불이행으로 추징하는 사유가 생긴 날 — 그 다음 날부터(국세기본법 시행령 제12조의3, 기간 셈은 민법 제157조)")] = "신고기한",
+                          tax: Annotated[str | None, Field(description="세목(선택) — accrual_base와 함께 넣으면 납세의무 성립일을 계산해 accrued_on 대신 씀. 값은 tax_accrual_date의 tax와 같음(소득세·법인세·부가가치세·상속세·증여세·종합부동산세·인지세·원천징수 등)")] = None,
+                          accrual_base: Annotated[str | None, Field(description="그 세목의 기준일(YYYY-MM-DD, 선택): 소득세·법인세·부가가치세는 과세기간이 끝나는 날, 상속세는 상속개시일, 증여세는 증여일, 원천징수는 지급일, 종합부동산세는 그 해 6월 1일")] = None) -> dict:
     """Statute of limitations: national tax assessment limitation period and expiry date (부과제척기간).
     국세 부과제척기간과 만료일(2020년 이후 부과분 기준 현행 조문). 언제: 어느 과세기간의 세금이든 부과·제척기간이 언제까지인지 역산한다.
-입력: 법정신고기한(원천징수분은 법정납부기한, YYYY-MM-DD) → due_date, 부과 성격(일반·무신고·부정행위) → case, 역외거래 여부 → offshore, 상속세·증여세 여부 → inheritance_gift, 원천징수분 → withholding.
+입력: 확정신고기한(원천징수분은 법정납부기한, YYYY-MM-DD) → due_date — 예정신고·중간예납기한은 넣지 않는다(기산일이 아님, 넣은 날이 그 모양이면 알림). 종합부동산세 고지분·인지세는 성립일, 감면 추징은 사유 발생일을 넣고 start로 구분, 부과 성격(일반·무신고·부정행위) → case, 역외거래 여부 → offshore, 상속세·증여세 여부 → inheritance_gift, 원천징수분 → withholding.
 기한 특례: 법정신고기한(납부기한)이 토·일·공휴일·대체공휴일·근로자의 날이면 다음 날이 기한(국세기본법 제5조제1항)이라 그다음 날부터 기산하고, 만료일이 토요일·공휴일이면 다음 날 만료(국세기본법 제4조·민법 제161조, 기본통칙 4-0…2). 공휴일표 2016~2027.
 결과: 제척기간(년)·법정신고기한(적용)(원천징수분은 법정납부기한(적용))·기산일·만료일(이월 전 역법상 만료일 함께), 근거(국세기본법 제26조의2제1항·제2항·제4항, 시행령 제12조의3, 기한이 미뤄졌으면 제5조제1항, 만료일이 미뤄졌으면 제4조). 일반 5년(역외 7년), 무신고 7년(역외 10년), 부정행위 10년(역외 15년), 상속·증여 10년(부정 등 15년). 역외 7년·10년은 2019.1.1. 이후 납세의무 성립분부터이고 그 전 성립분은 5년·7년(역외 부정행위 15년은 법률 제12848호 부칙 제4조로 2015.1.1. 이후 부과할 수 있는 날이 개시하는 분부터 — 이 도구 범위인 법정신고기한 2016.1.1. 이후분은 모두 15년). 법정신고기한 2016.1.1. 이후만 지원.
 경정청구가 있으면 제척기간이 지나도 청구일부터 2개월 안에 경정할 수 있음(제26조의2제6항제3호) — 경정청구 기한은 refund_claim_deadline."""
-    return _assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on)
+    return _assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start, tax, accrual_base)
 
 
 
@@ -7584,6 +7587,8 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "출산공제": ["child_tax_credit"], "출생": ["child_tax_credit"], "입양": ["child_tax_credit"], "손자녀": ["child_tax_credit"],
     "다자녀": ["child_tax_credit"], "자녀 세액": ["child_tax_credit"], "의료비": ["special_tax_credit"], "교육비": ["special_tax_credit"], "보험료": ["special_tax_credit"],
     "기타소득": ["other_income_aggregate"], "종교인소득": ["religious_income"], "종교인": ["religious_income"], "목사": ["religious_income"], "사례비": ["religious_income"], "승려": ["religious_income"], "복권": ["other_income_aggregate"], "강연료": ["other_income_aggregate"],
+    "소멸시효": ["collection_prescription"], "징수권 소멸시효": ["collection_prescription"], "시효 중단": ["collection_prescription"], "시효 정지": ["collection_prescription"],
+    "납세의무 성립": ["tax_accrual_date"], "성립일": ["tax_accrual_date", "assessment_limitation"], "성립시기": ["tax_accrual_date"], "납세의무 확정": ["tax_accrual_date"],
     "연금소득": ["pension_income"], "제척기간": ["assessment_limitation"], "과소자본": ["thin_capitalization"],
     "국세환급가산금": ["national_tax_refund_interest"], "환급가산금": ["national_tax_refund_interest"],
     "경정청구": ["refund_claim_deadline", "refund_claim_benefit", "assessment_limitation"], "경정청구 실익": ["refund_claim_benefit"], "경정청구 환급액": ["refund_claim_benefit"], "후발적 경정청구": ["refund_claim_deadline"], "제45조의2": ["refund_claim_deadline"],

@@ -387,7 +387,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (24)</summary>
+<summary><b>부가세·가산세·제척기간·경정청구·환급</b> (26)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -403,7 +403,7 @@ flowchart LR
 | `withholding_late_payment_penalty` | 원천징수 납부지연가산세(국세기본법 제47조의5, 3%+일할, 한도). `tax="local"`이면 함께 특별징수한 지방소득세분(지방세기본법 제56조) |
 | `invoice_penalty` | 세금계산서 가산세 |
 | `invoice_penalty_bundle` | 세금계산서 가산세 묶음 — 한 거래에 가산세 사유가 여럿일 때 중복 배제(부가가치세법 제60조② 후문·⑨) 후 합계 |
-| `assessment_limitation` | 부과제척기간 |
+| `assessment_limitation` | 부과제척기간 — 확정신고기한·성립일(종합부동산세·인지세)·추징 사유 발생일 기산, 예정신고·중간예납기한 알림 |
 | `refund_claim_deadline` | 경정청구 기한(통상 5년·후발적 3개월·증액경정분 3개월, 토·일·공휴일 기한 특례 반영) |
 | `national_tax_refund_interest` | 국세환급가산금 — 납부 다음 날부터 이율별로 계산하고 분할납부는 최근 납부일부터 소급 |
 | `vat_exempt_use_deemed_supply` | 면세전용 간주공급 |
@@ -413,8 +413,10 @@ flowchart LR
 | `vat_tax_base_adjustments` | 과세표준 조정 — 반품(환입)·에누리·할인·장려금·대손금, 마일리지·포인트 결제 거래의 공급가액(부가가치세법 제29조, 시행령 제61조) |
 | `vat_supply_timing` | 공급시기 판정(예정·확정 귀속) |
 | `amended_return_timing_compare` | 수정신고·기한 후 신고 시점 비교표 — 날짜마다 감면 후 가산세·납부지연가산세·합계와 감면율 경계일 |
+| `collection_prescription` | 국세징수권 소멸시효 — 5억원 이상 10년·그 밖 5년, 기산일, 중단·정지 반영 완성일 |
 | `nofiling_penalty` | 무신고가산세 — 일반 20%·부정행위 40%·역외 부정행위 60%, 수입금액 기준 비교, 영세율과세표준 가산, 기한 후 신고 감면 |
 | `refund_claim_benefit` | 경정청구 실익 한 장 — 청구 기한 판정, 환급 본세, 국세환급가산금, 뒤따르는 지방소득세 환급과 가산금 합계 |
+| `tax_accrual_date` | 납세의무 성립일·확정 방식 — 세목별 성립시기(예정신고·중간예납·원천징수·가산세 포함)와 신고·결정·자동 확정 구분 |
 
 </details>
 <details>
