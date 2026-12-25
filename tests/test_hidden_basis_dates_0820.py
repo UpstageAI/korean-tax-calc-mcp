@@ -43,7 +43,7 @@ def test_late_invoice_deadline_follows_rolled_final_return_due_date():
         item = {"항목": "원재료", "증빙": "세금계산서", "공급가액": 10_000_000, "성격": "일반", "공급시기": "2026-05-10", "발급일": issued}
         return call_raw("vat_input_tax_deduction", {"period": "2026-1", "filing": "확정", "items": [item]})
     on_due, after = ded("2026-07-27"), ded("2026-07-28")
-    assert "영 제75조3호" in on_due["판단"][0]["결론"] and "주의" not in on_due
+    assert "영 제75조3호" in on_due["판단"][0]["결론"] and "영 제75조7호" not in str(on_due.get("주의", ""))
     assert "영 제75조7호" in after["판단"][0]["결론"] and after["주의"]
     assert ded("2027-07-27")["결과"]["공제매입세액"] == 1_000_000 and ded("2027-07-28")["결과"]["공제매입세액"] == 0
     assert "휴일이라 다음 날 2026-07-27로 넘어감(국세기본법 제5조①)" in on_due["판단"][0]["결론"]

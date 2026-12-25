@@ -538,7 +538,7 @@ _VALID_EVIDENCE = {"세금계산서", "신용카드", "현금영수증", "영수
 _VALID_SUPPLIER = {"일반과세자", "간이과세자_세금계산서", "간이과세자_영수증"}
 
 
-def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
+def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True, closed_on=None):
     """발급일 기준 공제 여부 판정(영 제75조3호·7호).
     supply_date·issue_date는 'YYYY-MM-DD'. period='YYYY-1'|'YYYY-2', filing='예정'|'확정'.
     발급특례=True면 발급기한=공급시기 다음 달 10일(법 제34조③), False면 공급시기 당일.
@@ -569,6 +569,9 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
     # 확정신고기한 — 공급시기가 속하는 과세기간의 확정신고기한(예정신고에서도 같음, 영 제75조3호·7호)
     # 7.25.·1.25.이 토·일·공휴일이면 그 다음 날이 기한(국세기본법 제5조①) — 그 날 발급받은 것은 '확정신고기한까지'(영 제75조3호)
     _raw = date(sd.year, 7, 25) if sd.month <= 6 else date(sd.year + 1, 1, 25)
+    if closed_on:                                        # 폐업한 과세기간의 확정신고기한은 폐업일이 속한 달의 다음 달 25일(법 제49조①)
+        cd = date.fromisoformat(closed_on)
+        _raw = date(cd.year + (cd.month == 12), cd.month % 12 + 1, 25)
     _r0 = _roll(_raw)
     확정신고기한, _밖 = _r0["날짜"], list(_r0["표_밖_연도"])
     넘김 = "" if 확정신고기한 == _raw else f" — 확정신고기한 {_raw.isoformat()}이 휴일이라 다음 날 {확정신고기한.isoformat()}로 넘어감(국세기본법 제5조①)"
@@ -595,8 +598,15 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True):
 
     if _밖:                                              # 공휴일표 밖 연도 — 토·일과 날짜 고정 공휴일만 넘겼다는 것을 알린다
         넘김 += " — " + _outside_note(sorted(set(_밖)))
+    if id_ < sd:
+        # 공급시기 전에 발급받은 것: 법 제17조에 해당하면 발급한 때가 공급시기(정상). 아니면 영 제75조8호 — 공급시기가 발급일부터 6개월 이내 + 결정·경정
+        if sd <= _after(id_, 6):
+            return True, ("공급시기 전에 발급받음 — 법 제17조(대가를 받고 발급한 경우 등)에 해당하면 발급한 때가 공급시기라 그대로 공제. 해당하지 않으면 거래사실이 확인되어 "
+                          "결정·경정하는 경우에 한해 공제(영 제75조8호 — 공급시기가 발급일부터 6개월 이내). 8호의 기간은 개정된 적이 있으니 오래된 공급분은 조문 MCP에서 그때 시행본 확인"), False
+        return False, (f"공급시기({sd.isoformat()})가 발급일({id_.isoformat()})부터 6개월({_after(id_, 6).isoformat()})을 넘음 — 불공제(법 제39조①2호, 영 제75조8호). "
+                       "법 제17조에 따라 발급한 때가 공급시기가 되는 경우라면 그 날을 공급시기로 넣어 다시 계산(vat_supply_timing)"), False
     if id_ <= sd or id_ <= 발급기한:
-        # 정상: 발급일 ≤ 공급시기(선발급 포함) 또는 발급일 ≤ 발급기한
+        # 정상: 발급일 = 공급시기 또는 발급일 ≤ 발급기한
         return True, None, False
     elif 발급기한 < id_ <= 확정신고기한:
         # 지연수취(법 제60조⑦1호, 영 제75조3호): 발급기한 < 발급일 ≤ 확정신고기한
@@ -715,7 +725,18 @@ def vat_input_tax_deduction(period, filing, items):
 
         # 4. 세금계산서 + 공급시기·발급일 있는 경우
         if not 불공제사유 and 증빙 == "세금계산서" and 공급시기 and 발급일:
-            공제, msg, 지연수취 = _is_late_invoice_deduction(공급시기, 발급일, 발급특례)
+            폐업일 = it.get("폐업일")
+            if 폐업일:
+                try:
+                    _cd, _sd = date.fromisoformat(str(폐업일)), date.fromisoformat(str(공급시기))
+                except ValueError:
+                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"'{항목}': 폐업일='{폐업일}' — YYYY-MM-DD"]}
+                if not (_sd <= _cd and (_sd.year, _sd.month <= 6) == (_cd.year, _cd.month <= 6)):
+                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                            "문제": [f"'{항목}': 폐업일({폐업일})은 공급시기({공급시기})와 같은 과세기간 안의 공급시기 이후 날이어야 함 — 폐업한 과세기간의 매입에만 넣음"]}
+            공제, msg, 지연수취 = _is_late_invoice_deduction(공급시기, 발급일, 발급특례, str(폐업일) if 폐업일 else None)
+            if (지연수취 or not 공제) and not 폐업일 and not any("폐업한 과세기간" in x for x in 주의):
+                주의.append("세금계산서를 늦게 받은 항목의 '확정신고기한'은 7.25.·다음 해 1.25.로 계산 — 폐업한 과세기간의 매입이면 폐업일이 속한 달의 다음 달 25일(법 제49조①)이므로 항목에 폐업일을 넣어 다시 계산")
             if not 공제:
                 불공제사유 = msg
             elif msg:

@@ -2297,7 +2297,7 @@ _BUNDLE_KINDS = {"가공", "지연발급", "미발급", "미발급_종이", "지
 @mcp.tool(annotations=CALC)
 @_guard
 def assessment_limitation(due_date: Annotated[str, Field(description="법정신고기한(YYYY-MM-DD, 부과할 수 있는 날 = 그 다음 날). 원천징수의무자에게 부과하는 원천징수분은 법정납부기한. 토·일·공휴일이면 국세기본법 제5조제1항으로 다음 날로 미뤄 계산")],
-                          case: Annotated[Literal["일반", "무신고", "부정행위"], Field(description="일반(과소신고 등) / 무신고 / 부정행위로 포탈·환급")] = "일반",
+                          case: Annotated[Literal["일반", "무신고", "부정행위", "거짓·누락신고"], Field(description="일반(과소신고 등) / 무신고 / 부정행위로 포탈·환급 / 거짓·누락신고(상속세·증여세만 — 그 부분 15년)")] = "일반",
                           offshore: Annotated[bool, Field(description="역외거래(국제거래 또는 국외 자산·용역 관련 거래) 여부")] = False,
                           inheritance_gift: Annotated[bool, Field(description="상속세·증여세 여부")] = False,
                           withholding: Annotated[bool, Field(description="원천징수의무자(또는 납세조합)에게 부과하는 원천징수세액이면 True — 기산일이 법정납부기한 다음 날(국세기본법 시행령 제12조의3제2항제1호)")] = False,
@@ -2883,7 +2883,7 @@ def vat_housing_land_rent_split(
 @_dates_2027([_V27.same("부가가치세법", "제38조·제39조(매입세액 공제·불공제)·제46조제3항"), _V27.no_pending("부가가치세법 시행령", "제74조·제75조·제88조")])
 def vat_input_tax_deduction(period: Annotated[str, Field(description="과세기간('YYYY-1' 또는 'YYYY-2')")],
                             filing: Annotated[Literal["예정", "확정"], Field(description="예정신고 또는 확정신고")],
-                            items: Annotated[list, Field(description="[{항목, 증빙, 공급가액?|공급대가?, 성격, 공급자?, 공급시기?, 발급일?, 실제공급가액?}]")]) -> dict:
+                            items: Annotated[list, Field(description="[{항목, 증빙, 공급가액?|공급대가?, 성격, 공급자?, 공급시기?, 발급일?, 실제공급가액?, 폐업일?}] — 폐업일(YYYY-MM-DD)은 폐업한 과세기간의 매입에만: 늦게 받은 세금계산서의 확정신고기한을 폐업일이 속한 달의 다음 달 25일로 봄. 공급시기 전에 발급받은 세금계산서는 공급시기가 발급일부터 6개월 이내일 때만 공제(시행령 제75조8호)")]) -> dict:
     """VAT input tax deduction: deductible vs non-deductible items (매입세액 공제).
     매입세액 공제 판정(부가가치세법 제38조·제39조·제46조, 시행령 제75조). 언제: 부가가치세 신고에서 매입세액 중 공제·불공제 금액을 항목별로 판정할 때.
     입력: period=과세기간('YYYY-1'|'YYYY-2'), filing='예정'|'확정', items=[{항목, 증빙, 공급가액?|공급대가?, 성격, 공급자?, 공급시기?, 발급일?, 실제공급가액?}].
@@ -3537,7 +3537,7 @@ def vat_supply_timing(
     국내 판매 목적 직매장반출(타사업장반출): 반출일, 반출가액(또는 취득가액과 가산액), 주사업장_총괄납부·사업자단위과세·세금계산서_발급및신고(선택 bool).
     국내 사업상증여: 증여일, 매입세액공제(bool), 시가 또는 감가상각(구분·취득가액·취득일), 취득구분(선택: 자기매입|사업양수|수출영세율).
       주된거래_대가포함 또는 시행령20조_제외(견본품 등)인 경우 true로 입력하면 합계에서 제외. 감가상각 간주시가는 일반과세 기준.
-    미지원(입력 확인 필요): 상품권·가공·무인판매기·보세구역·위탁판매·그 밖의 간주공급, 선적일 외 수출(중계무역·외국인도 등), 부동산 임대·선불 연회비(영 제29조제2항), 외국항행용역, 공급시기 후 발급 가산세. 폐업한 때의 과세기간·신고기한은 vat_period_due.
+    미지원(입력 확인 필요): 상품권·가공·무인판매기·임치물·위탁판매·그 밖의 간주공급, 부동산 임대·선불 연회비(영 제29조제2항), 외국항행용역, 공급시기 후 발급 가산세. 폐업한 때의 과세기간·신고기한은 vat_period_due.
     결과: 기간별_과세표준·조회기간_과세표준, 거래별 공급시기·금액·신고기간·사유·근거, 판단(요건 경계 계산)."""
     return _vat_supply_timing_impl(transactions, business, period, closed_on)
 

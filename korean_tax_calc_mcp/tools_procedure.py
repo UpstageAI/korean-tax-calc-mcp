@@ -464,6 +464,8 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
                     "문제": ["역외거래 7년·10년은 2019.1.1. 이후 납세의무 성립분부터 — 법정신고기한이 2019년이면 성립일에 따라 갈리므로 accrued_on(납세의무 성립일)이 필요"],
                     "허용값": {"accrued_on": "YYYY-MM-DD (예: 2018년 귀속 소득세·12월 결산 법인세 2018-12-31, 2018년 2기 부가가치세 2018-12-31)",
                                 "tax + accrual_base": "세목과 그 기준일을 넣으면 성립일을 계산(예: tax='법인세', accrual_base='2018-12-31')"}}
+    if case == "거짓·누락신고" and not inheritance_gift:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["case='거짓·누락신고'는 상속세·증여세(inheritance_gift=true)에만 있음(국세기본법 제26조의2제4항제3호)"]}
     if inheritance_gift: n = 10 if case == "일반" else 15
     else: n = {"일반": (5, 7), "무신고": (7, 10), "부정행위": (10, 15)}[case][1 if (offshore and not 역외_종전) else 0]
     # 부과할 수 있는 날(시행령 제12조의3): 신고기한·납부기한이면 그 다음 날, 성립일(종합부동산세·인지세)·추징 사유 발생일이면 그 날
@@ -501,10 +503,10 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
         결과["납세의무 성립일"] = 성립["성립일"]
         판단.append({"항목": "납세의무 성립일", "결론": f"{tax} — {성립['성립시기']}: {성립['성립일']}", "근거": 성립["근거"]})
     if due["건너뜀"]:
-        판단.append({"항목": 기한명, "결론": f"{DL.fmt(d)}은 " + ", ".join(x["사유"] for x in due["건너뜀"]) +
+        판단.append({"항목": 기한명, "결론": f"{DL.fmt(d)}은 " + DL.skip_reasons(due["건너뜀"]) +
                     f" — 기한은 {DL.fmt(da)}", "근거": "국세기본법 제5조제1항"})
     if end["건너뜀"]:
-        판단.append({"항목": "만료일", "결론": f"역법상 만료일 {DL.fmt(raw_end)}이 " + ", ".join(x["사유"] for x in end["건너뜀"]) +
+        판단.append({"항목": "만료일", "결론": f"역법상 만료일 {DL.fmt(raw_end)}이 " + DL.skip_reasons(end["건너뜀"]) +
                     f" — {DL.fmt(end['날짜'])} 만료", "근거": "국세기본법 제4조(민법 제161조), 기본통칙 4-0…2"})
     주의 = []
     if start == "신고기한" and not withholding and not inheritance_gift:
@@ -517,7 +519,15 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
                          "입력한 날이 확정신고기한(예: 결산월이 다른 법인, 폐업 확정신고)이 맞으면 이 결과 그대로", "근거": "국세기본법 시행령 제12조의3제1항제1호 후문"})
         주의.append("due_date는 과세표준 확정신고기한 — 중간예납·예정신고기한(부가가치세 예정신고, 양도소득 예정신고 포함)과 수정신고기한은 과세표준신고기한이 아니라 "
                   "기산일이 되지 않음(국세기본법 시행령 제12조의3제1항제1호 후문). 양도소득세는 양도한 해의 다음 해 5.31.이 확정신고기한")
-    주의 += ["2019.12.31. 개정 전 기간·특례(이월결손금 공제 시 ③, 상증세 안 날부터 1년 ⑤)는 별도 확인 — 원문은 korean-tax-mcp law_article",
+    if inheritance_gift and case == "일반":
+        주의.append("상속세·증여세 신고서를 냈더라도 대통령령으로 정하는 거짓신고·누락신고를 한 부분은 15년(제26조의2제4항제3호, 그 부분만) — 해당하면 case='거짓·누락신고'로 다시 계산. 해당 여부(시행령 제12조의2제2항)는 조문 MCP에서 확인")
+    if inheritance_gift and case == "거짓·누락신고":
+        판단.append({"항목": "거짓·누락신고", "결론": "신고서를 낸 자가 거짓신고·누락신고를 한 부분만 15년 — 나머지 부분은 10년(case='일반')", "근거": "국세기본법 제26조의2제4항제3호"})
+    if case == "부정행위" and not inheritance_gift:
+        주의.append("부정행위로 세금계산서·계산서 관련 가산세(소득세법 제81조의10제1항제4호 등) 부과 대상이 되는 경우 그 가산세는 10년(제26조의2제2항제3호) — 역외거래 15년은 포탈·환급·공제받은 국세(제2호)에만. 이 도구는 그 가산세를 따로 계산하지 않음")
+    if end["날짜"].year > 2027:
+        주의.append("만료일까지 시행될 조문은 대조일 현재 공포된 2027.1.1. 시행본까지만 반영 — 그 뒤 개정은 조문 MCP에서 확인")
+    주의 += ["국세기본법 제26조의2의 다른 특례 — 이월결손금을 공제한 과세기간(제3항), 상속세·증여세를 안 날부터 1년(제5항) — 와 2019.12.31. 개정 전 기간은 이 도구가 계산하지 않음. 원문은 korean-tax-mcp law_article",
           "쟁송·경정청구 특례(제26조의2제6항): 불복 결정·판결 확정일부터 1년(제1호·제5호), 상호합의 종료일부터 1년(제2호), "
           "경정청구(제45조의2제1항·제2항·제5항·제6항)가 있으면 경정청구일부터 2개월(제3호) — 제척기간이 지나도 그 기간 안에는 경정 가능. "
           "경정청구 기한은 refund_claim_deadline"]
@@ -605,7 +615,7 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
         ordinary = {"말일": five_raw, "기한": five}
         산식.append(f"법정신고기한 {DL.fmt(due_raw)}" + (f" → 기한 특례 {DL.fmt(da)}" if due["건너뜀"] else "") + f" ({how_due}, {basis_due})")
         if due["건너뜀"]:
-            판단.append({"항목": "법정신고기한", "결론": f"{DL.fmt(due_raw)}은 " + ", ".join(x["사유"] for x in due["건너뜀"]) + f" — 기한은 {DL.fmt(da)}",
+            판단.append({"항목": "법정신고기한", "결론": f"{DL.fmt(due_raw)}은 " + DL.skip_reasons(due["건너뜀"]) + f" — 기한은 {DL.fmt(da)}",
                        "근거": "국세기본법 제5조제1항"})
 
     if kind == "통상":
@@ -654,7 +664,7 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
         판단.append({"항목": "대상", "결론": "결정·경정으로 증가된 과세표준·세액분만 — 당초 신고분은 통상 5년", "근거": "국세기본법 제45조의2제1항"})
     outside += end["표_밖_연도"]
     if end["건너뜀"]:
-        판단.append({"항목": "기간 말일", "결론": f"{DL.fmt(end_raw)}은 " + ", ".join(x["사유"] for x in end["건너뜀"]) + f" — 기한은 {DL.fmt(end['날짜'])}",
+        판단.append({"항목": "기간 말일", "결론": f"{DL.fmt(end_raw)}은 " + DL.skip_reasons(end["건너뜀"]) + f" — 기한은 {DL.fmt(end['날짜'])}",
                    "근거": "국세기본법 제5조제1항"})
     결과.update({"경정청구_기한": end["날짜"].isoformat(), "요일": "월화수목금토일"[end["날짜"].weekday()],
                "기간_말일": DL.fmt(end_raw), "건너뛴 날": end["건너뜀"], "판정": 판정})
