@@ -1,4 +1,5 @@
 """server.py에서 옮긴 가산세·제척기간·경정청구 도구 본문 — 도구 등록(스키마·설명·_guard)은 server.py의 얇은 래퍼가 맡는다."""
+import re
 from datetime import date, timedelta
 
 from .engine import calc as K, calc_cit as C, calc_deadline as DL, calc_income as I, calc_vat as V, inputs as _chk
@@ -556,7 +557,8 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
     return out
 
 
-def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, period, tax_base_date, event_date, sincere_filing, abroad) -> dict:
+def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, period, tax_base_date, event_date, sincere_filing, abroad,
+                               closed_on="", vat_type="일반", special="", consolidated=False) -> dict:
     """server.refund_claim_deadline의 본문(서명·설명은 그쪽 참조)."""
     from .server import _claim_due, _ok   # 순환 import 회피 — 호출 시점에 가져옴
     try:
@@ -568,9 +570,10 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
         have_due = bool(due_date or tax)
         if kind in ("통상", "증액경정") and not have_due:
             raise ValueError("due_date(법정신고기한) 또는 tax(세목)와 그 기간이 필요 — 증액경정분도 법정신고기한 후 5년 한도를 봐야 함")
-        due_raw = basis_due = how_due = None
+        due_raw = basis_due = how_due = 성립키 = None
         if have_due:
-            due_raw, how_due, basis_due = _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sincere_filing, abroad)
+            due_raw, how_due, basis_due, 성립키 = _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sincere_filing, abroad,
+                                                          closed_on, vat_type, special, consolidated)
             # 2014.12.23. 개정(3년 → 5년, 2015.1.1. 시행) 부칙 제7조제2항: 시행 전에 종전 3년 청구기간이 지난 분은 종전 규정
             if kind in ("통상", "증액경정"):
                 _old_end = DL.roll(DL.after_months(DL.roll(due_raw)["날짜"], 36))["날짜"]
@@ -589,6 +592,9 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
         outside += due["표_밖_연도"]
         da = due["날짜"]
         결과["법정신고기한"] = {"법령상": DL.fmt(due_raw), "적용": DL.fmt(da), "건너뛴 날": due["건너뜀"], "계산": how_due, "근거": basis_due}
+        if 성립키:                                     # 세목·기간으로 정한 경우 성립일도 함께 — 공용 함수(engine.tax_accrual)
+            _성립 = _ACC.accrual(*성립키)
+            결과["납세의무 성립일"] = {"날짜": _성립["성립일"], "성립시기": _성립["성립시기"], "근거": _성립["근거"]}
         five_raw = DL.after_months(da, 60)
         five = DL.roll(five_raw)
         outside += five["표_밖_연도"]
@@ -650,6 +656,21 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
                "기간_말일": DL.fmt(end_raw), "건너뛴 날": end["건너뜀"], "판정": 판정})
     주의 = ["경정청구가 있으면 과세관청은 부과제척기간이 지나도 경정청구일부터 2개월 안에 경정할 수 있음(국세기본법 제26조의2제6항제3호) — 제척기간은 assessment_limitation",
           "기한 특례는 국세정보통신망 장애(제5조제3항)·천재지변 기한 연장(제6조)을 반영하지 않음"]
+    if tax == "부가가치세" and vat_type == "예정" and not due_date and kind in ("통상", "증액경정"):
+        # 예정신고기간분: 신고기간별로 경정청구할 수 있다는 회신은 있으나 5년을 어느 기한부터 세는지 직접 다룬 회신은 찾지 못함 → 이른 쪽으로 냄
+        _y, _h = (int(x) for x in re.fullmatch(r"\s*(\d{4})\s*-\s*([12])\s*", period).groups())
+        _fin = DL.roll(date(_y, 7, 25) if _h == 1 else date(_y + 1, 1, 25))["날짜"]
+        _fin_end = DL.roll(DL.after_months(_fin, 60))["날짜"]
+        결과["확정신고기한_기준_5년"] = _fin_end.isoformat()
+        판단.append({"항목": "예정신고기간분", "결론": f"예정신고기한 기준으로 계산(이른 쪽). 확정신고기한({DL.fmt(_fin)}) 기준이면 {DL.fmt(_fin_end)}까지 — "
+                     "신고기간별로 경정청구할 수 있다는 회신(서면-2020-법규기본-6397, 2023.3.16.)은 있으나 5년을 예정신고기한과 확정신고기한 중 어느 날부터 세는지 직접 다룬 회신은 "
+                     "찾지 못함(국세청 해석 검색 '부가가치세 예정신고 경정청구 법정신고기한 기산일', 2026-12-25). 이른 날 안에 청구하면 어느 쪽으로 보든 기한 내",
+                     "근거": "부가가치세법 제48조제1항·제49조제1항, 국세기본법 제45조의2제1항"})
+    if tax == "양도소득세" and not due_date:
+        판단.append({"항목": "양도소득세 예정신고분", "결론": "예정신고만 한 경우에도 법정신고기한은 확정신고기한(다음 해 5.31.) — 확정신고기한 전에도 경정청구할 수 있음",
+                     "근거": "국세청 징세과-106(2014.1.24.), 서면인터넷방문상담5팀-594(2007.2.15.)"})
+    if tax == "소득세" and special == "사망":
+        주의.append("상속인이 그 6개월 안에 출국하면 출국일 전날이 기한(소득세법 제74조제1항 괄호) — 그 경우 due_date로 넣음")
     outside = sorted(set(outside))
     if outside:
         주의.insert(0, DL.outside_note(outside))

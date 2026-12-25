@@ -2306,12 +2306,21 @@ def assessment_limitation(due_date: Annotated[str, Field(description="법정신�
 
 
 
-def _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sincere_filing, abroad):
-    """경정청구 기산 기준이 되는 법정신고기한(기한 특례 적용 전)과 근거·설명."""
+def _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sincere_filing, abroad,
+               closed_on="", vat_type="일반", special="", consolidated=False):
+    """경정청구 기산 기준이 되는 법정신고기한(기한 특례 적용 전)과 설명·근거, 그리고 성립일을 정할 (세목, 기준일) 또는 None."""
     if due_date:
-        return _chk.to_date("due_date", due_date), "입력한 법정신고기한(due_date)", "입력값"
+        return _chk.to_date("due_date", due_date), "입력한 법정신고기한(due_date)", "입력값", None
     if not tax:
         raise ValueError("due_date(법정신고기한) 또는 tax(세목)와 그 기간(year·fiscal_year_end·period·tax_base_date)이 필요")
+    if closed_on and tax != "부가가치세":
+        raise ValueError("closed_on(폐업일)은 부가가치세에만 씀 — 법인세는 fiscal_year_end에 의제 사업연도 종료일을, 소득세는 year(폐업해도 과세기간은 1.1.~12.31.)를 넣음")
+    if vat_type != "일반" and tax != "부가가치세":
+        raise ValueError(f"vat_type={vat_type!r}은 부가가치세에만 씀")
+    if special and tax != "소득세":
+        raise ValueError(f"special={special!r}(사망·출국 확정신고 특례)은 소득세에만 씀")
+    if consolidated and tax != "법인세":
+        raise ValueError("consolidated(연결납세)는 법인세에만 씀")
     if tax == "법인세":
         if fiscal_year_end:
             fe = _chk.to_date("fiscal_year_end", fiscal_year_end)
@@ -2319,22 +2328,64 @@ def _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sinc
             fe = date(year, 12, 31)
         else:
             raise ValueError("법인세는 fiscal_year_end(사업연도 종료일) 또는 year(12월 결산 사업연도)가 필요")
+        if consolidated:                             # 연결모법인 — 4개월(법인세법 제76조의17제1항)
+            return (DL.month_end_plus(fe, 4), f"연결사업연도 종료일 {fe.isoformat()}이 속하는 달의 말일부터 4개월(연결납세)",
+                    "법인세법 제76조의17제1항", ("법인세", fe))
         m = 4 if sincere_filing else 3
         return (DL.month_end_plus(fe, m), f"사업연도 종료일 {fe.isoformat()}이 속하는 달의 말일부터 {m}개월"
-                + (" (성실신고확인서 제출)" if sincere_filing else ""), "법인세법 제60조제1항")
+                + (" (성실신고확인서 제출)" if sincere_filing else ""), "법인세법 제60조제1항", ("법인세", fe))
     if tax == "소득세":
+        if special:                                  # 사망·출국 — 확정신고의 특례(소득세법 제74조)
+            if not tax_base_date:
+                raise ValueError(f"special={special!r}이면 tax_base_date({'상속개시일(사망일)' if special == '사망' else '출국일'})가 필요")
+            b = _chk.to_date("tax_base_date", tax_base_date)
+            if year is not None and year not in (b.year, b.year - 1):
+                raise ValueError(f"year={year} — {special}한 해({b.year}) 또는 그 직전 과세기간({b.year - 1})만 이 특례 기한을 씀(소득세법 제74조)")
+            if year == b.year - 1 and (b.month, b.day) > (5, 31):
+                raise ValueError(f"year={year} — 직전 과세기간에 특례 기한을 쓰는 것은 1.1.~5.31. 사이에 {special}한 경우만(소득세법 제74조제{'2' if special == '사망' else '5'}항). "
+                                 f"{b.isoformat()}이면 직전 과세기간은 5.31.이 기한이라 special 없이 year만 넣음")
+            귀속 = year or b.year
+            끝 = b if 귀속 == b.year else date(귀속, 12, 31)   # 사망·출국한 해의 과세기간은 그날까지(소득세법 제5조제2항·제3항)
+            if special == "사망":
+                return (DL.month_end_plus(b, 6), f"{귀속}년 귀속 — 상속개시일 {b.isoformat()}이 속하는 달의 말일부터 6개월(상속인이 신고, 그 사이 상속인이 출국하면 출국일 전날)",
+                        "소득세법 제74조제" + ("1항" if 귀속 == b.year else "2항"), ("소득세", 끝))
+            return (date.fromordinal(b.toordinal() - 1), f"{귀속}년 귀속 — 출국일 {b.isoformat()}의 전날", "소득세법 제74조제" + ("4항" if 귀속 == b.year else "5항"), ("소득세", 끝))
         if not year:
             raise ValueError("소득세는 year(귀속연도)가 필요")
         if sincere_filing:
-            return date(year + 1, 6, 30), f"{year}년 귀속 — 다음 연도 6월 30일(성실신고확인대상사업자)", "소득세법 제70조의2제2항"
-        return date(year + 1, 5, 31), f"{year}년 귀속 — 다음 연도 5월 31일(종합소득·양도소득 확정신고)", "소득세법 제70조제1항·제110조제1항"
+            return date(year + 1, 6, 30), f"{year}년 귀속 — 다음 연도 6월 30일(성실신고확인대상사업자)", "소득세법 제70조의2제2항", ("소득세", date(year, 12, 31))
+        return (date(year + 1, 5, 31), f"{year}년 귀속 — 다음 연도 5월 31일(종합소득·양도소득 확정신고)", "소득세법 제70조제1항·제110조제1항",
+                ("소득세", date(year, 12, 31)))
+    if tax == "양도소득세":
+        if not year:
+            raise ValueError("양도소득세는 year(양도일이 속하는 연도)가 필요")
+        return (date(year + 1, 5, 31), f"{year}년 양도분 — 다음 연도 5월 31일(확정신고기한). 예정신고만 한 경우에도 경정청구의 법정신고기한은 확정신고기한(징세과-106, 2014.1.24.)",
+                "소득세법 제110조제1항, 국세청 징세과-106(2014.1.24.)", ("소득세", date(year, 12, 31)))
     if tax == "부가가치세":
+        if closed_on:                                # 폐업 — 과세기간은 개시일~폐업일, 신고기한은 폐업일이 속한 달의 다음 달 25일
+            c = _chk.to_date("closed_on", closed_on)
+            if vat_type == "예정":
+                raise ValueError("폐업하면 예정신고가 아니라 폐업일까지의 확정신고 — vat_type='예정'과 closed_on은 함께 쓸 수 없음")
+            nm = DL.add_months(date(c.year, c.month, 1), 1)
+            return (date(nm.year, nm.month, 25), f"폐업일 {c.isoformat()}이 속한 달의 다음 달 25일(과세기간은 개시일부터 폐업일까지)",
+                    "부가가치세법 제5조제3항, " + ("제67조제1항" if vat_type == "간이" else "제49조제1항"), ("부가가치세", c))
+        if vat_type == "간이":                        # 간이과세자 — 과세기간 1.1.~12.31., 다음 해 1.25.
+            mt = re.fullmatch(r"\s*(\d{4})\s*", period or "") or (None if period else (re.fullmatch(r"(\d{4})", str(year)) if year else None))
+            if not mt:
+                raise ValueError(f"period={period!r} — 간이과세자는 과세기간이 1년이라 'YYYY'(또는 year)가 필요")
+            y = int(mt[1])
+            return (date(y + 1, 1, 25), f"{y}년(간이과세자 과세기간 1.1.~12.31.) — 과세기간이 끝난 후 25일. 과세유형이 바뀐 해는 과세기간이 나뉘므로(부가가치세법 제5조제4항) due_date로 넣음",
+                    "부가가치세법 제5조제1항제1호·제67조제1항", ("부가가치세", date(y, 12, 31)))
         mt = re.fullmatch(r"\s*(\d{4})\s*-\s*([12])\s*", period or "")
         if not mt:
-            raise ValueError(f"period={period!r} — 부가가치세는 과세기간 'YYYY-1' 또는 'YYYY-2'가 필요")
+            raise ValueError(f"period={period!r} — 부가가치세는 과세기간 'YYYY-1' 또는 'YYYY-2'가 필요(간이과세자는 vat_type='간이'와 'YYYY', 폐업은 closed_on)")
         y, h = int(mt[1]), int(mt[2])
         due = date(y, 7, 25) if h == 1 else date(y + 1, 1, 25)
-        return due, f"{y}년 제{h}기 — 과세기간이 끝난 후 25일(확정신고)", "부가가치세법 제49조제1항"
+        if vat_type == "예정":                        # 예정신고기간분 — 기한은 예정신고기한 기준(이른 쪽)으로 내고 확정신고기한 기준은 따로 알림
+            pre = date(y, 4, 25) if h == 1 else date(y, 10, 25)
+            return (pre, f"{y}년 제{h}기 예정신고기간 — 예정신고기간이 끝난 후 25일(예정신고기한). 확정신고기한은 {due.isoformat()}",
+                    "부가가치세법 제48조제1항", ("부가가치세 예정신고", date(y, 3, 31) if h == 1 else date(y, 9, 30)))
+        return due, f"{y}년 제{h}기 — 과세기간이 끝난 후 25일(확정신고)", "부가가치세법 제49조제1항", ("부가가치세", date(y, 6, 30) if h == 1 else date(y, 12, 31))
     if tax in ("상속세", "증여세"):
         if not tax_base_date:
             raise ValueError(f"{tax}는 tax_base_date({'상속개시일' if tax == '상속세' else '증여받은 날'})가 필요")
@@ -2342,17 +2393,18 @@ def _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sinc
         if tax == "상속세":
             m = 9 if abroad else 6
             return (DL.month_end_plus(b, m), f"상속개시일 {b.isoformat()}이 속하는 달의 말일부터 {m}개월" + (" (외국 주소)" if abroad else ""),
-                    "상속세 및 증여세법 제67조" + ("제4항" if abroad else "제1항"))
-        return DL.month_end_plus(b, 3), f"증여받은 날 {b.isoformat()}이 속하는 달의 말일부터 3개월", "상속세 및 증여세법 제68조제1항"
+                    "상속세 및 증여세법 제67조" + ("제4항" if abroad else "제1항"), ("상속세", b))
+        return DL.month_end_plus(b, 3), f"증여받은 날 {b.isoformat()}이 속하는 달의 말일부터 3개월", "상속세 및 증여세법 제68조제1항", ("증여세", b)
     if tax == "원천징수":
         if not year:
             raise ValueError("원천징수는 due_date(연말정산세액·원천징수세액의 납부기한) 또는 year(연말정산 귀속연도)가 필요")
         return (date(year + 1, 3, 10), f"{year}년 귀속 연말정산 — 2월분 급여 지급 다음 달 10일(반기납부 등은 due_date로)",
-                "국세기본법 제45조의2제5항(납부기한 기준), 소득세법 제128조제1항·제137조")
+                "국세기본법 제45조의2제5항(납부기한 기준), 소득세법 제128조제1항·제137조", None)
     if tax == "종합부동산세":
         if not year:
             raise ValueError("종합부동산세는 year(과세기준일이 속한 연도)가 필요")
-        return date(year, 12, 15), f"{year}년 — 납부기간 12월 1일~12월 15일", "국세기본법 제45조의2제6항(납부기한 기준), 종합부동산세법 제16조"
+        return (date(year, 12, 15), f"{year}년 — 납부기간 12월 1일~12월 15일", "국세기본법 제45조의2제6항(납부기한 기준), 종합부동산세법 제16조",
+                ("종합부동산세", date(year, 6, 1)))
     raise ValueError(f"tax={tax!r} — 지원하지 않는 세목")
 
 
@@ -2390,7 +2442,7 @@ def national_tax_refund_interest(
 def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액경정"],
                                           Field(description="통상 = 법정신고기한이 지난 후 5년(제45조의2제1항 본문) / 후발적 = 사유가 발생한 것을 안 날부터 3개월(제2항) / "
                                                             "증액경정 = 결정·경정으로 증가된 세액, 처분이 있음을 안 날(통지를 받은 날)부터 3개월(2024년까지 안 날은 90일, 제1항 단서)")] = "통상",
-                          tax: Annotated[Literal["", "법인세", "소득세", "부가가치세", "상속세", "증여세", "원천징수", "종합부동산세"], Field(description="세목 — 법정신고기한을 직접 주지 않을 때 기간으로 계산(법인세·소득세·부가가치세·상속세·증여세·원천징수·종합부동산세)")] = "",
+                          tax: Annotated[Literal["", "법인세", "소득세", "양도소득세", "부가가치세", "상속세", "증여세", "원천징수", "종합부동산세"], Field(description="세목 — 법정신고기한을 직접 주지 않을 때 기간으로 계산(법인세·소득세·양도소득세·부가가치세·상속세·증여세·원천징수·종합부동산세). 양도소득세는 예정신고만 했어도 확정신고기한(다음 해 5.31.) 기준")] = "",
                           due_date: Annotated[str, Field(description="법정신고기한(YYYY-MM-DD, 법령상 날짜 — 토·일·공휴일이면 도구가 다음 날로 미룸). 원천징수는 납부기한, 종합부동산세는 납부기한. 주면 tax·year 등보다 우선")] = "",
                           year: Annotated[int | None, Field(description="법인세: 12월 결산 사업연도 / 소득세: 귀속연도 / 원천징수: 연말정산 귀속연도 / 종합부동산세: 과세연도", ge=2010, le=2030)] = None,
                           fiscal_year_end: Annotated[str, Field(description="법인세 사업연도 종료일(YYYY-MM-DD) — 12월 결산이 아니면")] = "",
@@ -2398,16 +2450,22 @@ def refund_claim_deadline(kind: Annotated[Literal["통상", "후발적", "증액
                           tax_base_date: Annotated[str, Field(description="상속세: 상속개시일 / 증여세: 증여받은 날(YYYY-MM-DD)")] = "",
                           event_date: Annotated[str, Field(description="후발적: 사유가 발생한 것을 안 날(판결 확정을 안 날 등) / 증액경정: 처분이 있음을 안 날(통지를 받은 날). YYYY-MM-DD")] = "",
                           sincere_filing: Annotated[bool, Field(description="성실신고확인서 제출(법인세 4개월, 소득세 6월 30일)")] = False,
-                          abroad: Annotated[bool, Field(description="상속세: 피상속인이나 상속인이 외국에 주소(신고기한 9개월)")] = False) -> dict:
+                          abroad: Annotated[bool, Field(description="상속세: 피상속인이나 상속인이 외국에 주소(신고기한 9개월)")] = False,
+                          closed_on: Annotated[str, Field(description="부가가치세: 폐업일(YYYY-MM-DD) — 신고기한이 폐업일이 속한 달의 다음 달 25일(부가가치세법 제49조제1항·제67조제1항). 넣으면 period는 쓰지 않음")] = "",
+                          vat_type: Annotated[Literal["일반", "간이", "예정"], Field(description="부가가치세: 일반(확정신고, 기본) / 간이(간이과세자 — period 'YYYY', 다음 해 1.25.) / 예정(예정신고기간분 — period 'YYYY-1'·'YYYY-2', 예정신고기한 기준으로 내고 확정신고기한 기준 날짜도 함께)")] = "일반",
+                          special: Annotated[Literal["", "사망", "출국"], Field(description="소득세 확정신고 특례(소득세법 제74조): 사망 = 상속개시일이 속하는 달의 말일부터 6개월 / 출국 = 출국일 전날. tax_base_date에 사망일·출국일")] = "",
+                          consolidated: Annotated[bool, Field(description="법인세: 연결납세(연결모법인) — 신고기한 4개월(법인세법 제76조의17제1항)")] = False) -> dict:
     """Refund claim deadline: request for rectification, 5-year and 3-month subsequent claims (경정청구).
     경정청구 기한(국세기본법 제45조의2) — 통상 5년·후발적 3개월·증액경정분 3개월, 기한 특례(제5조제1항) 반영. 언제: '경정청구 언제까지 할 수 있나', 경정청구기간 계산, 후발적 경정청구 기한.
 입력: 청구 종류 → kind, 법정신고기한 → due_date(또는 세목 → tax와 기간 → year·fiscal_year_end·period·tax_base_date), 사유를 안 날·통지받은 날 → event_date, 성실신고확인 → sincere_filing, 상속 외국 주소 → abroad.
+신고기한을 스스로 정하는 경우: 법인세(3개월·성실신고 4개월·연결납세 4개월), 소득세(5.31.·성실신고 6.30.·사망 6개월·출국 전날), 양도소득세(확정신고기한), 부가가치세(확정 25일·폐업 다음 달 25일·간이과세자 다음 해 1.25.·예정신고기간분), 상속세·증여세, 연말정산 원천징수, 종합부동산세. 세목과 기간으로 정한 경우 결과에 납세의무 성립일도 함께 냄.
 계산: 법정신고기한이 토·일·공휴일·대체공휴일·근로자의 날(노동절)이면 다음 날이 기한(제5조제1항) → 그 기한이 지난 후 5년(민법 제157조·제159조·제160조, 국세기본법 제4조: 기한의 5년 뒤 같은 날, 없으면 그 달 말일) → 그 날이 다시 토·일·공휴일이면 다음 날.
   후발적은 안 날의 3개월 뒤 같은 날(제2항, 통상 기간과 별개), 증액경정은 통지받은 날의 3개월 뒤 같은 날(법정신고기한 후 5년 한도). 2024.12.31. 개정(2025.1.1. 시행) 전 증액경정분은 90일 — 시행 당시 3개월이 지나지 않았으면 3개월(부칙 제6조제1항).
 공휴일표: 2016~2027(법정공휴일·대체공휴일·선거일·임시공휴일, data/kr_holidays.json). 표 밖의 해는 토·일·고정 공휴일만 보고 결과에 '확인하지 못함'으로 표시.
 결과: 경정청구_기한·요일, 법정신고기한(법령상·적용·건너뛴 날), 기간_말일, 판정·근거. 원천징수(제45조의2제5항)는 납부기한, 종합부동산세(제6항)는 납부기한 기준.
 지원하지 않음: 2016년 전 사유·통지, 종전 3년 청구기간이 2015.1.1. 전에 끝난 분(법정신고기한이 대체로 2011년 이전 — 부칙 제7조제2항에 따라 종전 규정, 입력 오류로 돌려줌), 후발적 2개월 경과조치. 사유가 후발적 사유(제2항 각 호, 시행령 제25조의2)에 해당하는지는 판단하지 않음."""
-    return _refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, period, tax_base_date, event_date, sincere_filing, abroad)
+    return _refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, period, tax_base_date, event_date, sincere_filing, abroad,
+                                       closed_on, vat_type, special, consolidated)
 
 
 @mcp.tool(annotations=CALC)
