@@ -47,6 +47,9 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     need(filings or explanation_notice or request_date or allow_empty, "filings(대상으로 확인된 신고·제출), explanation_notice, request_date 중 하나는 필요")
     need(all(type(v) is int and v >= 0 for v in (trust_value, unexplained_amount, requested_amount)), "trust_value·unexplained_amount·requested_amount는 0 이상의 정수(원)")
     need(not trust_value or "해외신탁명세" in filings, "trust_value(해외신탁재산 가액)는 filings에 '해외신탁명세'가 있을 때만")
+    need("해외신탁명세" not in filings or fiscal_end >= _TRUST_CAP[0][0],
+         f"해외신탁명세는 {_TRUST_CAP[0][0].isoformat()} 전에 끝난 과세기간·사업연도에는 이 도구가 다루지 않음 — 제58조제3항 개정규정은 2025.1.1. 시행이고 "
+         "2025.1.1. 이후 개시하는 과세기간·사업연도부터 적용(법률 제19928호 부칙 제1조 단서·제3조)")
     need(violation_date is None or "해외신탁명세" in filings, "violation_date(해외신탁명세 위반행위일)는 filings에 '해외신탁명세'가 있을 때만")
     need(violation_date is None or date(2025, 1, 1) <= violation_date <= _NOTICE_LAST, f"violation_date — 2025-01-01~{_NOTICE_LAST.isoformat()}")
     need(violation_date is None or violation_date > fiscal_end,
@@ -144,6 +147,10 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
                   "부칙 제3조의2는 '이 법 시행 전에 … 기한이 도래한 경우로서 이 법 시행 당시 그 기한의 다음 날부터 2년이 지나지 아니한 경우에 대해서도 적용한다'고 정함"
                   "(이 법의 시행일은 2024.1.1., 이 개정규정의 시행일은 2025.1.1. — '이 법 시행 당시'를 어느 날로 볼지는 이 도구가 정하지 않음). "
                   "이 도구는 요구가 그 기간 안인지 가리지 않고 요구받은 날부터 60일만 계산 — 해외직접투자명세등·해외부동산등명세의 제출기한이 2023년 이전이면 조문 MCP에서 확인")
+    옛날 = [d for d in (explanation_notice, request_date) if d is not None] + [date.fromisoformat(r["기한(이월 전)"]) for r in rows]
+    if any(d < date(2023, 1, 1) for d in 옛날):
+        주의.append("근거의 제90조·제91조는 2023.1.1. 시행본부터의 조 번호 — 2022.1.1. 시행본에서는 같은 과태료가 제62조(해외금융계좌)·제63조(해외현지법인 등)에 있었고 "
+                  "이 도구가 쓰는 비율·금액(20%, 5천만원, 10%·1억원 한도)은 같음. 그때 적용되던 조문은 조문 MCP에서 as_of로 확인")
     주의.append("이 도구는 대상 여부를 판정하지 않음 — 대상으로 확인된 신고·제출의 기한과 금액만 계산. 대상·적용 시기는 조문 MCP(korean-tax-mcp)의 offshore_case_guide에서 확인")
     주의.append("외국환거래법상 신고는 foreign_exchange_reporting, 신고하지 않은 해외 소득에 대한 세금의 부과제척기간은 tax_due_date를 넣거나 assessment_limitation(offshore=true)")
     return {"결과": out, "주의": 주의, "근거": "국제조세조정에 관한 법률 제53조·제56조·제58조·제59조·제90조·제91조, 국세기본법 제5조"}
