@@ -26,6 +26,7 @@
   · 환급세액 = 직전 사업연도 산출세액 − (직전 과세표준 − 소급공제 결손금) × 직전 사업연도 세율, 한도 = 직전 산출세액 − 공제·감면세액
   · 중소기업만, 결손 사업연도와 직전 사업연도를 모두 기한 안에 신고한 경우"""
 import math
+import re
 from datetime import date
 
 from . import calc_cit as CC
@@ -76,12 +77,16 @@ def _startup_rate(founded, region, youth, k):
 
 
 # 2027.1.1. 이후 창업: 법률 제22152호(2026.12.22. 공포, 2027.1.1. 시행)가 제6조를 전부 바꿨다(부칙 제40조제1항 — 시행 전 창업은 종전 규정).
-# 새 제1항제2호의 감면율은 '지방우대권역 중 대통령령으로 정하는 1권역~4권역'별 25~100%인데, 그 권역을 정하는 대통령령이 대조일 현재 공포되지 않았다.
+# 새 제1항제2호의 감면율은 '지방우대권역 중 대통령령으로 정하는 1권역~4권역'별 25~100%인데, 그 권역을 정하는 규정을 시행령 2027.1.1. 시행본에서 찾지 못했다(ZONE_2027).
 # 권역이 감면율을 정하므로 2027년 창업분은 계산하지 않고 사유를 알린다(값을 지어내지 않음).
+# 조세특례제한법 시행령 2027.1.1. 시행본의 조문 450개(조 제목·본문)·별표 18개(서식 제외, 모두 글 있음)·부칙 284개를 2026-12-26에 훑었다: '지방우대' 글자 0건.
+# 조 제목에 '권역'이 든 것은 제57조·제124조(수도권과밀억제권역), '인구감소'는 제68조의2뿐. 본문의 '권역'은 (제5조·제57조·제58조·제60조·제60조의2·제61조·제79조의3·제79조의8~10·제98조의3·제104조의21·제124조), '인구감소'는 제5조·제60조·제68조의2·제99조의4에 있다(낱말 쓰임은 조마다 읽지 않음). 별표에는 두 낱말 모두 없다.
+ZONE_2027 = ("지방우대권역을 정하는 대통령령 규정을 조세특례제한법 시행령 2027.1.1. 시행본에서 찾지 못해 계산하지 않음 — 그 시행본의 조문 450개(조 제목·본문)·"
+             "별표 18개·부칙 284개 어디에도 '지방우대'라는 글자가 없음(조회일 2026-12-26)")
 _STARTUP_2027_FOUNDED = (
     "founded_on — 2016.1.1.~2026.12.31. 창업만 지원. 2027.1.1. 이후 창업은 조세특례제한법 제6조가 전부 개정되어(법률 제22152호, 2026.12.22. 공포) "
-    "감면율이 지방우대권역 1~4권역별로 정해지는데(제1항제2호), 권역을 정하는 대통령령이 대조일(2026-12-24) 현재 공포되지 않아 계산하지 않음 — "
-    "시행령 공포 뒤 korean-tax-mcp law_article(조세특례제한법 제6조·시행령 제5조, as_of=창업일)로 확인")
+    "감면율이 지방우대권역 1~4권역별로 정해지는데(제1항제2호), " + ZONE_2027 + ". "
+    "권역 규정이 공포되면 korean-tax-mcp law_article(조세특례제한법 제6조·시행령 제5조, as_of=창업일)로 확인")
 # 2027 과세연도의 종전 창업분: 부칙 제40조제1항으로 종전 제6조, 최저한세는 제132조제1항(2027.1.1. 이후 개시 과세연도부터 개정 — 부칙 제34조제1항)의
 # 중소기업 100분의 7과 제4호가목(제6조제1항 100% 감면 과세연도 제외)이 그대로임을 확인.
 _STARTUP_YEAR_MAX = 2027
@@ -127,7 +132,7 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
             문제.append("venture_confirmed_on — 창업일보다 앞설 수 없음")
         if venture and venture > date(2026, 12, 31):
             문제.append("venture_confirmed_on — 2027.1.1. 이후 벤처기업 확인분은 개정 제6조제1항제1호라목(권역별 50~80%)을 적용(법률 제22152호 부칙 제40조제2항 — "
-                      "시행 전 창업했더라도 시행 이후 확인받으면 개정규정). 권역을 정하는 대통령령이 대조일(2026-12-24) 현재 공포되지 않아 계산하지 않음")
+                      "시행 전 창업했더라도 시행 이후 확인받으면 개정규정). " + ZONE_2027)
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
 
@@ -1119,7 +1124,7 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
 #   2022년 고용증대 공제분은 2024년까지 제29조의7로 계속 공제하고 2023년 새 증가분은 고용증대와 통합고용 중 선택(서면-2023-법인-1263, 2023.6.8.).
 # 2027 과세연도에 멈추는 까닭(조회일 2026-12-26, 법제처 시행본 2026-12-26·2027-01-01·2027-12-31 기준 대조).
 _Y2027_ON = "조회일 2026-12-26"
-# 지방우대권역: 법 제6조제1항제2호가목1) — '지방우대지수를 반영하여 대통령령으로 정하는 권역'. 시행령 제5조·제9조·제21조의 2027.1.1. 시행본 본문에 '지방우대' 글자가 없다.
+# 지방우대권역: 법 제6조제1항제2호가목1) — '지방우대지수를 반영하여 대통령령으로 정하는 권역'. 시행령 2027.1.1. 시행본의 조문·별표·부칙에 '지방우대' 글자가 없다(ZONE_2027).
 _Y2027_WHERE = "권역 규정이 공포되면 korean-tax-mcp law_article(law_name='조세특례제한법 시행령', as_of=해당일)로 확인"
 # 제29조의7: 세 기준일 본문이 같다. 제1항 — 새로 늘어난 인원은 '2024년 12월 31일이 속하는 과세연도까지', 공제는 그 과세연도와
 #   그 종료일부터 1년(중소·중견 2년)이 되는 날이 속하는 과세연도까지. 제2항 — 사후관리는 최초 공제 과세연도 종료일부터 2년이 되는 날이 속하는 과세연도 종료일까지.
@@ -1134,14 +1139,29 @@ EIC_2027 = ("year=2027 — 고용증대 세액공제는 2027 과세연도에 계
 #   권역과 투자지역 판정방법은 대통령령(제24조제5항) — 시행령 제21조 2027.1.1. 시행본은 2026 시행본과 글자가 같고 그 규정이 없음.
 IIC_2027 = ("year=2027 — 2027.1.1. 이후 개시하는 과세연도의 투자분부터 기본공제 금액이 '투자금액 × 자산·규모별 비율 × 투자지역에 따른 비율(지방우대권역 1권역 100%·2권역 110%·"
             "3권역 130%·4권역 150%)'로 바뀜(조세특례제한법 제24조제1항제2호가목, 법률 제22152호 2026.12.22. 공포 — 부칙 제44조: 시행 전에 개시한 과세연도에 투자한 경우의 기본공제금액은 종전 규정). "
-            "권역을 정하고 투자지역을 판정하는 대통령령 규정(제10조제1항제1호나목·제24조제5항)을 시행령 2027.1.1. 시행본의 제5조·제9조·제21조에서 찾지 못해 계산하지 않음"
-            f"(다른 조는 보지 않음, {_Y2027_ON}). {_Y2027_WHERE}. 12월 결산 기준으로 2026 과세연도까지는 그 과세연도로 입력")
+            "투자지역은 대통령령으로 판정하는데(제10조제1항제1호나목·제24조제5항) "
+            f"{ZONE_2027}. {_Y2027_WHERE}. 2026년에 개시해 2027년에 끝나는 과세연도는 fy_start(과세연도 개시일)를 넣으면 종전 규정으로 계산")
+IIC_2027_OLD = ("과세연도 개시일 {} — 2027.1.1. 전에 개시한 과세연도에 투자한 경우의 기본공제금액은 종전 규정(법률 제22152호 부칙 제44조)이라 2026 과세연도 율표로 계산. "
+                "추가공제(제24조제1항제2호나목: 직전 3년 연평균 초과분의 100분의 10, 기본공제의 2배 한도)는 2027.1.1. 시행본과 2026 시행본의 글자가 같음(조회일 2026-12-26). "
+                "2027.1.1. 시행본에서 삭제된 제3호(임시 투자 세액공제)는 2025년 12월 31일이 속하는 과세연도까지라 이 과세연도와 무관")
 # 제10조제1항제3호: 2027.1.1. 시행본에서 당기분·증가분 모두 '기업유형별 비율 × 제1호나목 1)~4) 지역 비율(100분의 50 한도)'.
 #   부칙 제41조: 시행 전에 개시한 과세연도에 발생한 연구·인력개발비는 종전 규정. 발생 지역 판단과 권역은 대통령령 — 시행령 제9조 2027.1.1. 시행본은 2026 시행본과 글자가 같음.
 RND_2027 = ("year=2027 — 2027.1.1. 이후 개시하는 과세연도에 발생한 일반연구·인력개발비부터 공제율이 '기업유형별 비율 × 발생 지역에 따른 비율(지방우대권역 1권역 100%·2권역 110%·"
             "3권역 130%·4권역 150%), 100분의 50 한도'로 바뀜(조세특례제한법 제10조제1항제3호·제1호나목, 법률 제22152호 2026.12.22. 공포 — 부칙 제41조: 시행 전에 개시한 과세연도 발생분은 "
-            "종전 규정). 권역을 정하고 발생 지역을 판단하는 대통령령 규정을 시행령 2027.1.1. 시행본의 제5조·제9조·제21조에서 찾지 못해 계산하지 않음"
-            f"(다른 조는 보지 않음, {_Y2027_ON}). {_Y2027_WHERE}. 12월 결산 기준으로 2026 과세연도까지는 그 과세연도로 입력")
+            "종전 규정). 발생 지역은 대통령령으로 판단하는데(제1호나목) "
+            f"{ZONE_2027}. {_Y2027_WHERE}. 2026년에 개시해 2027년에 끝나는 과세연도는 fy_start(과세연도 개시일)를 넣으면 종전 규정으로 계산")
+RND_2027_OLD = ("과세연도 개시일 {} — 2027.1.1. 전에 개시한 과세연도에 발생한 연구·인력개발비는 종전 규정(법률 제22152호 부칙 제41조)이라 2026 과세연도 공제율로 계산")
+# 12월 결산이 아닌 법인: 제29조의7에서 증가분 기한(제1항)은 'N년 12월 31일이 속하는 과세연도' 꼴이고 공제기간(제1항)·사후관리(제2항)는 '종료일부터 n년이 되는 날이 속하는 과세연도' 꼴이다.
+#   사업연도가 모두 12개월이면 과세연도를 개시일이 속하는 연도로 세어 12월 결산과 같은 연도가 된다. 12개월이 아닌 사업연도(설립 첫해·사업연도 변경)가 끼면 이 대응이 깨진다.
+EIC_2027_FY_OLD = ("year=2027 — 개시일이 2026년인 과세연도는 '2026년 12월 31일이 속하는 과세연도'라, 2024년 12월 31일이 속하는 과세연도(2024년 개시) 증가분의 3차 공제·사후관리 "
+                   "연도일 수 있음(조세특례제한법 제29조의7제1항·제2항). 이 도구는 연도를 12월 결산 기준으로 세므로 그대로 계산하지 않음 — year와 headcounts·credits_taken의 연도를 "
+                   "과세연도 개시일이 속하는 연도로 바꿔(이 과세연도는 2026) fy_start 없이 다시 계산. 신고일을 기준으로 한 부칙(법률 제16009호 부칙 제13조, 법률 제16835호 부칙 제17조)은 "
+                   "12월 결산을 전제로 넣었으므로 2018·2019년에 개시한 과세연도가 걸리면 부칙 원문으로 확인. 개시 연도로 세는 것은 사업연도가 모두 12개월일 때만 맞으므로 "
+                   "12개월이 아닌 사업연도(설립 첫해·사업연도 변경)가 끼면 제29조의7제1항·제2항 원문으로 확인")
+EIC_2027_FY_NEW = ("year=2027 — 2027.1.1. 이후 개시하는 과세연도에는 고용증대 세액공제로 계산할 연차가 남지 않음: 새로 늘어난 인원은 2024년 12월 31일이 속하는 과세연도분까지이고"
+                   "(조세특례제한법 제29조의7제1항), 공제와 사후관리는 그 과세연도 종료일부터 2년이 되는 날이 속하는 과세연도까지라 늦어도 2026년에 개시한 과세연도에서 끝남. "
+                   f"제29조의7은 2027.1.1. 시행본이 2026 시행본과 글자가 같음({_Y2027_ON}). 이월된 금액의 공제는 minimum_tax_adjustment"
+                   "(법률 제22152호 부칙 제69조: 시행 전에 공제받지 못한 세액상당액의 이월공제는 종전 제144조), 통합고용세액공제는 integrated_employment_credit")
 
 
 def _eic_amt(first, size, outside):
@@ -1152,11 +1172,39 @@ def _eic_amt(first, size, outside):
     return youth, other
 
 
-def employment_increase_credit(year, size, headcounts, outside_capital_area=False, credits_taken=None, carryforward_left=None, only_first_years=None):
+def _fy_2027(year, fy_start, name="fy_start"):
+    """2027 과세연도와 과세연도 개시일(fy_start)을 받아 2027.1.1. 경계를 가른다.
+    돌려주는 값: (갈래, 오류 문구) — 갈래는 None(개시일 없음·경계와 무관) | '종전'(2026년에 개시해 2027년에 끝나는 과세연도) | '개정'(2027.1.1. 이후 개시)."""
+    if fy_start in (None, ""):
+        return None, None
+    try:
+        if not isinstance(fy_start, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fy_start):
+            raise ValueError(fy_start)     # 파이썬 3.11부터 fromisoformat이 '20260701' 꼴도 받아 판마다 갈리지 않게
+        d = date.fromisoformat(fy_start)
+    except (TypeError, ValueError):
+        return None, f"{name}={fy_start!r} — 과세연도 개시일 YYYY-MM-DD"
+    if isinstance(year, bool) or not isinstance(year, int):
+        return None, None
+    if year == 2027:
+        if date(2026, 1, 2) <= d <= date(2026, 12, 31):
+            return "종전", None
+        if date(2027, 1, 1) <= d <= date(2027, 12, 31):
+            return "개정", None
+        return None, f"{name}={fy_start} — 2027년에 끝나거나 시작하는 과세연도의 개시일은 2026.1.2.~2027.12.31."
+    if d.year != year:
+        return None, (f"{name}={fy_start} — 개시일의 연도가 year={year}와 다름. {name}는 2027.1.1. 경계(2026년에 개시해 2027년에 끝나는 과세연도)를 가르는 데만 쓰고, "
+                      "그 밖의 과세연도는 12월 결산 기준 연도표라 개시일로 가르지 않음")
+    return None, None
+
+
+def employment_increase_credit(year, size, headcounts, outside_capital_area=False, credits_taken=None, carryforward_left=None, only_first_years=None, fy_start=None):
     from fractions import Fraction as F
     문제 = []
+    갈래, bad = _fy_2027(year, fy_start)
+    if bad:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [bad]}
     if year == 2027 and not isinstance(year, bool):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [EIC_2027]}
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [EIC_2027_FY_OLD if 갈래 == "종전" else EIC_2027_FY_NEW if 갈래 == "개정" else EIC_2027]}
     if not isinstance(year, int) or isinstance(year, bool) or not 2018 <= year <= 2026:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year!r} — 2018~2026 과세연도(새로 늘어난 인원은 2024 과세연도분까지, 2025·2026은 앞 해 분의 2차·3차 공제만). 2017년 이전은 다른 제도라 계산하지 않음"]}
     if size not in ("중소기업", "중견기업", "일반"):
@@ -1392,7 +1440,7 @@ def _iic_rate(year, kind, size, temp):
 
 
 def integrated_investment_credit(year, size, investments, prior3_total=0, history_months=None, months=12, in_overconcentration_zone=False, expansion=False,
-                                 graduated_year=None, graduate_status=None):
+                                 graduated_year=None, graduate_status=None, fy_start=None):
     """year 2020: 법률 제17759호 부칙 제4조제1항 — 제24조 개정규정은 2021.1.1. 이후 과세표준을 신고하는 경우부터 적용하므로
     2021.1.1. 이후 신고하는 2020 과세연도분도 통합투자세액공제 가능(2021 율표, 국가전략기술 구분 없음). 부칙 제36조: 2021.12.31.까지 투자 완료분은
     종전 공제(제5조·제25조 등)를 받을 수 있되, 그러면 다른 자산에 통합투자세액공제를 적용하지 못함.
@@ -1400,8 +1448,16 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
     graduated_year(최초로 중소기업에 해당하지 않게 된 과세연도)가 2025 전이면 중견기업 율(중견기업 요건을 갖추지 못하면 size='일반'로)."""
     from fractions import Fraction as F
     문제 = []
+    갈래, bad = _fy_2027(year, fy_start)
+    if bad:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [bad]}
     if year == 2027 and not isinstance(year, bool):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [IIC_2027]}
+        if 갈래 != "종전":
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [IIC_2027 + (f" (fy_start={fy_start} — 2027.1.1. 이후 개시)" if 갈래 == "개정" else "")]}
+        r = integrated_investment_credit(2026, size, investments, prior3_total, history_months, months, in_overconcentration_zone, expansion, graduated_year, graduate_status)
+        if "error" not in r:
+            r["판단"] = [IIC_2027_OLD.format(fy_start)] + list(r["판단"])
+        return r
     if not isinstance(year, int) or isinstance(year, bool) or not 2020 <= year <= 2026:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year!r} — 2020~2026 과세연도(통합투자세액공제는 2021.1.1. 이후 신고분부터 — 법률 제17759호 부칙 제4조제1항. 2019 과세연도 이전은 자산별 투자세액공제라 계산하지 않음)"]}
     sizes = ("중소기업", "중견기업", "일반") + (("졸업 뒤 3년",) if year >= 2025 else ())
@@ -1541,11 +1597,19 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
 _RND_SIZES = ("중소기업", "졸업 뒤 3년", "졸업 뒤 4~5년", "중견기업", "일반")
 
 
-def rnd_tax_credit(year, size, current, prior4, revenue=None, graduated_year=None, months=12):
+def rnd_tax_credit(year, size, current, prior4, revenue=None, graduated_year=None, months=12, fy_start=None):
     from fractions import Fraction as F
     문제 = []
+    갈래, bad = _fy_2027(year, fy_start)
+    if bad:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [bad]}
     if year == 2027 and not isinstance(year, bool):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [RND_2027]}
+        if 갈래 != "종전":
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [RND_2027 + (f" (fy_start={fy_start} — 2027.1.1. 이후 개시)" if 갈래 == "개정" else "")]}
+        r = rnd_tax_credit(2026, size, current, prior4, revenue, graduated_year, months)
+        if "error" not in r:
+            r["판단"] = [RND_2027_OLD.format(fy_start)] + list(r["판단"])
+        return r
     if not isinstance(year, int) or isinstance(year, bool) or not YEAR_MIN <= year <= YEAR_MAX:
         문제.append(f"year={year!r} — {YEAR_MIN}~{YEAR_MAX} 과세연도")
     if size not in _RND_SIZES:
