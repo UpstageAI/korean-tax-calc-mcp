@@ -154,6 +154,7 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
         need(registered_on is None, f"cause='{cause}'은 신고·납부기한을 계산하지 않아 registered_on을 받지 않음")
         기한 = {"신고·납부기한": None, "기한을 내지 않는 까닭": f"{이름}로 인한 취득이 취득일부터 60일인지 취득일이 속하는 달의 말일부터 3개월(무상취득)인지 조문 원문으로 확인하지 못함 — 세액만 계산",
               "계산": f"이 도구가 계산하지 않음 — {이름}로 인한 취득의 신고기한 구분(지방세법 제20조제1항)은 조문 MCP에서 확인"}
+        주의.append("신고기한 전에 등기·등록하려면 신청서를 접수하는 날까지 신고·납부해야 함(지방세법 제20조제4항) — 기한 구분과 상관없이 적용")
     elif registered_on is not None and registered_on < date.fromisoformat(기한["신고·납부기한"]):
         기한["신고·납부기한"] = registered_on.isoformat()
         기한.pop("기한 이월", None)

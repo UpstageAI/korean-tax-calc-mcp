@@ -96,6 +96,9 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
         if basis == "결정·경정" and map_start_date is None:
             주의.append("임시유보 처분 통지서를 받은 날부터 90일 안에 상호합의절차가 개시되면 90일은 그 결과를 통보받은 날부터 셈(시행령 제22조제1항제2호 괄호) — 개시일을 map_start_date, 결과 통보일을 map_notice_date로 넣음")
 
+    if exclusion and returned and return_date is not None:
+        need(return_date <= start_date, f"return_date(반환일) {return_date.isoformat()}이 {'신고한 날' if basis == '신고' else '결정·경정한 날'} {start_date.isoformat()}보다 늦음 — 임시유보를 하지 않는 경우 "
+             "그때까지 반환이 확인되지 않은 금액을 바로 처분하므로(시행령 제25조제1항) 그 뒤의 반환은 returned에 넣지 않음. 이전소득금액통지서를 받은 날부터 90일 안에 반환 확인서를 내면 처분이 없었던 것으로 봄(제25조제5항)")
     if returned and return_date is not None and 확인서 is not None:
         need(return_date <= date.fromisoformat(확인서["기한"]), f"return_date(반환일) {return_date.isoformat()}이 반환 확인서 제출기한 {확인서['기한']}보다 늦음 — 기한 안에 반환이자를 더해 반환하고 확인서를 내야 반환으로 확인됨(시행령 제22조제1항). "
              "기한 뒤의 반환은 returned에 넣지 않음")
@@ -118,8 +121,8 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
         주의.append("일부만 반환받으면 익금산입액의 발생 순서에 따라 먼저 발생한 금액(반환이자 포함)부터 반환된 것으로 봄(시행령 제22조제3항)")
     주의 += ["감액 조정된 소득금액 중 국외특수관계인에게 반환하지 않은 금액은 익금에 산입하지 않음(법 제13조제2항) — 이 도구는 익금산입(증액) 쪽만 계산",
              "체약상대국의 과세조정에 대한 대응조정은 상호합의 종결 통보를 받은 날부터 3개월 안에 수정신고·경정청구(법 제12조, 시행령 제21조제1항). 정상가격에 의한 경정청구 기한은 국세기본법 제45조의2제1항의 기한(법 제6조제1항제3호) — refund_claim_deadline으로 계산"]
-    if start_date.year < 2026:
-        주의.append("현행 시행령 문구로 계산함 — 시행령 제21조~제25조는 2023.2.28.·2025.12.30.에 개정되었고 개정 전 문언·부칙 적용례는 대조하지 않았으므로, 그 전 날짜의 처분은 그날 시행본을 조문 MCP에서 확인")
+    if start_date < date(2026, 2, 27):                # 대조한 시행령은 2026.2.27. 시행본
+        주의.append("2026.2.27. 시행 시행령 문구로 계산함 — 시행령 제21조~제25조는 2023.2.28.·2025.12.30.에 개정되었고 개정 전 문언·부칙 적용례는 대조하지 않았으므로, 그 전 날짜의 처분은 그날 시행본을 조문 MCP에서 확인")
     쓴날 = [start_date, map_notice_date, map_start_date, return_date, transfer_notice_date, assessment_period_end] + [date.fromisoformat(v["기한"]) for v in out.values() if isinstance(v, dict) and v.get("기한")]
     if max(d for d in 쓴날 if d is not None).year > 2026:
         주의.append(_NOTE_2027)
