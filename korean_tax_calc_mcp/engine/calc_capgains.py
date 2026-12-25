@@ -5,6 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 from . import verified2027 as V27
+from .calc_deadline import period_last_day
 from .exact import floor_won as _floor
 
 # ── 2027년 양도분(대조 기록) ─────────────────────────────────────────────────
@@ -63,8 +64,32 @@ def add_years(d: date, n: int) -> date:
         return d.replace(year=y, day=28)
 
 
+FIRST_DAY_BASIS = "소득세법 제95조제4항, 재산46014-205(2002.12.18.)·서면인터넷방문상담4팀-2482(2006.7.27.)·사전-2020-법령해석재산-0604(2020.11.17.)"
+
+
+def held_years(start: date, end: date) -> int:
+    """양도소득세 만 보유 년수 — '취득일부터 양도일까지'라 초일(취득일)을 넣어 센다(민법 제157조 초일 불산입을 쓰지 않음).
+    국세청 회신 재산46014-205(장기보유특별공제·세율·보유 월수), 사전-2020-법령해석재산-0604(1세대 1주택 비과세).
+    예: 2024-05-01 취득 → 2026-04-30 양도면 2년."""
+    n = 0
+    while period_last_day(start, 12 * (n + 1)) <= end:
+        n += 1
+    return n
+
+
+def first_day_note(start: date, end: date, 항목: str = "보유기간") -> dict | None:
+    """초일을 넣어 세느냐로 만 년수가 갈리는 날이면 그 사실을 알리는 판단 한 줄, 아니면 None."""
+    n = held_years(start, end)
+    if n == full_years(start, end):
+        return None
+    if 항목 == "보유기간":
+        return {"항목": "보유기간 경계", "결론": f"취득일 {start}을 넣어 세어 {end}에 만 {n}년이 됨 — 보유기간은 초일을 산입", "근거": FIRST_DAY_BASIS}
+    return {"항목": f"{항목} 경계", "결론": f"{start}을 넣어 세어 {end}에 만 {n}년이 됨 — 보유기간(초일 산입 회신)과 같은 꼴의 규정('전입일부터 전출일까지')이라 같게 셈. "
+            "거주기간을 직접 다룬 회신은 확인하지 못했으니 하루 차이로 요건이 갈리면 관할 세무서에 확인", "근거": "소득세법 시행령 제154조제6항"}
+
+
 def full_years(start: date, end: date) -> int:
-    """만 보유 년수 (초일 불산입). 취득일의 n년 뒤 같은 날 ≤ 양도일인 최대 n.
+    """만 년수 (초일 불산입 — 생일로 세는 나이 등). start의 n년 뒤 같은 날 ≤ end인 최대 n.
     예: 2016-02-29 → 2019-02-28은 3년."""
     n = 0
     while True:
@@ -78,7 +103,7 @@ def full_years(start: date, end: date) -> int:
 
 def residence_years_from_periods(periods, acquired: date, transferred: date) -> int:
     """여러 번 나눠 거주한 기간을 합쳐 만 년수로. 조문 MCP one_house_exemption_guide의 residence_periods와 같은 꼴([{from, to}]).
-    보유기간(취득일~양도일) 밖은 뺀다. 한 번이면 날짜로 세고, 여러 번이면 일수를 더한다 — 윤년 때문에 만 년수가 갈리는 경계면 정하지 않고 오류."""
+    보유기간(취득일~양도일) 밖은 뺀다. 한 번이면 날짜로 세고(전입일을 넣음), 여러 번이면 일수를 더한다 — 윤년이나 전입일을 넣는지로 만 년수가 갈리는 경계면 정하지 않고 오류."""
     if not isinstance(periods, list):
         raise ValueError("residence_periods — [{from, to}] 목록으로 넣으세요(거주하지 않았으면 빈 목록)")
     spans = []
@@ -101,11 +126,11 @@ def residence_years_from_periods(periods, acquired: date, transferred: date) -> 
     if not spans:
         return 0
     if len(spans) == 1:
-        return full_years(*spans[0])
+        return held_years(*spans[0])
     days = sum((b - a).days for a, b in spans)
-    low, high = days // 366, days // 365          # 한 해를 모두 366일로 봐도 채우는 년수, 365일로 봤을 때의 년수
+    low, high = days // 366, (days + len(spans)) // 365   # 한 해를 모두 366일로 봐도 채우는 년수, 365일로 보고 기간마다 전입일을 넣었을 때의 년수
     if low != high:                               # 떨어진 기간마다 윤일이 들 수 있어 합산 일수만으로는 정할 수 없음
-        raise ValueError(f"residence_periods — 합산 {days}일은 만 {high}년이 되는지가 윤년 계산에 달린 경계. 주민등록초본으로 확인한 만 년수를 residence_years로 넣으세요")
+        raise ValueError(f"residence_periods — 합산 {days}일은 만 {high}년이 되는지가 윤년·전입일 계산에 달린 경계. 주민등록초본으로 확인한 만 년수를 residence_years로 넣으세요")
     return low
 
 
@@ -201,7 +226,7 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
         }
 
     if is_분양권:
-        분양권_세율 = _분양권_세율(양도일, full_years(취득일, 양도일), args.get("adjusted_area"),
+        분양권_세율 = _분양권_세율(양도일, held_years(취득일, 양도일), args.get("adjusted_area"),
                             args.get("presale_flat_rate_excluded", False))
         if isinstance(분양권_세율, dict):
             return 분양권_세율
@@ -317,6 +342,8 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
 
     # ── 판정 리스트 ──
     판단: list[dict[str, str]] = list(중과["판단"]) if 중과 else []
+    if (경계 := first_day_note(취득일, 양도일)):
+        판단.append(경계)
     중과_적용 = bool(중과 and 중과["적용"])
 
     # 보유 중 재산세는 필요경비 아님 (소득세법 제97조①)
@@ -338,7 +365,7 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
     미등기 = not 등기 and not is_분양권
 
     # ── 보유기간(만 년수) 계산 ──
-    보유년 = full_years(취득일, 양도일)
+    보유년 = held_years(취득일, 양도일)
 
     # ── 오류 검증: 서로 안 맞는 입력 ──
     if residence_years is not None and residence_years > 보유년:
@@ -629,7 +656,7 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
     if tr < acq:
         raise ValueError("transfer_date가 acquisition_date보다 앞섬")
     yr = tr.year
-    held = full_years(acq, tr)
+    held = held_years(acq, tr)
     주택 = asset_type == "주택"
     비사업용 = bool(non_business_land and asset_type == "토지")
     지정 = bool(비사업용 and designated_area and tr >= _지정지역_비사업용_가산일)
@@ -812,7 +839,7 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
     반환: {"error": ...} 또는 {"적용": bool, "가산세율": float, "구분": str|None, "판단": [...], "근거": str|None, "사실입력": bool}.
     houses_count·adjusted_area가 없으면 heavy_multi_home만으로 판정할 수 있는 경우(flag_only_ok=True: 2018.4.1. 전, 한시 배제)만 계산."""
     acq, tr = _parse_date(acquisition_date), _parse_date(transfer_date)
-    보유년 = full_years(acq, tr)   # 법 제95조④ 보유기간(취득일~양도일)
+    보유년 = held_years(acq, tr)   # 법 제95조④ 보유기간(취득일~양도일)
     사실 = houses_count is not None or adjusted_area is not None or exclusion_reason is not None
     없음 = {"적용": False, "가산세율": 0.0, "구분": None, "판단": [], "근거": None, "사실입력": 사실}
     필요 = {"houses_count": "1 이상의 정수(양도일 현재 1세대 주택 수 — 조합원입주권·분양권 포함, 영 제167조의3①·제167조의10① 각 호 괄호의 주택 수 제외분은 빼고)",

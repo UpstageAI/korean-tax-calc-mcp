@@ -9,6 +9,7 @@ import os
 from datetime import date, datetime
 from typing import Any
 
+from .calc_capgains import held_years
 from .exact import floor_won
 from .rounding import pct_text
 
@@ -458,8 +459,7 @@ def stock_gains_tax(transfer_date: str, market: str, major_shareholder: bool | N
             if not acquisition_date:
                 return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["대주주·중소기업 아닌 법인 주식은 1년 미만 보유 여부로 세율이 갈림 — acquisition_date(취득일)를 주세요"], "필요 입력": {"acquisition_date": "YYYY-MM-DD"}}
             ad = _d(acquisition_date)
-            one_year = ad.replace(year=ad.year + 1) if not (ad.month == 2 and ad.day == 29) else ad.replace(year=ad.year + 1, day=28)
-            under1y = td < one_year
+            under1y = held_years(ad, td) < 1      # 취득일을 넣어 셈(재산46014-205)
             판단.append({"항목": "보유기간", "결론": f"취득일 {acquisition_date} → 양도일 {transfer_date}: " + ("1년 미만" if under1y else "1년 이상"), "근거": "소득세법 제104조②"})
         br = RT["대주주_중소"] if sme else RT["대주주_비중소"]
         t, s = _bracket_tax(base, br)

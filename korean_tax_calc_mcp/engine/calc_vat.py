@@ -1501,9 +1501,10 @@ _VAT_RATE = _Fr(1, 10)  # 부가가치세율 10% (float 금지 — 정확한 분
 def _신고납부기한(지급일):
     """지급일 기준 신고납부기한(법 제52조②·제48조②·제49조② 준용).
     1.1~3.31 → 같은 해 4.25, 4.1~6.30 → 7.25, 7.1~9.30 → 10.25, 10.1~12.31 → 다음 해 1.25.
-    기한이 토·일요일이면 다음 월요일(국세기본법 제5조①), 공휴일은 확인하지 않음.
-    반환: (기한_법정, 기한_적용) — 기한_법정은 원래 기한, 기한_적용은 토·일요일 다음 월요일."""
-    from datetime import date, timedelta
+    기한이 토·일요일, 공휴일·대체공휴일이면 그 다음 날(국세기본법 제5조①).
+    반환: (기한_법정, 기한_적용)."""
+    from datetime import date
+    from .calc_deadline import roll
     y, m, d = map(int, 지급일.split("-"))
     지급 = date(y, m, d)
     if 지급.month <= 3:
@@ -1515,15 +1516,7 @@ def _신고납부기한(지급일):
     else:
         기한 = date(y + 1, 1, 25)
 
-    # 토·일요일이면 다음 월요일
-    wd = 기한.weekday()
-    if wd == 5:  # 토요일
-        적용 = 기한 + timedelta(days=2)
-    elif wd == 6:  # 일요일
-        적용 = 기한 + timedelta(days=1)
-    else:
-        적용 = 기한
-    return 기한.isoformat(), 적용.isoformat()
+    return 기한.isoformat(), roll(기한)["날짜"].isoformat()
 
 
 def vat_reverse_charge(year, items, taxable_supply=None, exempt_supply=None):

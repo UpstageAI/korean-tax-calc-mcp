@@ -7,6 +7,7 @@ from datetime import date
 from . import rule, hit, ok, check, Missing  # noqa: F401
 from .. import calc_income as C
 from .... import vocab
+from ....engine.calc_deadline import add_months
 
 SCHEMA = {
     "귀속연도": "귀속 과세연도(int, 2016~2026) — 세율·공제·비과세 한도·감면 요건을 이 연도 시행 규정으로 본다",
@@ -307,7 +308,7 @@ def _(d):
         if y <= 2023:
             bad.append(f"{_name(w, i)} {y}년 귀속 — 출산 급여 전액 비과세 규정 없음(2024년 지급분부터)"); continue
         pay = _d(w["출산지원금지급일"]) if w.get("출산지원금지급일") else date(y, 12, 31)
-        lo = date(2021, 1, 1) if pay.year == 2024 else pay.replace(year=pay.year - 2)
+        lo = date(2021, 1, 1) if pay.year == 2024 else add_months(pay, -24)
         kids = [p for p in w.get("부양가족") or [] if p.get("관계") == "직계비속" and p.get("생년월일")
                 and 0 <= (pay - _d(p["생년월일"])).days and _d(p["생년월일"]) >= lo]
         if not kids: bad.append(f"{_name(w, i)} " + ("2021.1.1. 이후 출생 자녀 없음" if pay.year == 2024 else "2년 이내 출생 자녀 없음"))

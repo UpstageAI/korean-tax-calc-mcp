@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
+from .calc_capgains import add_years
+
 
 def _d(s: str) -> date:
     return datetime.strptime(s, "%Y-%m-%d").date()
@@ -439,10 +441,9 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
         사유 = status
     if business_start:
         bs = _d(business_start)
-        yrs = (vd - bs).days / 365.25
-        if yrs < 3 and "개시3년미만" in reasons:
+        if vd < add_years(bs, 3) and "개시3년미만" in reasons:
             사유 = 사유 or "개시3년미만"
-            판단.append({"항목": "사업 개시", "결론": f"개시일 {business_start} → 평가기준일까지 {yrs:.1f}년(3년 미만)", "근거": "상증법 시행령 제54조④2호"})
+            판단.append({"항목": "사업 개시", "결론": f"개시일 {business_start} → 평가기준일 {vd.isoformat()}까지 3년 미만", "근거": "상증법 시행령 제54조④2호"})
     if 사유 is None and per_share and len(per_share) == 3 and all(v < 0 for _, v in per_share) and "3년연속결손" in reasons:
         사유 = "3년연속결손"
     if 사유 is None and real_estate_ratio is not None and float(real_estate_ratio) >= 0.8 and "부동산80" in reasons:
@@ -563,7 +564,7 @@ def income_tax_unlisted_basis(transfer_date: str, shares: int, prior_year_income
         else:
             판단.append({"항목": "3년 연속 결손", "결론": "2023.2.28. 이후 양도분은 순자산가치만 평가 사유가 아님(같은 날 개정으로 삭제) — 가중평균으로 계산",
                        "근거": "소득세법 시행령 제165조④3호(2023.2.28. 개정)"})
-    if business_start and (td - _d(business_start)).days < 365:
+    if business_start and td < add_years(_d(business_start), 1):
         사유 = 사유 or "개시1년미만"
     if 사유 is None and td >= date(2023, 2, 28) and stock_asset_ratio is not None and float(stock_asset_ratio) >= 0.8:
         사유 = "주식80"

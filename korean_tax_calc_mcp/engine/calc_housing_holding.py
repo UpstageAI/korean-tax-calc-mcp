@@ -9,7 +9,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, validate_call
 
-from .calc_capgains import full_years
+from .calc_capgains import full_years, held_years
 from .exact import floor_won
 
 _RULES = json.loads(
@@ -266,6 +266,9 @@ def housing_holding_tax(
     rate = None if age_rate is None or holding_rate is None else min(limit, age_rate + holding_rate)
     credit = floor_won(credit_base, rate, div=100) if credit_base else 0
     before_cap = credit_base - credit
+    if one_household_one_home and start and held_years(start, day) != holding_years:
+        response["보유기간 경계"] = (f"취득일 {start}을 넣어 세면 과세기준일에 만 {held_years(start, day)}년, 다음 날부터 세면 만 {holding_years}년 — "
+                              "종합부동산세 보유기간에 취득일을 넣는지 정한 규정·회신을 확인하지 못해 다음 날부터 센 값으로 계산함(양도소득세는 취득일을 넣음). 관할 세무서에 확인")
     result.update({"고령자공제율_pct": age_rate, "장기보유공제율_pct": holding_rate,
                    "고령자공제액_합산한도전": floor_won(credit_base, age_rate, div=100) if credit_base else 0,
                    "장기보유공제액_합산한도전": floor_won(credit_base, holding_rate, div=100) if credit_base else 0,
