@@ -529,14 +529,28 @@ def _deemed_parts(tx, i, kind, 간이):
     return kind, [{"공급시기": day, "금액": result["과세표준"], "사유": f"재화의 {event}", "근거": basis}], []
 
 
-def _cap_at_closure(parts, closed, kind, 판단):
-    """폐업 전에 공급한 재화·용역의 공급시기가 폐업일 뒤에 오면 폐업일(영 제28조제9항·제29조제3항)."""
+_CLOSURE_KINDS = ("할부", "장기할부", "중간지급조건부", "완성도기준지급", "계속적공급")   # 공급은 먼저 하고 공급시기만 뒤에 오는 거래
+_SUPPLY_ACT_KEYS = ("인도일", "선적일", "반출일", "증여일")
+
+
+def _cap_at_closure(parts, closed, kind, 판단, tx, name):
+    """폐업 전에 공급한 재화·용역의 공급시기가 폐업일 뒤에 오면 폐업일(영 제28조제9항·제29조제3항).
+
+    폐업 뒤에 한 공급은 이 규정 대상이 아니다 — 인도일 등 공급 행위일이 폐업일 뒤이거나, 공급시기가 한 번에 정해지는 거래의 공급시기가 폐업일 뒤면 멈춘다."""
     if closed is None:
         return parts
-    basis = "부가가치세법 시행령 제29조제3항" if kind.startswith("용역") else "부가가치세법 시행령 제28조제9항"
+    for key in _SUPPLY_ACT_KEYS:
+        if tx.get(key) and _d(tx[key], key) > closed:
+            raise InputError(f"{name}: {key} {tx[key]}이 폐업일({closed.isoformat()}) 뒤 — 폐업 뒤에 한 공급은 폐업일 의제(영 제28조제9항·제29조제3항) 대상이 아님. 폐업일이나 거래 날짜를 확인")
+    용역 = kind.startswith("용역")
+    basis = "부가가치세법 시행령 제29조제3항" if 용역 else "부가가치세법 시행령 제28조제9항"
+    deferred = (kind[3:] if kind.startswith("용역_") else kind) in _CLOSURE_KINDS
     out, moved = [], 0
     for p in parts:
         if p["공급시기"] > closed:
+            if not deferred:
+                raise InputError(f"{name}: 공급시기 {p['공급시기'].isoformat()}가 폐업일({closed.isoformat()}) 뒤 — '{kind}'은 공급한 때가 곧 공급시기라 폐업 뒤의 공급으로 봄. "
+                                 "폐업일 의제는 할부·장기할부·중간지급조건부·완성도기준지급·계속적 공급처럼 폐업 전에 공급하고 공급시기만 뒤에 오는 거래에 적용")
             moved += p["금액"]
             p = {**p, "공급시기": closed, "사유": p["사유"] + f" → 원래 공급시기 {p['공급시기'].isoformat()}가 폐업일 뒤라 폐업일", "근거": p["근거"] + ", " + basis}
         out.append(p)
@@ -562,7 +576,7 @@ def judge(transactions, 사업자="일반", period=None, closed_on=None):
         if kind in KOREAN_VAT_EXPORT_TYPES:   # 신규 수출 유형 — 선적일·확정일·인도일 기준
             name = tx.get("이름") or f"거래{n}"
             형태, parts, 판단, 영30 = _handle_export_type(tx, n)
-            parts = _cap_at_closure(parts, closed, kind, 판단)
+            parts = _cap_at_closure(parts, closed, kind, 판단, tx, name)
             merged = {}
             for p in parts:
                 if p["공급시기"] < FIRST:
@@ -589,7 +603,7 @@ def judge(transactions, 사업자="일반", period=None, closed_on=None):
         else:
             형태, parts, 판단, 영30 = _base_parts(tx, n)
             parts = _apply_invoices(tx, n, parts, 영30, 간이, 판단)
-        parts = _cap_at_closure(parts, closed, kind, 판단)
+        parts = _cap_at_closure(parts, closed, kind, 판단, tx, name)
         merged = {}
         for p in parts:
             if p["공급시기"] < FIRST:
