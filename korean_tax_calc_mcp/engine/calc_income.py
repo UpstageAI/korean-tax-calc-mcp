@@ -264,17 +264,27 @@ def _tier(x, tiers):
     return tier(x, tiers)
 
 
-def earned_deduction(gross, year=2025):
+class _NoYear:
+    """연도를 안 넣은 호출을 잡는 표시 — 엔진은 기본 연도를 두지 않는다(겉 도구가 정해 넘긴다)."""
+    def __repr__(self): return "연도 없음"
+    def _stop(self, *a, **k): raise TypeError("연도(year)를 넣지 않음 — 엔진 함수는 기본 연도가 없으니 호출하는 쪽에서 연도를 넘겨야 함")
+    __int__ = __index__ = __hash__ = __eq__ = __lt__ = __le__ = __gt__ = __ge__ = __add__ = __sub__ = __radd__ = __rsub__ = _stop
+
+
+_NOYEAR = _NoYear()
+
+
+def earned_deduction(gross, year=_NOYEAR):
     """근로소득공제(소득세법 제47조①): 구간표 2016~2026 동일. 한도 2,000만은 2019.12.31. 개정(2020 귀속~), 그 전 한도 없음."""
     t = [(5_000_000, 0.70), (15_000_000, 0.40), (45_000_000, 0.15), (100_000_000, 0.05), (math.inf, 0.02)]
     d = _tier(gross, t)
     return int(min(d, 20_000_000) if _y(year) >= 2020 else d)
 
 
-def income_tax(base, year=2025): return int(_tier(base, RATES[_y(year)]))
+def income_tax(base, year=_NOYEAR): return int(_tier(base, RATES[_y(year)]))
 
 
-def income_tax_expr(x: str, year=2025) -> str:
+def income_tax_expr(x: str, year=_NOYEAR) -> str:
     """기본세율(제55조①) 세액을 엑셀 식(계산식 문법)으로 — x는 과세표준 이름. 그 연도 구간표 전부를 중첩 IF로,
     각 구간 누적세액은 숫자로 넣는다(값은 income_tax와 같음). 0 이하는 0."""
     tiers = RATES[_y(year)]
@@ -293,7 +303,7 @@ def income_tax_expr(x: str, year=2025) -> str:
     return f"IF({x}<=0,0,ROUNDDOWN({expr},0))"
 
 
-def earned_tax_credit(calc_tax, gross, reduced_tax=0, year=2025):
+def earned_tax_credit(calc_tax, gross, reduced_tax=0, year=_NOYEAR):
     """근로소득세액공제(제59조): 산출 130만 이하 55%, 초과 71.5만+30%(2016~2026 동일). 한도는 총급여 구간별.
     한도 ②: 2016~2022 귀속 3구간(7천만 초과 max(50만, 66만 − 초과분/2)), 2023 귀속~ 1억2천만 초과 구간 신설
     (max(20만, 50만 − 초과분/2), 2022.12.31. 개정 부칙 제15조: 시행 전 개시 과세기간 종전).
@@ -434,7 +444,7 @@ def payment_statement_penalty(amount, within_3m=False, due_date=None, daily_work
 
 
 # ── 퇴직소득세(소득세법 제48조·제55조②) — 근속연수공제는 2023.1.1. 시행 개정표, 그 전은 구표 ─────
-def retirement_service_deduction(years, retire_year=2025):
+def retirement_service_deduction(years, retire_year=_NOYEAR):
     """근속연수공제(제48조①1호). 근속연수는 1년 미만 절상한 정수.
     2023.1.1. 이후 퇴직: 5년 이하 100만×n, 10년 이하 500만+200만×(n−5), 20년 이하 1,500만+250만×(n−10), 초과 4,000만+300만×(n−20).
     2022.12.31. 이전 퇴직: 5년 이하 30만×n, 10년 이하 150만+50만×(n−5), 20년 이하 400만+80만×(n−10), 초과 1,200만+120만×(n−20)."""
@@ -461,7 +471,7 @@ def converted_pay_deduction(conv):
     return 151_700_000 + (conv - 300_000_000) * _x(0.35)
 
 
-def retirement_tax_steps(income, years, retire_year=2025):
+def retirement_tax_steps(income, years, retire_year=_NOYEAR):
     """퇴직소득세 계산 단계(분수로 정확히 계산, 표시는 원 미만 버림).
     ① 근속연수공제(퇴직소득금액 한도, 제48조①1호) → ② 환산급여 = (금액−①)/근속연수×12(제48조①2호)
     → ③ 환산급여공제(제48조①2호) → ④ 과세표준 = 환산급여 − 환산급여공제 → ⑤ 환산산출세액 = 기본세율(제55조①)(과세표준)
@@ -518,7 +528,7 @@ def retirement_tax_transition(income, years, retire_year, years_before_2013=0):
             "개정규정_비율": share, "산출세액": int(total)}
 
 
-def retirement_tax(income, years, retire_year=2025):
+def retirement_tax(income, years, retire_year=_NOYEAR):
     """퇴직소득 산출세액. income=퇴직소득금액(비과세 제외), years=근속연수(1년 미만 절상).
     ① 근속연수공제(퇴직소득금액 한도, 제48조②) → ② 환산급여 = (금액−①)/근속연수×12
     → ③ 과세표준 = 환산급여 − 환산급여공제 → ④ 산출세액 = 기본세율(제55조①)(과세표준)/12×근속연수(제55조②).
@@ -557,7 +567,7 @@ def withholding_kinds():
     return list(WITHHOLDING_RATES) + list(WITHHOLDING_BUSINESS_3PCT) + list(WITHHOLDING_ALIASES)
 
 
-def withholding_rate(kind, year=2025):
+def withholding_rate(kind, year=_NOYEAR):
     """원천징수세율 지급연도별(소득세법 제129조). 2016~2027 중 변경:
     비실명 38%(~2017) → 40%(2018, 2017.12.19. 개정) → 42%(2019, 2018.12.31. 개정) → 45%(2023, 2022.12.31. 개정) — 모두 '시행 이후 지급분'.
     외국인직업운동가 20%: 2019.1.1. 이후 지급분(2018.12.31. 신설, 그 전은 사업소득 3%).
@@ -579,7 +589,7 @@ def withholding_rate(kind, year=2025):
     return WITHHOLDING_RATES[kind]
 
 
-def withholding_tax(kind, amount, year=2025):
+def withholding_tax(kind, amount, year=_NOYEAR):
     """분리 세율 원천징수세액(소득세분, 지방소득세 별도). 소득처분 배당 → '배당'(14%), 기타소득 처분 → '기타'(20%,
     필요경비 없음). 상여 처분은 기본세율 재정산(deemed_bonus_resettlement).
     한 소득자·한 번 지급분의 원천징수세액이 곧 국고에 내는 금액이라 10원 미만 버림(국고금 관리법 제47조제1항, 원천세과-240·법인22601-2481 — engine/rounding.py)."""
@@ -814,7 +824,7 @@ def nonresident_withholding(income_kind, amount, recipient_type, residence_count
 
 
 # ── 인정상여 귀속연도 연말정산 재정산(소득세법 제135조④·제131조②, 소령 제49조①3호·제196조) ──
-def deemed_bonus_resettlement(gross, base, bonus, other_credits=0, prev_decided=None, reduced_tax=0, year=2025):
+def deemed_bonus_resettlement(gross, base, bonus, other_credits=0, prev_decided=None, reduced_tax=0, year=_NOYEAR):
     """상여 처분액을 귀속연도 총급여에 가산해 연말정산을 다시 한 결정세액과 추가 원천징수세액.
     base=당초 과세표준(근로소득공제 차감 후). 근로소득공제만 총급여 증가분으로 재계산하고, 그 밖의
     소득공제·세액공제(other_credits=근로소득세액공제 외 세액공제 합계)는 당초 금액 유지(총급여 연동

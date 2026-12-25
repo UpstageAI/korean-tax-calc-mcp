@@ -199,9 +199,14 @@ def test_late_receipt_supply_in_other_period():
     it = _item("1기 공급", "2026-05-10", "2026-07-20")
     d = call("vat_input_tax_deduction", {"period": "2026-2", "filing": "확정", "items": [it]})
     assert R(d)["지연수취_가산세"] == 50_000
-    it2 = _item("1기 공급 1년 초과", "2026-05-10", "2027-07-26")
-    d2 = call("vat_input_tax_deduction", {"period": "2026-2", "filing": "확정", "items": [it2]})
-    assert R(d2)["공제매입세액"] == 0
+    # 2026-07-25는 토요일 → 확정신고기한은 7.27.(월)(국세기본법 제5조①). 그 다음 날부터 1년은 2027-07-27까지
+    def ded(issued):
+        return call("vat_input_tax_deduction", {"period": "2026-2", "filing": "확정", "items": [_item("1기 공급", "2026-05-10", issued)]})
+    on_due = ded("2026-07-27")
+    assert R(on_due)["공제매입세액"] == 1_000_000 and "주의" not in on_due and "영 제75조3호" in on_due["판단"][0]["결론"]   # 기한 당일 발급 — 조건 없는 공제
+    assert "영 제75조7호" in ded("2026-07-28")["판단"][0]["결론"]
+    assert R(ded("2027-07-27"))["공제매입세액"] == 1_000_000
+    assert R(ded("2027-07-28"))["공제매입세액"] == 0
 
 
 def test_reduction_integer_floor():

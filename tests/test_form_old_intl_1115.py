@@ -80,7 +80,7 @@ def test_edition_boundaries_by_date():
 def test_edition_follows_deadline(year, fy, deadline, stmt, tp):
     kw = {"fy_start": fy[0], "fy_end": fy[1]} if fy else {}
     r = run(year=year, parties=[{"name": "A", "sales": {"inventory": 1}}], **kw)
-    assert r["결과"]["제출기한"] == deadline and inp(r, "명세서_서식판") == stmt and inp(r, "신고서_서식판") == tp
+    assert r["결과"]["제출기한(이월 전)"] == deadline and inp(r, "명세서_서식판") == stmt and inp(r, "신고서_서식판") == tp
 
 
 def test_old_form_amounts_by_hand():

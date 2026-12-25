@@ -7,7 +7,9 @@ def test_income_tax_rates_by_year():  # 소득세법 제55조①
     assert [I.income_tax(600_000_000, y) for y in (2016, 2017, 2018)] == [208_600_000, 210_600_000, 216_600_000]
     assert (I.income_tax(1_200_000_000, 2020), I.income_tax(1_200_000_000, 2021)) == (468_600_000, 474_600_000)
     assert (I.income_tax(50_000_000, 2022), I.income_tax(50_000_000, 2023)) == (6_780_000, 6_240_000)
-    assert I.income_tax(50_000_000, 2025) == I.income_tax(50_000_000)
+    import pytest as _pt
+    with _pt.raises(TypeError):                # 엔진은 기본 연도가 없다 — 연도를 안 넣으면 멈춘다
+        I.income_tax(50_000_000)
 
 
 def test_earned_deduction_cap():  # 제47조① 단서(2020~)

@@ -128,6 +128,8 @@ def rule(name: str, year: int) -> dict:
     항목의 기본 판단 에 그해 적용 블록의 판단 을 덮어쓴 dict.
     부터 ≤ year0101 이고 까지 ≥ year1231 또는 까지가 null 인 적용 블록을 쓴다.
     """
+    if not (isinstance(year, int) and 1900 <= year <= 9999):
+        raise ValueError(f"rule(name, year)의 year={year!r} — 네 자리 연도만 받음. 날짜(YYYYMMDD) 기준이면 rule_on을 쓸 것")
     data = load()
     resolved = resolve(name)
     name = resolved["이름"]
