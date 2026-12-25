@@ -1,4 +1,6 @@
 """납부지연가산세 — 조문 대조에서 빠져 있던 것(국세기본법 제5조제1항, 제47조의4제3항~제6항·제9항, 법률 제21212호 부칙 제1조·제3조·제4조)."""
+import pytest
+
 from tests._helpers import call_raw
 
 M = 1_000_000
@@ -62,3 +64,15 @@ def test_exclusion_zeroes_alternative_reading_too_and_old_stamp_tax():
         assert "적용 제외·중복 배제 전 금액으로는" in str(r["주의"])
     st = call_raw("late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2018-03-31", "until": "2018-06-30", "tax_item": "인지세"})
     assert "결과" not in st and "100분의 300" not in str(st["문제"]) and "as_of" in str(st["문제"])
+
+
+def test_export_of_excluded_late_payment_penalty_has_no_formula():
+    """적용 제외·중복 배제 입력은 late_payment_penalty에만 있고, 엑셀 계산식(export_form_inputs)은 withholding_late_payment_penalty에만 붙는다 —
+    0원으로 닫힌 결과에 일수 × 이율 계산식이 붙어 도구 값과 어긋나는 일이 없다."""
+    from korean_tax_calc_mcp.forms_workbook import export_form_inputs
+    a = {"unpaid_tax": 10 * M, "due": "2024-01-25", "until": "2025-03-10", "exclusion": "6호"}
+    data = call_raw("late_payment_penalty", a)
+    out = export_form_inputs("late_payment_penalty", a, data)
+    assert data["결과"]["가산세"] == 0 and out is data and "계산식" not in out and "계산식_입력" not in out
+    with pytest.raises(Exception):
+        call_raw("withholding_late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2024-01-25", "until": "2025-03-10", "exclusion": "6호"})
