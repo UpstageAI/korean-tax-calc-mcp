@@ -2293,6 +2293,9 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
 
         due_d, 기한_넘김 = effective_due(date.fromisoformat(due))
         amended_d = date.fromisoformat(amended_on)
+        if amended_d <= due_d:
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"amended_on={amended_on} — 법정신고기한({due_d.isoformat()})까지 고친 신고라 수정신고 감면을 계산할 일이 아님. "
+                                                             "법정신고기한 다음 날 이후 날짜를 입력하세요" + (f". {기한_넘김}" if 기한_넘김 else "")]}
 
         # foreknown=True면 감면 없음
         if not foreknown:

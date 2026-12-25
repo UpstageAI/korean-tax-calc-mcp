@@ -41,3 +41,25 @@ def test_timing_table_counts_tax_days_from_the_shifted_date():
     a, b = r["결과"]["비교표"]
     assert (a["감면율"], a["납부지연_일수"], b["감면율"]) == ("90%", 30, "75%")
     assert dumps(r["주의"]).count("다음 날인") == 1
+
+
+@pytest.mark.parametrize("filing", ["과소신고", "무신고"])
+@pytest.mark.parametrize("day", ["2025-06-01", "2025-06-02"])
+def test_timing_table_refuses_dates_up_to_the_shifted_due(filing, day):
+    r = call("amended_return_timing_compare", {"additional_tax": 10 * M, "due": "2025-05-31", "filing": filing, "dates": [day]})
+    assert "2025-06-02(월)" in dumps(r["문제"]) and "결과" not in r
+
+
+@pytest.mark.parametrize("due, amended, ok", [("2025-05-31", "2025-06-01", False), ("2025-05-31", "2025-06-02", False), ("2025-05-31", "2025-06-03", True),
+                                              ("2025-07-25", "2025-07-25", False), ("2025-07-25", "2025-07-28", True)])
+def test_amended_within_the_due_date_is_refused(due, amended, ok):
+    r = call("underreporting_penalty", {"additional_tax": 10 * M, "reduction": "수정신고", "due": due, "amended_on": amended})
+    assert ("결과" in r) is ok and ("법정신고기한" in dumps(r.get("문제", ""))) is (not ok)
+
+
+def test_company_founded_on_a_leap_day_keeps_the_two_year_rule():
+    # 법인세법 시행령 제97조의2제1항제4호 — 전에는 2월 29일 설립이면 판정이 빠졌음
+    a = {"year": 2025, "revenue": 400 * M, "revenue_prev": 100 * M, "assets": 100 * M, "liabilities": 0, "employees": 1}
+    for est in ("2024-02-28", "2024-02-29", "2024-03-01"):
+        r = call("corporate_filing_obligations", {**a, "established_on": est})
+        assert any("4호" in x for x in r["결과"]["외부세무조정"]["사유"]), est
