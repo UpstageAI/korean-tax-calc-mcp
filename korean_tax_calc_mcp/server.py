@@ -2179,6 +2179,9 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
                 판단.append({"항목": "3호", "결론": f"{r['3호분']:,}원 — 납세고지서에 따른 납부기한이 지난 날부터 경과 {r['경과_개월']}개월 × 월 1만분의 66(1개월 미만은 없음, 60개월 한도)",
                            "근거": "지방세기본법 제56조제1항제3호, 시행령 제34조제2항"})
                 산식 += f" + {unpaid_tax:,} × {r['경과_개월']}개월 × 0.66%"
+                if notice_amount is None and unpaid_tax < LWP.SMALL_NOTICE and r["3호분"]:
+                    주의.append(f"3호(월분)를 넣은 것은 납세고지서별·세목별 세액을 미납세액 + 고지 전 가산세 = {r['납세고지서_세액']:,}원으로 보았기 때문 — 미납세액 {unpaid_tax:,}원만 보면 45만원 미만이라 "
+                              f"3호 {r['3호분']:,}원은 적용하지 않음(제56조제2항). 조문은 그 세액에 가산세가 드는지 따로 적지 않으니 고지서의 세목별 세액을 notice_amount로 넣어 계산")
         if nd:
             산식 = f"min({산식}, {unpaid_tax:,} × 50%)"
     if any("부칙 제2조" in s["근거"] for s in r["기간별_이율"]):
