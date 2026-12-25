@@ -622,13 +622,23 @@ def function_plan(tested_function, industry_codes=None, product_keywords=None):
     scope = f"한국표준산업분류 중분류 {lo_hi[0]}~{lo_hi[1]}" if lo_hi[0] != lo_hi[1] else f"한국표준산업분류 중분류 {lo_hi[0]}"
     used, dropped, seen = [], [], set()
     for c in industry_codes or []:
-        p_ = str(c).strip().upper().lstrip("C")
+        p_ = str(c).strip().upper().lstrip("C") or str(c).strip().upper()
+        if p_ in seen:                                     # 같은 코드를 두 번 넣어도 한 번만
+            continue
         d_ = KS.describe(p_)
         ok = KS.in_function(p_, f)                         # 앞 두 자리(중분류)로 봄 — 11차 분류표에 없는 코드(10차 코드 등)도 같은 방식으로 가름
         name_ = (d_ or {}).get("name") or ""
         if ok is None:                                     # 대분류 글자(G 등)나 한 자리 — 한 대분류 안에 기능이 섞여 있어(G는 도매와 소매) 가를 수 없음
             dropped.append({"code": p_, "name": name_, "이유": f"두 자리(중분류)보다 넓은 코드 — 기능을 가를 수 없어 뺌. {scope} 안의 코드를 넣으세요"})
-        elif d_ is None or d_.get("level") == "10차 코드":
+        elif d_ is not None and d_.get("level") == "10차 코드":   # 실제 검색은 연계표의 11차 코드로 나가므로 그 코드마다 기능을 확인
+            seen.add(p_)
+            for n_ in d_["11차"]:
+                if KS.in_function(n_["code"], f):
+                    if n_["code"] not in seen:
+                        used.append({"code": n_["code"], "name": n_["name"], "이유": f"10차 코드 {p_}의 11차 연계 코드 — 분석대상 기능({f})과 같은 분류"}); seen.add(n_["code"])
+                else:
+                    dropped.append({"code": n_["code"], "name": n_["name"], "이유": f"10차 코드 {p_}의 11차 연계 코드이나 {KS.function_of(n_['code'])} 분류 — 분석대상 기능({f}, {scope})과 달라 뺌"})
+        elif d_ is None:
             if ok:
                 used.append({"code": p_, "name": name_, "이유": f"입력한 코드 — 11차 분류표에 없어 앞 두 자리로만 기능({f})을 확인"}); seen.add(p_)
             else:

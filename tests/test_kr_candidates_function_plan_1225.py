@@ -50,3 +50,12 @@ def test_function_plan_boundaries_1225():
     assert codes == ["46999", "4653"] and [d["code"] for d in plan["뺀_분류"]] == ["29999"] and "앞 두 자리" in plan["쓴_분류"][0]["이유"]
     with pytest.raises(ValueError):
         C.function_plan("서비스", ["4121"])                                          # 건설업은 서비스 후보가 아님
+
+
+def test_function_plan_v10_code_and_duplicates_1225():
+    """10차 코드는 연계표의 11차 코드마다 기능을 확인해 맞는 것만 남기고, 같은 코드를 두 번 넣어도 한 번만 남긴다."""
+    codes, plan = C.function_plan("제조", ["31920"])
+    assert codes == ["31922"] and [d["code"] for d in plan["뺀_분류"]] == ["35115"] and "10차 코드 31920" in plan["뺀_분류"][0]["이유"]
+    assert C.function_plan("도매", ["46999", "46999", "4653", "4653"])[0] == ["46999", "4653"]
+    with pytest.raises(ValueError):
+        C.function_plan("도매", ["C"])

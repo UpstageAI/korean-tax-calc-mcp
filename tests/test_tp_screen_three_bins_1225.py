@@ -339,8 +339,10 @@ def test_share_and_ownership_units_checked_1225():
     small = [{**r, "max_shareholder_pct": 0.6} if r["company_id"] == "c2" else r for r in base]
     out = T.comparable_screen(rows=small, **kw)
     assert "error" not in out and any("max_shareholder_pct가 0과 1 사이" in w and "c2" in w for w in out["경고"])
+    one = [{**r, "max_shareholder_pct": 1} if r["company_id"] == "c3" else r for r in base]       # 100%를 1로 적은 경우도 알림
+    assert any("max_shareholder_pct가 0과 1 사이" in w and "c3" in w for w in T.comparable_screen(rows=one, **kw)["경고"])
     ok = [{**r, "max_shareholder_pct": 60, "relevant_segment_share": 0.7} for r in base]
     out = T.comparable_screen(rows=ok, **kw)
     assert "error" not in out and not any("max_shareholder_pct가 0과 1 사이" in w for w in out["경고"])
     w1 = json.dumps(T.WIDEN, ensure_ascii=False)
-    assert "사유를 적으라는 조문은 찾지 못함" in w1 and "사유를 적어 채택(시행령 제15조④)" not in w1
+    assert "사유를 적으라는 조문은 찾지 못함" in w1 and "제14조①1호가목" in w1 and "사유를 적어 채택(시행령 제15조④)" not in w1
