@@ -7560,6 +7560,8 @@ _VEHICLE_ACQUISITION_ALIASES = (
 
 _TOOL_ALIASES: dict[str, list[str]] = {
     **dict.fromkeys(_VEHICLE_ACQUISITION_ALIASES, ["vehicle_acquisition_tax"]),
+    "취득세": ["acquisition_tax"], "부동산 취득세": ["acquisition_tax"], "토지 취득세": ["acquisition_tax"], "상가 취득세": ["acquisition_tax"],
+    "과점주주": ["deemed_acquisition_majority_shareholder"], "간주취득": ["deemed_acquisition_majority_shareholder"],
     "재산세": ["residential_property_tax"], "주택 재산세": ["residential_property_tax"],
     "상가 재산세": ["nonresidential_property_tax"], "토지 재산세": ["nonresidential_property_tax"],
     "건축물 재산세": ["nonresidential_property_tax"], "상가 건물 재산세": ["nonresidential_property_tax"],
@@ -7811,7 +7813,6 @@ _NOT_SUPPORTED: list[tuple[tuple[str, ...], str, list[tuple[str, str]]]] = [
     (("종부세",), "종합부동산세(종합부동산세법)", [("종합부동산세법", "제7조"), ("종합부동산세법", "제9조")]),
     (("근로장려금",), "근로장려금(조세특례제한법 제100조의2~)", [("조세특례제한법", "제100조의2"), ("조세특례제한법", "제100조의5")]),
     (("자녀장려금",), "자녀장려금(조세특례제한법 제100조의27~)", [("조세특례제한법", "제100조의27"), ("조세특례제한법", "제100조의29")]),
-    (("취득세",), "취득세(지방세법 — 국세 아님)", [("지방세법", "제10조"), ("지방세법", "제11조")]),
     # 거주자 판정은 계산이 아니라 사실관계 판정 — korean-tax-mcp residency_check로 보낸다(영어 질의 'tax residency')
     (("residency",), "거주자·비거주자 판정(tax residency)",
      [("소득세법", "제1조의2"), ("소득세법 시행령", "제2조"), ("소득세법 시행령", "제3조")]),
