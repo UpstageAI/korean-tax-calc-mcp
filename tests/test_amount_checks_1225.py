@@ -46,7 +46,9 @@ def test_gift_tax(args, deduction, tax, payable):
 
 @pytest.mark.parametrize("actual, deductions, tax", [(1_000 * M, 1_500 * M, 438 * M), (200 * M, 1_000 * M, 638 * M), (2_500 * M, 2_300 * M, 148_500_000)])
 def test_inheritance_spouse_deduction(actual, deductions, tax):
-    # 제19조: 실제 상속액과 법정상속분 한도(30억×3/5 = 18억) 중 작은 금액, 최소 5억 — 일괄공제 5억과 합산
+    # 제19조: 실제 상속액과 법정상속분 한도(30억×3/5 = 18억) 중 작은 금액, 최소 5억 — 일괄공제 5억과 합산.
+    # 한도의 '상속재산의 가액'은 자산총액에서 비과세·공과금 및 채무·과세가액 불산입 재산만 뺀다(시행령 제17조①1~4호) —
+    # 장례비용은 그 목록에 없어 한도에서는 빼지 않고, 과세가액(29억 9,500만 = 30억 − 장례비용 최저 500만)에서만 뺀다.
     r = call("inheritance_tax", {"year": 2026, "estate_value": 3_000 * M, "spouse": {"legal_share": "3/5", "actual": actual}, "children": 1})["결과"]
     assert (r["상속공제_합계"], r["산출세액"]) == (deductions, tax)
 
