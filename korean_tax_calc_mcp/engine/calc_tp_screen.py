@@ -277,8 +277,15 @@ def _parse(rows):
             v = r.get(k)
             if v not in (None, "") and k not in c["meta"]:
                 c["meta"][k] = str(v).strip()
-        if rec.get("max_shareholder_pct") is not None:          # 연도마다 다르면 가장 큰 값(어느 해든 특수관계 수준이면 걸리게)
-            c["meta"]["max_shareholder_pct"] = max(c["meta"].get("max_shareholder_pct", rec["max_shareholder_pct"]), rec["max_shareholder_pct"])
+        msp_ = rec.get("max_shareholder_pct")
+        if msp_ is not None and (c["meta"].get("max_shareholder_pct") is None or msp_ > c["meta"]["max_shareholder_pct"]):
+            c["meta"]["max_shareholder_pct"] = msp_             # 연도마다 다르면 가장 큰 값(어느 해든 특수관계 수준이면 걸리게)
+            for k in ("owner_kind", "owner_name"):              # 주주 종류·이름도 그 지분율이 적힌 행의 것 — 다른 해의 주주와 섞지 않음(그 행에 없으면 모름)
+                v = r.get(k)
+                if v not in (None, ""):
+                    c["meta"][k] = str(v).strip()
+                else:
+                    c["meta"].pop(k, None)
         if any(rec.get(k) is not None for k in _SHARE_COLS.values()) and y >= c["meta"].get("_share_year", y):   # 매출 구성은 가장 늦은 해 것
             c["meta"]["_share_year"] = y
             got = {f: rec.get(k) for f, k in _SHARE_COLS.items()}
@@ -408,16 +415,14 @@ def _screen_company(c, years, sc, tested):
         out["S1a"] = ("통과", "")
     lim = sc["independence_pct"]
     grades = [x.upper() for x in (sc["independence_bvd_reject"] or [])]
-    if lim is None and grades:
-        lim = 50
-    if lim is None:
+    if lim is None and not grades:
         out["S1b"] = ("건너뜀", "꺼짐")
     elif sh is None and not ind:
         out["S1b"] = ("건너뜀", f"{NO_INDEP} — S1a·S9·S9b에서 봄")
     elif kind == "자기주식" and not (ind and ind in grades):
         out["S1b"] = ("건너뜀", "가장 큰 칸이 자기주식 — 최대주주 지분율이 아님(S1a에서 물음)")
-    elif (sh is not None and sh >= lim) or (ind and ind in grades):
-        why = f"독립성 지표 {ind or '-'}·" + (f"최대주주 {float(sh):.0f}%" if sh is not None else "최대주주 지분 자료 없음") + f" — 관행 기준 {lim}%"
+    elif (lim is not None and sh is not None and sh >= lim) or (ind and ind in grades):   # 지분 기준을 끄고 등급만 켰으면 등급으로만 봄
+        why = f"독립성 지표 {ind or '-'}·" + (f"최대주주 {float(sh):.0f}%" if sh is not None else "최대주주 지분 자료 없음") + (f" — 관행 기준 {lim}%" if lim is not None else f" — 탈락 등급 {'·'.join(grades)}(지분 기준은 꺼짐)")
         if sc.get("practice_action") == "exclude":
             out["S1b"] = ("탈락", why + "(practice_action=exclude)")
         elif kind == "개인":

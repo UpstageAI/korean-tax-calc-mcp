@@ -1,0 +1,1 @@
+- 이전가격 비교대상 선별(`tp_comparable_screen`): 독립성 지표 탈락 등급(`independence_bvd_reject`)만 켜고 지분 기준(`independence_pct`)을 넣지 않으면 등급으로만 봅니다. 전에는 설정하지 않은 50% 지분 기준이 함께 켜졌습니다. 최대주주 지분율이 연도마다 다르면 가장 큰 값을 쓰는데, 주주 종류·이름(`owner_kind`·`owner_name`)도 그 지분율이 적힌 행의 값을 씁니다.
