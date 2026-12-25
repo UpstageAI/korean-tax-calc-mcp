@@ -17,11 +17,13 @@ def acquisition_tax(
     asset: Annotated[Literal["농지", "농지 외 부동산", "주택"], Field(description="물건 — 농지, 농지 외 부동산(토지·상가·오피스텔 등), 주택. 주택 매매는 calc_acquisition_house")],
     tax_base: Annotated[Won, Field(description="과세표준(원) — 매매는 사실상취득가격, 상속은 시가표준액, 증여는 시가인정액(또는 시가표준액), 원시취득은 사실상취득가격")],
     acquired_on: Annotated[CalendarDate, Field(description="취득일(YYYY-MM-DD) — 상속은 상속개시일. 2023-01-01~2027-12-31")],
-    nonprofit: Annotated[StrictBool, Field(description="증여받는 자가 대통령령으로 정하는 비영리사업자인지(세율 2.8%)")] = False,
+    nonprofit: Annotated[StrictBool, Field(description="증여받는 자가 대통령령으로 정하는 비영리사업자인지(세율 2.8%) — 요건은 조문 MCP에서 확인")] = False,
     one_house_inheritance: Annotated[StrictBool, Field(description="상속 주택이 1가구 1주택 특례(지방세법 제15조제1항제2호가목) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
     rural_exempt: Annotated[StrictBool, Field(description="농어촌특별세 비과세(농어촌특별세법 제4조 — 서민주택·농가주택, 자경농민 농지 등) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
     heir_abroad: Annotated[StrictBool, Field(description="외국에 주소를 둔 상속인이 있는지(신고기한 9개월)")] = False,
     registered_on: Annotated[CalendarDate | None, Field(description="등기·등록 신청서 접수일(선택) — 신고기한보다 빠르면 그 날까지 신고·납부")] = None,
+    qualified_merger: Annotated[StrictBool, Field(description="합병이 법인세법 제44조제2항·제3항에 해당해 세율의 특례(지방세법 제15조제1항제3호) 대상인지 — 요건은 조문 MCP에서 확인")] = False,
+    burdened_gift: Annotated[StrictBool, Field(description="부담부 증여에서 채무액 부분을 유상취득(cause='매매·교환')으로 계산하는 경우인지 — 신고기한이 말일부터 3개월. 2024-01-01 이후 취득분")] = False,
 ) -> dict:
     """Korean real-estate acquisition tax at standard rates by cause, with local education tax, rural special tax and the filing due date (부동산 취득세).
     언제: 토지·상가·농지의 매매, 부동산의 상속·증여, 신축 등 원시취득, 법인 합병·분할로 취득할 때 취득세·지방교육세·농어촌특별세와 신고·납부기한이 필요할 때.
@@ -31,7 +33,7 @@ def acquisition_tax(
     표준세율만 계산한다 — 대도시·과밀억제권역 법인 중과, 사치성 재산, 법인·다주택 주택 중과, 조례 세율, 감면은 조문 MCP(korean-tax-mcp)에서 확인.
     개인의 주택 매매는 calc_acquisition_house, 차량은 vehicle_acquisition_tax, 과점주주는 deemed_acquisition_majority_shareholder, 가산세는 local_tax_penalty."""
     try:
-        return _acq.acquisition_tax(cause, asset, tax_base, acquired_on, nonprofit, one_house_inheritance, rural_exempt, heir_abroad, registered_on)
+        return _acq.acquisition_tax(cause, asset, tax_base, acquired_on, nonprofit, one_house_inheritance, rural_exempt, heir_abroad, registered_on, qualified_merger, burdened_gift)
     except ValueError as exc:
         return {"error": str(exc)}
 
@@ -41,8 +43,8 @@ def deemed_acquisition_majority_shareholder(
     ratio_after: Annotated[Ratio, Field(description="취득 뒤 과점주주(특수관계인 합산)의 주식·출자 비율 — 0.5 초과 1 이하의 소수(60%는 0.6)")],
     property_total: Annotated[Won, Field(description="법인 결산서·장부상 취득세 과세대상(부동산·차량·기계장비·회원권 등)의 총가액(원)")],
     acquired_on: Annotated[CalendarDate, Field(description="과점주주가 된 날 또는 비율이 늘어난 날(YYYY-MM-DD). 2023-01-01~2027-12-31")],
-    ratio_before_max: Annotated[Ratio, Field(description="지분 증가: 이전에 가지고 있던 최고비율. 다시 과점주주: 그 이전에 과점주주가 된 당시의 비율. 최초는 생략")] = 0.0,
-    at_incorporation: Annotated[StrictBool, Field(description="법인설립 시에 발행하는 주식·지분을 취득해 과점주주가 된 경우인지(취득으로 보지 않음)")] = False,
+    ratio_before_max: Annotated[Ratio, Field(description="지분 증가: 이전에 가지고 있던 최고비율. 다시 과점주주: 그 이전에 과점주주가 된 당시의 비율(50% 초과, 지금 직전의 비율이 아님). 최초는 생략")] = 0.0,
+    at_incorporation: Annotated[StrictBool, Field(description="법인설립 시에 발행하는 주식·지분을 취득해 과점주주가 된 경우인지(취득으로 보지 않음) — 조문 MCP에서 확인")] = False,
 ) -> dict:
     """Deemed acquisition tax when a shareholder group crosses or raises a majority (over 50%) stake in a company holding taxable property (과점주주 간주취득세).
     언제: 비상장법인 주식을 사서 과점주주가 되거나 과점주주 지분이 늘 때, 법인이 가진 부동산등에 대한 간주취득세가 필요할 때.

@@ -40,7 +40,7 @@ def _due(raw: date, 주의: list) -> dict:
 
 def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, nonprofit: bool = False,
                     one_house_inheritance: bool = False, rural_exempt: bool = False, heir_abroad: bool = False,
-                    registered_on: date | None = None) -> dict:
+                    registered_on: date | None = None, qualified_merger: bool = False, burdened_gift: bool = False) -> dict:
     need(cause in CAUSES, f"cause는 {' | '.join(CAUSES)}")
     need(asset in ASSETS, f"asset은 {' | '.join(ASSETS)}")
     need(type(tax_base) is int and tax_base >= 0, "tax_base(과세표준, 원)는 0 이상의 정수")
@@ -51,6 +51,10 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     need(not one_house_inheritance or (cause == "상속" and asset == "주택"), "one_house_inheritance(1가구 1주택 상속)는 cause='상속', asset='주택'일 때만(지방세법 제15조제1항제2호가목)")
     need(not heir_abroad or cause == "상속", "heir_abroad(외국에 주소를 둔 상속인)는 cause='상속'일 때만")
     need(registered_on is None or registered_on >= acquired_on, "registered_on(등기·등록 신청서 접수일)이 취득일보다 앞섬")
+    need(not qualified_merger or cause == "합병·분할", "qualified_merger(법인세법 제44조제2항·제3항의 합병)는 cause='합병·분할'일 때만(지방세법 제15조제1항제3호)")
+    need(not burdened_gift or cause == "매매·교환", "burdened_gift(부담부 증여의 채무 부분)는 cause='매매·교환'일 때만 — 채무액 부분을 유상취득으로 계산할 때 넣음")
+    need(not burdened_gift or acquired_on >= date(2024, 1, 1), "burdened_gift는 2024-01-01 이후 취득분만 — 부담부 증여의 신고기한 문구(지방세법 제20조제1항, 2023.12.29. 개정) 전의 취득은 부칙을 조문 MCP에서 확인")
+    need(cause != "합병·분할" or acquired_on >= date(2023, 3, 14), "합병·분할은 2023-03-14 이후 취득분만 — 지방세법 제11조제5항(2023.3.14. 신설) 전의 취득은 부칙을 조문 MCP에서 확인")
     R = _RATES[max(d for d in _RATES if d <= acquired_on)]
     농지 = asset == "농지"
     판단, 주의 = [], []
@@ -69,9 +73,13 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
         기준 = ("사실상취득가격 — 취득하려고 거래 상대방이나 제3자에게 지급했거나 지급할 일체의 비용(지방세법 제10조의3)" if cause == "매매·교환"
               else "법인의 합병·분할에 따른 취득은 제11조제1항제7호 세율(같은 조 제5항) — 과세표준은 지방세법 제10조의5")
     표준 = rate
-    특례 = one_house_inheritance
+    특례 = one_house_inheritance or qualified_merger
     if 특례:                                    # 제15조제1항: 제11조 세율에서 중과기준세율을 뺀 세율
         rate -= R["중과기준"]
+    if qualified_merger:
+        판단.append({"항목": "세율의 특례", "결론": f"법인세법 제44조제2항·제3항에 해당하는 합병 — 표준세율 {표준 / 100:g}%에서 중과기준세율 {R['중과기준'] / 100:g}%를 뺀 {rate / 100:g}%. "
+                     "합병 뒤 제16조 과세물건이 되거나 합병등기일부터 3년 안에 법인세법 제44조의3제3항 사유가 생기면 특례를 적용하지 않음", "근거": "지방세법 제15조제1항제3호"})
+    elif 특례:
         판단.append({"항목": "세율의 특례", "결론": f"1가구 1주택 상속 — 표준세율 {표준 / 100:g}%에서 중과기준세율 {R['중과기준'] / 100:g}%를 뺀 {rate / 100:g}%",
                      "근거": "지방세법 제15조제1항제2호가목"})
     면세 = tax_base <= R["면세점"]
@@ -84,7 +92,7 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     # 농어촌특별세: 표준세율을 2%로 적용해 산출한 취득세액의 10% (농어촌특별세법 제5조제1항제6호). 제15조제1항제1호~제3호 취득은 비과세(제4조제10호의4)
     농특_비과세 = 면세 or 특례 or rural_exempt
     농특 = Fraction(0) if 농특_비과세 else b * R["농특_기준"] / 10_000 / 10
-    if 특례:
+    if 특례 and not 면세:
         판단.append({"항목": "농어촌특별세", "결론": "지방세법 제15조제1항제1호~제3호에 따른 취득세에는 부과하지 않음", "근거": "농어촌특별세법 제4조제10호의4"})
     elif rural_exempt:
         판단.append({"항목": "농어촌특별세", "결론": "비과세 대상이라고 넣은 대로 0원 — 서민주택·농가주택(제4조제11호), 자경농민의 감면 대상 농지(제4조제10호) 등 해당 여부는 조문 MCP에서 확인",
@@ -94,9 +102,9 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     if cause == "상속":
         raw = DL.month_end_plus(acquired_on, 9 if heir_abroad else 6)
         기한설명 = f"상속개시일이 속하는 달의 말일부터 {'9개월(외국에 주소를 둔 상속인이 있는 경우)' if heir_abroad else '6개월'}"
-    elif cause == "증여":
+    elif cause == "증여" or burdened_gift:
         raw = DL.month_end_plus(acquired_on, 3)
-        기한설명 = "취득일이 속하는 달의 말일부터 3개월(상속 외의 무상취득)"
+        기한설명 = "취득일이 속하는 달의 말일부터 3개월" + ("(증여자의 채무를 인수하는 부담부 증여로 인한 취득)" if burdened_gift else "(상속 외의 무상취득)")
     else:
         raw = acquired_on + timedelta(days=60)
         기한설명 = "취득한 날부터 60일"
@@ -104,16 +112,24 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     기한["계산"] = 기한설명
     if registered_on is not None and registered_on < date.fromisoformat(기한["신고·납부기한"]):
         기한["신고·납부기한"] = registered_on.isoformat()
+        기한.pop("기한 이월", None)
         기한["계산"] += " — 그 전에 등기·등록하므로 신청서를 접수하는 날까지(지방세법 제20조제4항)"
-    else:
+    elif registered_on is None:
         주의.append("신고·납부기한 전에 등기·등록하려면 신청서를 접수하는 날까지 신고·납부해야 함(지방세법 제20조제4항) — 그 날을 registered_on으로 넣으면 기한에 반영")
 
-    주의.insert(0, "표준세율로 계산함 — 과밀억제권역·대도시 법인 중과와 사치성 재산(지방세법 제13조), 법인·다주택의 주택 취득과 시가표준액 3억원 이상 주택 증여(제13조의2), "
+    주의.insert(0, "표준세율로 계산함 — 과밀억제권역·대도시 법인 중과와 사치성 재산(지방세법 제13조), 법인·다주택의 주택 취득과 조정대상지역 안 시가표준액 3억원 이상 주택 증여(제13조의2), "
                    "조례에 따른 세율 가감(제14조), 지방세특례제한법 감면은 반영하지 않음. 해당 여부는 조문 MCP(korean-tax-mcp)에서 확인")
     if cause == "증여":
-        주의.append("증여자의 채무를 인수하는 부담부 증여는 채무액 부분을 유상취득(cause='매매·교환')으로, 나머지를 증여로 나눠 각각 계산(지방세법 제10조의2제6항)")
+        주의.append("증여자의 채무를 인수하는 부담부 증여는 채무액 부분을 유상취득의 과세표준·세율로 따로 계산(지방세법 제10조의2제6항) — cause='매매·교환', burdened_gift=true로 넣으면 "
+                  "신고·납부기한을 부담부 증여 전체와 같은 '말일부터 3개월'로 냄(주택이면 채무 부분 세액은 calc_acquisition_house). "
+                  "배우자·직계존비속에게서 받는 부담부 증여는 대가를 지급한 사실이 증명되는 경우 등이 아니면 전체가 증여(제7조제11항·제12항 단서) — 조문 MCP에서 확인")
     if cause == "상속" and 농지:
         주의.append("지방세특례제한법 제6조제1항 감면 대상 농지의 상속은 세율의 특례(지방세법 제15조제1항제2호나목) 대상 — 이 도구는 계산하지 않음")
+    if cause == "합병·분할" and not qualified_merger:
+        주의.append("법인세법 제44조제2항·제3항에 해당하는 합병이면 세율의 특례(지방세법 제15조제1항제3호 — 표준세율에서 2%를 뺀 세율, 농어촌특별세 비과세) 대상 — "
+                  "조문 MCP에서 요건을 확인한 뒤 qualified_merger=true. 분할의 감면(지방세특례제한법 제57조의2)은 이 도구가 계산하지 않음")
+    if cause == "매매·교환" and not burdened_gift:
+        주의.append("토지거래허가구역의 토지를 허가 전에 대금을 완납해 취득한 경우 60일은 허가일(또는 허가구역 지정 해제일·축소일)부터 셈(지방세법 제20조제1항 괄호) — 그 날을 acquired_on으로 넣어 기한을 확인")
     if cause == "원시취득":
         주의.append("건축(신축·재축 제외)·개수로 건축물 면적이 늘면 그 늘어난 부분만 원시취득으로 봄(지방세법 제11조제3항). 취득일은 사용승인서를 내주는 날과 사실상 사용일 중 빠른 날 등 — 조문 MCP에서 확인")
     if acquired_on > date.today():
@@ -143,6 +159,7 @@ def deemed_acquisition(case: str, ratio_after: float, property_total: int, acqui
     need(_FIRST <= acquired_on <= _LAST, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원")
     need(case == "최초" or ratio_before_max > 0, f"case='{case}'는 ratio_before_max(이전 비율)가 필요")
     need(case != "지분 증가" or ratio_before_max > 0.5, "case='지분 증가'는 이미 과점주주였던 경우 — ratio_before_max(이전 최고비율)가 50%를 넘어야 함")
+    need(case != "다시 과점주주" or ratio_before_max > 0.5, "case='다시 과점주주'의 ratio_before_max는 그 이전에 과점주주가 된 당시의 비율(50% 초과) — 지금 비율 직전의 비율이 아님")
     need(not at_incorporation or case == "최초", "at_incorporation(법인설립 때 취득)은 case='최초'일 때만")
     R = _RATES[max(d for d in _RATES if d <= acquired_on)]
     after, before = Fraction(str(ratio_after)), Fraction(str(ratio_before_max))
@@ -171,7 +188,8 @@ def deemed_acquisition(case: str, ratio_after: float, property_total: int, acqui
     기한["계산"] = "과점주주가 된 날(지분이 늘어난 날)부터 60일"
     주의 += ["과점주주 해당 여부(특수관계인 범위, 실질적 권리 행사, 상장법인 제외 등 — 지방세기본법 제46조제2호, 지방세법 시행령 제10조의2)는 조문 MCP(korean-tax-mcp)에서 확인하고 그 비율을 넣음",
              "과세표준에 넣는 것은 법인의 결산서·장부상 취득세 과세대상(부동산·차량·기계장비·회원권 등, 신탁한 재산 포함)의 총가액 — 과밀억제권역 본점용 부동산 등 중과 대상(지방세법 제13조제1항·제5항)이 있으면 그 부분 세율은 중과기준세율의 3배·5배(제15조제2항 단서)라 이 도구는 계산하지 않음",
-             "지방세특례제한법 감면(예: 제57조의2제5항)은 반영하지 않음"]
+             "지방세특례제한법 감면(예: 제57조의2제5항)은 반영하지 않음",
+             "비율은 넣은 소수 그대로 곱함 — 3분의 2처럼 나누어떨어지지 않는 지분은 자릿수를 넉넉히 넣거나(예: 0.6666666667) 과세표준을 '총가액 ÷ 주식 총수 × 취득 주식 수'로 직접 확인"]
     return {
         "결과": {"취득으로 보는 지분": f"{float(간주):.4%}", "과세표준": int(과표), "세율": {"취득세": f"{R['중과기준'] / 100:g}%(중과기준세율)"}, **세, "합계": sum(세.values()),
                  "납세의무 성립일": acquired_on.isoformat(), **기한},

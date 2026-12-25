@@ -72,6 +72,28 @@ def test_deemed_acquisition_of_majority_shareholder():
     assert amounts(deemed(case="최초", ratio_after=1.0, property_total=5_000_000_000, acquired_on="2026-03-10", at_incorporation=True)) == (0, 0, 0, 0)
     assert "error" in deemed(case="최초", ratio_after=0.5, property_total=1, acquired_on="2026-03-10")
     assert "error" in deemed(case="지분 증가", ratio_after=0.7, ratio_before_max=0.4, property_total=1, acquired_on="2026-03-10")
+    # 다시 과점주주: 비교하는 비율은 이전에 과점주주가 된 당시의 비율(50% 초과) — 직전 비율 30%를 넣으면 오류
+    assert "50% 초과" in deemed(case="다시 과점주주", ratio_after=0.6, ratio_before_max=0.3, property_total=5_000_000_000, acquired_on="2026-03-10")["error"]
+    assert amounts(deemed(case="다시 과점주주", ratio_after=0.6, ratio_before_max=0.6, property_total=5_000_000_000, acquired_on="2026-03-10")) == (0, 0, 0, 0)
+
+
+def test_qualified_merger_and_burdened_gift():
+    # 합병(제11조⑤ → 7호나목 4%): 10억 → 4,000만·400만·200만. 특례 안내가 주의에 있어야 함
+    r = acq(cause="합병·분할", asset="농지 외 부동산", tax_base=1_000_000_000, acquired_on="2026-03-10")
+    assert amounts(r) == (40_000_000, 4_000_000, 2_000_000, 46_000_000) and "제15조제1항제3호" in dumps(r["주의"])
+    # 법인세법 제44조제2항·제3항의 합병(제15조①3호): 4% − 2% = 2% → 2,000만. 지방교육세는 표준세율 기준 400만(제151조①1호), 농특세 비과세(농특세법 제4조10호의4)
+    r = acq(cause="합병·분할", asset="농지 외 부동산", tax_base=1_000_000_000, acquired_on="2026-03-10", qualified_merger=True)
+    assert amounts(r) == (20_000_000, 4_000_000, 0, 24_000_000) and "제15조제1항제3호" in dumps(r["판단"])
+    assert "error" in acq(cause="합병·분할", asset="농지 외 부동산", tax_base=1, acquired_on="2023-03-13")
+    assert "error" in acq(cause="매매·교환", asset="농지 외 부동산", tax_base=1, acquired_on="2026-03-10", qualified_merger=True)
+    # 부담부 증여의 채무 부분: 세율은 유상(4%), 기한은 부담부 증여 전체와 같이 말일부터 3개월(제20조①) — 5.20. 취득 → 8.31.(월)
+    r = acq(cause="매매·교환", asset="농지 외 부동산", tax_base=200_000_000, acquired_on="2026-05-20", burdened_gift=True)
+    assert amounts(r)[0] == 8_000_000 and r["결과"]["신고·납부기한"] == "2026-08-31" and "부담부" in r["결과"]["계산"]
+    assert acq(cause="매매·교환", asset="농지 외 부동산", tax_base=200_000_000, acquired_on="2026-05-20")["결과"]["기한(이월 전)"] == "2026-07-19"
+    assert "burdened_gift" in dumps(acq(cause="증여", asset="농지 외 부동산", tax_base=1_000_000, acquired_on="2026-05-20")["주의"])
+    # 등기 접수일로 기한이 바뀌면 휴일 이월 줄을 남기지 않는다
+    r = acq(cause="매매·교환", asset="농지", tax_base=200_000_000, acquired_on="2026-10-26", registered_on="2026-12-26")["결과"]
+    assert r["신고·납부기한"] == "2026-12-26" and "기한 이월" not in r
 
 
 def test_find_tool_routes_to_new_tools():
