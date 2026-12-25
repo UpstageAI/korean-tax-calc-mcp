@@ -387,7 +387,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and interest</b> (26)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and interest</b> (27)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -417,6 +417,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `nofiling_penalty` | No-filing penalty tax with revenue-based floor, zero-rated base add-on and late-filing reduction |
 | `refund_claim_benefit` | Refund claim benefit sheet: deadline check, refund of tax, refund interest and linked local income tax refund |
 | `tax_accrual_date` | When a national tax liability accrues and how it becomes fixed, by tax type |
+| `vat_period_due` | VAT taxable period, preliminary and final return due dates, accrual dates; first period and closure |
 
 </details>
 <details>

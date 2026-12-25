@@ -3516,6 +3516,7 @@ def vat_supply_timing(
         "종류: 직매장반출(반출일)·사업상증여(증여일)·수출(직수출, 선적일)·중계무역·보세구역반출(선적일)·위탁판매수출(확정일)·외국인도수출·위탁가공무역·원료반출(인도일)·일반판매·할부·장기할부·중간지급조건부·완성도기준지급·계속적공급(전력 등)·조건부판매·수출, 용역·용역_장기할부·용역_중간지급조건부·용역_완성도기준지급·용역_계속적공급"))],
     business: Annotated[Literal["일반", "간이"], Field(description="사업자 구분 — '일반'(과세기간 1·2기, 예정신고기간 1.1~3.31·7.1~9.30) 또는 '간이'(과세기간 1년, 예정부과기간 1.1~6.30)")] = "일반",
     period: Annotated[str | None, Field(description="조회 기간(선택). 일반: 'YYYY-1기 예정'·'YYYY-1기 확정'(4.1~6.30)·'YYYY-2기'(과세기간 전체). 간이: 'YYYY' 또는 'YYYY 예정부과'")] = None,
+    closed_on: Annotated[str | None, Field(description="폐업일(YYYY-MM-DD, 선택) — 폐업 전에 공급한 재화·용역의 공급시기가 폐업일 뒤에 오면 폐업일을 공급시기로 봄(시행령 제28조제9항·제29조제3항)")] = None,
 ) -> dict:
     """VAT time of supply by transaction and tax base per filing period (공급시기).
     부가가치세 공급시기 판정 — 거래별 공급시기·판정 사유와 예정신고기간·과세기간별 과세표준(공급가액) 합계.
@@ -3530,9 +3531,9 @@ def vat_supply_timing(
     국내 판매 목적 직매장반출(타사업장반출): 반출일, 반출가액(또는 취득가액과 가산액), 주사업장_총괄납부·사업자단위과세·세금계산서_발급및신고(선택 bool).
     국내 사업상증여: 증여일, 매입세액공제(bool), 시가 또는 감가상각(구분·취득가액·취득일), 취득구분(선택: 자기매입|사업양수|수출영세율).
       주된거래_대가포함 또는 시행령20조_제외(견본품 등)인 경우 true로 입력하면 합계에서 제외. 감가상각 간주시가는 일반과세 기준.
-    미지원(입력 확인 필요): 상품권·가공·무인판매기·보세구역·위탁판매·그 밖의 간주공급, 선적일 외 수출(중계무역·외국인도 등), 부동산 임대·선불 연회비(영 제29조제2항), 외국항행용역, 폐업일 의제, 공급시기 후 발급 가산세.
+    미지원(입력 확인 필요): 상품권·가공·무인판매기·보세구역·위탁판매·그 밖의 간주공급, 선적일 외 수출(중계무역·외국인도 등), 부동산 임대·선불 연회비(영 제29조제2항), 외국항행용역, 공급시기 후 발급 가산세. 폐업한 때의 과세기간·신고기한은 vat_period_due.
     결과: 기간별_과세표준·조회기간_과세표준, 거래별 공급시기·금액·신고기간·사유·근거, 판단(요건 경계 계산)."""
-    return _vat_supply_timing_impl(transactions, business, period)
+    return _vat_supply_timing_impl(transactions, business, period, closed_on)
 
 
 # ───────── 0.2 추가: 근로·원천 ─────────
@@ -7666,6 +7667,8 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "기타소득": ["other_income_aggregate"], "종교인소득": ["religious_income"], "종교인": ["religious_income"], "목사": ["religious_income"], "사례비": ["religious_income"], "승려": ["religious_income"], "복권": ["other_income_aggregate"], "강연료": ["other_income_aggregate"],
     "소멸시효": ["collection_prescription"], "징수권 소멸시효": ["collection_prescription"], "시효 중단": ["collection_prescription"], "시효 정지": ["collection_prescription"],
     "납세의무 성립": ["tax_accrual_date"], "성립일": ["tax_accrual_date", "assessment_limitation"], "성립시기": ["tax_accrual_date"], "납세의무 확정": ["tax_accrual_date"],
+    "부가가치세 과세기간": ["vat_period_due"], "부가세 신고기한": ["vat_period_due"], "부가가치세 신고기한": ["vat_period_due"], "예정신고기한": ["vat_period_due"],
+    "예정고지": ["vat_period_due"], "예정부과": ["vat_period_due"], "폐업 부가가치세 신고": ["vat_period_due"], "최초 과세기간": ["vat_period_due"],
     "연금소득": ["pension_income"], "제척기간": ["assessment_limitation"], "과소자본": ["thin_capitalization"],
     "국세환급가산금": ["national_tax_refund_interest"], "환급가산금": ["national_tax_refund_interest"],
     "경정청구": ["refund_claim_deadline", "refund_claim_benefit", "assessment_limitation"], "경정청구 실익": ["refund_claim_benefit"], "경정청구 환급액": ["refund_claim_benefit"], "후발적 경정청구": ["refund_claim_deadline"], "제45조의2": ["refund_claim_deadline"],
