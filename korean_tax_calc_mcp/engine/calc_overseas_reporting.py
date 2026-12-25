@@ -20,6 +20,7 @@ _PENALTY = {
     "해외신탁명세": ("기한까지 내지 않거나 거짓으로 내면 해외신탁재산 가액의 10% 이하 과태료(1억원 한도)", "국제조세조정에 관한 법률 제58조제3항·제91조제4항"),
 }
 _FIRST, _LAST = date(2022, 1, 1), date(2027, 12, 31)
+_NOTICE_LAST = date(2029, 12, 31)       # 요구·통지일 상한 — 공휴일표 밖 연도는 기한에 알림이 붙음
 
 
 def _due(raw: date, 이름: str, 주의: list) -> dict:
@@ -32,11 +33,12 @@ def _due(raw: date, 이름: str, 주의: list) -> dict:
     return out
 
 
-def overseas_reporting_obligations(fiscal_end: date, filings: list | None = None, trust_value: int = 0,
+def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list | None = None, trust_value: int = 0,
                                    explanation_notice: date | None = None, explanation_for: str | None = None, unexplained_amount: int = 0,
                                    request_date: date | None = None, requested_amount: int = 0, allow_empty: bool = False) -> dict:
     filings = list(dict.fromkeys(filings or []))
-    need(_FIRST <= fiscal_end <= _LAST, f"fiscal_end={fiscal_end.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}에 끝나는 과세기간·사업연도만 지원")
+    need(fiscal_end is not None or not filings, "filings(신고·제출 기한)를 계산하려면 fiscal_end(과세기간·사업연도 종료일)가 필요")
+    need(fiscal_end is None or _FIRST <= fiscal_end <= _LAST, f"fiscal_end — {_FIRST.isoformat()}~{_LAST.isoformat()}에 끝나는 과세기간·사업연도만 지원")
     need(all(f in FILINGS for f in filings), f"filings 원소는 {' | '.join(FILINGS)}")
     need(filings or explanation_notice or request_date or allow_empty, "filings(대상으로 확인된 신고·제출), explanation_notice, request_date 중 하나는 필요")
     need(all(type(v) is int and v >= 0 for v in (trust_value, unexplained_amount, requested_amount)), "trust_value·unexplained_amount·requested_amount는 0 이상의 정수(원)")
@@ -48,9 +50,9 @@ def overseas_reporting_obligations(fiscal_end: date, filings: list | None = None
     need(not requested_amount or unexplained_amount <= requested_amount, "unexplained_amount(소명하지 않은 금액)가 requested_amount(요구받은 금액)보다 큼")
     need(request_date is None or not filings or any(f != "해외금융계좌 신고" for f in filings), "request_date(자료 제출·보완 요구를 받은 날)는 명세서(해외직접투자·해외부동산·해외신탁)에만 — 제58조제5항")
     for 이름, d in (("explanation_notice", explanation_notice), ("request_date", request_date)):
-        need(d is None or _FIRST <= d <= _LAST, f"{이름}는 {_FIRST.isoformat()}~{_LAST.isoformat()}")
+        need(d is None or _FIRST <= d <= _NOTICE_LAST, f"{이름}는 {_FIRST.isoformat()}~{_NOTICE_LAST.isoformat()}")
     주의, rows, out = [], [], {}
-    y = fiscal_end.year
+    y = fiscal_end.year if fiscal_end else None
     for f in filings:
         불이행, 근거 = _PENALTY[f]
         if f == "해외금융계좌 신고":
@@ -83,13 +85,17 @@ def overseas_reporting_obligations(fiscal_end: date, filings: list | None = None
                                "과태료": "이 기한까지 내지 않거나 거짓으로 내면 명세서 종류별 과태료 대상(제91조제1항·제2항·제4항 각 제2호)",
                                "근거": "국제조세조정에 관한 법률 제58조제5항·제6항"}
     인자 = {"holdings": [_GUIDE_HOLDING[f] for f in filings]} if filings else {}
-    if y <= _GUIDE_LAST_YEAR:
+    if y is not None and y <= _GUIDE_LAST_YEAR:
         인자 = {"year": y} | 인자
     out["조문 MCP에서 확인"] = {"도구": "offshore_case_guide(korean-tax-mcp)", "인자": 인자, "추가로 넣을 인자": "actor(개인 | 법인), unreported(내지 않은 것)",
-                           "확인할 것": "누가 신고·제출·소명 대상인지(금액 기준, 지분율, 거주자 범위, 면제 사유)와 연도별 적용 시기, 과태료를 부과하지 않는 사유"}
+                           "확인할 것": "누가 신고·제출·소명 대상인지(금액 기준, 지분율, 거주자 범위, 면제 사유)와 연도별 적용 시기, 과태료를 부과하지 않는 사유, "
+                                   "수정신고·기한 후 신고를 해서 계좌 출처 소명 규정이 적용되지 않는 경우인지(제56조제3항)"}
     if "해외금융계좌 신고" in filings and (fiscal_end.month, fiscal_end.day) != (12, 31):
         주의.append(f"해외금융계좌는 역년 기준 — fiscal_end가 속하는 {y}년 보유분으로 계산함")
-    if fiscal_end < date(2025, 12, 31):          # 과세기간·사업연도가 2025.1.1. 전에 개시했을 수 있음
+    개정_관련 = any(f != "해외금융계좌 신고" for f in filings) or explanation_for == "취득자금" or request_date is not None
+    if "해외신탁명세" in filings and fiscal_end >= date(2025, 12, 31):
+        주의.append("해외신탁명세는 법률 제19928호 부칙 제3조의 적용례(2025.1.1. 이후 개시하는 과세기간·사업연도, 신탁 종류별로 다름)가 있음 — 조문 MCP에서 확인")
+    if 개정_관련 and (fiscal_end is None or fiscal_end < date(2025, 12, 31)):   # 과세기간·사업연도가 2025.1.1. 전에 개시했을 수 있음
         주의.append("결과 문구는 현행 조문 기준 — 제58조제3항~제8항·제59조제1항·제91조제1항·제2항·제4항·제5항 개정규정은 2025.1.1. 시행(법률 제19928호 부칙 제1조)이고 "
                   "해외신탁명세는 부칙 제3조의 적용례가 있음. 2025.1.1. 전에 개시한 과세기간·사업연도에 적용되던 조문은 조문 MCP에서 as_of로 확인")
     주의.append("이 도구는 대상 여부를 판정하지 않음 — 대상으로 확인된 신고·제출의 기한과 금액만 계산. 대상·적용 시기는 조문 MCP(korean-tax-mcp)의 offshore_case_guide에서 확인")
