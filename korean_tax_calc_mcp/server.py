@@ -7666,6 +7666,8 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "기타소득": ["other_income_aggregate"], "종교인소득": ["religious_income"], "종교인": ["religious_income"], "목사": ["religious_income"], "사례비": ["religious_income"], "승려": ["religious_income"], "복권": ["other_income_aggregate"], "강연료": ["other_income_aggregate"],
     "소멸시효": ["collection_prescription"], "징수권 소멸시효": ["collection_prescription"], "시효 중단": ["collection_prescription"], "시효 정지": ["collection_prescription"],
     "납세의무 성립": ["tax_accrual_date"], "성립일": ["tax_accrual_date", "assessment_limitation"], "성립시기": ["tax_accrual_date"], "납세의무 확정": ["tax_accrual_date"],
+    "부가가치세 과세기간": ["vat_period_due"], "부가세 신고기한": ["vat_period_due"], "부가가치세 신고기한": ["vat_period_due"], "예정신고기한": ["vat_period_due"],
+    "예정고지": ["vat_period_due"], "예정부과": ["vat_period_due"], "폐업 부가가치세 신고": ["vat_period_due"], "최초 과세기간": ["vat_period_due"],
     "연금소득": ["pension_income"], "제척기간": ["assessment_limitation"], "과소자본": ["thin_capitalization"],
     "국세환급가산금": ["national_tax_refund_interest"], "환급가산금": ["national_tax_refund_interest"],
     "경정청구": ["refund_claim_deadline", "refund_claim_benefit", "assessment_limitation"], "경정청구 실익": ["refund_claim_benefit"], "경정청구 환급액": ["refund_claim_benefit"], "후발적 경정청구": ["refund_claim_deadline"], "제45조의2": ["refund_claim_deadline"],

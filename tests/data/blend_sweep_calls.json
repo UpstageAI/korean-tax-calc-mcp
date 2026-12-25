@@ -154,6 +154,7 @@
  "personal_loss_carryback_refund": {"year": 2025, "loss": 30000000, "prior_base": 80000000, "prior_decided_tax": 12000000, "prior_all_business": true},
  "refund_claim_benefit": {"tax": "소득세", "refund_amount": 3650000, "due_date": "2024-05-31", "claim_date": "2026-06-01", "end_date": "2026-07-31", "payments": [{"paid_on": "2024-05-31", "amount": 5000000}]},
  "tax_accrual_date": {"tax": "부가가치세 예정신고", "base_date": "2026-03-31"},
+ "vat_period_due": {"on": "2026-05-20", "business": "일반"},
  "vehicle_tax_prepaid_refund": {"year": 2026, "period_start": "2026-01-01", "period_end": "2026-12-31", "owned_start": "2026-01-01", "owned_end": "2026-06-30", "period_tax": 365000, "paid_tax": 365000, "truncate_unit": 10, "confirmed_basis": "예시에서 확정한 귀속기간과 본세 기준", "paid_on": "2026-01-31", "event_date": "2026-07-01", "end_date": "2026-07-31"},
  "vehicle_tax_proration": {"year": 2026, "period_start": "2026-01-01", "period_end": "2026-12-31", "owned_start": "2026-12-30", "owned_end": "2026-12-31", "period_tax": 100000, "paid_tax": 0, "truncate_unit": 10, "confirmed_basis": "예시에서 확정한 귀속기간과 본세 기준"}
 }

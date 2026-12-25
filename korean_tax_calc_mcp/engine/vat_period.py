@@ -1,0 +1,102 @@
+"""부가가치세 과세기간과 신고·납부 기한 — 어느 날의 거래가 어느 신고에 들어가고 그 신고의 기한과 납세의무 성립일이 언제인지.
+
+근거: 부가가치세법 제5조(과세기간 — 신규 ②, 폐업 ③), 제48조(예정신고·예정고지), 제49조(확정신고), 제66조(간이과세자 예정부과),
+제67조(간이과세자 신고), 국세기본법 제5조제1항(기한 특례), 제21조(성립). 과세유형 전환·간이과세 포기(제5조④⑤)는 계산하지 않는다.
+"""
+import calendar
+from datetime import date, timedelta
+
+from . import calc_deadline as DL
+from . import tax_accrual as ACC
+from .inputs import need
+
+BUSINESS = ("일반", "간이")
+
+
+def _span(a: date, b: date) -> str:
+    return f"{a.isoformat()}~{b.isoformat()}"
+
+
+def _due(raw: date, 이름: str, 판단: list, 확인: list) -> dict:
+    day, note, outside = DL.due_with_notes(raw, 이름)
+    if note:
+        판단.append({"항목": 이름, "결론": note, "근거": "국세기본법 제5조제1항"})
+    if outside and outside not in 확인:
+        확인.append(outside)
+    return {"기한": day.isoformat(), "기한(이월 전)": raw.isoformat()}
+
+
+def _next_month_25(d: date) -> date:
+    return date(d.year + (d.month == 12), d.month % 12 + 1, 25)
+
+
+def vat_period(on: date, business: str = "일반", opened_on: date | None = None, closed_on: date | None = None) -> dict:
+    """on(공급일 등)이 속하는 과세기간, 예정·확정 신고 기간과 기한, 납세의무 성립일."""
+    need(business in BUSINESS, f"business는 {' | '.join(BUSINESS)}")
+    need(date(2016, 1, 1) <= on <= date(2027, 12, 31), f"on={on.isoformat()} — 2016-01-01~2027-12-31만 지원")
+    need(opened_on is None or opened_on <= on, f"opened_on={opened_on} — 사업 개시일이 on({on.isoformat()})보다 늦음")
+    need(closed_on is None or on <= closed_on, f"closed_on={closed_on} — 폐업일이 on({on.isoformat()})보다 앞섬")
+    y = on.year
+    판단, 주의, 확인 = [], [], []
+    if business == "일반":
+        기 = 1 if on.month <= 6 else 2
+        ps, pe = (date(y, 1, 1), date(y, 6, 30)) if 기 == 1 else (date(y, 7, 1), date(y, 12, 31))
+        mid = date(y, 3, 31) if 기 == 1 else date(y, 9, 30)          # 예정신고기간의 끝(제48조①)
+        이름, 예정이름, 예정근거 = f"{y}년 제{기}기", "예정신고기간", "부가가치세법 제48조제1항"
+    else:
+        ps, pe, mid = date(y, 1, 1), date(y, 12, 31), date(y, 6, 30)   # 예정부과기간(제66조①)
+        이름, 예정이름, 예정근거 = f"{y}년(간이과세자)", "예정부과기간", "부가가치세법 제66조제1항"
+    start, end = ps, pe
+    if opened_on is not None and opened_on > ps:
+        start = opened_on
+        판단.append({"항목": "최초 과세기간", "결론": f"신규 사업자 — 사업 개시일 {DL.fmt(opened_on)}부터 그 날이 속하는 과세기간의 종료일 {DL.fmt(pe)}까지"
+                     "(사업 개시일 전에 사업자등록을 신청했으면 그 신청일을 opened_on으로)", "근거": "부가가치세법 제5조제2항"})
+    closing = closed_on is not None and closed_on <= pe
+    if closing:
+        end = closed_on
+        판단.append({"항목": "폐업 과세기간", "결론": f"폐업일이 속하는 과세기간의 개시일부터 폐업일 {DL.fmt(closed_on)}까지", "근거": "부가가치세법 제5조제3항"})
+    out = {"사업자": business, "과세기간": {"이름": 이름, "기간": _span(start, end)}}
+
+    # 예정신고기간(일반)·예정부과기간(간이) — 과세기간이 그 기간이 끝난 뒤까지 이어질 때만 따로 있다
+    예정 = None
+    if start > mid:
+        판단.append({"항목": 예정이름, "결론": f"사업 개시일이 {예정이름}({_span(ps, mid)}) 뒤 — 이 과세기간에는 {예정이름}이 없음", "근거": 예정근거})
+    elif end <= mid:
+        판단.append({"항목": 예정이름, "결론": f"폐업일이 {예정이름}({_span(ps, mid)}) 안 — 과세기간이 폐업일에 끝나므로 그 기간분을 모두 폐업 확정신고에 넣음",
+                     "근거": "부가가치세법 제5조제3항·" + ("제49조제1항 단서" if business == "일반" else "제67조제1항")})
+    else:
+        예정 = {"기간": _span(start, mid)} | _due(mid + timedelta(days=25), "예정신고기한" if business == "일반" else "예정부과기한", 판단, 확인)
+        예정["납세의무 성립일"] = ACC.accrual("부가가치세 예정신고", mid)["성립일"]
+        예정["근거"] = 예정근거 + ", 국세기본법 제21조제3항제3호"
+        out[예정이름] = 예정
+        if start > ps:
+            판단.append({"항목": 예정이름, "결론": f"신규 사업자의 최초 {예정이름}은 사업 개시일부터 — {_span(start, mid)}",
+                         "근거": "부가가치세법 제48조제1항 단서" if business == "일반" else "부가가치세법 제5조제2항·제66조제1항"})
+
+    확정raw = _next_month_25(end) if closing else pe + timedelta(days=25)
+    확정 = {"대상 기간": _span(mid + timedelta(days=1), end) if (예정 and business == "일반") else _span(start, end)} | _due(확정raw, "확정신고기한", 판단, 확인)
+    확정["납세의무 성립일"] = ACC.accrual("부가가치세", end)["성립일"]
+    확정["근거"] = (("부가가치세법 제49조제1항" + (" 단서(폐업일이 속한 달의 다음 달 25일)" if closing else "(과세기간이 끝난 후 25일)")) if business == "일반"
+                  else ("부가가치세법 제67조제1항" + ("(폐업일이 속한 달의 다음 달 25일)" if closing else "(과세기간의 다음 해 1월 25일)"))) + ", 국세기본법 제21조제2항제4호"
+    out["확정신고"] = 확정
+
+    # on이 어느 신고에 들어가는지
+    if business == "일반":
+        if 예정 and on <= mid:
+            out["이 날의 거래"] = f"{DL.fmt(on)} — 예정신고기간분(예정신고 대상이면 {예정['기한']}까지 신고, 예정고지 대상이면 확정신고 때 과세기간 전체를 신고)"
+            판단.append({"항목": "예정신고와 예정고지", "결론": "법인사업자는 예정신고. 개인사업자와 대통령령으로 정하는 법인사업자는 세무서장이 직전 과세기간 납부세액의 50%를 "
+                         f"예정신고기간이 끝난 후 25일까지 징수(예정고지)하고 신고는 확정신고 때 한 번 — 징수할 금액이 50만원 미만이면 고지하지 않음. "
+                         "휴업·사업 부진 등 사유가 있으면 예정신고를 할 수 있음", "근거": "부가가치세법 제48조제1항·제3항·제4항"})
+        else:
+            out["이 날의 거래"] = f"{DL.fmt(on)} — 확정신고 대상 기간분({확정['기한']}까지 신고)"
+    else:
+        out["이 날의 거래"] = f"{DL.fmt(on)} — {이름} 과세기간분({확정['기한']}까지 신고)"
+        if 예정:
+            판단.append({"항목": "예정부과", "결론": f"세무서장이 직전 과세기간 납부세액의 50%를 예정부과기간({예정['기간']})분으로 결정해 {예정['기한']}까지 징수 — 징수할 금액이 50만원 미만이면 하지 않음. "
+                         "예정부과기간에 세금계산서를 발급한 간이과세자는 그 기한까지 신고해야 함", "근거": "부가가치세법 제66조제1항·제3항"})
+    주의.append("일반과세자와 간이과세자 사이의 유형 전환, 간이과세 포기가 있는 해는 과세기간이 달라짐(부가가치세법 제5조제4항·제5항) — 이 도구는 계산하지 않음")
+    if closing:
+        주의.append("폐업일의 기준은 부가가치세법 시행령 제7조(사업장별로 사업을 실질적으로 폐업하는 날 등) — 판정은 조문 MCP(korean-tax-mcp)에서 확인하고 그 날을 closed_on으로 넣음")
+    주의.append("조기환급 신고(제59조제2항)와 대리납부·수입재화의 기한은 따로임")
+    return {"결과": out, "판단": 판단, "주의": 주의 + 확인,
+            "근거": "부가가치세법 제5조·제48조·제49조" + ("" if business == "일반" else "·제66조·제67조") + ", 국세기본법 제5조제1항·제21조"}
