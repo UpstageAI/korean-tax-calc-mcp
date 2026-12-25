@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
+from .. import kst
 from .periods import same_day_months_later as _add_months
 
 Fetcher = Callable[[str, str, str], list[tuple[str, int]]]   # (ticker, start YYYYMMDD, end YYYYMMDD) -> [(YYYY-MM-DD, close)]
@@ -99,7 +100,7 @@ def stock_price(ticker: str, day: str, mode: str = "close", fetch: Fetcher | Non
                   {"항목": "평가기간", "결론": f"{r['기간']} — 평가기준일을 넣어 앞뒤로 2개월씩 셈" + ("" if r["기간_기준일"] == day else f". {day}은 매매가 없는 날이라 직전 거래일 {r['기간_기준일']}을 기준으로 셈"),
                    "근거": "상속세 및 증여세법 제63조①1호가목, 서면인터넷방문상담4팀-1646(2004.10.18.)·서일46014-10598(2002.5.6.)"},
                   {"항목": "확인 필요", "결론": "기간 중 증자·합병 등으로 주가가 바뀐 사유가 있으면 평균 기간을 조정(영 제52조의2) — 이 도구는 조정하지 않음. 평가기준일 전후 2개월 안의 거래정지·관리종목 기간도 그대로 포함됨", "근거": "상속세 및 증여세법 시행령 제52조의2"}]
-            if r["기간"][-10:] >= date.today().isoformat():
+            if r["기간"][-10:] >= kst.today().isoformat():
                 판단.append({"항목": "확인 필요", "결론": f"평가기간이 아직 끝나지 않음 — {r['끝거래일']}까지의 종가만 들어간 중간값. 기간이 끝난 뒤 다시 조회", "근거": "상속세 및 증여세법 제63조①1호가목"})
             return {"결과": res, "판단": 판단, "근거": "상속세 및 증여세법 제63조①1호가목, 시행령 제52조의2", "출처": "KRX 정보데이터시스템(pykrx) — 외부로 나간 정보: 종목코드·날짜"}
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"mode='{mode}' — close(그날 종가) | avg_2m(전후 2개월 평균)"]}

@@ -23,6 +23,7 @@
 import csv
 from datetime import date
 from fractions import Fraction
+from .. import kst
 
 from .calc_tp import _quantile, quartile_sensitivity, QM_ALL, norm_qm, median_of, method_info
 
@@ -621,7 +622,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
         문제.append("op_source — 'reported'(보고 영업이익) 또는 'recalc'(매출−매출원가−판관비)")
     if not isinstance(analysis_years, list) or not analysis_years or not all(isinstance(y, int) for y in analysis_years):
         문제.append("analysis_years — 비교대상 분석 연도 목록(예: [2022, 2023, 2024])")
-    y_max = max(LAW_CHECKED_YEAR, date.today().year)      # 상한은 오늘이 속한 해 — 아직 오지 않은 해는 공시 자료가 없음
+    y_max = max(LAW_CHECKED_YEAR, kst.today().year)      # 상한은 오늘이 속한 해 — 아직 오지 않은 해는 공시 자료가 없음
     if not isinstance(tested_year, int) or isinstance(tested_year, bool) or tested_year < 2016:
         문제.append("tested_year — 검토 대상 사업연도(2016 이후의 정수)")
     elif tested_year > y_max:

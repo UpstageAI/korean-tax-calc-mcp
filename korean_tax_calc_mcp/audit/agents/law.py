@@ -96,8 +96,8 @@ def _versions(law):
 
 def version(law, as_of=""):
     """기준일(YYYYMMDD, 없으면 오늘)에 시행 중이던 연혁본 → (MST, 시행일자)."""
-    import time
-    day = as_of or time.strftime("%Y%m%d")
+    from ... import kst
+    day = as_of or kst.today().strftime("%Y%m%d")
     vs = [v for v in _versions(law) if v.get("시행일자", "99999999") <= day]
     if not vs:
         return None, None

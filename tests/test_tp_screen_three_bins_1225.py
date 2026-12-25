@@ -259,12 +259,8 @@ def test_sample_sensitivity_and_widening_guide():
 
 def test_tested_year_upper_bound_follows_today(monkeypatch):
     import datetime
-
-    class D(datetime.date):
-        @classmethod
-        def today(cls):
-            return cls(2028, 3, 2)
-    monkeypatch.setattr(T, "date", D)
+    from korean_tax_calc_mcp import kst
+    monkeypatch.setattr(kst, "today", lambda: datetime.date(2028, 3, 2))
     r = run(GOOD, tested_year=2028)
     assert "error" not in r and any(w.startswith("2028 사업연도 — 근거 조문은 2026년 시행본까지") for w in r["경고"])
     assert "자료 없음" in " ".join(run(GOOD, tested_year=2029)["문제"]) and "error" in run(GOOD, tested_year=2015)
@@ -309,12 +305,8 @@ def test_year_after_next_tool_limit_is_not_passed_on(monkeypatch):
     import datetime
     from korean_tax_calc_mcp.engine import calc_tp
 
-    class D(datetime.date):
-        @classmethod
-        def today(cls):
-            return cls(calc_tp.YEAR_MAX + 1, 3, 1)
-
-    monkeypatch.setattr(T, "date", D)
+    from korean_tax_calc_mcp import kst
+    monkeypatch.setattr(kst, "today", lambda: datetime.date(calc_tp.YEAR_MAX + 1, 3, 1))
     y = calc_tp.YEAR_MAX + 1
     yrs = [y - 2, y - 1, y]
     rows = [dict(x, year=x["year"] + (y - YEARS[-1])) for x in GOOD]

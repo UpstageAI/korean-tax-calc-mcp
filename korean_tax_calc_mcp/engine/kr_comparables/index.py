@@ -9,6 +9,7 @@
 import datetime as _dt
 import json
 import os
+from ... import kst
 
 from .dart import DartStop, cache_dir
 
@@ -20,7 +21,7 @@ MAX_PAGES_PER_DAY = 300
 class CorpIndex:
     def __init__(self, path=None):
         self.path = path or os.path.join(cache_dir(), f"corp_index_v{VERSION}.json")
-        self.data = {"version": VERSION, "created": _dt.date.today().isoformat(), "updated": None, "corps": {}, "days": {}}
+        self.data = {"version": VERSION, "created": kst.today().isoformat(), "updated": None, "corps": {}, "days": {}}
         if os.path.exists(self.path):
             try:
                 d = json.load(open(self.path, encoding="utf-8"))
@@ -37,13 +38,13 @@ class CorpIndex:
 
     def put(self, code, info):
         self.data["corps"][code] = {"n": info.get("corp_name", ""), "i": info.get("induty_code", ""), "a": info.get("acc_mt", ""),
-                                    "c": info.get("corp_cls", ""), "d": _dt.date.today().isoformat()}
+                                    "c": info.get("corp_cls", ""), "d": kst.today().isoformat()}
         self._dirty += 1
         if self._dirty >= 50:
             self.save()
 
     def save(self):
-        self.data["updated"] = _dt.datetime.now().isoformat(timespec="seconds")
+        self.data["updated"] = kst.now().replace(tzinfo=None).isoformat(timespec="seconds")
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, ensure_ascii=False)
@@ -81,7 +82,7 @@ class CorpIndex:
                 break
         else:
             raise DartStop("비상장 감사보고서 목록의 하루 조회 쪽수 상한에 닿았습니다.")
-        today = _dt.date.today().strftime("%Y%m%d")
+        today = kst.today().strftime("%Y%m%d")
         for day, codes in buckets.items():
             if day < today:
                 self.data["days"][day] = list(codes)
@@ -94,11 +95,11 @@ class CorpIndex:
         if finish < start or (finish - start).days >= max_days:
             raise ValueError(f"unlisted_window는 시작 ≤ 끝, {max_days}일 이내")
         if as_of is not None:
-            finish = min(finish, as_of, _dt.date.today())
+            finish = min(finish, as_of, kst.today())
         days = [(start + _dt.timedelta(days=i)).strftime("%Y%m%d") for i in range((finish - start).days + 1)]
         found = {}
         self.cut = None
-        today = _dt.date.today().strftime("%Y%m%d")
+        today = kst.today().strftime("%Y%m%d")
         batch_size = 31 if as_of is not None else 1
         pos = 0
         try:

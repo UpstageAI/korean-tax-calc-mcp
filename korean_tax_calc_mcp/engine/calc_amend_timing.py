@@ -9,6 +9,7 @@
 """
 
 from datetime import date, timedelta
+from .. import kst
 
 from . import calc as K
 from . import calc_cit as C
@@ -81,7 +82,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
     if note and payment_due is not None:
         shifted.append(note)
 
-    base_day = as_of or date.today()
+    base_day = as_of or kst.today()
     if dates:
         days = sorted(set(dates))
         default_dates = False
