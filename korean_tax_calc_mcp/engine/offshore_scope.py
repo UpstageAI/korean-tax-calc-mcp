@@ -50,7 +50,7 @@ def penalty_offshore(kind, traded_on, due):
                     "근거": "국세기본법 제47조의2제1항제1호·제47조의3제1항제1호가목, 법률 제16841호 부칙 제7조"}
     old = (traded_on is not None) or (due is not None and due < PENALTY_ALL_OFFSHORE_FROM)
     if old and kind == "국외자산·용역":
-        when = f"거래일 {traded_on.isoformat()}" if traded_on is not None else f"법정신고기한 {due.isoformat()}(그 과세기간의 거래는 2019.12.31. 이전)"
+        when = f"거래일 {traded_on.isoformat()}" if traded_on is not None else f"법정신고기한 {due.isoformat()}(기한이 2020.1.1. 전이라 신고 대상 거래도 그 전으로 봄)"
         return 40, {"항목": "역외거래 가산세율", "결론": f"{when} — 2019.12.31.까지 거래분은 국제거래에서 발생한 부정행위만 100분의 60이라, "
                     f"{DOMESTIC}에서 생긴 부정행위는 일반 부정행위 100분의 40",
                     "근거": PENALTY_BASIS_OLD}

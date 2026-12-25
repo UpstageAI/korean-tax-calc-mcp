@@ -35,7 +35,7 @@ def test_order_and_scope():
     r = ex(**BASE, hybrid_untaxed=200_000_000)
     assert [s["순서"] for s in r["결과"]["적용 순서"]] == [1, 2, 3] and "제25조" in r["결과"]["적용 순서"][1]["규정"] and "제26조제2항" in dumps(r["판단"])
     assert "조문 MCP" in dumps(r["주의"])
-    assert "error" in ex(**(BASE | {"year": 2021}))
+    assert "error" in ex(**(BASE | {"year": 2018}))
     # 제22조에는 지급보증으로 제3자에게서 빌린 금액의 이자도 들어가므로(제22조②3호) 국외특수관계인 지급이자보다 클 수 있다 — 막지 않는다
     r = ex(**BASE, thin_cap_disallowed=6_000_000_000)
     assert (r["결과"]["적용 규정"], r["결과"]["손금불산입액"]) == ("제22조", 6_000_000_000) and "제22조제2항제3호" in dumps(r["주의"])
@@ -46,5 +46,5 @@ def test_year_notes_1225b():
     a = dict(interest_paid=100, interest_received=0, income=100, depreciation=0)
     note = "2027년분은 개정 여부를 조문 MCP에서 확인"
     assert note in dumps(ex(year=2027, **a)["주의"]) and note not in dumps(ex(year=2026, **a)["주의"])
-    assert "그 사업연도 시행본" in dumps(ex(year=2024, **a)["주의"]) and "그 사업연도 시행본" not in dumps(ex(year=2025, **a)["주의"])
+    assert "2025.2.28. 개정 전" in dumps(ex(year=2024, **a)["주의"]) and "2025.2.28. 개정 전" not in dumps(ex(year=2025, **a)["주의"])
     assert "시행령 제60조의2" in dumps(ex(year=2026, **a)["주의"])
