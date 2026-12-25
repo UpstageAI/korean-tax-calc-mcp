@@ -63,7 +63,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
         판단.append({"항목": 예정이름, "결론": f"사업 개시일이 {예정이름}({_span(ps, mid)}) 뒤 — 이 과세기간에는 {예정이름}이 없음", "근거": 예정근거})
     elif end <= mid:
         판단.append({"항목": 예정이름, "결론": f"폐업일이 {예정이름}({_span(ps, mid)}) 안 — 과세기간이 폐업일에 끝나므로 그 기간분을 모두 폐업 확정신고에 넣음",
-                     "근거": "부가가치세법 제5조제3항·" + ("제49조제1항 단서" if business == "일반" else "제67조제1항")})
+                     "근거": "부가가치세법 제5조제3항·" + ("제49조제1항(폐업하는 경우 폐업일이 속한 달의 다음 달 25일)" if business == "일반" else "제67조제1항")})
     else:
         예정 = {"기간": _span(start, mid)} | _due(mid + timedelta(days=25), "예정신고기한" if business == "일반" else "예정부과기한", 판단, 확인)
         예정["납세의무 성립일"] = ACC.accrual("부가가치세 예정신고", mid)["성립일"]
@@ -82,7 +82,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
         확정 = {"대상 기간": _span(start, end)}
     확정 |= _due(확정raw, "확정신고기한", 판단, 확인)
     확정["납세의무 성립일"] = ACC.accrual("부가가치세", end)["성립일"]
-    확정["근거"] = (("부가가치세법 제49조제1항" + (" 단서(폐업일이 속한 달의 다음 달 25일)" if closing else "(과세기간이 끝난 후 25일)")) if business == "일반"
+    확정["근거"] = (("부가가치세법 제49조제1항" + ("(폐업하는 경우 폐업일이 속한 달의 다음 달 25일)" if closing else "(과세기간이 끝난 후 25일)")) if business == "일반"
                   else ("부가가치세법 제67조제1항" + ("(폐업일이 속한 달의 다음 달 25일)" if closing else "(과세기간의 다음 해 1월 25일)"))) + ", 국세기본법 제21조제2항제4호"
     out["확정신고"] = 확정
 
