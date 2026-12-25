@@ -19,6 +19,7 @@ def overseas_reporting_obligations(
     explanation_notice: Annotated[CalendarDate | None, Field(description="출처 소명 요구(통지)를 받은 날(선택) — explanation_for와 함께")] = None,
     explanation_for: Annotated[Literal["해외금융계좌", "취득자금"] | None, Field(description="무엇의 출처 소명인지: 해외금융계좌(신고의무 위반금액) / 취득자금(해외직접투자·해외부동산·해외신탁)")] = None,
     unexplained_amount: Annotated[Won, Field(description="소명하지 않거나 거짓으로 소명한 금액(원, 선택) — 20% 과태료 계산")] = 0,
+    requested_amount: Annotated[Won, Field(description="소명을 요구받은 금액(원, 선택, 취득자금만) — 80% 이상 소명하면 전액 소명으로 보는 기준 계산")] = 0,
     request_date: Annotated[CalendarDate | None, Field(description="자료 제출·보완 요구를 받은 날(선택) — 60일 기한 계산")] = None,
     tax_due_date: Annotated[CalendarDate | None, Field(description="관련 세금의 법정신고기한(선택) — 넣으면 역외거래 부과제척기간 만료일을 함께 냄")] = None,
     tax_case: Annotated[Literal["일반", "무신고", "부정행위"], Field(description="제척기간용(tax_due_date와 함께): 일반(과소신고) / 무신고 / 부정행위")] = "일반",
@@ -32,9 +33,8 @@ def overseas_reporting_obligations(
     try:
         if tax_due_date is None and tax_case != "일반":
             raise ValueError("tax_case는 tax_due_date(관련 세금의 법정신고기한)를 넣을 때만")
-        only_limitation = tax_due_date is not None and not (filings or explanation_notice or request_date)
-        r = ({"결과": {}, "주의": ["신고·제출 기한은 filings를 넣으면 계산"], "근거": "국세기본법 제26조의2"} if only_limitation
-             else _o.overseas_reporting_obligations(fiscal_end, filings, trust_value, explanation_notice, explanation_for, unexplained_amount, request_date))
+        r = _o.overseas_reporting_obligations(fiscal_end, filings, trust_value, explanation_notice, explanation_for, unexplained_amount, request_date,
+                                              requested_amount, allow_empty=tax_due_date is not None)
         if tax_due_date is not None:
             from ..tools_procedure import assessment_limitation_impl
             lim = assessment_limitation_impl(tax_due_date.isoformat(), tax_case, True, False, False, None)

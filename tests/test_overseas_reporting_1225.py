@@ -9,17 +9,24 @@ def row(r, name): return next(x for x in r["결과"]["신고·제출 기한"] if
 def test_filing_due_dates():
     # 제53조①: 다음 연도 6.1.~6.30. — 2026년분 2027.6.30.(수), 2023년분 2024.6.30.(일) → 7.1.(월)
     a = row(ov(fiscal_end="2026-12-31", filings=["해외금융계좌 신고"]), "해외금융계좌 신고")
-    assert (a["기간"], a["기한"]) == ("2027-06-01~2027-06-30", "2027-06-30") and "20% 이하" in a["기한까지 내지 않거나 거짓으로 낸 경우"]
+    assert (a["기간"], a["기한"]) == ("2027-06-01~2027-06-30", "2027-06-30") and "20% 이하" in a["과태료"]
     a = row(ov(fiscal_end="2023-12-31", filings=["해외금융계좌 신고"]), "해외금융계좌 신고")
     assert (a["기한(이월 전)"], a["기한"]) == ("2024-06-30", "2024-07-01")
     # 제58조: 종료일이 속하는 달의 말일부터 6개월 — 12월 결산 2027.6.30., 3월 결산(2026.3.31.) → 9.30.(수), 2월 결산(2026.2.28.) → 8.31.(월)
     r = ov(fiscal_end="2026-12-31", filings=["해외직접투자명세등", "해외부동산등명세", "해외신탁명세"], trust_value=2_000_000_000)
     assert [x["기한"] for x in r["결과"]["신고·제출 기한"]] == ["2027-06-30"] * 3
-    assert "5천만원 이하" in row(r, "해외직접투자명세등")["기한까지 내지 않거나 거짓으로 낸 경우"]
-    assert "200,000,000원, 상한 100,000,000원" in row(r, "해외신탁명세")["기한까지 내지 않거나 거짓으로 낸 경우"]  # 제91조④ 10%·1억원 한도
+    assert "5천만원 이하" in row(r, "해외직접투자명세등")["과태료"]
+    assert "1억원) = 100,000,000원" in row(r, "해외신탁명세")["과태료"]  # 제91조④ 10%·1억원 한도
     assert row(ov(fiscal_end="2026-03-31", filings=["해외직접투자명세등"]), "해외직접투자명세등")["기한"] == "2026-09-30"
     assert row(ov(fiscal_end="2026-02-28", filings=["해외부동산등명세"]), "해외부동산등명세")["기한"] == "2026-08-31"
-    assert "50,000,000원, 상한 50,000,000원" in dumps(ov(fiscal_end="2026-12-31", filings=["해외신탁명세"], trust_value=500_000_000))
+    assert "1억원) = 50,000,000원" in dumps(ov(fiscal_end="2026-12-31", filings=["해외신탁명세"], trust_value=500_000_000))
+    assert "1억원) = 100,000,000원" in dumps(ov(fiscal_end="2026-12-31", filings=["해외신탁명세"], trust_value=1_000_000_000))  # 10%가 1억원과 같아지는 경계
+    # 월 중간 결산일도 그 달 말일부터: 2026-06-15 → 12.31.(목), 윤년 2024-02-29 → 8.31.(토) → 9.2.(월)
+    assert row(ov(fiscal_end="2026-06-15", filings=["해외직접투자명세등"]), "해외직접투자명세등")["기한"] == "2026-12-31"
+    a = row(ov(fiscal_end="2024-02-29", filings=["해외직접투자명세등"]), "해외직접투자명세등")
+    assert (a["기한(이월 전)"], a["기한"]) == ("2024-08-31", "2024-09-02")
+    assert "신고하지 않거나 과소 신고" in row(ov(fiscal_end="2026-12-31", filings=["해외금융계좌 신고"]), "해외금융계좌 신고")["과태료"]  # 제90조① 문구
+    assert "역년 기준" in dumps(ov(fiscal_end="2026-03-31", filings=["해외금융계좌 신고"])["주의"])
 
 
 def test_explanation_request_and_limitation():
@@ -27,8 +34,12 @@ def test_explanation_request_and_limitation():
     q = ov(fiscal_end="2026-12-31", explanation_notice="2026-03-10", explanation_for="해외금융계좌", unexplained_amount=300_000_000)["결과"]["출처 소명"]
     assert q["기한"] == "2026-06-08" and "제56조" in q["근거"] and "60,000,000원" in q["소명하지 않거나 거짓으로 소명한 경우"] and "기준" not in q
     q = ov(fiscal_end="2026-12-31", explanation_notice="2026-03-10", explanation_for="취득자금")["결과"]["출처 소명"]
-    assert q["기한"] == "2026-06-08" and "제59조" in q["근거"] and "80%" in q["기준"]
-    # 90일째가 토요일이면 다음 월요일: 2026-02-13 + 90일 = 5.14.(목) 그대로, 2026-02-22 + 90일 = 5.23.(토) → 5.26.(화, 5.25. 대체공휴일)
+    assert q["기한"] == "2026-06-08" and "제59조" in q["근거"] and "80%" in q["기준"] and "과세당국이 승인하면" in q["계산"]
+    # 제59조②: 요구받은 금액의 80% 이상을 소명하면 전액 소명 — 10억 요구에 2억 미소명(정확히 80%)은 0원, 2억 1원 미소명은 20%
+    f = lambda u: ov(fiscal_end="2026-12-31", explanation_notice="2026-03-10", explanation_for="취득자금", requested_amount=1_000_000_000, unexplained_amount=u)["결과"]["출처 소명"]["소명하지 않거나 거짓으로 소명한 경우"]
+    assert f(200_000_000).endswith("→ 0원") and "200,000,001원 × 20% = 40,000,000원" in f(200_000_001)
+    assert "requested_amount를 넣으면" in ov(fiscal_end="2026-12-31", explanation_notice="2026-03-10", explanation_for="취득자금", unexplained_amount=1)["결과"]["출처 소명"]["소명하지 않거나 거짓으로 소명한 경우"]
+    # 90일째가 토요일이면 다음 평일: 2026-02-22 + 90일 = 5.23.(토) → 5.26.(화, 5.25. 대체공휴일)
     q = ov(fiscal_end="2026-12-31", explanation_notice="2026-02-22", explanation_for="취득자금")["결과"]["출처 소명"]
     assert (q["기한(이월 전)"], q["기한"]) == ("2026-05-23", "2026-05-26")
     # 제58조⑥: 자료 제출·보완 요구를 받은 날부터 60일 — 2026-03-10 → 5.9.(토) → 5.11.(월)
@@ -47,6 +58,9 @@ def test_no_eligibility_judgment_and_inputs():
     assert "year" not in ov(fiscal_end="2027-12-31", filings=["해외신탁명세"])["결과"]["조문 MCP에서 확인"]["인자"]
     for bad in ({"fiscal_end": "2021-12-31", "filings": ["해외신탁명세"]}, {"fiscal_end": "2026-12-31"}, {"fiscal_end": "2026-12-31", "tax_case": "무신고"},
                 {"fiscal_end": "2026-12-31", "explanation_notice": "2026-03-10"}, {"fiscal_end": "2026-12-31", "filings": ["해외금융계좌 신고"], "trust_value": 1},
-                {"fiscal_end": "2026-12-31", "filings": ["해외금융계좌 신고"], "unexplained_amount": 1}):
+                {"fiscal_end": "2026-12-31", "filings": ["해외금융계좌 신고"], "unexplained_amount": 1},
+                {"fiscal_end": "2021-12-31", "tax_due_date": "2022-05-31"}, {"fiscal_end": "2026-12-31", "tax_due_date": "2022-05-31", "trust_value": 1},
+                {"fiscal_end": "2026-12-31", "explanation_notice": "2026-03-10", "explanation_for": "해외금융계좌", "requested_amount": 10},
+                {"fiscal_end": "2026-12-31", "explanation_notice": "2026-03-10", "explanation_for": "취득자금", "requested_amount": 10, "unexplained_amount": 11}):
         assert "error" in ov(**bad), bad
     assert call("find_tool", {"query": "해외부동산 명세서 제출"})["결과"]["후보"][0]["도구"] == "overseas_reporting_obligations"
