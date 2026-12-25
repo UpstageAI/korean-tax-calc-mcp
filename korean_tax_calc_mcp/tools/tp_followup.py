@@ -18,7 +18,7 @@ def tp_adjustment_followup(
     fiscal_year_end: Annotated[CalendarDate | None, Field(description="반환이자용: 거래일이 속하는 사업연도 종료일")] = None,
     return_date: Annotated[CalendarDate | None, Field(description="이전소득금액 반환일 — 반환이자 계산에 쓰고, 반환 확인서 제출기한보다 늦으면 오류")] = None,
     interest_rate: Annotated[float | None, Field(ge=0, lt=1, description="반환이자용: 재정경제부령으로 정하는 이자율(연, 소수) — 조문 MCP에서 시행규칙 확인")] = None,
-    exclusion: Annotated[Literal["", "처분 요청서 제출", "폐업", "부과제척기간 4개월 내 만료", "신고 때 바로 처분 선택"], Field(description="임시유보 처분 적용 배제 사유(시행령 제25조제1항). 없으면 빈 문자열. '부과제척기간 4개월 내 만료'는 assessment_period_end와 함께")] = "",
+    exclusion: Annotated[Literal["", "처분 요청서 제출", "폐업", "부과제척기간 4개월 내 만료", "신고 때 바로 처분 선택"], Field(description="임시유보 처분 적용 배제 사유(시행령 제25조제1항 — 처음부터 임시유보를 하지 않는 경우만. 임시유보 뒤에 생긴 처분 요청서 제출·폐업(제2항)은 다루지 않음). 없으면 빈 문자열. '부과제척기간 4개월 내 만료'는 assessment_period_end와 함께")] = "",
     map_notice_date: Annotated[CalendarDate | None, Field(description="상호합의절차 결과를 통보받은 날 — map_start_date와 함께 넣음. 90일 이내에 개시됐는데 아직 통보 전이면 기한이 정해지지 않아 오류")] = None,
     map_start_date: Annotated[CalendarDate | None, Field(description="상호합의절차 개시일 — 임시유보 처분 통지서를 받은 날부터 90일 이내면 확인서 기한을 결과 통보일부터 셈")] = None,
     assessment_period_end: Annotated[CalendarDate | None, Field(description="부과제척기간 만료일 — exclusion='부과제척기간 4개월 내 만료'일 때 결정·경정한 날부터 4개월 이내인지 확인(만료일 자체는 제척기간 도구·조문 MCP에서 확인)")] = None,

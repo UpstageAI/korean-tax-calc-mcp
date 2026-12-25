@@ -83,3 +83,6 @@ def test_thresholds_written_in_the_decree_1225b():
     closed = dict(BASE, exclusion="폐업", returned=400_000_000)
     assert tp(**closed, return_date="2026-03-10")["결과"]["처분"]["금액"] == 600_000_000 and "제25조제1항" in tp(**closed, return_date="2026-03-11")["error"]
     assert "error" in tp(**dict(BASE, basis="신고", exclusion="처분 요청서 제출", returned=1), return_date="2026-05-01")
+    # 제25조②(임시유보 뒤에 생긴 처분 요청서 제출·폐업 — 다시 처분)는 다루지 않는다고 두 경로 모두에 알림, exclusion의 근거는 제1항만
+    assert "제25조제2항" in dumps(tp(**BASE)["주의"]) and "제25조제2항" in dumps(tp(**closed)["주의"]) and "제25조제2항" in tp(**closed, return_date="2026-03-11")["error"]
+    assert "제25조제1항·제2항" not in dumps(tp(**closed))
