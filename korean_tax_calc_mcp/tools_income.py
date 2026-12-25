@@ -1,4 +1,5 @@
 """근로소득 총급여(earned_income_gross_pay) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
+import re
 from typing import Any
 from datetime import date
 from .engine import calc_income as I
@@ -2104,3 +2105,327 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
                      "기준경비율_소득": 기준경비율_소득, "한도": 한도},
                판단=판단,
                산식=f"수입금액 {수입금액:,} − 주요경비 {주요경비:,} − {수입금액:,}×{적용기준경비율}={기준경비율_소득:,}, 단순경비율 소득×{multiplier}={한도:,} → min = {사업소득금액:,}원")
+
+
+def other_income_aggregate_impl(year, items) -> dict:
+    """server.other_income_aggregate의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _ok, _specs_from_vocab, _validate_items, _기타소득_분리_원천징수   # 순환 import 회피 — 호출 시점에 가져옴
+
+    _v = _validate_items(items, "kind", _specs_from_vocab("other_income_aggregate", "kind"))
+    if _v: return _v
+
+    종합소득_합산_기타소득금액 = 0
+    기납부_원천징수세액 = 0
+    분리과세_기타소득금액 = 0
+    분리과세_원천징수세액 = 0
+    비과세_합계 = 0
+    항목별 = []
+    산식_목록 = []
+    근거_목록 = []
+    뇌물_여부 = False
+    # 제14조③8호가목 열거에서 빠져 선택적 분리과세를 못 하는 종합과세분(2019년 이전: 22호의2·계약금 대체 위약금)
+    선택불가_소득 = 0
+    선택불가_설명 = []
+    기타_주의: list[str] = []
+
+    # 금액 칸에 bool이 오면 오류 (True가 1원으로 계산되던 문제 방지)
+    _금액필드 = ["amount", "deposit_substituted", "forfeited", "actual_cost", "actual_expense",
+               "unit_bet", "ticket_total", "per_bet_refund", "stake", "employment_exempt_used"]
+    for it in items:
+        for f in _금액필드:
+            v = it.get(f)
+            if isinstance(v, bool):
+                return {"error": f"입력 확인 필요 — 계산하지 않음",
+                        "문제": [f"항목 '{it.get('kind', '')}': {f}에 bool이 입력됨 — 숫자여야 함"]}
+
+    for it in items:
+        k = it.get("kind", "")
+        amount = int(it.get("amount", 0))
+        rule = vocab.rule(k, year)
+        basis = vocab.basis(k, year)
+
+        if k in ("뇌물", "배임수재", "알선수재"):
+            forfeited = int(it.get("forfeited", 0)) if k == "뇌물" else 0
+            if k == "뇌물" and forfeited > amount:
+                return {"error": f"뇌물 몰수·추징 확정액 {forfeited:,}원이 받은 금액 {amount:,}원을 초과 — 입력 확인 필요"}
+            소득 = amount - forfeited
+            원천징수세액 = 0
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": 0,
+                           "소득금액": 소득, "과세구분": "종합", "원천징수세액": 원천징수세액, "근거": basis})
+            종합소득_합산_기타소득금액 += 소득
+            if k == "뇌물":
+                산식_목록.append(f"{k}: {amount:,}원 − 몰수·추징 {forfeited:,}원 = 소득 {소득:,}원 (제127조①6호다목 원천징수 제외)")
+            else:
+                산식_목록.append(f"{k}: {amount:,}원 = 소득 {소득:,}원 (제127조①6호다목 원천징수 제외, 무조건 종합과세)")
+            근거_목록.extend(basis)
+
+        elif k == "위약금·배상금":
+            deposit_substituted = int(it.get("deposit_substituted", 0))
+            if deposit_substituted > amount:
+                return {"error": f"계약금 대체 위약금 {deposit_substituted:,}원이 위약금 총액 {amount:,}원을 초과 — 입력 확인 필요"}
+            소득 = amount
+            원천징수세액 = int((amount - deposit_substituted) * rule["원천징수세율"])
+            # 과세최저한(소득세법 제84조3호): 건별 기타소득금액이 5만원 이하이면 과세하지 않음
+            과세최저한 = rule.get("과세최저한", 50000)
+            if 소득 <= 과세최저한:
+                소득 = 0
+                원천징수세액 = 0
+                과세구분표시 = "과세최저한"
+            else:
+                과세구분표시 = "종합"
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": 0,
+                           "소득금액": 소득, "과세구분": 과세구분표시, "원천징수세액": 원천징수세액, "근거": basis})
+            종합소득_합산_기타소득금액 += 소득
+            기납부_원천징수세액 += 원천징수세액
+            if year < 2020 and 소득 > 0 and deposit_substituted > 0:
+                # 2019 시행본까지 제14조③8호가목은 "제127조에 따라 원천징수된 소득"만 — 계약금 대체분(제127조①6호나목 원천징수 제외)은 빠짐
+                선택불가_소득 += min(deposit_substituted, 소득)
+                선택불가_설명.append(f"계약금 대체 위약금 {min(deposit_substituted, 소득):,}원(원천징수되지 않은 소득, 2020.1.1. 개정 전 제14조③8호가목)")
+            산식_목록.append(f"{k}: 총액 {amount:,}원(계약금 대체 {deposit_substituted:,}원 포함), 원천징수 ({amount:,} − {deposit_substituted:,}) × 20% = {원천징수세액:,}원")
+            근거_목록.extend(basis)
+
+        elif k == "연금외수령":
+            소득 = amount
+            원천징수세액 = _trunc_won(amount, rule["원천징수세율"])
+            분리과세_기타소득금액 += 소득
+            분리과세_원천징수세액 += 원천징수세액
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": 0,
+                           "소득금액": 소득, "과세구분": "분리과세", "원천징수세액": 원천징수세액, "근거": basis})
+            산식_목록.append(f"{k}: {amount:,}원 × 15% = {원천징수세액:,}원 (제14조③8호나목 무조건 분리과세, 종합소득 합산액·기납부세액에서 제외)")
+            근거_목록.extend(basis)
+
+        elif k == "직무발명보상금_퇴직후":
+            if rule.get("미지원"):
+                return {"error": "입력 확인 필요 — 계산하지 않음",
+                        "문제": [f"직무발명보상금_퇴직후({year}년): {rule['미지원']} — 이 종류로 계산하지 않음"]}
+            employment_exempt_used = int(it["employment_exempt_used"])
+            비과세한도 = rule["비과세한도"]
+            비과세 = max(0, min(amount, 비과세한도 - employment_exempt_used))
+            # 제12조5호라목 단서(2023.12.31. 개정): 사용자등과 특수관계에 있는 자가 받는 보상금은 비과세 제외 —
+            # 법률 제19933호 부칙 제2조②: 2024.1.1. 이후 소득을 지급받는 경우부터(지급일 기준, paid_date 없으면 귀속연도 = 지급연도로 봄)
+            _특수제외 = rule.get("특수관계자비과세제외", False)
+            if it.get("paid_date"):
+                try:
+                    _pdd = date.fromisoformat(str(it["paid_date"])[:10])
+                except ValueError:
+                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: paid_date={it['paid_date']!r} — 지급일 YYYY-MM-DD"]}
+                _특수제외 = vocab.rule_on(k, int(_pdd.strftime("%Y%m%d"))).get("특수관계자비과세제외", False)
+                if _pdd.year != year:
+                    기타_주의.append(f"{k}: 지급일 {_pdd}이 귀속연도 {year}년과 다름 — 기타소득 수입시기는 지급받은 날(시행령 제50조①)이라 귀속연도를 다시 확인")
+            if _특수제외 and it.get("related_party") is True:
+                비과세 = 0
+                기타_주의.append(f"{k} {amount:,}원: 지급한 사용자등과 특수관계자 — 비과세 없이 전액 과세(소득세법 제12조5호라목 단서, 2024.1.1. 이후 지급분)")
+            elif _특수제외 and it.get("related_party") is None and 비과세 > 0:
+                기타_주의.append(f"{k}: 2024.1.1. 이후 지급분은 사용자등과 특수관계(시행령 제18조제3항)이면 비과세 없음 — "
+                              "related_party를 넣지 않아 특수관계 아님으로 보고 계산(특수관계자면 related_party=true)")
+            소득 = amount - 비과세
+            원천징수세율 = rule.get("원천징수세율", 0.2)
+            원천징수세액 = _trunc_won(소득, 원천징수세율) if 소득 > 0 else 0
+            비과세소득 = 비과세
+            비과세_합계 += 비과세
+            if year < 2020 and 소득 > 0:
+                선택불가_소득 += 소득
+                선택불가_설명.append(f"직무발명보상금_퇴직후 {소득:,}원(제21조①22호의2는 2020.1.1. 개정 전 제14조③8호가목 열거에 없음)")
+            종합소득_합산_기타소득금액 += 소득
+            기납부_원천징수세액 += 원천징수세액
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 비과세, "필요경비": 0,
+                           "소득금액": 소득, "과세구분": "종합", "원천징수세액": 원천징수세액, "근거": basis})
+            산식_목록.append(f"{k}: {amount:,}원 − 비과세 {비과세:,}원(한도 {비과세한도:,}원 − 재직 중 비과세 사용 {employment_exempt_used:,}원) = 소득 {소득:,}원, 원천징수 {소득:,} × {원천징수세율 * 100:.0f}% = {원천징수세액:,}원")
+            근거_목록.extend(basis)
+
+        elif k == "복권당첨금":
+            actual_cost = int(it.get("actual_cost", 0))
+            if actual_cost > amount:
+                return {"error": "입력 확인 필요 — 계산하지 않음",
+                        "문제": [f"복권당첨금: 구입비 {actual_cost:,}원이 당첨금 {amount:,}원을 초과"]}
+            소득 = amount - actual_cost
+            필요경비 = actual_cost
+            과세최저한 = rule.get("과세최저한", 50000)
+            # 제84조: 2023.1.1. 이후 지급분은 당첨금(분할 지급이면 합계) 건별 200만원 이하(2호), 그 전은 기타소득금액 건별 5만원 이하(3호)
+            당첨금기준 = rule.get("과세최저한기준") == "당첨금"
+            if (amount if 당첨금기준 else 소득) <= 과세최저한:
+                최저한설명 = (f"당첨금 {amount:,}원 ≤ {과세최저한:,}원(제84조2호, 2023.1.1. 이후 지급분)" if 당첨금기준
+                          else f"소득금액 {소득:,}원 ≤ {과세최저한:,}원(제84조3호)")
+                소득, 원천징수세액, 과세구분표시 = 0, 0, "과세최저한"
+            else:
+                원천징수세액, 세율설명 = _기타소득_분리_원천징수(소득, rule)
+                과세구분표시 = "분리과세"
+            분리과세_기타소득금액 += 소득
+            분리과세_원천징수세액 += 원천징수세액
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": 필요경비,
+                           "소득금액": 소득, "과세구분": 과세구분표시, "원천징수세액": 원천징수세액, "근거": basis})
+            if 과세구분표시 == "과세최저한":
+                산식_목록.append(f"{k}: {amount:,}원 − 구입비 {actual_cost:,}원 → {최저한설명} 과세최저한으로 과세 제외, 원천징수 0")
+            else:
+                산식_목록.append(f"{k}: {amount:,}원 − 구입비 {actual_cost:,}원 = 소득금액 {소득:,}원, 원천징수 {세율설명} = {원천징수세액:,}원 (제14조③8호라목 무조건 분리과세, 제129조①6호)")
+            근거_목록.extend(basis)
+
+        elif k == "승마투표권환급금":
+            unit_bet = int(it.get("unit_bet", 0))
+            # 적중한 개별투표당 환급금(기본: 이 항목의 환급금), 건별 권면 표시 금액 합계(제84조1호)
+            개별환급금 = int(it.get("per_bet_refund", amount))
+            if unit_bet > amount or 개별환급금 > amount:
+                return {"error": "입력 확인 필요 — 계산하지 않음",
+                        "문제": [f"승마투표권환급금: 단위투표금액 {unit_bet:,}원·개별투표당 환급금 {개별환급금:,}원은 환급금 {amount:,}원을 넘을 수 없음"]}
+            소득 = amount - unit_bet
+            # 2016.6.30.까지 원인 발생분(법률 제13558호 부칙): 제84조1호 = 권면 합계 10만원 이하이고 단위투표금액당 환급금이 단위투표금액의 100배 이하
+            종전84 = False
+            if year == 2016:
+                if not it.get("occurred_on"):
+                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                            "문제": ["승마투표권환급금: 2016년은 과세최저한(제84조1호)이 2016.7.1.에 바뀜 — occurred_on(환급금 지급 원인 발생일 YYYY-MM-DD) 필요"]}
+                종전84 = str(it["occurred_on"]) < "2016-07-01"
+            # 제84조1호 가·나목: 권면 합계 요건을 빼고 먼저 본다
+            if 종전84:
+                가목 = False
+                나목 = unit_bet > 0 and 개별환급금 <= unit_bet * 100
+            else:
+                가목 = 개별환급금 <= 100000
+                나목 = unit_bet > 0 and 개별환급금 <= unit_bet * 100 and 개별환급금 <= 2000000
+            과세최저한_조건 = False
+            if 가목 or 나목:
+                if it.get("ticket_total") in (None, ""):
+                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                            "문제": [f"승마투표권환급금 {amount:,}원: 과세최저한(소득세법 제84조1호)은 건별 권면 표시 금액 합계가 10만원 이하여야 함 — ticket_total(권면 금액 합계) 입력 필요"]}
+                ticket_total = int(it["ticket_total"])
+                과세최저한_조건 = ticket_total <= 100000
+            if 과세최저한_조건:
+                소득, 원천징수세액, 과세구분표시 = 0, 0, "과세최저한"
+            else:
+                원천징수세액, 세율설명 = _기타소득_분리_원천징수(소득, rule)
+                과세구분표시 = "분리과세"
+            분리과세_기타소득금액 += 소득
+            분리과세_원천징수세액 += 원천징수세액
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": unit_bet,
+                           "소득금액": 소득, "과세구분": 과세구분표시, "원천징수세액": 원천징수세액, "근거": basis})
+            if 과세최저한_조건:
+                사유 = ("단위투표금액의 100배 이하(2016.6.30.까지 발생분)" if 종전84 else
+                      "개별투표당 환급금 10만원 이하(가목)" if 가목 else "단위투표금액의 100배 이하이면서 200만원 이하(나목)")
+                산식_목록.append(f"{k}: 권면 합계 {ticket_total:,}원 ≤ 100,000원이고 {사유} → 과세최저한(소득세법 제84조1호)으로 과세 제외, 원천징수 0")
+            else:
+                산식_목록.append(f"{k}: 환급금 {amount:,}원 − 단위투표금액 {unit_bet:,}원 = 소득금액 {소득:,}원, 원천징수 {세율설명} = {원천징수세액:,}원 (소득세법 제21조①4호·제37조①1호, 제14조③8호마목 무조건 분리과세)")
+            근거_목록.extend(basis)
+
+        elif k == "슬롯머신당첨금":
+            stake = int(it.get("stake", 0))
+            if stake > amount:
+                return {"error": "입력 확인 필요 — 계산하지 않음",
+                        "문제": [f"슬롯머신당첨금: 투입금액 {stake:,}원이 당첨금 {amount:,}원을 초과"]}
+            # 제84조2호: 2016.6.30.까지 발생분 건별 500만원 미만, 2016.7.1.부터 건별 200만원 이하(법률 제13558호 부칙)
+            종전84 = False
+            if year == 2016:
+                if not it.get("occurred_on"):
+                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                            "문제": ["슬롯머신당첨금: 2016년은 과세최저한(제84조2호)이 2016.7.1.에 바뀜(500만원 미만 → 200만원 이하) — occurred_on(당첨일 YYYY-MM-DD) 필요"]}
+                종전84 = str(it["occurred_on"]) < "2016-07-01"
+            과세최저한 = 5000000 if 종전84 else 2000000
+            if (amount < 과세최저한) if 종전84 else (amount <= 과세최저한):
+                소득, 원천징수세액, 과세구분표시 = 0, 0, "과세최저한"
+            else:
+                소득 = amount - stake      # 제37조①2호: 당첨 당시 슬롯머신등에 투입한 금액이 필요경비
+                원천징수세액, 세율설명 = _기타소득_분리_원천징수(소득, rule)
+                과세구분표시 = "분리과세"
+            분리과세_기타소득금액 += 소득
+            분리과세_원천징수세액 += 원천징수세액
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": stake,
+                           "소득금액": 소득, "과세구분": 과세구분표시, "원천징수세액": 원천징수세액, "근거": basis})
+            if 과세구분표시 == "과세최저한":
+                산식_목록.append(f"{k}: 당첨금 {amount:,}원 " + ("< 5,000,000원(2016.6.30.까지 발생분)" if 종전84 else "≤ 2,000,000원") + " → 과세최저한(소득세법 제84조2호)으로 과세 제외, 원천징수 0")
+            else:
+                산식_목록.append(f"{k}: 당첨금 {amount:,}원 − 투입금액 {stake:,}원 = 소득금액 {소득:,}원, 원천징수 {세율설명} = {원천징수세액:,}원 (소득세법 제21조①14호·제37조①2호, 제14조③8호마목 무조건 분리과세)")
+            근거_목록.extend(basis)
+
+        elif k == "서화골동품양도":
+            held = int(it.get("held_years", 0) or 0)
+            actual = int(it.get("actual_cost", 0) or 0)
+            # 2020.2.11. 개정 시행령 부칙 제36조: 시행일이 속하는 과세기간 전 발생분만 종전 규정 → 2020 과세기간 전체가 구간제
+            구간제 = year >= 2020
+            if it.get("business_setup") and year >= 2021:
+                과세구분표시, 소득, 원천징수세액, 필요경비, 비과세 = "제외", 0, 0, 0, 0
+                산식_목록.append(f"{k}: 사업장을 갖추는 등 사업 형태 거래 → 기타소득이 아니라 사업소득(소득세법 제21조②, 2021.1.1. 이후)")
+            elif it.get("museum"):
+                과세구분표시, 소득, 원천징수세액, 필요경비, 비과세 = "비과세", 0, 0, 0, amount
+                산식_목록.append(f"{k}: 박물관·미술관 양도 {amount:,}원 → 비과세(소득세법 제12조5호)")
+            elif it.get("living_domestic_artist") or amount < rule.get("과세기준가액", 60000000):
+                과세구분표시, 소득, 원천징수세액, 필요경비, 비과세 = "제외", 0, 0, 0, 0
+                사유 = "양도일 현재 생존한 국내 원작자 작품" if it.get("living_domestic_artist") else "개당·점당 6천만원 미만"
+                산식_목록.append(f"{k}: {amount:,}원 — {사유} → 과세 대상 아님(소득세법 시행령 제41조⑭)")
+            else:
+                if 구간제:   # 2020 과세기간부터: 1억 이하 90%, 초과분 80%(보유 10년 이상 90%)
+                    율경비 = _floor_won(amount, 0.9) if (held >= 10 or amount <= 100000000) else 90_000_000 + _floor_won(amount - 100000000, 0.8)
+                    율설명 = '보유 10년 이상 90%' if held >= 10 else ('1억 이하 90%' if amount <= 100000000 else '1억까지 90%·초과분 80%')
+                else:        # 2019 과세기간까지: 받은 금액의 80%(보유 10년 이상 90%)
+                    율경비 = _trunc_won(amount, 0.9 if held >= 10 else 0.8)
+                    율설명 = '2019년까지 — ' + ('보유 10년 이상 90%' if held >= 10 else '80%')
+                필요경비 = max(율경비, actual)
+                소득 = amount - 필요경비
+                원천징수세액 = _trunc_won(소득, rule.get("원천징수세율", 0.2))
+                과세구분표시, 비과세 = "분리과세", 0
+                분리과세_기타소득금액 += 소득
+                분리과세_원천징수세액 += 원천징수세액
+                산식_목록.append(f"{k}: {amount:,}원 − 필요경비 max(율 {율경비:,}, 실제 {actual:,}) = 소득금액 {소득:,}원"
+                                 f"({율설명}), 원천징수 20% = {원천징수세액:,}원 (무조건 분리과세, 시행령 제87조2호)")
+            비과세_합계 += 비과세
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 비과세, "필요경비": 필요경비,
+                           "소득금액": 소득, "과세구분": 과세구분표시, "원천징수세액": 원천징수세액, "근거": basis})
+            근거_목록.extend(basis)
+
+        elif k in ("산업재산권대여", "공익사업지상권대여", "일시적인적용역", "주택입주지체상금"):
+            수입일 = str(it.get("receipt_date") or "")
+            if 수입일:
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", 수입일) or int(수입일[:4]) != year:
+                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                            "문제": [f"{k}: receipt_date '{수입일}'는 {year}년 안의 YYYY-MM-DD여야 함"]}
+                rule = vocab.rule_on(k, int(수입일.replace("-", "")))
+                basis = vocab.basis_on(k, int(수입일.replace("-", "")))
+            elif "필요경비율" not in rule:
+                # 시행령 제87조: 2018.3.31.까지 발생분 1호나목 100분의 80, 2018.4.1.부터 1호의2 100분의 70(2018.2.13. 개정)
+                return {"error": "입력 확인 필요 — 계산하지 않음",
+                        "문제": [f"{k}({year}년): 필요경비율이 해당 연도 중에 바뀜(2018.3.31.까지 발생분 80%, 2018.4.1.부터 70% — 소득세법 시행령 제87조1호나목·1호의2) — receipt_date(YYYY-MM-DD, 받은 날) 입력 필요"]}
+            필요경비율 = rule.get("필요경비율", 0)
+            actual_expense = int(it.get("actual_cost", it.get("actual_expense", 0)))
+            과세대상금액 = amount
+            필요경비 = min(과세대상금액, max(과세대상금액 * 필요경비율, actual_expense))
+            소득 = amount - 필요경비
+            원천징수세율 = rule.get("원천징수세율", 0.2)
+            원천징수세액 = _trunc_won(소득, 원천징수세율) if 소득 > 0 else 0
+            # 과세최저한(소득세법 제84조3호): 건별 기타소득금액이 5만원 이하이면 과세하지 않음
+            과세최저한 = rule.get("과세최저한", 50000)
+            if 소득 <= 과세최저한:
+                소득 = 0
+                원천징수세액 = 0
+                과세구분표시 = "과세최저한"
+            else:
+                과세구분표시 = "종합"
+            종합소득_합산_기타소득금액 += 소득
+            기납부_원천징수세액 += 원천징수세액
+            항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": int(필요경비),
+                           "소득금액": int(소득), "과세구분": 과세구분표시, "원천징수세액": 원천징수세액, "근거": basis})
+            if rule.get("주의"): 산식_목록.append(f"{k} 주의: {rule['주의']}")
+            if 수입일 and year == 2018:
+                산식_목록.append(f"{k}: 받은 날 {수입일} → 2018.3.31.까지 발생분 80%, 2018.4.1.부터 70%(시행령 제87조1호나목·1호의2) 중 {필요경비율 * 100:.0f}% 적용")
+            if 소득 == 0:
+                산식_목록.append(f"{k}: {amount:,}원 − 필요경비 {int(필요경비):,}원 = 소득금액 {int(amount - 필요경비):,}원 → 건별 5만원 이하 과세최저한(제84조3호)으로 과세 제외, 원천징수 0")
+            else:
+                산식_목록.append(f"{k}: {amount:,}원 × 필요경비율 {필요경비율 * 100:.0f}% = {int(amount * 필요경비율):,}원, 실제경비 {actual_expense:,}원 → 필요경비 max({int(amount * 필요경비율):,}, {actual_expense:,}) = {int(필요경비):,}원, 소득 {int(소득):,}원, 원천징수 {int(소득):,} × {원천징수세율 * 100:.0f}% = {원천징수세액:,}원")
+            근거_목록.extend(basis)
+
+    # 선택적 분리과세 판정(제14조③8호가목): 열거된 호의 원천징수된 기타소득금액 합계가 300만원 이하
+    # 뇌물·배임수재·알선수재(23·24호)는 열거 밖. 2019년 이전은 22호의2와 원천징수되지 않은 계약금 대체 위약금도 열거 밖(2019.12.31. 개정, 2020.1.1. 시행)
+    _뇌물등_소득 = sum(h["소득금액"] for h in 항목별 if h["kind"] in ("뇌물", "배임수재", "알선수재"))
+    _종합대상_소득 = sum(h["소득금액"] for h in 항목별 if h["과세구분"] == "종합" and h["kind"] not in ("뇌물", "배임수재", "알선수재")) - 선택불가_소득
+
+    선택적_분리과세_가능 = _종합대상_소득 > 0 and _종합대상_소득 <= 3_000_000
+    선택적_분리과세_적용시_종합합산_기타소득금액 = (_뇌물등_소득 + 선택불가_소득) if 선택적_분리과세_가능 else 종합소득_합산_기타소득금액
+    if 선택불가_설명:
+        산식_목록.append("선택적 분리과세 대상 아님(반드시 종합과세): " + ", ".join(선택불가_설명))
+
+    return _ok({
+        "종합소득_합산_기타소득금액": int(종합소득_합산_기타소득금액),
+        "기납부_원천징수세액": int(기납부_원천징수세액),
+        "분리과세_기타소득금액": int(분리과세_기타소득금액),
+        "분리과세_원천징수세액": int(분리과세_원천징수세액),
+        "비과세_합계": int(비과세_합계),
+        "선택적_분리과세_가능": 선택적_분리과세_가능,
+        "선택적_분리과세_적용시_종합합산_기타소득금액": int(선택적_분리과세_적용시_종합합산_기타소득금액),
+    }, 근거_목록, 항목별=항목별, 산식=산식_목록, **({"주의": 기타_주의} if 기타_주의 else {}))

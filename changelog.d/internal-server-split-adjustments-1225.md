@@ -1,0 +1,1 @@
+- 내부 정리: `server.py`에 있던 세무조정·부가가치세 신고·기타소득 합산 도구 11개의 본문을 `tools_adjustments.py`·`tools_vat.py`·`tools_income.py`로 옮겼습니다. 도구 이름·설명·입력과 계산 결과는 그대로입니다.
