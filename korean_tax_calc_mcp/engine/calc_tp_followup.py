@@ -37,6 +37,7 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
     need(exclusion != "신고 때 바로 처분 선택" or basis == "신고", "exclusion='신고 때 바로 처분 선택'은 basis='신고'일 때만(시행령 제25조제1항제4호)")
     need(exclusion != "부과제척기간 4개월 내 만료" or basis == "결정·경정", "exclusion='부과제척기간 4개월 내 만료'는 basis='결정·경정'일 때만(시행령 제25조제1항제3호)")
     need(map_notice_date is None or map_notice_date >= start_date, "map_notice_date(상호합의 결과 통보일)가 start_date보다 앞섬")
+    need(map_notice_date is None or basis == "결정·경정", "map_notice_date는 basis='결정·경정'일 때만 — 상호합의 결과 통보일부터 세는 것은 과세당국이 결정·경정한 경우(시행령 제22조제1항제2호 괄호)")
     판단, 주의, out = [], [], {}
     처분 = {"출자한 법인": ("출자의 증가", "시행령 제23조제1항제1호"), "주주": ("배당", "시행령 제23조제1항제2호"), "그 밖": ("배당", "시행령 제23조제1항제3호")}[counterparty]
     미반환 = adjustment - returned
@@ -56,8 +57,8 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
         out["임시유보"] = {"금액": adjustment, "근거": "시행령 제24조제1항 — 반환 여부를 확인하기 전까지 임시유보"}
         out["반환 확인서 제출"] = 확인서
         out["기한까지 반환 확인서를 내지 않은 금액"] = {"금액": 미반환, "소득처분": 처분[0], "근거": "법 제13조제1항, " + 처분[1]}
-        raw15 = date.fromisoformat(확인서["기한"]) + timedelta(days=15)
-        out["과세당국의 처분·조정 통지"] = {"기한": raw15.isoformat(), "계산": "반환 확인서 제출기한 만료일부터 15일 이내(이전소득금액통지서)", "근거": "시행령 제23조제2항"}
+        통지 = _due(date.fromisoformat(확인서["기한"]) + timedelta(days=15), "처분·조정 통지 기한", 주의)
+        out["과세당국의 처분·조정 통지"] = 통지 | {"계산": "반환 확인서 제출기한 만료일부터 15일 이내(이전소득금액통지서)", "근거": "시행령 제23조제2항, 국세기본법 제5조제1항"}
         if 처분[0] == "배당" and 미반환:
             판단.append({"항목": "배당 지급시기", "결론": "이전소득금액통지서를 받은 날에 지급한 것으로 봄 — 그 날 기준으로 원천징수", "근거": "시행령 제23조제3항"})
         판단.append({"항목": "임시유보", "결론": f"익금산입액 {adjustment:,}원을 반환 여부 확인 전까지 임시유보로 처분. {확인서['기한']}까지 반환 확인서를 내면 반환된 금액은 처분하지 않고, 내지 않은 {미반환:,}원은 '{처분[0]}'",

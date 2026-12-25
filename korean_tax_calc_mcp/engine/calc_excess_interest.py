@@ -16,7 +16,6 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
     need(all(type(v) is int and v >= 0 for v in (interest_paid, interest_received, depreciation, thin_cap_disallowed, hybrid_untaxed)),
          "interest_paid·interest_received·depreciation·thin_cap_disallowed·hybrid_untaxed는 0 이상의 정수(원)")
     need(type(income) is int, "income(각 사업연도의 소득금액, 원)은 정수 — 결손이면 음수")
-    need(thin_cap_disallowed <= interest_paid, "thin_cap_disallowed(제22조 손금불산입액)가 국외특수관계인에게 지급한 이자등보다 큼")
     판단, 주의 = [], []
     순이자 = max(interest_paid - interest_received, 0)                      # 시행령 제54조①: 음수면 영
     조정소득 = max(income + depreciation + 순이자, 0)                        # 법 제24조①2호, 시행령 제54조④: 음수면 영
@@ -45,6 +44,7 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
     판단.append({"항목": "적용 순서", "결론": "제22조 또는 제24조 → 제25조 → 제6조·제7조, 법인세법 제28조 등", "근거": "국제조세조정에 관한 법률 제26조제2항·제3항"})
     주의 += ["조정소득금액의 소득금액은 제6조·제7조·제22조·제23조·제25조, 법인세법 제28조 등을 적용하기 전의 각 사업연도 소득금액, 감가상각비는 법인세법 제23조에 따라 손비로 계상한 금액(시행령 제54조제3항) — 넣은 income·depreciation이 그 금액인지 확인",
              "서로 다른 이자율이 함께 있으면 높은 이자율부터, 이자율이 같으면 차입시기가 늦은 차입금부터 손금불산입(제24조제4항, 시행령 제54조제5항) — 차입별 배분은 이 도구가 하지 않음",
+             "제22조에는 국외지배주주의 지급보증으로 제3자에게서 차입한 금액의 이자도 들어가지만(제22조제2항제3호) 제24조의 순이자비용은 국외특수관계인에게 지급한 이자만 셈 — 두 금액의 대상 이자가 다를 수 있음",
              "국외특수관계인·국외지배주주 해당 여부와 제3자 개입 차입(제23조)은 조문 MCP(korean-tax-mcp)에서 확인. 제22조 금액은 thin_capitalization으로 계산"]
     return {"결과": {"순이자비용": 순이자, "조정소득금액": 조정소득, "제24조 한도(30%)": 한도, "제24조 손금불산입액": 소득대비, "제22조 손금불산입액": thin_cap_disallowed,
                      "적용 규정": 적용 or "해당 없음", "손금불산입액": 불산입, "소득처분": 처분, "적용 순서": 순서},

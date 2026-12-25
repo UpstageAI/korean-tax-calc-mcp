@@ -35,5 +35,8 @@ def test_order_and_scope():
     r = ex(**BASE, hybrid_untaxed=200_000_000)
     assert [s["순서"] for s in r["결과"]["적용 순서"]] == [1, 2, 3] and "제25조" in r["결과"]["적용 순서"][1]["규정"] and "제26조제2항" in dumps(r["판단"])
     assert "조문 MCP" in dumps(r["주의"])
-    assert "error" in ex(**(BASE | {"year": 2021})) and "error" in ex(**BASE, thin_cap_disallowed=6_000_000_000)
+    assert "error" in ex(**(BASE | {"year": 2021}))
+    # 제22조에는 지급보증으로 제3자에게서 빌린 금액의 이자도 들어가므로(제22조②3호) 국외특수관계인 지급이자보다 클 수 있다 — 막지 않는다
+    r = ex(**BASE, thin_cap_disallowed=6_000_000_000)
+    assert (r["결과"]["적용 규정"], r["결과"]["손금불산입액"]) == ("제22조", 6_000_000_000) and "제22조제2항제3호" in dumps(r["주의"])
     assert call("find_tool", {"query": "소득 대비 과다이자 손금불산입"})["결과"]["후보"][0]["도구"] == "excess_interest_limits"
