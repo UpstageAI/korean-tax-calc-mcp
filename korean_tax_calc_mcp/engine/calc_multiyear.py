@@ -11,6 +11,7 @@
 from datetime import date
 from . import tp_era as ERA
 
+from .date_basis import next_year_end
 from . import calc_cit as CC
 from .inputs import year_limit
 
@@ -134,7 +135,7 @@ def foreign_subsidiary_liquidation(tax_basis, distribution, completed_on="", fy_
                 if fe is None:
                     fe = date(comp.year, 12, 31)
                 while fe < comp:
-                    fe = date(fe.year + 1, fe.month, fe.day)
+                    fe = next_year_end(fe)
                 결과["손금_귀속"] = {"사업연도_종료일": fe.isoformat(), "기준일": comp.isoformat()}
                 판단.append({"항목": "손금 귀속", "결론": f"청산이 끝나 잔여재산 분배가 완료된(배분 가능한 잔여재산이 없음이 확인된) {comp.isoformat()}이 속하는 사업연도({fe.isoformat()} 종료)에 {loss:,}원 손금",
                            "근거": "법인46012-442(2000.2.16.), 사전-2015-법령해석법인-0057(2015.6.11.), 사전-2021-법령해석법인-1372(2021.10.27.)"})

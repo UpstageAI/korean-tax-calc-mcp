@@ -26,6 +26,24 @@ def corp_filing_due(fy_end: date) -> date:
     return month_end_plus(fy_end, 3)
 
 
+def shift_year(d: date, n: int) -> date:
+    """n년 뒤(앞) 같은 날. 2월 29일이 없는 해면 3월 1일 — 사업연도 개시일을 옮길 때 쓴다."""
+    try:
+        return d.replace(year=d.year + n)
+    except ValueError:
+        return date(d.year + n, 3, 1)
+
+
+def year_start_from_end(end: date) -> date:
+    """1년 사업연도의 종료일에서 개시일 — 종료일 다음 날의 1년 전(2025-02-28 종료 → 2024-03-01 개시)."""
+    return shift_year(end + timedelta(days=1), -1)
+
+
+def next_year_end(end: date) -> date:
+    """다음 사업연도 종료일 — 월말 결산이면 다음 해도 월말(2023-02-28 → 2024-02-29)."""
+    return shift_year(end + timedelta(days=1), 1) - timedelta(days=1)
+
+
 def fiscal_year(year: int, fy_start: str | None, fy_end: str | None) -> tuple[date, date, bool]:
     """(개시일, 종료일, 날짜를 받았는지). 둘 다 없으면 역년. 하나만 있으면 1년 사업연도로 나머지를 채움.
     개시일은 year 안에 있어야 하고(year = 개시일이 속하는 해), 사업연도는 1년을 넘지 못한다(법인세법 제6조제1항)."""
@@ -36,10 +54,7 @@ def fiscal_year(year: int, fy_start: str | None, fy_end: str | None) -> tuple[da
     if fy_end is not None:
         e = to_date("fy_end", fy_end)
     if fy_start is None:
-        try:
-            s = e.replace(year=e.year - 1) + timedelta(days=1)
-        except ValueError:                                     # 2월 29일
-            s = e.replace(year=e.year - 1, day=28) + timedelta(days=1)
+        s = year_start_from_end(e)
     if fy_end is None:
         try:
             e = s.replace(year=s.year + 1) - timedelta(days=1)
