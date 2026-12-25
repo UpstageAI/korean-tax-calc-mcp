@@ -41,3 +41,10 @@ def test_timing_table_counts_tax_days_from_the_shifted_date():
     a, b = r["결과"]["비교표"]
     assert (a["감면율"], a["납부지연_일수"], b["감면율"]) == ("90%", 30, "75%")
     assert dumps(r["주의"]).count("다음 날인") == 1
+
+
+@pytest.mark.parametrize("filing", ["과소신고", "무신고"])
+@pytest.mark.parametrize("day", ["2025-06-01", "2025-06-02"])
+def test_timing_table_refuses_dates_up_to_the_shifted_due(filing, day):
+    r = call("amended_return_timing_compare", {"additional_tax": 10 * M, "due": "2025-05-31", "filing": filing, "dates": [day]})
+    assert "2025-06-02(월)" in dumps(r["문제"]) and "결과" not in r
