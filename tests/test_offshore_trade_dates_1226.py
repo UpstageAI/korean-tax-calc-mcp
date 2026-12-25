@@ -57,15 +57,13 @@ def test_underreport_due_before_2020_domestic_is_40():
     assert r["결과"]["가산세"] == 40 * M
 
 
-@pytest.mark.parametrize("due,both", [("2020-01-01", True), ("2021-12-31", True), ("2022-01-01", False), (None, True)])
-def test_underreport_due_window_without_trade_date(due, both):
-    r = up(**({"due": due} if due else {}))
-    if both:
-        assert set(r["결과"]["경우별"]) == {C60, C40}
-        assert "traded_on" in r["판단"][0]["결론"]
-    else:
-        assert r["결과"]["가산세"] == 60 * M and "traded_on" in r["판단"][0]["결론"]
-        assert any("2019.12.31. 이전" in x for x in r["확인할 것"])
+@pytest.mark.parametrize("due", ["2020-01-01", "2021-12-31", "2022-01-01", "2026-05-31", None])
+@pytest.mark.parametrize("kind", [None, "국외자산·용역"])
+def test_underreport_due_2020_or_later_without_trade_date_shows_both(due, kind):
+    # 부칙 제7조는 '거래하는 분' — 2020.1.1. 이후 기한에도 2019년 이전 거래가 섞일 수 있어 기한으로 미루어 단정하지 않는다
+    r = up(offshore_kind=kind, **({"due": due} if due else {}))
+    assert {k: v["가산세"] for k, v in r["결과"]["경우별"].items()} == {C60: 60 * M, C40: 40 * M}
+    assert "traded_on" in r["판단"][0]["결론"] and r["확인할 것"]
 
 
 def test_underreport_both_cases_keep_reduction_and_parts():
@@ -95,7 +93,8 @@ def test_nofiling_by_trade_date_and_kind():
     assert nf(due="2020-05-31", traded_on="2019-12-31", offshore_kind="국외자산·용역")["결과"]["가산세"] == 40 * M
     assert nf(due="2020-05-31", traded_on="2020-01-01", offshore_kind="국외자산·용역")["결과"]["가산세"] == 60 * M
     assert nf(due="2019-05-31", offshore_kind="국제거래")["결과"]["가산세"] == 60 * M
-    assert nf(due="2026-05-31")["결과"]["가산세"] == 60 * M
+    assert set(nf(due="2026-05-31")["결과"]["경우별"]) == {C60, C40}                    # 거래일이 없으면 기한이 늦어도 두 금액
+    assert nf(due="2026-05-31", traded_on="2025-03-01")["결과"]["가산세"] == 60 * M
     both = nf(due="2019-05-31")
     assert {k: v["가산세"] for k, v in both["결과"]["경우별"].items()} == {C60: 60 * M, C40: 40 * M}
     # 40%로 갈린 경우의 근거는 일반 부정행위 조문(제1항제1호)

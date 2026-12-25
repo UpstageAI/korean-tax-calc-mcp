@@ -17,9 +17,13 @@ def run(**kw):
     return calc(**kw)
 
 
+# 역외 60%는 거래 종류·거래일로 갈림 — 여기서는 국제거래로 넣어 율만 본다(시점은 test_offshore_trade_dates_1226)
+_INTL = {"역외_부정행위": {"offshore_kind": "국제거래"}}
+
+
 @pytest.mark.parametrize(("kind", "expected"), [("일반", 2_000_000), ("부정행위", 4_000_000), ("역외_부정행위", 6_000_000)])
 def test_rate_by_kind(kind, expected):
-    out = run(unfiled_tax=10_000_000, kind=kind)
+    out = run(unfiled_tax=10_000_000, kind=kind, **_INTL.get(kind, {}))
     assert out["결과"]["가산세"] == expected
 
 
@@ -30,7 +34,7 @@ def test_rate_by_kind(kind, expected):
     ("역외_부정행위", 1_000_000_000, 6_000_000),
 ])
 def test_revenue_floor_for_books_or_corporation(kind, revenue, expected):
-    out = run(unfiled_tax=10_000_000, kind=kind, books_or_corporation=True, revenue=revenue)
+    out = run(unfiled_tax=10_000_000, kind=kind, books_or_corporation=True, revenue=revenue, **_INTL.get(kind, {}))
     assert out["결과"]["가산세"] == expected
     assert "제2항제1호" in out["근거"]
 
