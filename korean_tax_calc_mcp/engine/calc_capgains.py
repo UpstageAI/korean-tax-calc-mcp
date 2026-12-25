@@ -103,12 +103,9 @@ def residence_years_from_periods(periods, acquired: date, transferred: date) -> 
     if len(spans) == 1:
         return full_years(*spans[0])
     days = sum((b - a).days for a, b in spans)
-    low, high = days // 366, days // 365          # 합산 일수로 확실한 년수와 가능한 년수
-    if low != high:
-        n = high
-        if days < 365 * n + (n + 3) // 4:         # n년에 드는 윤일은 많아야 ⌈n/4⌉일
-            raise ValueError(f"residence_periods — 합산 {days}일은 만 {n}년이 되는지가 윤년 계산에 달린 경계. 주민등록초본으로 확인한 만 년수를 residence_years로 넣으세요")
-        low = n
+    low, high = days // 366, days // 365          # 한 해를 모두 366일로 봐도 채우는 년수, 365일로 봤을 때의 년수
+    if low != high:                               # 떨어진 기간마다 윤일이 들 수 있어 합산 일수만으로는 정할 수 없음
+        raise ValueError(f"residence_periods — 합산 {days}일은 만 {high}년이 되는지가 윤년 계산에 달린 경계. 주민등록초본으로 확인한 만 년수를 residence_years로 넣으세요")
     return low
 
 
