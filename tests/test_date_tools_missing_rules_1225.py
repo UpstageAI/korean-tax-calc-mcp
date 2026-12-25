@@ -13,6 +13,11 @@ def _vat(supplied, issued):
     return call_raw("vat_input_tax_deduction", {"period": "2026-2", "filing": "확정", "items": [item]})
 
 
+def _vat22(supplied, issued):
+    item = {"항목": "x", "증빙": "세금계산서", "공급가액": 10_000_000, "성격": "일반", "공급시기": supplied, "발급일": issued}
+    return call_raw("vat_input_tax_deduction", {"period": "2022-1", "filing": "확정", "items": [item]})
+
+
 def test_abroad_stay_must_be_six_months():
     base = dict(tax_amount=30_000_000, start="고지", due="2021-03-31")
     assert R(pres(**base))["완성일"] == "2026-03-31"
@@ -41,6 +46,9 @@ def test_invoice_issued_before_supply():
     assert R(over)["공제매입세액"] == 0 and R(over)["불공제매입세액"] == 1_000_000 and "6개월" in dumps(over)
     # 14개월 전에 발급받은 것 — 전에는 아무 말 없이 공제였음
     assert R(_vat("2026-09-10", "2025-07-10"))["공제매입세액"] == 0
+    # 2022.2.14.까지 공급분은 종전 8호(영 제32419호 부칙 제10조) — 대조하지 않아 값을 내지 않음. 2.15. 공급분부터 계산
+    old = _vat22("2022-02-14", "2022-01-10")
+    assert "제32419호" in dumps(old) and "error" in old and "error" not in _vat22("2022-02-15", "2022-01-10")
     # 공급시기 당일·발급기한 안의 발급은 그대로 정상
     same = _vat("2026-11-20", "2026-11-20")
     assert R(same)["공제매입세액"] == 1_000_000 and "제75조8호" not in dumps(same)
@@ -51,11 +59,14 @@ def test_penalties_after_designated_due_date():
     m = acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2026-08-31")
     assert R(m)["성립일"] == "2026-10-01" and "제21조제2항제11호다목" in dumps(m) and R(m)["확정"]["방식"] == "성립과 동시에 확정"
     assert R(acc(tax="납부지연가산세(지정납부기한 후 3%분)", base_date="2026-08-31"))["성립일"] == "2026-09-01"
-    # 기한이 일요일(2026-05-31)이면 6.1.(월)이 기한 → 월분 첫 성립 7.2., 3%분 6.2.
-    assert R(acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2026-05-31"))["성립일"] == "2026-07-02"
-    assert R(acc(tax="납부지연가산세(지정납부기한 후 3%분)", base_date="2026-05-31"))["성립일"] == "2026-06-02"
+    # 기한이 추석 연휴(2026-09-24)면 9.28.(월)이 기한 → 월분 첫 성립 10.29., 3%분 9.29.
+    assert R(acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2026-09-24"))["성립일"] == "2026-10-29"
+    assert R(acc(tax="납부지연가산세(지정납부기한 후 3%분)", base_date="2026-09-24"))["성립일"] == "2026-09-29"
     # 1.30. 기한 → 1.31.~2.28. 한 달(말일 처리) → 3.1.
-    assert R(acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2026-01-30"))["성립일"] == "2026-03-01"
+    assert R(acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2027-01-29"))["성립일"] == "2027-03-01"
+    # 지정납부기한이 2026.7.1. 전이면 종전 규정(법률 제21212호 부칙 제4조) — 값을 내지 않음
+    for t in ("납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)"):
+        assert "제21212호" in acc(tax=t, base_date="2026-06-30")["error"] and "성립일" in R(acc(tax=t, base_date="2026-07-01"))
     # 제39조 단서 안내는 나~라목에만, 2027 알림은 2027 날짜에만
     assert "제39조" in dumps(acc(tax="납부지연가산세(일수분)", base_date="2026-05-31")) and "제39조" not in dumps(acc(tax="무신고·과소신고가산세", base_date="2026-05-31"))
     note = "2027년분은 개정 여부를 조문 MCP에서 확인"
@@ -100,6 +111,9 @@ def test_new_business_notes_do_not_contradict():
     simple = dumps(vp(on="2026-05-10", business="간이", opened_on="2026-05-01")["판단"])
     assert "예정부과 고지가 없음" in simple and "50%를" not in simple
     assert "50%를" in dumps(vp(on="2026-03-10")["판단"])                       # 계속 사업자는 그대로
+    # 과세기간 첫날(7.1.·1.1.)에 개업한 경우도 직전 과세기간이 없음
+    assert "50%를" not in dumps(vp(on="2026-07-10", opened_on="2026-07-01")["판단"])
+    assert "50%를" not in dumps(vp(on="2026-05-10", business="간이", opened_on="2026-01-01")["판단"])
 
 
 def test_skipped_days_are_named_one_by_one():

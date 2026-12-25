@@ -51,7 +51,7 @@ _NEXT_DAY = ("무신고·과소신고가산세", "원천징수 등 납부지연�
 _SELF = ("소득세", "법인세", "청산소득 법인세", "부가가치세", "개별소비세", "주세", "증권거래세", "교육세(국세분)", "교육세(금융·보험업)",
          "교통·에너지·환경세", "예정신고납부 소득세", "부가가치세 예정신고")
 _AFTER_DESIGNATED = ("납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)")      # 제21조②11호 다목·라목
-_SECONDARY_NOTE = "제2차 납세의무(국세기본법 제39조)를 적용할 때는 이 가산세의 성립시기를 '법정납부기한이 경과하는 때'로 봄(제21조제2항제11호 단서) — 그 용도라면 법정납부기한 다음 날"
+_SECONDARY_NOTE = "국세기본법 제39조를 적용할 때는 이 가산세의 성립시기를 '법정납부기한이 경과하는 때'로 봄(제21조제2항제11호 단서) — 그 용도라면 법정납부기한 다음 날"
 _NOTE_2027 = "2026-12-31까지 시행되는 조문으로 계산함 — 2027.1.1. 이후 시행되는 국세기본법 개정(2026.12. 공포)이 이 조문을 바꿨는지는 대조하지 않았으므로 2027년분은 개정 여부를 조문 MCP에서 확인"
 _AUTO = {"인지세": "제22조제4항제1호", "원천징수": "제22조제4항제2호", "납세조합 징수 소득세": "제22조제4항제3호"}
 
@@ -105,6 +105,9 @@ def accrual(tax: str, base_date: date) -> dict:
     need(tax in ACCRUAL, f"tax는 {', '.join(ACCRUAL)} 중 하나")
     뜻, 문구, 호 = ACCRUAL[tax]
     판단 = []
+    need(tax not in _AFTER_DESIGNATED or base_date >= date(2026, 7, 1),
+         f"base_date={base_date.isoformat()} — 지정납부기한 뒤의 납부지연가산세를 월 단위분과 3%분으로 나눈 규정은 지정납부기한이 2026.7.1. 이후인 경우부터(법률 제21212호 부칙 제4조: "
+         "2026.6.30. 이전에 지정납부기한이 지난 경우는 종전 규정). 그 전의 지정납부기한은 이 도구가 다루지 않음 — 종전 규정의 금액은 late_payment_penalty, 성립시기는 조문 MCP에서 그때 시행본 확인")
     if tax in _MONTH_END:
         성립일 = date(base_date.year, base_date.month, calendar.monthrange(base_date.year, base_date.month)[1])
         판단.append(f"{DL.fmt(base_date)}이 속하는 달의 말일 {DL.fmt(성립일)}")
@@ -142,7 +145,7 @@ def accrual(tax: str, base_date: date) -> dict:
     if tax in _AFTER_DESIGNATED or tax == "납부지연가산세(일수분)":
         판단.append(_SECONDARY_NOTE)
     if tax in _AFTER_DESIGNATED:
-        판단.append("지정납부기한 후의 납부지연가산세를 월 단위·3%로 나누는 규정(제47조의4제1항제1호의2·제2호의2·제3호·제4호)이 어느 지정납부기한부터 적용되는지(부칙)는 이 도구가 가르지 않음 — 조문 MCP에서 확인. 금액은 late_payment_penalty")
+        판단.append("지정납부기한이 2026.7.1. 이후인 경우의 규정(법률 제21212호 부칙 제4조)으로 계산 — 금액은 late_payment_penalty")
     if base_date.year > 2026 or 성립일.year > 2026:
         판단.append(_NOTE_2027)
     if base_date < date(2020, 1, 1):

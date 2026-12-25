@@ -134,7 +134,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
                          "법인사업자는 예정신고를 하고, 개인사업자는 확정신고 때 과세기간 전체를 신고(휴업·사업 부진 등 사유가 있으면 예정신고를 할 수 있음)"
                          + ("" if change == "간이→일반" else ". 간이과세 포기로 일반과세자가 된 경우를 이 호로 다룬 회신은 확인하지 못함 — 조문 MCP에서 확인"),
                          "근거": "부가가치세법 제48조제3항제2호·제4항, 제49조제1항 단서"})
-        elif 예정 and opened_on is not None and opened_on > ps:
+        elif 예정 and opened_on is not None and opened_on >= ps:      # 과세기간 첫날 개업도 직전 과세기간이 없음
             판단.append({"항목": "예정신고와 예정고지", "결론": "신규 사업자 — 법인사업자는 예정신고를 하고, 개인사업자는 직전 과세기간이 없어 예정고지 없이 확정신고 때 과세기간 전체를 신고"
                          "(휴업·사업 부진 등 사유가 있으면 예정신고를 할 수 있음)", "근거": "부가가치세법 제48조제1항·제3항·제4항, 제49조제1항 단서"})
         elif 예정:
@@ -147,7 +147,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
             out["이 날의 거래"] = f"{DL.fmt(on)} — 확정신고 때 신고({확정['기한']}까지)"
     else:
         out["이 날의 거래"] = f"{DL.fmt(on)} — {이름} 과세기간분({확정['기한']}까지 신고)"
-        if 예정 and not (opened_on is not None and opened_on > ps):
+        if 예정 and not (opened_on is not None and opened_on >= ps):
             판단.append({"항목": "예정부과", "결론": f"세무서장이 직전 과세기간 납부세액의 50%를 예정부과기간({예정['기간']})분으로 결정해 {예정['기한']}까지 징수 — 징수할 금액이 50만원 미만이면 하지 않음. "
                          "예정부과기간에 세금계산서를 발급한 간이과세자는 그 기한까지 신고해야 함", "근거": "부가가치세법 제66조제1항·제3항"})
     if change:
