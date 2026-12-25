@@ -106,8 +106,9 @@ def accrual(tax: str, base_date: date) -> dict:
     뜻, 문구, 호 = ACCRUAL[tax]
     판단 = []
     need(tax not in _AFTER_DESIGNATED or base_date >= date(2026, 7, 1),
-         f"base_date={base_date.isoformat()} — 지정납부기한 뒤의 납부지연가산세를 월 단위분과 3%분으로 나눈 규정은 지정납부기한이 2026.7.1. 이후인 경우부터(법률 제21212호 부칙 제4조: "
-         "2026.6.30. 이전에 지정납부기한이 지난 경우는 종전 규정). 그 전의 지정납부기한은 이 도구가 다루지 않음 — 종전 규정의 금액은 late_payment_penalty, 성립시기는 조문 MCP에서 그때 시행본 확인")
+         f"base_date={base_date.isoformat()} — 지정납부기한 뒤의 납부지연가산세를 월 단위분과 3%분으로 나눈 규정은 지정납부기한이 2026.7.1. 이후인 경우부터(법률 제21212호 부칙 제1조 단서 — 2026.7.1. 시행. 세액 계산은 부칙 제3조(제47조의4)·제4조(제47조의5): "
+         "2026.6.30. 이전에 지정납부기한이 지난 경우는 종전 규정). 지정납부기한이 2026.6.30. 당일인 경우를 어느 쪽으로 볼지는 조문 글자로 정해지지 않음. "
+         "그 전의 지정납부기한은 이 도구가 다루지 않음 — 원천징수분의 종전 규정 금액은 withholding_late_payment_penalty, 성립시기는 조문 MCP에서 그때 시행본 확인")
     if tax in _MONTH_END:
         성립일 = date(base_date.year, base_date.month, calendar.monthrange(base_date.year, base_date.month)[1])
         판단.append(f"{DL.fmt(base_date)}이 속하는 달의 말일 {DL.fmt(성립일)}")
@@ -145,7 +146,8 @@ def accrual(tax: str, base_date: date) -> dict:
     if tax in _AFTER_DESIGNATED or tax == "납부지연가산세(일수분)":
         판단.append(_SECONDARY_NOTE)
     if tax in _AFTER_DESIGNATED:
-        판단.append("지정납부기한이 2026.7.1. 이후인 경우의 규정(법률 제21212호 부칙 제4조)으로 계산 — 금액은 late_payment_penalty")
+        판단.append("지정납부기한이 2026.7.1. 이후인 경우의 규정(법률 제21212호 부칙 제1조 단서, 세액 계산 경과조치는 부칙 제3조·제4조)으로 계산 — "
+                  "원천징수분 금액은 withholding_late_payment_penalty(그 밖의 국세의 지정납부기한 후분 금액을 내는 도구는 없음)")
     if base_date.year > 2026 or 성립일.year > 2026:
         판단.append(_NOTE_2027)
     if base_date < date(2020, 1, 1):

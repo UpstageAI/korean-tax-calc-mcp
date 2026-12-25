@@ -90,7 +90,7 @@ def test_overdraft_split_with_deposits_is_refused():
 
 # ── 4. 납부지연가산세: 2026.7.1.부터 "전날까지" ─────────────────────────────────────────
 def test_late_payment_day_count_changes_on_20260701():
-    old = c("late_payment_penalty", {"unpaid_tax": 100 * M, "due": "2026-05-31", "until": "2026-06-30"})["결과"]
+    old = c("late_payment_penalty", {"unpaid_tax": 100 * M, "due": "2026-05-29", "until": "2026-06-28"})["결과"]      # 기한 5.29.(금) — 5.30.~6.28. 끝날 포함 30일
     new = c("late_payment_penalty", {"unpaid_tax": 100 * M, "due": "2026-07-27", "until": "2026-08-26"})["결과"]
     assert old["일수"] == 30 and old["가산세"] == 660_000
     assert new["일수"] == 29 and new["가산세"] == 638_000
