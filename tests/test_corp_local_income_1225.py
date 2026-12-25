@@ -93,17 +93,18 @@ def test_missing_rules_found_in_article_check_1225b():
     assert E._month_span(date(2026, 10, 31), date(2026, 12, 31)) == (2, 3) and E._month_span(date(2026, 1, 31), date(2026, 2, 28)) == (1, 1)
     assert E._month_span(date(2026, 1, 31), date(2026, 3, 30)) == (2, 2) and E._month_span(date(2026, 1, 31), date(2026, 3, 31)) == (2, 3)
     late = dict(tax_base=300_000_000, fiscal_start="2026-03-31", fiscal_end="2026-12-31")
-    assert "error" not in clit(**late, months=10) and "error" not in clit(**late, months=9) and "error" in clit(**late, months=6) and "error" in clit(**late)
+    # 월수는 역에 따라 계산하되 1월 미만의 일수는 1월(시행령 제100조의11) — 3.31.~12.31.은 10개월 하나만. 3억 ÷ 10 × 12 = 3.6억 → 200만 + 320만 = 520만 × 10 ÷ 12 = 4,333,330
+    assert clit(**late)["결과"]["산출세액"] == 4_333_330 and clit(**late, months=10)["결과"]["산출세액"] == 4_333_330 and "error" in clit(**late, months=9) and "error" in clit(**late, months=6)
     assert "error" not in clit(tax_base=1, fiscal_start="2026-01-30", fiscal_end="2027-01-29") and "error" in clit(tax_base=1, fiscal_start="2026-01-30", fiscal_end="2027-01-30")
-    # 6개월 사업연도(2026.7.1.~12.31.) 과세표준 3억: 3억 ÷ 6 × 12 = 6억 → 2억 × 1% + 4억 × 2% = 1,000만 × 6 ÷ 12 = 500만. months를 빼면 400만이 나오던 길을 막음
+    # 6개월 사업연도(2026.7.1.~12.31.) 과세표준 3억: 3억 ÷ 6 × 12 = 6억 → 2억 × 1% + 4억 × 2% = 1,000만 × 6 ÷ 12 = 500만. months를 빼도 기간으로 6개월을 셈(전에는 400만)
     short = dict(tax_base=300_000_000, fiscal_start="2026-07-01", fiscal_end="2026-12-31")
-    assert "error" in clit(**short) and clit(**short, months=6)["결과"]["산출세액"] == 5_000_000
+    assert clit(**short)["결과"]["산출세액"] == 5_000_000 and clit(**short, months=6)["결과"]["산출세액"] == 5_000_000 and "error" in clit(**short, months=12)
     full = dict(tax_base=300_000_000, fiscal_start="2026-01-01", fiscal_end="2026-12-31")
     assert "error" in clit(**full, months=6) and clit(**full)["결과"]["산출세액"] == 4_000_000
     assert "error" in clit(tax_base=1, fiscal_start="2024-01-01", fiscal_end="2025-01-01") and "error" not in clit(tax_base=1, fiscal_start="2024-01-01", fiscal_end="2024-12-31")
-    # 끝수가 있는 기간(1.15.~12.31.)은 11 또는 12만 받음
+    # 끝수가 있는 기간(1.15.~12.31.)은 11개월 17일 → 12개월
     odd = dict(tax_base=300_000_000, fiscal_start="2026-01-15", fiscal_end="2026-12-31")
-    assert "error" not in clit(**odd, months=11) and "error" not in clit(**odd) and "error" in clit(**odd, months=10)
+    assert "error" in clit(**odd, months=11) and clit(**odd)["결과"]["산출세액"] == 4_000_000 and "error" in clit(**odd, months=10)
     # 산출세액 800만에서 공제·감면 100만, 수시부과 300만, 특별징수 100만, 예정신고납부 50만 → 250만(제103조의23③ 제1호~제4호)
     r = clit(tax_base=500_000_000, fiscal_start="2026-01-01", fiscal_end="2026-12-31", credits=1_000_000, occasional=3_000_000, withheld=1_000_000, preliminary=500_000)
     assert r["결과"]["납부할 세액"] == 2_500_000 and r["결과"]["수시부과세액"] == 3_000_000
@@ -134,3 +135,7 @@ def test_missing_rules_found_in_article_check_1225b():
     assert rtb(pay_month="2026-03", employees=60, prior_avg_employees=70, **emp)["결과"]["종업원분"] == 1_500_000
     for bad in (dict(deduction=1), dict(deduction=1, employees=50), dict(prior_avg_employees=40), dict(deduction=1, employees=60, prior_avg_employees=40)):
         assert "error" in rtb(pay_month="2026-03", **emp, **bad), bad
+    # 직접 넣는 공제액의 위쪽 한도: 60명이면 월 적용급여액 500만 × 50명분 = 2.5억까지. 표시 금액은 더하면 급여총액
+    assert "error" not in rtb(pay_month="2026-03", employees=60, deduction=250_000_000, **emp) and "error" in rtb(pay_month="2026-03", employees=60, deduction=250_000_001, **emp)
+    r = rtb(pay_month="2026-03", employees=51, prior_avg_employees=50, **emp)
+    assert r["결과"]["과세표준"] + r["결과"]["중소기업 고용지원 공제액"] == 300_000_000 and r["결과"]["종업원분"] == 1_470_580

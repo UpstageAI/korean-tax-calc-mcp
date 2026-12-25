@@ -22,7 +22,7 @@ def corporate_local_income_tax(
     tax_base: Annotated[Won, Field(description="법인세 과세표준(원) — 법인세법 제13조에 따라 계산한 금액")],
     fiscal_start: Annotated[CalendarDate, Field(description="사업연도 개시일(YYYY-MM-DD) — 세율표를 고르는 기준. 2023-01-01~2027-12-31")],
     fiscal_end: Annotated[CalendarDate, Field(description="사업연도 종료일(YYYY-MM-DD) — 신고기한의 기준")],
-    months: Annotated[StrictInt, Field(ge=1, le=12, description="사업연도 월수(기본 12) — 1년 미만 사업연도면 그 월수를 꼭 넣음. 사업연도 기간과 맞지 않으면 오류")] = 12,
+    months: Annotated[StrictInt | None, Field(ge=1, le=12, description="사업연도 월수(선택) — 빼면 사업연도 기간으로 계산(역에 따라 계산, 1월 미만의 일수는 1월). 넣은 값이 기간과 다르면 오류")] = None,
     small_sincere: Annotated[StrictBool, Field(description="법인세법 제60조의2제1항제1호에 해당하는 내국법인(성실신고확인 대상 소규모 법인)의 세율표를 쓸지 — 요건은 조문 MCP에서 확인")] = False,
     foreign_tax: Annotated[Won, Field(description="법인세법 제57조 외국납부세액공제를 받는 해당 사업연도 외국법인세액(원) — 과세표준에서 차감. 이월분·손금산입분·간접투자회사등 공제액은 이 도구가 계산하지 않음")] = 0,
     credits: Annotated[Won, Field(description="지방세 법령에 따른 공제·감면세액(원)")] = 0,

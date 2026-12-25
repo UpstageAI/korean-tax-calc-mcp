@@ -81,17 +81,17 @@ def _due(raw: date, 주의: list) -> dict:
     return out
 
 
-def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: date, months: int = 12, small_sincere: bool = False,
+def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: date, months: int | None = None, small_sincere: bool = False,
                                foreign_tax: int = 0, credits: int = 0, withheld: int = 0, sincere_filing: bool = False,
                                sites: list | None = None, occasional: int = 0, preliminary: int = 0, no_withheld_credit: bool = False) -> dict:
     need(type(tax_base) is int and tax_base >= 0, "tax_base(법인세 과세표준, 원)는 0 이상의 정수")
     need(fiscal_start <= fiscal_end, "fiscal_end(사업연도 종료일)가 fiscal_start보다 앞섬")
     need(_FIRST <= fiscal_start <= _LAST, f"fiscal_start={fiscal_start.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}에 개시한 사업연도만 지원(2023.1.1. 전 개시분은 종전 세율)")
     need(fiscal_end < _year_later(fiscal_start), "사업연도는 1년을 넘을 수 없음")
-    need(type(months) is int and 1 <= months <= 12, "months(사업연도 월수)는 1~12")
-    lo_m, hi_m = _month_span(fiscal_start, fiscal_end)
-    need(months in (max(lo_m, 1), hi_m), f"months={months} — {fiscal_start.isoformat()}~{fiscal_end.isoformat()}은 {'12개월' if lo_m == 12 else f'{max(lo_m, 1)}~{hi_m}개월'}인 사업연도. "
-         "1년 미만 사업연도는 그 월수를 months에 넣어야 세액이 맞음(지방세법 제103조의21제2항 — 월수 계산 방법은 조문 MCP에서 확인)")
+    _, 월수 = _month_span(fiscal_start, fiscal_end)       # 역에 따라 계산하되 1월 미만의 일수는 1월(시행령 제100조의11)
+    need(months is None or (type(months) is int and months == 월수), f"months={months} — {fiscal_start.isoformat()}~{fiscal_end.isoformat()}은 {월수}개월인 사업연도"
+         "(역에 따라 계산하되 1월 미만의 일수는 1월 — 지방세법 시행령 제100조의11). months를 빼면 사업연도 기간으로 계산")
+    months = 월수
     need(all(type(v) is int and v >= 0 for v in (foreign_tax, credits, withheld, occasional, preliminary)), "foreign_tax·credits·withheld·occasional·preliminary는 0 이상의 정수(원)")
     start, table = [r for r in _RATES if r[0] <= fiscal_start][-1]
     need(not small_sincere or "소규모" in table, "small_sincere(법인세법 제60조의2제1항제1호 법인의 세율표)는 2025.1.1. 이후 개시하는 사업연도부터")
@@ -105,8 +105,8 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
     if months < 12:                              # 제103조의21②: 과세표준 ÷ 월수 × 12에 세율을 적용한 세액 × 월수 ÷ 12
         t, rows = _progressive(base * 12 / months, table[kind])
         tax = t * months / 12
-        판단.append({"항목": "1년 미만 사업연도", "결론": f"과세표준 ÷ {months} × 12 = {float(base * 12 / months):,.0f}에 세율을 적용한 세액 × {months} ÷ 12 — 월수 계산 방법은 조문 MCP에서 확인",
-                     "근거": "지방세법 제103조의21제2항"})
+        판단.append({"항목": "1년 미만 사업연도", "결론": f"과세표준 ÷ {months} × 12 = {float(base * 12 / months):,.0f}에 세율을 적용한 세액 × {months} ÷ 12 — 월수는 역에 따라 계산하되 1월 미만의 일수는 1월", 
+                     "근거": "지방세법 제103조의21제2항, 시행령 제100조의11"})
     else:
         tax, rows = _progressive(base, table[kind])
     산출 = _won(tax)
@@ -198,6 +198,8 @@ def resident_tax_employee(pay_month: str, payroll: int, avg_monthly_payroll: int
     need(prior_avg_employees is None or employees is not None, "prior_avg_employees를 넣으면 employees(해당 월의 종업원 수)도 필요")
     need(not (deduction and prior_avg_employees is not None), "deduction(직접 넣는 공제액)과 prior_avg_employees(공제액 계산)는 함께 쓸 수 없음")
     need(not deduction or employees is not None, "deduction을 넣으면 employees(해당 월의 종업원 수)도 필요 — 중소기업 고용지원 공제는 해당 월의 종업원 수가 50명을 초과하는 달만(지방세법 제84조의5제1항·제2항)")
+    need(not deduction or employees <= 50 or Fraction(deduction) <= Fraction(payroll) * max(50, employees - 50) / employees,
+         "deduction이 제84조의5로 나올 수 있는 가장 큰 공제액(월 적용급여액 × 50명분과 늘어난 인원분 중 큰 쪽)보다 큼 — 월 적용급여액은 급여총액 ÷ 종업원 수(제84조의5제3항)")
     need(not deduction or employees > 50, f"employees={employees} — 해당 월의 종업원 수가 50명을 초과하지 않아 중소기업 고용지원 공제 대상이 아님(지방세법 제84조의5제1항·제2항)")
     공제 = Fraction(deduction)
     공제설명 = None
@@ -227,5 +229,5 @@ def resident_tax_employee(pay_month: str, payroll: int, avg_monthly_payroll: int
     주의 += ["표준세율 0.5%로 계산함 — 조례로 가감한 세율(지방세법 제84조의3제2항)은 반영하지 않음",
              "휴업 등으로 직전 연도의 월평균 종업원 수를 산정할 수 없으면 사업을 재개한 뒤 종업원분을 처음 신고한 달의 종업원 수를 직전 연도 월평균으로 봄(지방세법 제84조의5제4항)",
              "급여총액에 넣는 급여·종업원 범위, 월평균금액 산정(최근 12개월 — 영업한 날이 15일 미만인 달은 급여총액과 개월 수에서 뺌, 시행령 제85조의2제1항), 중소기업 고용지원 공제 요건은 조문 MCP(korean-tax-mcp)에서 확인"]
-    return {"결과": {"과세표준": int(payroll - 공제), "중소기업 고용지원 공제액": int(공제), "세율": "0.5%", "종업원분": 세, "납세의무 성립": f"{pay_month} 급여를 지급하는 때", "신고·납부": 기한},
+    return {"결과": {"과세표준": payroll - int(공제), "중소기업 고용지원 공제액": int(공제), "세율": "0.5%", "종업원분": 세, "납세의무 성립": f"{pay_month} 급여를 지급하는 때", "신고·납부": 기한},
             "판단": 판단, "주의": 주의, "근거": "지방세법 제84조의2~제84조의6, 시행령 제85조의2, 지방세기본법 제24조·제34조제1항제6호나목"}
