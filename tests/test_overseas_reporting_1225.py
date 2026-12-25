@@ -46,6 +46,8 @@ def test_explanation_deadline_limitation_and_scope():
     q = ov(fiscal_end="2026-12-31", direct_investment=True, ownership=1.0, explanation_notice="2026-03-10")["결과"]["취득자금 출처 소명(해외직접투자·해외부동산·해외신탁)"]
     assert q["기한"] == "2026-06-08" and "80%" in q["기준"] and "제59조" in q["근거"]
     assert "error" in ov(fiscal_end="2026-12-31", explanation_notice="2026-03-10")  # 대상이 없으면 소명기한을 내지 않음
+    assert "error" in ov(fiscal_end="2026-12-31", direct_investment=True, ownership=0.05, explanation_notice="2026-03-10")  # 지분 10% 미만은 제59조①1호 대상 아님
+    assert "2024-03-01" in row(ov(fiscal_end="2025-02-28", trust_value=500_000_000), "해외신탁")["판단"]  # 2월 결산 기본 개시일
     # 해외신탁명세는 2025.1.1. 이후 개시하는 과세기간부터(법률 제19928호 부칙 제3조)
     assert row(ov(fiscal_end="2024-12-31", trust_value=500_000_000), "해외신탁")["의무"] == "없음"
     assert row(ov(fiscal_end="2025-03-31", trust_value=500_000_000), "해외신탁")["의무"] == "없음"  # 2024-04-01 개시

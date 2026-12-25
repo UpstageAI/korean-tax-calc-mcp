@@ -36,12 +36,14 @@ def overseas_reporting_obligations(fiscal_end: date, account_peak: int = 0, dire
     need(not trust_controlled or trust_value, "trust_controlled는 trust_value(해외신탁재산 가액)가 있을 때만")
     need(explanation_notice is None or _FIRST <= explanation_notice <= _LAST, "explanation_notice(소명 요구 통지를 받은 날)는 2022-01-01~2027-12-31")
     주의, rows = [], []
-    start = fiscal_start or (date(fiscal_end.year - 1, fiscal_end.month, min(fiscal_end.day, 28) if fiscal_end.month == 2 else fiscal_end.day) + timedelta(days=1))
+    nxt = fiscal_end + timedelta(days=1)   # 기본 개시일 = 종료일 다음 날의 1년 전(2.29.이 없으면 3.1.)
+    start = fiscal_start or (date(nxt.year - 1, 3, 1) if (nxt.month, nxt.day) == (2, 29) else date(nxt.year - 1, nxt.month, nxt.day))
     need(start <= fiscal_end and (fiscal_end - start).days < 366, "fiscal_start(과세기간·사업연도 개시일)는 fiscal_end 이전 1년 안")
     신탁_적용 = bool(trust_value) and start >= date(2025, 1, 1)
     계좌_대상 = account_peak > _ACCOUNT_LIMIT
     제58조_대상 = direct_investment or real_estate_acquired >= _RE_LIMIT or real_estate_disposed >= _RE_LIMIT or 신탁_적용
-    need(explanation_notice is None or 제58조_대상 or 계좌_대상, "explanation_notice(소명 요구 통지를 받은 날)는 신고·제출 대상(계좌 5억원 초과, 해외직접투자, 해외부동산 2억원 이상, 해외신탁)이 있을 때만")
+    소명_대상 = (direct_investment and ownership >= 0.1) or real_estate_acquired >= _RE_LIMIT or real_estate_disposed >= _RE_LIMIT or 신탁_적용
+    need(explanation_notice is None or 소명_대상 or 계좌_대상, "explanation_notice(소명 요구 통지를 받은 날)는 소명 요구 대상(계좌 5억원 초과, 지분 10% 이상 해외직접투자, 해외부동산 2억원 이상, 해외신탁)이 있을 때만")
     자료기한 = _due(DL.month_end_plus(fiscal_end, 6), "제출기한", 주의) if 제58조_대상 else {}
     자료계산 = "과세기간·사업연도 종료일이 속하는 달의 말일부터 6개월"
 
@@ -62,8 +64,8 @@ def overseas_reporting_obligations(fiscal_end: date, account_peak: int = 0, dire
         큰 = ownership >= 0.1
         rows.append({"자료": "해외직접투자명세등(해외현지법인 명세서 등)", "의무": "있음", "판단": "해외직접투자를 한 거주자·내국법인" + (f" — 지분 {ownership:.2%}(10% 이상)" if 큰 else (f" — 지분 {ownership:.2%}(10% 미만)" if ownership else "")),
                      **자료기한, "계산": 자료계산,
-                     "불이행": ("5천만원 이하 과태료(제91조제1항). 명세를 내지 않거나 거짓으로 내면 주식·출자지분 취득에 든 금액의 출처 소명 요구 대상(제59조제1항제1호)" if 큰
-                             else "제58조제1항제1호~제4호 자료의 과태료·출처 소명은 지분 10% 이상을 직접·간접 소유한 경우만(제91조제1항 괄호, 제59조제1항제1호) — 제5호·제6호 자료는 지분과 관계없이 5천만원 이하 과태료"),
+                     "불이행": ("5천만원 이하 과태료(제91조제1항). 해외직접투자의 명세(제58조제1항제1호 자료)를 내지 않거나 거짓으로 내면 주식·출자지분 취득에 든 금액의 출처 소명 요구 대상(제59조제1항제1호)" if 큰
+                             else "제58조제1항제1호~제4호 자료의 과태료는 지분 10% 이상을 직접·간접 소유한 경우만(제91조제1항 괄호), 취득자금 출처 소명(제1호 자료를 내지 않거나 거짓으로 낸 경우)도 지분 10% 이상인 경우만(제59조제1항제1호) — 제5호·제6호 자료는 지분과 관계없이 5천만원 이하 과태료"),
                      "근거": "국제조세조정에 관한 법률 제58조제1항·제91조제1항 — 서식별 제출 대상은 overseas_subsidiary_statement"})
 
     # 3. 해외부동산등(제58조②)
@@ -100,7 +102,7 @@ def overseas_reporting_obligations(fiscal_end: date, account_peak: int = 0, dire
     if explanation_notice is not None:
         소명 = _due(explanation_notice + timedelta(days=90), "소명기한", 주의)
         연장 = "부득이한 사유로 신청하면 60일 범위에서 한 차례 연장"
-        if 제58조_대상:
+        if 소명_대상:
             out["취득자금 출처 소명(해외직접투자·해외부동산·해외신탁)"] = {
                 **소명, "계산": f"통지를 받은 날부터 90일({연장})",
                 "기준": "소명 요구일 전 10년 안에 취득·설정한 것으로 명세를 내지 않거나 거짓으로 낸 경우 — 요구받은 금액의 80% 이상을 소명하면 전액 소명한 것으로 봄",

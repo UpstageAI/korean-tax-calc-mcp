@@ -20,7 +20,7 @@ def overseas_reporting_obligations(
     real_estate_disposed: Annotated[Won, Field(description="해외부동산등 처분가액(원)")] = 0,
     trust_value: Annotated[Won, Field(description="해외신탁재산 가액(원, 시가). 해외신탁을 설정하지 않았으면 0")] = 0,
     trust_controlled: Annotated[StrictBool, Field(description="위탁자가 해외신탁재산을 실질적으로 통제하는 등 요건을 충족하는지 — 조문 MCP에서 확인")] = False,
-    explanation_notice: Annotated[CalendarDate | None, Field(description="출처 소명 요구(통지)를 받은 날(선택) — 소명기한 계산. 신고·제출 대상이 있을 때만")] = None,
+    explanation_notice: Annotated[CalendarDate | None, Field(description="출처 소명 요구(통지)를 받은 날(선택) — 소명기한 계산. 소명 요구 대상(지분 10% 이상 해외직접투자 등)이 있을 때만")] = None,
     fiscal_start: Annotated[CalendarDate | None, Field(description="과세기간·사업연도 개시일(선택, 기본은 종료일 1년 전 다음 날) — 해외신탁명세는 2025-01-01 이후 개시분부터")] = None,
     tax_due_date: Annotated[CalendarDate | None, Field(description="관련 세금의 법정신고기한(선택) — 넣으면 역외거래 부과제척기간 만료일을 함께 냄")] = None,
     tax_case: Annotated[Literal["일반", "무신고", "부정행위"], Field(description="제척기간용: 일반(과소신고) / 무신고 / 부정행위")] = "일반",
