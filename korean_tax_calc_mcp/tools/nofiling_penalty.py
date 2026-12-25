@@ -37,7 +37,7 @@ def nofiling_penalty(
     언제: 법정신고기한까지 과세표준 신고를 하지 않았을 때 가산세를, 기한 후 신고를 했으면 감면까지 구할 때.
     입력: 무신고납부세액과 법정신고기한을 넣는다. 복식부기의무자·법인은 수입금액을, 부가가치세는 영세율과세표준을 함께 넣는다. 부정행위 여부는 판정하지 않는다.
     역외_부정행위: 2019.12.31.까지 거래분은 국제거래(거래 상대가 비거주자·외국법인)에서 발생한 부정행위만 60%, 거주자끼리의 국외 자산·용역 거래는 40% — traded_on·offshore_kind로 가르고,
-    갈리지 않으면 두 금액을 '경우별'로 함께 낸다(법정신고기한이 2022.1.1. 이후면 2020.1.1. 이후 거래로 봄)."""
+    갈리지 않으면 두 금액을 '경우별'로 함께 낸다(2020.1.1. 이후 기한은 2019년 이전 거래가 섞일 수 있어 거래일이 없으면 두 금액)."""
     return _calc(unfiled_tax=unfiled_tax, due=due, kind=kind, books_or_corporation=books_or_corporation,
                  revenue=revenue, zero_rated_base=zero_rated_base, late_filed_on=late_filed_on, foreknown=foreknown,
                  traded_on=traded_on, offshore_kind=offshore_kind)
