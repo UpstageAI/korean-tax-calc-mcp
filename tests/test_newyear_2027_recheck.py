@@ -44,3 +44,11 @@ def test_assessment_limitation_notes_2027_amendment():
     # 2027년 전에 끝난 기간, 상속세·증여세, 부정행위에는 붙이지 않는다
     for a in ({"due_date": "2020-03-31"}, {"due_date": "2024-03-31", "inheritance_gift": True}, {"due_date": "2024-03-31", "case": "부정행위"}):
         assert "제22143호" not in _limit(**a)[1]
+
+
+def test_missing_field_in_a_list_item_stops_only_that_rule():
+    r = call("return_precheck", {"tax": "소득", "data": {"귀속연도": 2026, "근로자": [
+        {"이름": "가", "총급여": 40_000_000, "부양가족": [{"관계": "직계비속", "생년월일": "2020-01-01"}]}]}})
+    assert "error" not in r
+    lack = [x for x in r["자료 부족"] if x["규칙"] == "I-PR01"]
+    assert lack and "주민번호" in lack[0]["필요"]

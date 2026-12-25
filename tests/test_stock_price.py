@@ -1,5 +1,5 @@
 """시세 조회 — 가짜 fetcher로 종가·직전거래일·2개월 평균 계산 검사(네트워크 없음). 작성 Claude 2026-10-30."""
-from korean_tax_calc_mcp.engine.calc_stock_price import stock_price, _add_months
+from korean_tax_calc_mcp.engine.calc_stock_price import average_window, stock_price, _add_months
 from datetime import date
 
 
@@ -25,10 +25,25 @@ def test_close_uses_previous_trading_day_on_holiday():
 def test_two_month_average_window():
     r = stock_price("005930", "2026-01-05", mode="avg_2m", fetch=fake, name_lookup=lambda t: None)
     res = r["결과"]
-    assert res["기간"] == "2025-11-05 ~ 2026-03-05"
-    rows = fake("005930", "20251105", "20260305")
+    assert res["기간"] == "2025-11-06 ~ 2026-03-04" and res["기간_기준일"] == "2026-01-05"      # 평가기준일을 넣어 셈
+    rows = fake("005930", "20251106", "20260304")
     assert res["거래일수"] == len(rows) and abs(res["평균"] - sum(c for _, c in rows) / len(rows)) < 1e-9
+    assert res["1주당_평가액"] == sum(c for _, c in rows) // len(rows)
     assert any("제52조의2" in x["근거"] for x in r["판단"])
+
+
+def test_window_matches_nts_reply():
+    # 서일46014-10598: 평가기준일 2001.12.31.(납회기간) → 전일 2001.12.28. 기준 2001.10.29. ~ 2002.2.27.
+    assert average_window(date(2001, 12, 28)) == (date(2001, 10, 29), date(2002, 2, 27))
+    # 끝 달에 해당일이 없으면 그 달 말일까지
+    assert average_window(date(2025, 12, 31)) == (date(2025, 11, 1), date(2026, 2, 28))
+    assert average_window(date(2026, 4, 30)) == (date(2026, 3, 1), date(2026, 6, 29))
+
+
+def test_window_uses_previous_trading_day_when_market_is_closed():
+    r = stock_price("005930", "2025-12-31", mode="avg_2m", fetch=fake, name_lookup=lambda t: None)
+    assert r["결과"]["기간_기준일"] == "2025-12-30" and r["결과"]["기간"] == "2025-10-31 ~ 2026-02-28"
+    assert any("직전 거래일 2025-12-30" in x["결론"] for x in r["판단"])
 
 
 def test_bad_inputs_and_missing_pykrx_message():

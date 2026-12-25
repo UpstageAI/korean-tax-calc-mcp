@@ -54,17 +54,30 @@ def last_close_on_or_before(ticker: str, day: str, fetch: Fetcher) -> dict[str, 
     return {"기준일": day, "거래일": dt, "종가": close, "직전거래일_사용": dt != day}
 
 
+def average_window(base: date) -> tuple[date, date]:
+    """평가기준일 이전·이후 각 2개월 — 평가기준일을 넣어 센다. 기준일 2001.12.28.이면 2001.10.29.~2002.2.27.
+    (국세청 회신 서일46014-10598, 2002.5.6. — 서면인터넷방문상담4팀-1646, 2004.10.18.에 같은 내용 인용). 끝 달에 해당일이 없으면 그 달 말일까지."""
+    end = _add_months(base, 2)
+    if end.day == base.day:
+        end -= timedelta(days=1)
+    return _add_months(base, -2) + timedelta(days=1), end
+
+
 def two_month_average(ticker: str, base_day: str, fetch: Fetcher) -> dict[str, Any]:
     """평가기준일 이전·이후 각 2개월 동안 공표된 매일의 최종시세가액 평균(상증법 제63조①1호가목) — 소수점은 원 단위 올림 없이 반올림하지 않고 그대로."""
     d = _d(base_day)
-    start, end = _add_months(d, -2), _add_months(d, 2)
+    near = [r for r in fetch(ticker, (d - timedelta(days=31)).strftime("%Y%m%d"), d.strftime("%Y%m%d")) if r[0] <= base_day]
+    if not near:
+        return {"error": f"{base_day} 이전 31일 안에 거래 자료 없음 — 종목코드·날짜 확인(상장 전이거나 거래정지일 수 있음)"}
+    used = _d(near[-1][0])                 # 평가기준일에 매매가 없으면 그 전일(직전 거래일)을 기준으로
+    start, end = average_window(used)
     rows = fetch(ticker, start.strftime("%Y%m%d"), end.strftime("%Y%m%d"))
     rows = [r for r in rows if start.isoformat() <= r[0] <= end.isoformat()]
     if not rows:
         return {"error": f"{start}~{end} 거래 자료 없음"}
     closes = [c for _, c in rows]
     avg = sum(closes) / len(closes)
-    return {"평가기준일": base_day, "기간": f"{start.isoformat()} ~ {end.isoformat()}", "거래일수": len(rows), "종가합계": sum(closes), "평균": avg,
+    return {"평가기준일": base_day, "기간_기준일": used.isoformat(), "기간": f"{start.isoformat()} ~ {end.isoformat()}", "거래일수": len(rows), "종가합계": sum(closes), "평균": avg, "1주당_평가액": sum(closes) // len(closes),
             "첫거래일": rows[0][0], "끝거래일": rows[-1][0]}
 
 
@@ -91,8 +104,12 @@ def stock_price(ticker: str, day: str, mode: str = "close", fetch: Fetcher | Non
             if "error" in r:
                 return r
             res = {"종목": ticker, "종목명": name, **r}
-            판단 = [{"항목": "용도", "결론": f"상속·증여 평가 시가 = 평가기준일 전후 각 2개월 종가 평균 {r['평균']:,.2f}원(거래일 {r['거래일수']}일)", "근거": "상속세 및 증여세법 제63조①1호가목"},
+            판단 = [{"항목": "용도", "결론": f"상속·증여 평가 시가 = 평가기준일 전후 각 2개월 종가 평균 {r['평균']:,.2f}원(거래일 {r['거래일수']}일) → 1주당 {r['1주당_평가액']:,}원(원 미만 버림)", "근거": "상속세 및 증여세법 제63조①1호가목, 상속세 및 증여세법 기본통칙 60-0…1"},
+                  {"항목": "평가기간", "결론": f"{r['기간']} — 평가기준일을 넣어 앞뒤로 2개월씩 셈" + ("" if r["기간_기준일"] == day else f". {day}은 매매가 없는 날이라 직전 거래일 {r['기간_기준일']}을 기준으로 셈"),
+                   "근거": "상속세 및 증여세법 제63조①1호가목, 서면인터넷방문상담4팀-1646(2004.10.18.)·서일46014-10598(2002.5.6.)"},
                   {"항목": "확인 필요", "결론": "기간 중 증자·합병 등으로 주가가 바뀐 사유가 있으면 평균 기간을 조정(영 제52조의2) — 이 도구는 조정하지 않음. 평가기준일 전후 2개월 안의 거래정지·관리종목 기간도 그대로 포함됨", "근거": "상속세 및 증여세법 시행령 제52조의2"}]
+            if r["기간"][-10:] >= date.today().isoformat():
+                판단.append({"항목": "확인 필요", "결론": f"평가기간이 아직 끝나지 않음 — {r['끝거래일']}까지의 종가만 들어간 중간값. 기간이 끝난 뒤 다시 조회", "근거": "상속세 및 증여세법 제63조①1호가목"})
             return {"결과": res, "판단": 판단, "근거": "상속세 및 증여세법 제63조①1호가목, 시행령 제52조의2", "출처": "KRX 정보데이터시스템(pykrx) — 외부로 나간 정보: 종목코드·날짜"}
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"mode='{mode}' — close(그날 종가) | avg_2m(전후 2개월 평균)"]}
     except RuntimeError as e:
