@@ -91,7 +91,8 @@ def test_corp_deemed_rent_does_not_borrow_vat_table(monkeypatch):
     assert call("corporate_deemed_rent_income", {"year": 2026, "rentals": RENT})["결과"]["간주익금"] == 28_000_000
 
 
-@pytest.mark.parametrize("year,amount", [(2016, 12_600_000), (2017, 11_200_000), (2021, 8_400_000), (2023, 20_300_000), (2024, 24_500_000), (2025, 21_700_000)])
+@pytest.mark.parametrize("year,amount", [(2016, 12_600_000), (2017, 11_200_000), (2018, 12_600_000), (2019, 14_700_000), (2020, 12_600_000),
+                                         (2021, 8_400_000), (2022, 8_400_000), (2023, 20_300_000), (2024, 24_500_000), (2025, 21_700_000), (2026, 21_700_000)])
 def test_corp_deemed_rent_by_year(year, amount):
     # (10억 − 3억) × 그 해 이율 — 윤년(2016·2024)도 적수 ÷ 366이라 같은 금액
     assert call("corporate_deemed_rent_income", {"year": year, "rentals": RENT})["결과"]["간주익금"] == amount
@@ -119,7 +120,8 @@ def test_2027_fy_started_in_2027_still_stops(fy):
         why = _why(tool, {"year": 2027, **args, "fy_start": fy})
         assert INC.ZONE_2027 in why and why.endswith(f"(fy_start={fy} — 2027.1.1. 이후 개시)")
     why = _why("employment_increase_credit", {"year": 2027, **EIC, "fy_start": fy})
-    assert why == INC.EIC_2027_FY_NEW and "2027.1.1. 이후 개시하는 과세연도에는" in why and "늦어도 2026년에 개시한 과세연도에서 끝남" in why
+    assert why == INC.EIC_2027_FY_NEW and "2027.1.1. 이후 개시하는 과세연도에는" in why and "사업연도가 모두 12개월이면 늦어도 2026년에 개시한 과세연도에서 끝남" in why
+    assert "12개월이 아닌 사업연도" in why and "제29조의7제1항·제2항 원문으로 확인" in why
 
 
 def test_eic_2027_fy_started_in_2026_tells_how_to_recount():
@@ -170,6 +172,24 @@ def test_fy_start_empty_and_compact_form():
     # 'YYYYMMDD'는 파이썬 판에 따라 받아들여지지 않게 형식을 먼저 본다
     branch, bad = INC._fy_2027(2027, "20260701")
     assert branch is None and "YYYY-MM-DD" in bad
+
+
+def test_eic_fy_start_same_year_is_unchanged():
+    # 2027이 아닌 해에 같은 해 개시일을 넣으면 넣지 않은 것과 같은 계산
+    hc = {"size": "중소기업", "headcounts": [{"year": 2023, "total": 10, "youth": 2}, {"year": 2024, "total": 12, "youth": 3}]}
+    r = call("employment_increase_credit", {"year": 2024, **hc, "fy_start": "2024-07-01"})
+    assert r["결과"] == call("employment_increase_credit", {"year": 2024, **hc})["결과"] and r["결과"]["공제_대상_세액"] == 18_000_000
+
+
+def test_where_wording_does_not_imply_promulgation():
+    assert "공포되면" not in INC._Y2027_WHERE and "시행령 시행본에 권역 규정이 들어오면" in INC._Y2027_WHERE
+    why = _why("startup_tax_reduction", {"founded_on": "2027-02-01", **STARTUP})
+    assert "권역 규정이 공포되면" not in why and "시행령 시행본에 권역 규정이 들어오면" in why
+
+
+def test_estimated_2027_record_names_no_unseen_act():
+    rec = call("estimated_business_income", {"year": 2027, **EST})["대조"]
+    assert "제22151호" not in rec[0] and "2027-01-01 기준(2027.1.1. 시행본)의 본문이 같음" in rec[0]
 
 
 def test_eic_fy_start_other_year_mismatch():
