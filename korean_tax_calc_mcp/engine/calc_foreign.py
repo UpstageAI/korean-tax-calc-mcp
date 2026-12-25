@@ -191,16 +191,21 @@ def _tax_connection(event: str, fdi: bool, fiscal_year_end: date,
                     loan_term_months: int | None) -> dict:
     """세무 연결(국조법 제58조, 법인46012-3838, 법인46012-1986)."""
     안내 = []
+    기한 = None
     if fdi:
-        # 국조법 제58조: 사업연도 종료일 속하는 달 말일부터 6개월
-        기한, 알림, 표밖 = due_with_notes(month_end_plus(fiscal_year_end, 6))
-        안내.append(f"국조법 제58조 해외직접투자명세등 — 기한: {기한.isoformat()}(사업연도 종료일 속하는 달 말일 + 6개월)"
+        # 국조법 제58조①: 사업연도 종료일이 속하는 달의 말일부터 6개월(2021.1.1. 시행).
+        # 종전 기한(법인세 신고기한 — 구 법인세법 제121조의2①)이 2021.1.1. 전에 지난 사업연도분은 종전 기한(법률 제17651호 부칙 제17조·제28조)
+        종전 = month_end_plus(fiscal_year_end, 3)
+        신법 = 종전 >= date(2021, 1, 1)
+        기한, 알림, 표밖 = due_with_notes(month_end_plus(fiscal_year_end, 6) if 신법 else 종전)
+        안내.append((f"국조법 제58조 해외직접투자명세등 — 기한: {기한.isoformat()}(사업연도 종료일 속하는 달 말일 + 6개월)" if 신법 else
+                   f"해외현지법인 명세서등 — 기한: {기한.isoformat()}(법인세 신고기한 — 구 법인세법 제121조의2①, 2021.1.1. 전에 종전 기한이 지난 사업연도분: 법률 제17651호 부칙 제28조)")
                   + (f". {알림}" if 알림 else "") + (f". {표밖}" if 표밖 else ""))
     if event == "청산":
         안내.append("회수 잔여재산 없음이 확인되면 주식가액 청산일 사업연도 손금(법인46012-3838) — 회수 가능 재산을 남기고 청산 보고하면 손금 부인·가지급금 위험")
     if event == "금전대여" and loan_term_months is not None and loan_term_months >= 12:
         안내.append("신고수리된 대여는 업무무관가지급금 아님(법인46012-1986), 인정이자는 별도(deemed_interest)")
-    return {"해외직접투자명세_기한": _fmt(due_with_notes(month_end_plus(fiscal_year_end, 6))[0]) if fdi else "",
+    return {"해외직접투자명세_기한": _fmt(기한) if fdi else "",
             "안내": 안내}
 
 

@@ -64,6 +64,12 @@ def test_late_invoice_says_when_the_due_date_year_is_outside_the_holiday_table()
 
 
 def test_overseas_investment_statement_due_date_rolls():
-    # 해외직접투자명세 기한 2018-06-30(토) → 7.2.(월)(국제조세조정에 관한 법률 제58조, 국세기본법 제5조제1항)
+    # 해외직접투자명세 기한 2024-06-30(일) → 7.1.(월)(국제조세조정에 관한 법률 제58조, 국세기본법 제5조제1항)
+    r = call_raw("foreign_exchange_reporting", {"event": "내용변경", "ownership_ratio_after": 1.0, "event_date": "2023-06-01"})
+    assert r["결과"]["세무"]["해외직접투자명세_기한"] == "2024-07-01" and "2024-06-30(일)" in dumps(r["결과"]["세무"]["안내"])
+    # 2017 사업연도분은 종전 기한(법인세 신고기한 2018-03-31 토 → 4.2.) — 2021.1.1. 전에 지난 분(법률 제17651호 부칙 제28조)
     r = call_raw("foreign_exchange_reporting", {"event": "내용변경", "ownership_ratio_after": 1.0, "event_date": "2017-06-01"})
-    assert r["결과"]["세무"]["해외직접투자명세_기한"] == "2018-07-02" and "2018-06-30(토)" in dumps(r["결과"]["세무"]["안내"])
+    assert r["결과"]["세무"]["해외직접투자명세_기한"] == "2018-04-02" and "부칙 제28조" in dumps(r["결과"]["세무"]["안내"])
+    # 2020 사업연도분부터 6개월(종전 기한 2021-03-31이 2021.1.1. 현재 지나지 않음)
+    r = call_raw("foreign_exchange_reporting", {"event": "내용변경", "ownership_ratio_after": 1.0, "event_date": "2020-06-01"})
+    assert r["결과"]["세무"]["해외직접투자명세_기한"] == "2021-06-30"
