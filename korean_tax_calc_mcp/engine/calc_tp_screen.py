@@ -20,6 +20,7 @@
 - 관행 기준(지분 %, 연구개발·광고 상한)에 걸리면 기본은 확인 신호(미확인)이고, practice_action='exclude'일 때만 뺀다.
 - 결과는 확인됨·미확인·제외 세 칸이다. 자료가 없어 못 해 본 검사는 통과로 치지 않고 미확인으로 두며, 회사마다 물을 것을 낸다. 범위는 '확인됨만'과 '미확인 포함' 두 줄.
 """
+import json
 import csv
 from datetime import date
 from fractions import Fraction
@@ -107,6 +108,48 @@ NUM_COLS = ["revenue", "cogs", "opex", "operating_profit", "total_assets", "inve
             "share_product", "share_merchandise", "share_service"]
 META_COLS = ("company_name", "country", "industry_code", "currency", "bvd_independence", "special_flag", "manual_decision", "manual_reason", "evidence", "reviewer",
              "accounting_standard", "fiscal_year_end", "control_note", "owner_kind", "owner_name", "function_major", "function_basis", "qualitative_review", "review_questions")
+
+
+JSON_COLS = ("data_gaps", "review_blockers")   # data_gaps: {열 이름: 공시에서 못 읽은 까닭}(후보 찾기 도구가 채움) / review_blockers: 앞 단계 정성 검토가 남긴 막는 사유 [{사유, 상태, 까닭, 받으면_풀리는_것}]
+# 미확인 회사를 막는 사유마다 '무엇을 받으면 풀리는가' — 스크린별 안내. 자료가 없어서 못 본 것(미확인)과 자료는 있는데 사람이 판단할 것(검토 필요)을 나눠 적는다.
+RESOLVE = {
+    "S0": ("기능 대분류", "매출 가운데 직접 만든 제품·사서 되판 상품·용역의 비중(매출 구성)", ("share_product", "share_merchandise", "share_service")),
+    "S0b": ("기능·품목 정성 검토", "취급 품목·거래단계·마케팅·연구개발이 분석대상과 비슷한지에 대한 앞 단계 검토 결과", ()),
+    "S1a": ("지분·지배 관계", "최대주주가 누구(법인·개인)인지와 그 주주·계열사와의 매출·매입 내역(감사보고서 주석 '특수관계자와의 거래' 또는 회사 확인)", ("max_shareholder_pct",)),
+    "S1b": ("지분·지배 관계", "최대주주가 법인인지와 그 주주와의 매출·매입 내역(감사보고서 주석 '특수관계자와의 거래' 또는 회사 확인)", ("max_shareholder_pct",)),
+    "S2": ("연도 자료", "분석 연도 전체의 매출·영업이익", ()),
+    "S5": ("지속 손실", "손실이 일시적인지 구조적인지에 대한 판단(사업보고서·감사보고서의 손실 원인 서술)", ()),
+    "S6": ("연구개발 강도", "연구개발비 금액(판매비와관리비 내역)", ("rnd_expense",)),
+    "S7": ("광고 강도", "광고선전비 금액(판매비와관리비 내역)", ("advertising_expense",)),
+    "S9": ("특수관계 매출", "감사보고서 주석 '특수관계자와의 거래'의 매출 내역 또는 회사 확인", ("related_party_revenue",)),
+    "S9b": ("특수관계 매입", "감사보고서 주석 '특수관계자와의 거래'의 매입 내역 또는 회사 확인", ("related_party_purchase",)),
+    "S10": ("해당 부문 비중", "부문별·제품별 매출 구성", ("relevant_segment_share",)),
+}
+STATE_NONE, STATE_UNREAD, STATE_JUDGE, STATE_GIVEN = "공개 자료에 없음", "공개 자료에 있으나 값을 읽지 못함", "자료는 있음 — 사람 판단 필요", "받은 자료에 없음"
+
+
+def _blockers(meta, res):
+    """미확인 회사를 막는 사유 전부 — [{기준, 사유, 상태, 까닭, 받으면_풀리는_것}]. 앞 단계 정성 검토(S0b)는 review_blockers가 있으면 그 사유들로 펼친다."""
+    gaps = meta.get("data_gaps") if isinstance(meta.get("data_gaps"), dict) else {}
+    out = []
+    for k, (st, why) in res.items():
+        if st not in UNCONFIRMED:
+            continue
+        name, need, cols = RESOLVE.get(k, (SCREEN_NAMES.get(k, k), "", ()))
+        rb = meta.get("review_blockers") if k == "S0b" else None
+        if isinstance(rb, list) and any(isinstance(x, dict) and x.get("사유") for x in rb):
+            for x in rb:
+                if isinstance(x, dict) and x.get("사유"):
+                    out.append({"기준": k, "사유": str(x["사유"])[:60], "상태": str(x.get("상태") or STATE_JUDGE)[:80], "까닭": str(x.get("까닭") or "")[:300],
+                                "받으면_풀리는_것": str(x.get("받으면_풀리는_것") or x.get("받으면 풀리는 것") or need)[:200]})
+            continue
+        if st == "검토 필요":
+            state = STATE_JUDGE
+        else:
+            note = next((str(gaps[c]) for c in cols if gaps.get(c)), "")
+            state = (f"{STATE_NONE}({note})" if "절 못 찾음" in note or "없음" in note else f"{STATE_UNREAD}({note}) — 공시 원문의 그 표를 직접 확인") if note else f"{STATE_GIVEN}(공시에 있는지는 이 도구가 알 수 없음)"
+        out.append({"기준": k, "사유": name, "상태": state, "까닭": why[:300], "받으면_풀리는_것": need})
+    return out
 
 
 def _fr(x):
@@ -274,6 +317,15 @@ def _parse(rows):
         c = companies.setdefault(cid, {"company_id": cid, "years": {}, "meta": {}})
         rec["_src"] = {k: str(r[k]).strip() for k in SRC_COLS if r.get(k) not in (None, "")}
         c["years"][y] = rec
+        for k in JSON_COLS:                                   # 구조가 있는 칸 — 목록·사전 그대로(파일에서 오면 JSON 글)
+            v = r.get(k)
+            if isinstance(v, str) and v.strip()[:1] in "[{":
+                try:
+                    v = json.loads(v)
+                except ValueError:
+                    v = None
+            if isinstance(v, (dict, list)) and v and k not in c["meta"]:
+                c["meta"][k] = v
         for k in META_COLS:
             v = r.get(k)
             if v not in (None, "") and k not in c["meta"] and not (k in ("owner_kind", "owner_name") and c["meta"].get("_owner_locked")):
@@ -868,7 +920,16 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
                   "두 줄이 크게 다르면 미확인 회사의 물을 것을 먼저 확인"
                   + (". 판정 갈림까지 포함 = 앞 단계 판정이 갈려 따로 둔 회사까지 더한 참고 값" if split else "")}
     민감 = _leave_one_out(final, vals, tv, quartile_method, companies)
-    결과 = {"못_한_검사": 못함, "세_칸": 칸, "범위_두_줄": 두줄, "표본_민감도": 민감,
+    blk = {c: _blockers(companies[c]["meta"], rows_res[c]) for c in unconf}
+    dist = {}
+    for c in unconf:
+        for x in {b["사유"] for b in blk[c]}:
+            dist[x] = dist.get(x, 0) + 1
+    one = sum(len(b) == 1 for b in blk.values())
+    요약 = (f"공개 자료만으로 확인된 곳 {len(confirmed)}곳" + (f" — 미확인 {len(unconf)}곳을 막는 사유(한 회사에 여럿이면 겹쳐 셈): "
+                                                + ", ".join(f"{k} {v}" for k, v in sorted(dist.items(), key=lambda kv: (-kv[1], kv[0])))
+                                                + f". 한 가지만 풀면 확인됨이 되는 곳 {one}곳 — 미확인_회사는 막는 사유가 적은 순" if unconf else ""))
+    결과 = {"확인_요약": 요약, "못_한_검사": 못함, "세_칸": 칸, "범위_두_줄": 두줄, "표본_민감도": 민감,
           **({"넓히는_길": WIDEN} if len(confirmed) < 2 or 민감.get("결론_뒤집힘") else {}), **({"판정_갈림_회사": 갈림} if 갈림 else {}),
           **({"안내": NO_PRACTICE} if not any(sc.get(k) not in (None, [], "") for k in PRACTICE_KEYS) else {}), "후보_수": len(companies), "최종_수": len(final), "확인됨_수": len(confirmed), "지표": {"종류": pli, "뜻": PLI[pli], "평균방식": averaging, "연도": analysis_years},
           "범위": {"제1사분위%": _pct(stats["q1"]), "중위값%": _pct(stats["med"]), "제3사분위%": _pct(stats["q3"]), "최솟값%": _pct(stats["min"]),
@@ -883,8 +944,10 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
           "확인됨_회사": [{"company_id": cid, "이름": companies[cid]["meta"].get("company_name"), "지표%": _pct(vals[cid]),
                        "확인 신호": [f"{k} {SCREEN_NAMES[k]}: {why}" for k, (st, why) in rows_res[cid].items() if st == "표시"]} for cid in sorted(confirmed, key=lambda c: vals[c])],
           "미확인_회사": [{"company_id": cid, "이름": companies[cid]["meta"].get("company_name"), "지표%": _pct(vals[cid]),
+                       "막는_사유_수": len(blk[cid]), "막는_사유": blk[cid],
                        "물을_것": [f"{k} {SCREEN_NAMES[k]}: {why}" for k, (st, why) in rows_res[cid].items() if st in UNCONFIRMED],
-                       "확인하면": "manual_decisions에 {company_id, decision:'accept', reason}로 넣으면 확인됨으로, 'reject'면 제외로"} for cid in sorted(unconf, key=lambda c: vals[c])],
+                       "확인하면": "막는 사유를 모두 확인한 뒤 manual_decisions에 {company_id, decision:'accept', reason}로 넣으면 확인됨으로, 'reject'면 제외로"}
+                      for cid in sorted(unconf, key=lambda c: (len(blk[c]), vals[c]))],
           "제외_회사": _excluded(companies, rows_res),
           "같은_잣대_점검": _same_yardstick(companies, rows_res, final, decisions, analysis_years),
           "내부_비교대상": internal_comparable or "입력 없음 — 못_한_검사 참고",

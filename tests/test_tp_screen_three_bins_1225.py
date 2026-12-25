@@ -61,7 +61,7 @@ def test_three_bins_and_two_range_lines():
     assert "확인됨 3개, 미확인 2개, 제외 1개" in r["판단"][0]["결론"] and "확인됨만 3개" in r["판단"][1]["결론"]
     assert res["못_한_검사"] == ["특수관계 매출 비중을 못 본 후보 1곳(남긴 5곳 가운데) — 자료가 없어 독립성을 확인하지 못함",
                              "특수관계 매입 비중을 못 본 후보 1곳(남긴 5곳 가운데) — 자료가 없어 독립성을 확인하지 못함"]      # 이미 뺀 회사(M)는 세지 않음
-    assert list(res)[0] == "못_한_검사"                                                  # 결과 맨 위
+    assert list(res)[:2] == ["확인_요약", "못_한_검사"]                                                  # 결과 맨 위
 
 
 def test_function_split_is_never_silently_skipped():
@@ -367,3 +367,37 @@ def test_grade_only_independence_and_owner_row_1225():
     rows = [{**r, "max_shareholder_pct": 80} if r["company_id"] == "c0" else {**r, "max_shareholder_pct": 80, "owner_kind": "자기주식", "bvd_independence": "A"} if r["company_id"] == "c1" else r for r in base]
     m = {x["company_id"]: x for x in T.comparable_screen(rows=rows, screens={"independence_bvd_reject": ["C", "D"]}, **kw)["탈락_매트릭스"]}
     assert m["c0"]["S1b"].startswith("건너뜀") and "등급으로만" in m["c0"]["S1b"] and m["c1"]["S1b"] == "통과"   # 등급이 없으면 건너뜀, 등급 A면 자기주식이어도 통과
+
+
+def test_unconfirmed_blockers_all_listed_and_sorted_1225():
+    """미확인 회사마다 막는 사유를 전부 적고(한 가지만 보이지 않게), 사유마다 무엇을 받으면 풀리는지와 공개 자료에 없는지·있는데 못 읽었는지·사람 판단인지를 나눠 적는다.
+    막는 사유가 적은 순으로 줄 세우고, 맨 위 요약에 확인된 곳 수와 까닭 분포를 한 줄로. 칸 수·범위는 그대로."""
+    rb = [{"사유": "품목", "상태": "공개 자료에 있으나 불명", "까닭": "품목 서술에 분석대상 제품군 낱말이 없음", "받으면_풀리는_것": "제품별 매출 구성"},
+          {"사유": "거래단계", "상태": "공개 자료에 없음(판매 상대가 적힌 문장 0)", "까닭": "판매 상대 서술 없음", "받으면_풀리는_것": "주요 매출처 유형"}]
+    base = (GOOD + _dist("U", "특수관계 자료 없음", 0.10, related_party_revenue=None, related_party_purchase=None,
+                         data_gaps={"related_party_revenue": "특수관계자 절 못 찾음", "related_party_purchase": "매입 열 못 찾음"}, qualitative_review="사람 확인", review_blockers=rb)
+            + _dist("Q", "정성 검토만", 0.12, qualitative_review="사람 확인", review_questions="판매채널(도매·소매)")
+            + _dist("V", "자료 까닭 모름", 0.11, related_party_revenue=None))
+    res = run(base)["결과"]
+    plain = run([{k: v for k, v in r.items() if k not in ("data_gaps", "review_blockers")} for r in base])["결과"]
+    assert res["세_칸"] == plain["세_칸"] == {"확인됨": 3, "미확인": 3, "제외": 0} and res["범위_두_줄"] == plain["범위_두_줄"] and res["범위"] == plain["범위"]
+    u = res["미확인_회사"]
+    assert [x["company_id"] for x in u] == ["V", "Q", "U"] and [x["막는_사유_수"] for x in u] == [1, 1, 4]       # 적은 순, 같으면 지표 순
+    by = {x["company_id"]: {b["사유"]: b for b in x["막는_사유"]} for x in u}
+    assert set(by["U"]) == {"품목", "거래단계", "특수관계 매출", "특수관계 매입"}
+    assert by["U"]["특수관계 매출"]["상태"].startswith("공개 자료에 없음") and by["U"]["특수관계 매입"]["상태"].startswith("공개 자료에 있으나 값을 읽지 못함")
+    assert "특수관계자와의 거래" in by["U"]["특수관계 매출"]["받으면_풀리는_것"] and by["U"]["거래단계"]["받으면_풀리는_것"] == "주요 매출처 유형"
+    assert by["V"]["특수관계 매출"]["상태"].startswith("받은 자료에 없음") and by["Q"]["기능·품목 정성 검토"]["상태"].startswith("자료는 있음")
+    assert all(b["받으면_풀리는_것"] and b["까닭"] for x in u for b in x["막는_사유"])
+    top = res["확인_요약"]
+    assert top.startswith("공개 자료만으로 확인된 곳 3곳") and "특수관계 매출 2" in top and "한 가지만 풀면 확인됨이 되는 곳 2곳" in top
+    assert run(GOOD)["결과"]["확인_요약"] == "공개 자료만으로 확인된 곳 3곳"
+    import json as _j
+    assert run([{**r, "data_gaps": _j.dumps(r["data_gaps"], ensure_ascii=False)} if r.get("data_gaps") else r for r in base])["결과"]["미확인_회사"][2]["막는_사유"] == u[2]["막는_사유"]
+
+
+def test_candidate_rows_carry_data_gaps_1225():
+    from korean_tax_calc_mcp.engine.kr_comparables import candidates as C
+    prof = {"related_sales_ratio": {"value": None, "note": "특수관계자 절 못 찾음"}, "related_purchase_ratio": {"value": 0.1}, "mix_coverage": {"value": None, "note": "매출 하위 행 없음"},
+            "owner_pct": {"value": None, "note": "주주 표 못 찾음"}, "max_shareholder_pct": {"value": 30.0}}
+    assert C.gap_cells(prof) == {"related_party_revenue": "특수관계자 절 못 찾음", "relevant_segment_share": "매출 하위 행 없음"}
