@@ -83,4 +83,4 @@ def test_year_limit_does_not_leak():
     call("invoice_penalty", {"supply_amount": M, "kind": "미발급", "supplied_on": "2027-01-04"})
     assert inputs.year_limit() == inputs.YEAR_MAX == 2026
     with inputs.years_to(2027):          # 넓힌 상한 안에서 불러도 대조하지 않은 도구는 막힌다
-        assert "error" in call("deemed_interest", {"movements": [{"date": "2027-01-01", "amount": M}], "year_end": "2027-12-31"})
+        assert "error" in call("foreign_subsidiary_dividend", {"ownership_ratio": 0.5, "held_months": 12, "dividend": M, "received_on": "2027-06-30"})

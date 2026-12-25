@@ -356,6 +356,20 @@ def _dates_2027(records):
     return deco
 
 
+def _same_text_2027(law, articles):
+    """시행령·시행규칙: 2027.1.1. 시행본 전문을 받아 대조일 현재 시행본과 조 단위로 비교해 같은 조문."""
+    return f"{law} {articles} — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {_V27.VERIFIED_ON_TEXT})"
+
+
+_OVERDRAFT_2027 = ("법인세법 시행규칙 제43조제2항(당좌대출이자율 연 1,000분의 46) — 2027.1.1. 시행본에서도 같음"
+                   f"(대조일 {_V27.VERIFIED_ON_TEXT}). 시행규칙이 2027년 중에 개정되면 그 부칙의 적용 시점부터 새 이율로 나눠 계산해야 함")
+_TREASURY_2027 = ("법인세법 제17조제1항제7호·제20조제3호 신설(자기주식등 처분이익 익금불산입·처분손실 손금불산입) — 2027.1.1. 이후 처분분부터"
+                  "(법률 제22148호 부칙 제3조, 2026.12.31.까지 처분분의 선택 적용은 같은 조). 이 도구는 자동으로 넣지 않으므로 해당하면 adjustments에 기타 처분으로 넣음")
+_UNLISTED_2027 = ("상속세 및 증여세법 제63조제1항·제3항 — 2027.1.1. 시행본이 2026 시행본과 같음(대조: 법률 제22150호 2026.12.22. 공포, 대조일 "
+                  f"{_V27.VERIFIED_ON_TEXT}; 제1항·제3항~제7항 개정은 2028.1.1. 시행). 제2항제4호 신설(해외 증권시장 상장신청 법인 주식등)은 "
+                  "대통령령으로 평가방법을 정하는 대상이라 이 도구의 보충적 평가를 쓰지 않음(부칙 제8조: 2027.1.1. 이후 상속·증여분부터)")
+_TUNNEL_2027 = ("상속세 및 증여세법 제45조의3 — 2027.1.1. 시행본은 '주식보유비율'을 '주식등 보유비율'로 바꾼 것 등 용어 정리뿐이고 계산식의 율은 같음"
+                f"(대조: 법률 제22150호 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})")
 _VAT_JULY_2027 = ("부가가치세법 제32조제1항제4호·제34조제3항·제54조제1항제3호(세금계산서 '작성' 연월일 → '공급' 연월일)는 2027.7.1. 시행"
                   "(법률 제22149호 부칙 단서) — 가산세율은 바뀌지 않음")
 _VAT_RENT_2027 = ("부가가치세법 시행규칙 제47조(정기예금이자율) — 2027년에 적용할 개정은 대조일 현재 공포 전(통상 3월 개정, 그 해 제1기부터 적용)이라 "
@@ -1210,6 +1224,7 @@ def entertainment_limit(year: YEAR_TO_2027, sme: Annotated[bool, Field(descripti
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("법인세법", "제52조"), _same_text_2027("법인세법 시행령", "제88조제3항·제89조"), _V27.same("국제조세조정에 관한 법률", "제7조"), _V27.no_pending("국제조세조정에 관한 법률 시행규칙", "제3조"), _OVERDRAFT_2027])
 def deemed_interest(movements: Annotated[list[Movement], Field(description="가지급금 증감 목록 [{date:'YYYY-MM-DD', amount:원(대여 +, 회수 -)}]")],
                     year_end: Annotated[str, Field(description="사업연도 종료일(YYYY-MM-DD)")],
                     market_rate: Annotated[float, Field(description="시가 이자율(소수, 예: 0.046 = 4.6%). 가중평균차입이자율 원칙, 예외 시 당좌대출이자율 0.046(2016.3.6.까지 발생분은 0.069). rate_mode='입력'일 때 사용")] = 0.046,
@@ -1596,6 +1611,7 @@ def international_transaction_statement(
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("법인세법", "제33조~제35조·제40조")])
 def provision_reserve_ledger(grants: Annotated[list, Field(description="연도별 적립액 [{year(2016~2026), amount(원)}] — 포인트는 그해 고객에게 적립해 준 금액(액면), 판매보증은 그해 판매분에서 생길 보증 대상 금액. 가장 이른 적립 연도부터 넣는다")],
                              valid_years: Annotated[int, Field(description="유효기간(년) — 적립한 해 뒤 몇 년까지 쓸 수 있는지. 2면 적립한 해와 그 뒤 2개 연도까지 사용, 2년 되는 해 말에 미사용분 소멸", ge=0, le=10)],
                              usage_pattern: Annotated[list, Field(description="경과연수별 실제 사용률 목록(적립한 해부터) — 예: [0.3, 0.4, 0.1]이면 적립한 해 30%, 1년 뒤 40%, 2년 뒤 10% 사용, 나머지 20%는 소멸. 합계 1 이하, 길이는 valid_years+1 이하")],
@@ -1692,6 +1708,7 @@ def loss_carryforward_limit(year: YEAR_TO_2027, sme: Annotated[bool, Field(descr
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("법인세법", "제13조제1항"), _same_text_2027("법인세법 시행령", "제10조")])
 def loss_carryforward_ledger(years: Annotated[list, Field(description="사업연도별 각 사업연도 소득 [{year(2016~2026), income(원, 결손이면 음수), sme?(그 해만 다르면)}] — 연도 오름차순, 빠진 해 없이")],
                              sme: Annotated[bool, Field(description="중소기업 등(공제 한도 100%) 여부 — 회생계획 이행 법인 등 시행령 제10조제1항의 법인도 True. 연도별로 다르면 years의 sme로 지정")] = True,
                              opening_losses: Annotated[list | None, Field(description="첫 사업연도 전에 생겨 아직 공제하지 못한 결손금 [{year(발생연도, 2009 이후), amount(원)}]")] = None) -> dict:
@@ -1710,6 +1727,7 @@ def loss_carryforward_ledger(years: Annotated[list, Field(description="사업연
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("법인세법", "제13조·제14조·제55조·제67조"), _same_text_2027("법인세법 시행령", "제10조·제106조"), _TREASURY_2027])
 def tax_adjustment_schedule(years: Annotated[list, Field(description="사업연도별 [{year(2016~2026), book_income(결산서상 당기순손익, 원 — 손실이면 음수), adjustments: [{name, amount(원), kind('익금산입'|'손금불산입'|'손금산입'|'익금불산입'), disposition}], sme?}] — 연도 오름차순, 빠진 해 없이. disposition: 익금산입·손금불산입은 유보|상여|배당|기타소득|기타사외유출|기타와, 국외특수관계인 거래의 정상가격 조정에 쓰는 임시유보(반환 여부 확인 전 — 기본)|출자의 증가|이전소득 배당(2021 사업연도부터). 손금산입·익금불산입은 유보(△유보)|기타. 같은 유보 항목은 같은 name으로")],
                             sme: Annotated[bool, Field(description="중소기업 등(이월결손금 공제 한도 100%) 여부. 연도별로 다르면 years의 sme")] = True,
                             opening_reserves: Annotated[list | None, Field(description="첫 사업연도 기초 유보 잔액 [{name, amount(원, △유보 잔액이면 음수)}]")] = None,
@@ -3439,6 +3457,7 @@ def _executive_retirement_error(problem):
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("소득세법", "제20조제1항제4호·제22조·제48조·제55조"), _same_text_2027("소득세법 시행령", "제42조의2")])
 def executive_retirement_limit(
     retire_date: Annotated[str, Field(description="실제 퇴직일(2016~2026, YYYY-MM-DD)")],
     retirement_pay: Annotated[int, Field(description="과세대상 법인 퇴직급여·퇴직위로금 합계(비과세·공적연금 제외, 원)")],
@@ -5275,6 +5294,7 @@ def earned_income_gross_pay(year: YEAR_TO_2027,
 언제: 두 당사자의 특수관계와 적용 호수를 국세기본법·법인세법·상증법별로 확인할 때.
 입력: 2016~2026년 사실관계 기준일, 친족·지분·임직원 관계를 입력한다. 생계를 함께하는 친족은 livelihood_shared에 동거·생활비·독립생계 자료를 넣는다. 친족 범위는 2023.3.1. 전후가 다르다.""")
 @_guard
+@_dates_2027([_V27.no_pending("국세기본법 시행령", "제1조의2"), _same_text_2027("법인세법 시행령", "제2조제8항"), _V27.no_pending("상속세 및 증여세법 시행령", "제2조의2")])
 def related_judge(a: Annotated[str, Field(description='당사자 a(이름)')], b: Annotated[str, Field(description='당사자 b(이름)')],
                   on: Annotated[str, Field(description='사실관계 시점 YYYY-MM-DD(필수, 친족 범위·조문 위치가 시점마다 다름)')],
                   people: Annotated[dict, Field(description="사람·법인 목록 {이름: {\"구분\": \"개인\"|\"법인\"}")],
@@ -5364,9 +5384,9 @@ def _tunnel_fy(fiscal_year_end, fiscal_year_start):
         st = _chk.to_date("fiscal_year_start", fiscal_year_start) if fiscal_year_start else None
     except ValueError as ex:
         return None, None, [], {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(ex)]}
-    if not (date(2016, 1, 1) <= e <= date(2026, 12, 31)):
+    if not (date(2016, 1, 1) <= e <= date(_chk.year_limit(), 12, 31)):
         return None, None, [], {"error": "입력 확인 필요 — 계산하지 않음",
-                                "문제": [f"fiscal_year_end={fiscal_year_end} — 2016.1.1.~2026.12.31. 종료 사업연도만 지원(그 밖은 시행본을 대조하지 않음)"]}
+                                "문제": [f"fiscal_year_end={fiscal_year_end} — 2016.1.1.~{_chk.year_limit()}.12.31. 종료 사업연도만 지원(그 밖은 시행본을 대조하지 않음)"]}
     if st is not None and st > e:
         return None, None, [], {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"fiscal_year_start={fiscal_year_start}가 fiscal_year_end={fiscal_year_end}보다 뒤"]}
     return e.isoformat(), (st.isoformat() if st else None), [], None
@@ -5412,6 +5432,7 @@ def _tunnel_basis(on):
 사업연도: 수혜법인 사업연도 종료일 → fiscal_year_end(개시일 → fiscal_year_start). 2017.12.31. 이전 종료분은 종전 계산식(일반: 정상거래비율의 1/2인 15% 초과 거래비율 × 3% 초과 보유비율, 중소·중견: 정상거래비율 초과 × 10% 초과), 중견 정상거래비율은 2017년 개시 사업연도부터 40%(그 전 50%). 2018.1.1. 이후 종료분은 현행식. 친족 범위는 2023.2.28.까지 6촌 혈족·4촌 인척. 2016~2026 종료 사업연도만 지원.
 결과: 증여의제이익, 근거(상증법 제45조의3, 시행령 제34조의3 — 2020.2.10.까지는 제34조의2). 일감몰아주기 증여의제이익(상증법 제45조의3).""")
 @_guard
+@_dates_2027([_TUNNEL_2027, _V27.no_pending("상속세 및 증여세법 시행령", "제34조의3")])
 def tunnelling_gift(beneficiary: Annotated[str, Field(description='수혜자(이름)')],
                     size: Annotated[str, Field(description="기업 규모('중소'|'중견'|'일반')")],
                     sales_total: Annotated[float, Field(description="총 매출액(원)")],
@@ -5443,6 +5464,7 @@ def tunnelling_gift(beneficiary: Annotated[str, Field(description='수혜자(이
 언제: 일감몰아주기 증여의제이익을 국세청 신고안내 산식으로 구할 때.
 입력: 수혜법인 사업연도 종료일(2016~2026)과 개시일, 출자관계별 매출·배당을 넣는다. 2017년까지 종료분은 종전 산식이다. 종료일 생략 시 2018년 이후 규정이 적용된다.""")
 @_guard
+@_dates_2027([_TUNNEL_2027, _V27.no_pending("상속세 및 증여세법 시행령", "제34조의3")])
 def tunnelling_gift_nts(size: Annotated[str, Field(description="기업 규모('중소'|'중견'|'일반')")],
                         op_income: Annotated[float, Field(description="세후영업이익 제12항(원)")],
                         taxable_income: Annotated[float, Field(description="과세표준(원)")],
@@ -10114,6 +10136,7 @@ _GIFT_KIN_DEGREE = {
 # ── 연금계좌 인출(연금수령한도·인출순서) ─────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("소득세법", "제20조의3·제64조의4"), _same_text_2027("소득세법 시행령", "제40조의2·제40조의3")])
 def pension_account_withdrawal(
     year: Annotated[int, Field(description="귀속연도(과세기간)")],
     birth_date: Annotated[str, Field(description="출생일(YYYY-MM-DD)")],
@@ -10162,6 +10185,7 @@ def pension_account_withdrawal(
 # ── 상속·증여재산 평가 ────────────────────────────────────────────────
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027(["상속세 및 증여세법 제60조·제61조·제66조 — 2027.1.1. 시행본이 2026 시행본과 같음(제60조제1항제2호는 가상자산 약칭만 정리, 대조: 법률 제22150호 2026.12.22. 공포, 대조일 " + _V27.VERIFIED_ON_TEXT + "). 제60조제1항제1호 개정은 2028.1.1. 시행", _V27.no_pending("상속세 및 증여세법 시행령", "제49조·제50조·제63조")])
 def inheritance_gift_valuation(
     kind: Annotated[Literal["상속", "증여"], Field(description="'상속' 또는 '증여'")],
     valuation_date: Annotated[str, Field(description="상속개시일 또는 증여일(YYYY-MM-DD)")],
@@ -12091,6 +12115,7 @@ def stock_price_lookup(ticker: Annotated[str, Field(description="6자리 종목�
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_UNLISTED_2027, _V27.no_pending("상속세 및 증여세법 시행령", "제49조·제53조~제56조")])
 def unlisted_stock_valuation(valuation_date: Annotated[str, Field(description="평가기준일(상속개시일·증여일) YYYY-MM-DD, 2016~2026")],
                              shares: Annotated[int, Field(description="평가기준일 현재 발행주식총수", ge=1)],
                              incomes: Annotated[list | None, Field(description="최근 3개 사업연도 [{사업연도, 순손익액 | 각사업연도소득 + 가산:{…} + 차감:{…} | calls:[{tool, args}](세무조정 계산기 호출을 주면 서버가 실행해 각사업연도소득·가산·차감을 채움), 주식수?}] — 1년 전부터. 순손익액을 바로 알면 숫자만, 세무조정계산서에서 뽑으면 각사업연도소득과 가감 항목으로(영 제56조제4항, 도구가 산출 과정을 보여줌). 사업 개시 3년 미만이면 생략 가능")] = None,
@@ -12136,6 +12161,7 @@ def unlisted_stock_valuation(valuation_date: Annotated[str, Field(description="�
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_dates_2027([_V27.same("소득세법", "제99조"), _same_text_2027("소득세법 시행령", "제157조·제165조"), _same_text_2027("소득세법 시행규칙", "제81조")])
 def stock_basis_income_tax(transfer_date: Annotated[str, Field(description="양도일(또는 대주주 판정 시 양도일) YYYY-MM-DD")],
                            shares: Annotated[int, Field(description="직전 사업연도 종료일 현재 발행주식총수", ge=1)],
                            prior_year_income: Annotated[int | None, Field(description="양도일이 속하는 사업연도의 직전 사업연도 순손익액(원)")] = None,

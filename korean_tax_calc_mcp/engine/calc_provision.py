@@ -12,6 +12,8 @@
 """
 from fractions import Fraction
 
+from .inputs import year_limit
+
 YEAR_MIN, YEAR_MAX = 2016, 2026
 BASIS = "법인세법 제40조①(손익은 확정된 날이 속하는 사업연도), 제33조~제35조(손금으로 인정하는 충당금은 따로 정한 것만)"
 RULINGS = ["법인세과-1341(2009.11.30.) — 마일리지충당부채는 세무조정으로 손금에 산입하지 않고 유보",
@@ -49,8 +51,8 @@ def provision_reserve_ledger(grants, valid_years, usage_pattern, expected_usage_
         seen = set()
         for i, g in enumerate(grants):
             y, a = (g or {}).get("year"), (g or {}).get("amount")
-            if not isinstance(y, int) or not YEAR_MIN <= y <= YEAR_MAX:
-                문제.append(f"grants[{i}].year={y!r} — {YEAR_MIN}~{YEAR_MAX}")
+            if not isinstance(y, int) or not YEAR_MIN <= y <= max(YEAR_MAX, year_limit()):
+                문제.append(f"grants[{i}].year={y!r} — {YEAR_MIN}~{max(YEAR_MAX, year_limit())}")
             elif y in seen:
                 문제.append(f"grants[{i}].year={y} — 같은 연도가 두 번(연도별로 합쳐 입력)")
             seen.add(y)
@@ -64,10 +66,10 @@ def provision_reserve_ledger(grants, valid_years, usage_pattern, expected_usage_
     e = _fr(expected_usage_rate) if expected_usage_rate is not None else used_rate
     c = _fr(cost_ratio)
     first = min(g["year"] for g in grants)
-    last = YEAR_MAX
+    last = max(YEAR_MAX, max(g["year"] for g in grants))     # 2027년 적립분을 넣으면 2027년까지, 아니면 종전대로 2026년까지
     rows = {y: {"year": y, "적립액": 0, "충당부채_설정_손금불산입": 0, "사용_손금산입": 0, "환입_익금불산입": 0,
                 "설정초과_사용_당기비용": 0, "소멸_적립액": 0} for y in range(first, last + 1)}
-    later = []          # 2027년 이후에 일어날 일(연도표 밖)
+    later = []          # last 다음 해부터 일어날 일(예정)
     for g in sorted(grants, key=lambda x: x["year"]):
         t, A = g["year"], g["amount"]
         prov = int(A * e * c)                       # 원 미만 절사
@@ -116,6 +118,6 @@ def provision_reserve_ledger(grants, valid_years, usage_pattern, expected_usage_
     주의.append("회사가 실제 계상한 충당부채 전입·환입액이 이 모형(설정 사용률 × 부담률)과 다르면 세무조정 금액도 다름 — 장부 금액으로 대사")
     out = {"결과": {"유보_기말": 유보, "합계": 합계}, "계산": {"연도별": 연도별}, "판단": 판단, "근거": BASIS, "해석": RULINGS, "주의": 주의}
     if later:
-        out["계산"]["2027년_이후_예정"] = later
-        out["주의"].append(f"{YEAR_MAX}년까지만 계산 — 그 뒤 사용·환입·소멸 예정분은 계산.2027년_이후_예정에 따로 표시(확정 금액 아님)")
+        out["계산"][f"{last + 1}년_이후_예정"] = later
+        out["주의"].append(f"{last}년까지만 계산 — 그 뒤 사용·환입·소멸 예정분은 계산.{last + 1}년_이후_예정에 따로 표시(확정 금액 아님)")
     return out

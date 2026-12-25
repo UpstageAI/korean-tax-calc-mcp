@@ -1,0 +1,3 @@
+- 도구 12종이 2027년 날짜·사업연도를 받습니다: `deemed_interest`, `executive_retirement_limit`, `pension_account_withdrawal`, `related_judge`, `stock_basis_income_tax`, `loss_carryforward_ledger`, `tax_adjustment_schedule`, `provision_reserve_ledger`, `inheritance_gift_valuation`, `unlisted_stock_valuation`, `tunnelling_gift`, `tunnelling_gift_nts`. 쓰는 조문이 2027.1.1. 시행본에서 그대로인 것을 조 단위로 대조했고, 2027년 결과에 `대조` 칸을 붙입니다. 2026년까지의 결과는 그대로입니다.
+- 새 조항은 결과에 알립니다: 자기주식 처분손익(법인세법 제17조제1항제7호·제20조제3호, `tax_adjustment_schedule`), 해외 증권시장 상장신청 법인 주식등의 평가(상속세 및 증여세법 제63조제2항제4호, `unlisted_stock_valuation`).
+- 인정이자의 당좌대출이자율 4.6%(법인세법 시행규칙 제43조제2항)는 2027.1.1. 시행본 값입니다. 2027년 중 개정되면 그 부칙대로 나눠야 한다는 안내를 붙입니다.
