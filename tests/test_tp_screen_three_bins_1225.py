@@ -200,3 +200,23 @@ def test_review_fixes_edge_cases():
     except ValueError:
         bad = {"error": "ValueError"}
     assert "error" in bad                                                          # 결과 글이 없으면(None) 받지 않음
+
+
+def test_second_review_fixes():
+    """두 번째 검토 지적: 비율로 가를 수 없는 분석대상 기능은 탈락이 아니라 미확인, 일부 칸만 있는 50%는 확정하지 않음, 비중 기준은 0~1, 두 줄의 결론이 다르면 알림."""
+    r = run(GOOD + [dict(x, function_major="무형자산·플랫폼") for x in _dist("IP", "플랫폼", 0.05)], function="무형자산·플랫폼")
+    mx = _mx(r)
+    assert mx["A"]["S0"].startswith("미확인") and "function_major" in mx["A"]["S0"] and mx["IP"]["S0"] == "통과"
+    half = [dict(x, share_product=0.5, share_merchandise=None, share_service=None) for x in _dist("H5", "제품 50만", 0.05)]
+    assert _mx(run(GOOD + half, function="제조"))["H5"]["S0"].startswith("미확인")
+    for bad in (50, 1.5, 0, -0.1, True):
+        e = run(GOOD, screens={"related_max": bad})
+        assert "error" in e and "0보다 크고 1 이하" in e["문제"][0], bad
+    assert "error" not in run(GOOD, screens={"related_max": 1}) and "error" not in run(GOOD, screens={"related_max": None})
+    rows = GOOD + _dist("U1", "미확인 높음", 0.30, related_party_revenue=None) + _dist("U2", "미확인 높음2", 0.32, related_party_revenue=None) + _dist("U3", "미확인 높음3", 0.34, related_party_revenue=None)
+    tp_years = {y: {"revenue": 100, "operating_profit": 20} for y in YEARS}
+    r = run(rows, tested_party={"name": "분석대상", "is_resident": True, "function": "유통", "years": tp_years})
+    two = r["결과"]["범위_두_줄"]
+    assert two["확인됨만"]["범위_안"] != two["미확인 포함"]["범위_안"]
+    assert r["경고"][0].startswith("범위 안/밖 결론이 대상에 따라 다름") and "arm_length_range_입력은 확인됨만" in r["경고"][0]
+    assert not any(w.startswith("범위 안/밖 결론이 대상에 따라 다름") for w in run(GOOD)["경고"])

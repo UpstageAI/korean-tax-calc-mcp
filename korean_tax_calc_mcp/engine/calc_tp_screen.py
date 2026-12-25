@@ -291,7 +291,7 @@ def _function(m):
     known = {k: v for k, v in sh.items() if v is not None}
     top = max(known.values())
     lead = [k for k, v in known.items() if v == top]
-    if top > Fraction(1, 2) or (top == Fraction(1, 2) and len(lead) == 1):
+    if top > Fraction(1, 2) or (top == Fraction(1, 2) and len(lead) == 1 and len(known) == len(sh)):   # 정확히 50%는 빈 칸이 없을 때만(빈 칸이 나머지 50%일 수 있음)
         return lead[0], ev
     if len(lead) > 1 and top == Fraction(1, 2):
         return "혼합", ev + " — 두 기능이 50%씩"
@@ -332,6 +332,8 @@ def _screen_company(c, years, sc, tested):
         out["S0"] = ("미확인", "분석대상 기능(tested_party.function) 입력 없음 — 제조·유통 가르기를 하지 못함")
     elif cf is None or cf == "혼합":
         out["S0"] = ("미확인", f"후보 기능 대분류를 가르지 못함({cev}) — 물을 것: 매출 가운데 직접 만든 제품·사서 되판 상품·용역의 비중")
+    elif cf != tf and tf not in _SHARE_COLS and not str(m.get("function_major") or "").strip():
+        out["S0"] = ("미확인", f"분석대상 기능({tf})은 매출 구성 비율(제품·상품·용역)로 가를 수 없음({cev}) — 물을 것: 후보가 같은 기능인지 확인해 function_major 열에 넣기")
     elif cf != tf:
         out["S0"] = ("탈락", f"기능 대분류 다름 — 후보 {cf}({cev}), 분석대상 {tf}")
     else:
@@ -382,7 +384,7 @@ def _screen_company(c, years, sc, tested):
     elif kind == "자기주식" and not (ind and ind in grades):
         out["S1b"] = ("건너뜀", "가장 큰 칸이 자기주식 — 최대주주 지분율이 아님(S1a에서 물음)")
     elif (sh is not None and sh >= lim) or (ind and ind in grades):
-        why = f"독립성 지표 {ind or '-'}·최대주주 {float(sh or 0):.0f}% — 관행 기준 {lim}%"
+        why = f"독립성 지표 {ind or '-'}·" + (f"최대주주 {float(sh):.0f}%" if sh is not None else "최대주주 지분 자료 없음") + f" — 관행 기준 {lim}%"
         if sc.get("practice_action") == "exclude":
             out["S1b"] = ("탈락", why + "(practice_action=exclude)")
         elif kind == "개인":
@@ -599,8 +601,8 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     if sc.get("practice_action") not in ("flag", "exclude"):
         문제.append(f"screens.practice_action={sc.get('practice_action')!r} — 'flag'(확인 신호, 기본) 또는 'exclude'(탈락)")
     for k in ("related_max", "related_purchase_max"):
-        if sc[k] is not None and (isinstance(sc[k], bool) or not isinstance(sc[k], (int, float)) or sc[k] <= 0):
-            문제.append(f"screens.{k}={sc[k]!r} — 0보다 큰 소수(기본 0.5), 끄려면 null")
+        if sc[k] is not None and (isinstance(sc[k], bool) or not isinstance(sc[k], (int, float)) or not 0 < sc[k] <= 1):
+            문제.append(f"screens.{k}={sc[k]!r} — 0보다 크고 1 이하인 소수(50%는 0.5, 기본 0.5), 끄려면 null")
     if sc.get("loss_action") not in ("review", "exclude"):
         문제.append(f"screens.loss_action={sc.get('loss_action')!r} — 'review'(사람 확인, 기본) 또는 'exclude'(탈락)")
     if wca is not None and (not isinstance(wca, dict) or not isinstance(wca.get("rate"), (int, float)) or not str(wca.get("rate_basis", "")).strip()):
@@ -692,7 +694,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     # 탐색 업종 코드가 분석대상 기능과 맞는지 — 등록 업종(한국표준산업분류: 제조업 10~34, 도매 및 소매업 45~47)의 대분류가 다른 후보 수를 알림. 코드만으로 빼지는 않음(S0이 매출 구성으로 가름).
     if t_fn in _KSIC_RANGE:
         other = "제조" if t_fn == "유통" else "유통"
-        off = [cid for cid, c in companies.items() if c["meta"].get("country", "KR") == "KR" and _ksic_function(c["meta"].get("industry_code")) == other]
+        off = [cid for cid, c in companies.items() if str(c["meta"].get("country") or "KR").strip().upper() in ("KR", "KOR") and _ksic_function(c["meta"].get("industry_code")) == other]
         if off:
             lo, hi = _KSIC_RANGE[t_fn]
             경고.append(f"등록 업종이 {other}업인 후보 {len(off)}곳(전체 {len(companies)}곳) — 분석대상은 {t_fn}. 후보 탐색 업종 코드를 분석대상 기능에 맞추세요(한국표준산업분류 {lo}~{hi}). "
@@ -706,7 +708,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     if t_fn is None:
         못함.append("제조·유통 가르기 못 함 — 분석대상 기능(tested_party.function: 제조·유통·서비스)이 없음. 후보 전부가 미확인으로 남음(시행령 제14조②: 사업활동의 기능)")
     elif _cnt("S0"):
-        못함.append(f"제조·유통 가르기 못 한 후보 {_cnt('S0')}곳({n_left}) — 매출 구성 자료(function_major 또는 share_product·share_merchandise·share_service)가 없거나 어느 쪽도 50% 미만")
+        못함.append(f"제조·유통 가르기 못 한 후보 {_cnt('S0')}곳({n_left}) — 매출 구성 자료(function_major 또는 share_product·share_merchandise·share_service)가 없거나 한쪽으로 가르지 못함(50% 미만·50%씩·일부 칸만)")
     if _cnt("S0b"):
         못함.append(f"기능·품목 정성 검토 결과가 없는 후보 {_cnt('S0b')}곳({n_left}) — 이 도구는 품목·거래단계를 스스로 비교하지 않음. "
                   "조문 MCP tp_comparability_review 권고를 qualitative_review 열로 넘기거나 사람이 manual_decisions로 확인")
@@ -821,6 +823,9 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
           "내부_비교대상": internal_comparable or "입력 없음 — 못_한_검사 참고",
           "단계별_근거": {"표": EVIDENCE, "읽는 법": "법제처 시행본·OECD 이전가격지침(2022) 원문과 대조한 근거만 실음. 단계별 판례·심판례·통칙은 " + CASES_AT + "에서 확인"}}
     결과["범위"]["대상"] = "미확인 포함(제외를 뺀 전부) — 확인된 회사만의 범위는 범위_두_줄의 '확인됨만'"
+    if len(confirmed) >= 2 and 두줄["확인됨만"]["범위_안"] != inside:      # 주 범위(미확인 포함)와 다음 단계 입력(확인됨만)의 결론이 다르면 알림
+        경고.insert(0, f"범위 안/밖 결론이 대상에 따라 다름 — 미확인 포함({len(final)}곳)은 {'범위 안' if inside else '범위 밖'}, 확인됨만({len(confirmed)}곳)은 "
+                      f"{'범위 안' if 두줄['확인됨만']['범위_안'] else '범위 밖'}. arm_length_range_입력은 확인됨만을 씀 — 미확인_회사의 물을 것을 확인해 한쪽으로 정한 뒤 결론을 냄")
     multi_ok = len(analysis_years) > 1 and isinstance(multi_year_reason, dict) and multi_year_reason.get("code") in (1, 2, 3) and str(multi_year_reason.get("text", "")).strip()
     if len(analysis_years) == 1:
         결과["주_결과"] = "범위(단년)"
