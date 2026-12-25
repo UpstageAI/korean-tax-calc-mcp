@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 
 from .engine import calc as K, calc_cit as C, calc_deadline as DL, calc_income as I, calc_vat as V, inputs as _chk
+from .engine import tax_accrual as _ACC
 from .engine.exact import floor_won as _floor_won
 
 
@@ -406,12 +407,24 @@ def invoice_penalty_bundle_impl(items) -> dict:
                산식="같은 거래(deal) 안 중복 가산세 배제 후 합계")
 
 
-def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on) -> dict:
+def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start="신고기한", tax=None, accrual_base=None) -> dict:
     """server.assessment_limitation의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     try:
         d = _chk.to_date("due_date", due_date)
         acc = _chk.to_date("accrued_on", accrued_on) if accrued_on else None
+        성립 = None
+        if tax or accrual_base:                      # 세목과 그 세목의 기준일로 성립일을 정한다 — 공용 함수(engine.tax_accrual, 국세기본법 제21조)
+            _chk.need(bool(tax and accrual_base), "tax(세목)와 accrual_base(그 세목의 기준일)는 함께 넣음 — 기준일의 뜻은 tax_accrual_date 설명 참조")
+            성립 = _ACC.accrual(tax, _chk.to_date("accrual_base", accrual_base))
+            계산 = date.fromisoformat(성립["성립일"])
+            _chk.need(acc is None or acc == 계산, f"accrued_on={accrued_on} — {tax}의 성립일은 {계산.isoformat()}({성립['성립시기']}, {성립['근거']})라 서로 다름. 둘 중 하나만 넣거나 맞춰 넣음")
+            acc = 계산
+            if start == "성립일":
+                _chk.need(tax in ("종합부동산세", "인지세"), f"start='성립일'은 종합부동산세·인지세만(국세기본법 시행령 제12조의3제1항제2호) — tax={tax}는 확정신고기한을 due_date로 넣고 start='신고기한'")
+                _chk.need(d == 계산, f"due_date={due_date} — start='성립일'이면 due_date가 성립일({계산.isoformat()})이어야 함")
+            elif start == "신고기한":
+                _chk.need(계산 <= d, f"due_date={due_date} — 신고기한(납부기한)이 납세의무 성립일({계산.isoformat()})보다 앞설 수 없음")
     except ValueError as e:
         return {"error": f"입력 오류: {e}"}
     if d < date(2016, 1, 1):
@@ -427,26 +440,56 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
         elif d < date(2020, 1, 1):
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": ["역외거래 7년·10년은 2019.1.1. 이후 납세의무 성립분부터 — 법정신고기한이 2019년이면 성립일에 따라 갈리므로 accrued_on(납세의무 성립일)이 필요"],
-                    "허용값": {"accrued_on": "YYYY-MM-DD (예: 2018년 귀속 소득세·12월 결산 법인세 2018-12-31, 2018년 2기 부가가치세 2018-12-31)"}}
+                    "허용값": {"accrued_on": "YYYY-MM-DD (예: 2018년 귀속 소득세·12월 결산 법인세 2018-12-31, 2018년 2기 부가가치세 2018-12-31)",
+                                "tax + accrual_base": "세목과 그 기준일을 넣으면 성립일을 계산(예: tax='법인세', accrual_base='2018-12-31')"}}
     if inheritance_gift: n = 10 if case == "일반" else 15
     else: n = {"일반": (5, 7), "무신고": (7, 10), "부정행위": (10, 15)}[case][1 if (offshore and not 역외_종전) else 0]
-    due = DL.roll(d)                                 # 국세기본법 제5조제1항 — 신고·납부 기한
-    da = due["날짜"]
-    raw_end = DL.after_months(da, 12 * n)              # 기산일(da 다음 날)부터 n년의 말일(민법 제160조)
+    # 부과할 수 있는 날(시행령 제12조의3): 신고기한·납부기한이면 그 다음 날, 성립일(종합부동산세·인지세)·추징 사유 발생일이면 그 날
+    if start != "신고기한":
+        if withholding or case == "무신고":
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"start='{start}'는 신고기한이 없는 경우라 withholding·case='무신고'와 함께 쓸 수 없음 — "
+                             "신고하는 종합부동산세(종합부동산세법 제16조제3항)는 start='신고기한'에 신고기한을 넣음"]}
+        due = {"날짜": d, "건너뜀": [], "표_밖_연도": []}
+        da = d
+        raw_end = DL.period_last_day(d, 12 * n)         # 그 날부터 n년이 끝나는 날(민법 제160조)
+        기산일 = ("납세의무가 성립한 날(종합부동산세·인지세, 국세기본법 시행령 제12조의3①2호)" if start == "성립일"
+                 else "공제세액등을 징수할 수 있는 사유가 발생한 날(국세기본법 시행령 제12조의3②3호)")
+        기한명 = "납세의무 성립일" if start == "성립일" else "추징 사유 발생일"
+        첫날 = d
+    else:
+        due = DL.roll(d)                                 # 국세기본법 제5조제1항 — 신고·납부 기한
+        da = due["날짜"]
+        raw_end = DL.after_months(da, 12 * n)              # 기산일(da 다음 날)부터 n년의 말일(민법 제160조)
+        기산일 = ("법정납부기한 다음 날(원천징수분, 국세기본법 시행령 제12조의3②1호)" if withholding
+                 else "법정신고기한 다음 날(국세기본법 시행령 제12조의3①1호)")
+        기한명 = "법정납부기한" if withholding else "법정신고기한"   # 원천징수분은 법정납부기한(시행령 제12조의3②1호)
+        첫날 = da + timedelta(days=1)
     end = DL.roll(raw_end, labor_day=False)          # 민법 제161조(국세기본법 제4조) — 토요일·공휴일이면 다음 날 만료
-    기산일 = ("법정납부기한 다음 날(원천징수분, 국세기본법 시행령 제12조의3②1호)" if withholding
-             else "법정신고기한 다음 날(국세기본법 시행령 제12조의3①1호)")
-    기한명 = "법정납부기한" if withholding else "법정신고기한"   # 원천징수분은 법정납부기한(시행령 제12조의3②1호)
-    결과 = {"제척기간(년)": n, f"{기한명}(적용)": DL.fmt(da), "기산일": f"{기산일} — {DL.fmt(da + timedelta(days=1))}",
+    결과 = {"제척기간(년)": n, (f"{기한명}(적용)" if start == "신고기한" else 기한명): DL.fmt(da), "기산일": f"{기산일} — {DL.fmt(첫날)}",
             "만료일": end["날짜"].isoformat(), "만료일(역법)": DL.fmt(raw_end)}
     판단 = []
+    if 성립:
+        결과["납세의무 성립일"] = 성립["성립일"]
+        판단.append({"항목": "납세의무 성립일", "결론": f"{tax} — {성립['성립시기']}: {성립['성립일']}", "근거": 성립["근거"]})
     if due["건너뜀"]:
         판단.append({"항목": 기한명, "결론": f"{DL.fmt(d)}은 " + ", ".join(x["사유"] for x in due["건너뜀"]) +
                     f" — 기한은 {DL.fmt(da)}", "근거": "국세기본법 제5조제1항"})
     if end["건너뜀"]:
         판단.append({"항목": "만료일", "결론": f"역법상 만료일 {DL.fmt(raw_end)}이 " + ", ".join(x["사유"] for x in end["건너뜀"]) +
                     f" — {DL.fmt(end['날짜'])} 만료", "근거": "국세기본법 제4조(민법 제161조), 기본통칙 4-0…2"})
-    주의 = ["2019.12.31. 개정 전 기간·특례(이월결손금 공제 시 ③, 상증세 안 날부터 1년 ⑤)는 별도 확인 — 원문은 korean-tax-mcp law_article",
+    주의 = []
+    if start == "신고기한" and not withholding and not inheritance_gift:
+        # 예정신고·중간예납기한은 과세표준신고기한이 아니다(시행령 제12조의3①1호 후문) — 날짜 모양으로 짚을 수 있는 것만 알린다
+        의심 = {(4, 25): "부가가치세 1기 예정신고기한", (10, 25): "부가가치세 2기 예정신고기한", (11, 30): "소득세 중간예납 납부기한",
+                (8, 31): "12월 결산 법인의 법인세 중간예납기한"}.get((d.month, d.day))
+        if 의심:
+            확정 = {(4, 25): f"{d.year}-07-25", (10, 25): f"{d.year + 1}-01-25", (11, 30): f"{d.year + 1}-05-31", (8, 31): f"{d.year + 1}-03-31"}[(d.month, d.day)]
+            판단.append({"항목": "기한 종류 확인", "결론": f"{DL.fmt(d)}은 {의심}과 같은 날 — 예정신고·중간예납기한이면 제척기간은 그 과세기간의 확정신고기한({확정}) 다음 날부터 셈. "
+                         "입력한 날이 확정신고기한(예: 결산월이 다른 법인, 폐업 확정신고)이 맞으면 이 결과 그대로", "근거": "국세기본법 시행령 제12조의3제1항제1호 후문"})
+        주의.append("due_date는 과세표준 확정신고기한 — 중간예납·예정신고기한(부가가치세 예정신고, 양도소득 예정신고 포함)과 수정신고기한은 과세표준신고기한이 아니라 "
+                  "기산일이 되지 않음(국세기본법 시행령 제12조의3제1항제1호 후문). 양도소득세는 양도한 해의 다음 해 5.31.이 확정신고기한")
+    주의 += ["2019.12.31. 개정 전 기간·특례(이월결손금 공제 시 ③, 상증세 안 날부터 1년 ⑤)는 별도 확인 — 원문은 korean-tax-mcp law_article",
           "쟁송·경정청구 특례(제26조의2제6항): 불복 결정·판결 확정일부터 1년(제1호·제5호), 상호합의 종료일부터 1년(제2호), "
           "경정청구(제45조의2제1항·제2항·제5항·제6항)가 있으면 경정청구일부터 2개월(제3호) — 제척기간이 지나도 그 기간 안에는 경정 가능. "
           "경정청구 기한은 refund_claim_deadline"]
@@ -468,7 +511,11 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
         근거 += ", 제5조제1항"
     if end["건너뜀"]:
         근거 += ", 제4조(민법 제161조)"
-    근거 += ", 시행령 제12조의3" + ("②1호" if withholding else "①1호")
+    근거 += ", 시행령 제12조의3" + ({"성립일": "①2호", "추징사유발생일": "②3호"}.get(start) or ("②1호" if withholding else "①1호"))
+    if start == "성립일":
+        주의.append("성립일 기산은 종합부동산세(신고하지 않고 고지받는 경우)와 인지세만 — 종합부동산세 성립일은 과세기준일(매년 6.1.), 인지세는 과세문서 작성일(국세기본법 제21조제2항제6호·제10호). 날짜는 tax_accrual_date로 확인")
+    if start == "추징사유발생일":
+        주의.append("공제·면제·비과세·낮은 세율을 적용받은 세액을 의무불이행 등으로 징수하는 경우만 — 사유 발생일(예: 사후관리 요건을 어긴 날)은 입력한 대로 봄. 연장된 기한이 있으면 연장된 기한을 due_date로 넣고 start='신고기한'(시행령 제12조의3②2호)")
     out = _ok(결과, 근거, 주의=주의)
     if 판단:
         out["판단"] = 판단
