@@ -1955,6 +1955,14 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
 def estimated_business_income_impl(year, industry_group, prior_year_revenue, revenues, expenses, base_rate, simple_rate, new_business, multiplier, personal_service) -> dict:
     """server.estimated_business_income의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok, _rate_norm   # 순환 import 회피 — 호출 시점에 가져옴
+    if isinstance(year, int) and not isinstance(year, bool) and year > 2026:
+        why = f"year={year} — 2016~2026 귀속연도"
+        if year == 2027:
+            why = ("year=2027 — 2027년 귀속분은 이 도구의 기준(단순경비율 대상·간편장부대상자 수입금액 기준, 배율)을 2027년 시행본과 끝까지 대조하지 못해 계산하지 않음. "
+                   "확인한 것: 소득세법 시행령 제143조와 시행규칙 제67조(배율 3.4·간편장부대상자 2.8)는 2027.1.1. 시행본이 2026 시행본과 글자가 같음(조회일 2026-12-26). "
+                   "아직 안 본 것: 시행령 제208조제5항(간편장부대상자 기준), 2027.1.1. 시행 개정령 부칙. 2027년 귀속 기준경비율·단순경비율(국세청 고시)도 따로 확인. "
+                   "korean-tax-mcp law_article(law_name='소득세법 시행령', article='제143조', as_of=해당일)로 그날 시행본 확인")
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [why]}
     base_rate = _rate_norm(base_rate)
     simple_rate = _rate_norm(simple_rate)
     if isinstance(multiplier, str) and multiplier.strip().endswith("%"):

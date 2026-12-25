@@ -1824,7 +1824,7 @@ def employment_increase_credit(year: Annotated[int, Field(description="과세연
 
 @mcp.tool(annotations=CALC)
 @_guard
-def integrated_investment_credit(year: Annotated[int, Field(description="과세연도(2020~2026 — 2020은 2021.1.1. 이후 신고분, 법률 제17759호 부칙 제4조제1항)")],
+def integrated_investment_credit(year: Annotated[int, Field(description="과세연도(2020~2026 — 2020은 2021.1.1. 이후 신고분, 법률 제17759호 부칙 제4조제1항). 2027은 투자지역별 비율의 권역 규정이 확인되지 않아(시행령 제5조·제9조·제21조 기준) 까닭을 알리고 멈춤")],
                                  size: Annotated[str, Field(description="중소기업 | 중견기업 | 일반 | 졸업 뒤 3년(2025년부터 — 최초로 중소기업에 해당하지 않게 된 과세연도 개시일부터 3년 안에 끝나는 과세연도, graduated_year와 함께)")],
                                  investments: Annotated[list, Field(description="그 과세연도 투자금액 [{kind(일반 | 신성장 | 국가전략 | 반도체), amount(원)}] — 신성장·국가전략·반도체는 시설 인정을 받은 금액")],
                                  prior3_total: Annotated[int, Field(description="해당 과세연도 개시일부터 소급해 3년간 투자한 금액의 합계(원). 추가공제 계산용", ge=0)] = 0,
@@ -1852,7 +1852,7 @@ def integrated_investment_credit(year: Annotated[int, Field(description="과세�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def rnd_tax_credit(year: YEAR,
+def rnd_tax_credit(year: Annotated[int, Field(description="과세연도(2016~2026). 2027은 지역별 비율의 권역 규정이 확인되지 않아(시행령 제5조·제9조·제21조 기준) 까닭을 알리고 멈춤", ge=2016)],
                    size: Annotated[str, Field(description="중소기업 | 졸업 뒤 3년(최초로 중소기업에 해당하지 않게 된 과세연도 개시일부터 3년 안에 끝나는 과세연도) | 졸업 뒤 4~5년 | 중견기업 | 일반")],
                    current: Annotated[int, Field(description="해당 과세연도에 발생한 일반연구·인력개발비(원)", ge=0)],
                    prior4: Annotated[list, Field(description="직전 4개 과세연도의 일반연구·인력개발비 [직전, 2년 전, 3년 전, 4년 전](원, 없던 해는 0)")],
@@ -6376,10 +6376,19 @@ def _rate_norm(r):
     return r / 100 if r > 1 else r
 
 
+_DEEMED_RENT_2027 = [
+    "조세특례제한법 제138조 — 2026-12-26·2027-01-01·2027-12-31 기준 시행본의 본문이 모두 같음(2027.1.1. 시행 법률 제22152호 반영 — 그 부칙에 제138조 적용례·경과조치 없음, 조회일 2026-12-26)",
+    "조세특례제한법 시행령 제132조 — 2026-12-26 기준(2026.12.3. 시행본)과 2027-01-01·2027-12-31 기준(2027.1.1. 시행본)의 본문이 같음(조회일 2026-12-26)",
+    "조세특례제한법 시행규칙 제59조 — 세 기준일 모두 2026.9.18. 시행본(조회일 현재 2027년 시행으로 공포된 개정 없음, 조회일 2026-12-26)",
+    "정기예금이자율은 연도표에 넣지 않았고 rate로 입력한 값만 씀 — 법인세법 시행규칙 제6조(조세특례제한법 시행규칙 제59조제4항)는 2027.1.1. 시행본에서도 "
+    "연 1천분의 31로 2026 시행본과 같으나(조회일 2026-12-26), 이 이율은 시행규칙 개정으로 바뀌어 왔으므로(이 도구 연도표 2016~2026: 1.2~3.5%) 2027 사업연도에 적용되는 이율인지는 개정 규칙과 그 부칙 적용례로 확인"]
+
+
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=_DEEMED_RENT_2027, limit=_TP_LIMIT_2027)
 def corporate_deemed_rent_income(
-    year: YEAR,
+    year: Annotated[int, Field(description="사업연도(2016~2027). 2027은 정기예금이자율을 rate에 넣을 때만 계산(2027 사업연도에 적용될 이율 미확정)", ge=2016, le=2027)],
     rentals: Annotated[list, Field(description="[{구분:'주택'|'비주택', 보증금(원), 건설비(건물 취득·건설 누계, 원), 임대면적비율?(기본1=건물 전체, 소수), 일수?(기본 그 해 일수)}]")],
     financial_income: Annotated[int, Field(description="비주택 임대사업 금융수익 합계(수입이자·할인료·배당금 등, 원)", ge=0)] = 0,
     rate: Annotated[str | float | None, Field(description="정기예금이자율(소수 또는 '%' 표기 예 '5%', 1 초과면 ÷100, 생략 시 연도표)")]=None,
@@ -6388,7 +6397,7 @@ def corporate_deemed_rent_income(
 ) -> dict:
     """Corporate deemed gross income from rental deposits in real estate leasing (임대보증금 간주익금).
     법인 임대보증금 간주익금(조특법 제138조, 조특령 제132조). 언제: 법인이 부동산임대업에서 임대보증금을 받을 때 그중 일부를 간주익금으로 익금산입할지 계산한다.
-입력: 사업연도(2016~2026) → year, 임대물건 목록 [{구분, 보증금, 건설비, 임대면적비율, 일수}] → rentals, 비주택 금융수익 합계(원) → financial_income, 정기예금이자율(소수·% 모두 허용, 생략 시 연도표) → rate, 차입금 과다 여부 → debt_over_2x, 부동산임대 주업 여부 → rental_main_business.
+입력: 사업연도(2016~2027) → year, 임대물건 목록 [{구분, 보증금, 건설비, 임대면적비율, 일수}] → rentals, 비주택 금융수익 합계(원) → financial_income, 정기예금이자율(소수·% 모두 허용, 생략 시 연도표 — 2027은 적용될 이율이 확정되지 않아 직접 입력) → rate, 차입금 과다 여부 → debt_over_2x, 부동산임대 주업 여부 → rental_main_business.
 결과: 간주익금·보증금적수·건설비상당액적수·제외_주택보증금·세무조정, 판단(건물별 결론), 근거(조세특례제한법 제138조제1항·제2항, 시행령 제132조)."""
     return _corporate_deemed_rent_income_impl(year, rentals, financial_income, rate, debt_over_2x, rental_main_business)
 
@@ -6396,7 +6405,7 @@ def corporate_deemed_rent_income(
 @mcp.tool(annotations=CALC)
 @_guard
 def estimated_business_income(
-    year: YEAR,
+    year: Annotated[int, Field(description="귀속연도(2016~2026). 2027은 대조가 끝나지 않아 까닭을 알리고 멈춤", ge=2016)],
     industry_group: Annotated[Literal["가", "나", "다"], Field(description="업종군: '가'=농업·도소매·부동산매매 등, '나'=제조·숙박음식·건설 등, '다'=부동산임대·서비스 등")],
     prior_year_revenue: Annotated[int, Field(description="직전연도 수입금액(원)", ge=0)],
     revenues: Annotated[list, Field(description="[{구분:'매출'|'보조금'|'유형자산처분'|'기타', 금액(원)}]")],
@@ -6819,7 +6828,7 @@ def residential_property_tax(
 
 @mcp.tool(annotations=CALC)
 @_guard
-def building_standard_price(year: Annotated[int, Field(description="적용연도(양도·상속·증여일이 속한 해, 2007~2026). 새 고시 전이면 직전 연도", ge=2007, le=2026)],
+def building_standard_price(year: Annotated[int, Field(description="적용연도(양도·상속·증여일이 속한 해, 2007~2026). 새 고시 전이면 직전 연도. 2027년 고시는 아직 표에 없어 까닭을 알리고 멈춤", ge=2007)],
                             area_m2: Annotated[float, Field(description="평가대상 건물 연면적(㎡, 집합건물은 전용+공용)", gt=0)],
                             structure: Annotated[str, Field(description="구조 — 철근콘크리트·철골·경량철골·연와(벽돌)·블록·목조·조립식패널·컨테이너 등 평소 말(건축물대장 표기)")],
                             use: Annotated[str, Field(description="용도 — 사무실·근린생활시설(상가)·공장·창고·병원·호텔·학원 등 평소 말(건축물대장 주용도). 주택·아파트·오피스텔은 이 고시 대상 아님(공시가격·고시가격)")],

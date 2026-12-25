@@ -985,14 +985,18 @@ def corporate_deemed_rent_income_impl(year, rentals, financial_income, rate, deb
     from .server import _ok, _rate_norm   # 순환 import 회피 — 호출 시점에 가져옴
     import calendar as _cal
     rate = _rate_norm(rate)
-    if rate is None:
+    year_days = 366 if _cal.isleap(year) else 365
+    applies = debt_over_2x and rental_main_business
+    if rate is None and applies:
         rate = V.DEEMED_RENT_RATE.get(year)
         if rate is None:
             return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"{year}년 정기예금이자율 연도표 없음"]}
-    year_days = 366 if _cal.isleap(year) else 365
+                    "문제": [f"rate: {year} 사업연도에 쓸 정기예금이자율(조세특례제한법 시행규칙 제59조제4항 → 법인세법 시행규칙 제6조)이 아직 정해지지 않아 계산하지 않음 — "
+                             "법인세법 시행규칙 제6조는 2027.1.1. 시행본에서도 2026 시행본과 같은 연 1천분의 31이지만(조회일 2026-12-26), "
+                             "이 이율은 시행규칙 개정으로 바뀌어 왔으므로(이 도구 연도표 2016~2026: 1.2~3.5%) 2027 사업연도에 적용될 이율로 확정되지 않았고 지난해 이율로 대신하지 않음. 개정이 공포되면(또는 개정 없이 유지되면) korean-tax-mcp "
+                             "law_article(law_name='법인세법 시행규칙', article='제6조', as_of=해당일)과 그 부칙 적용례로 확인해 rate에 넣으면 계산"]}
 
-    if not debt_over_2x or not rental_main_business:
+    if not applies:
         return _ok({"간주익금": 0, "세무조정": []},
                    "조세특례제한법 제138조①",
                    계산={"보증금적수": 0, "건설비상당액적수": 0, "제외_주택보증금": 0},
