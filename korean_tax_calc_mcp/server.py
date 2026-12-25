@@ -7560,6 +7560,8 @@ _VEHICLE_ACQUISITION_ALIASES = (
 
 _TOOL_ALIASES: dict[str, list[str]] = {
     **dict.fromkeys(_VEHICLE_ACQUISITION_ALIASES, ["vehicle_acquisition_tax"]),
+    "해외부동산등명세": ["overseas_reporting_obligations"], "해외부동산 명세": ["overseas_reporting_obligations"], "해외신탁명세": ["overseas_reporting_obligations"],
+    "해외신탁 명세": ["overseas_reporting_obligations"], "해외 자산 신고": ["overseas_reporting_obligations"],
     "임시유보": ["tp_adjustment_followup"], "이전소득금액": ["tp_adjustment_followup"], "대응조정": ["tp_adjustment_followup"],
     "과다이자": ["excess_interest_limits"], "과다 지급이자": ["excess_interest_limits"], "혼성금융상품": ["excess_interest_limits"],
     "법인지방소득세": ["corporate_local_income_tax"], "주민세": ["resident_tax_business"], "사업소분": ["resident_tax_business"], "종업원분": ["resident_tax_business"],

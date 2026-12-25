@@ -1,0 +1,103 @@
+"""해외 자산 신고·자료 제출의 기한·과태료 금액 계산 — 해외금융계좌, 해외직접투자명세등, 해외부동산등명세, 해외신탁명세.
+
+근거: 국제조세조정에 관한 법률 제53조·제56조·제58조·제59조·제90조·제91조, 국세기본법 제5조(기한의 특례).
+누가 어떤 신고·제출·소명 대상인지와 적용 시기는 판정하지 않는다 — 조문 MCP(korean-tax-mcp)의 offshore_case_guide에서 확인한 것을 입력으로 받는다.
+계좌 과태료의 구간별 금액은 overseas_account_reporting, 현지법인 명세서 종류는 overseas_subsidiary_statement가 계산한다.
+"""
+from datetime import date, timedelta
+
+from . import calc_deadline as DL
+from .inputs import need
+
+FILINGS = ("해외금융계좌 신고", "해외직접투자명세등", "해외부동산등명세", "해외신탁명세")
+EXPLANATIONS = ("해외금융계좌", "취득자금")
+_GUIDE_HOLDING = {"해외금융계좌 신고": "해외금융계좌", "해외직접투자명세등": "해외현지법인", "해외부동산등명세": "해외부동산", "해외신탁명세": "해외신탁"}
+_GUIDE_LAST_YEAR = 2026             # offshore_case_guide의 year 범위 끝
+_PENALTY = {
+    "해외금융계좌 신고": ("기한까지 신고하지 않거나 과소 신고하면 미신고·과소신고 금액의 20% 이하 과태료 — 금액은 overseas_account_reporting", "국제조세조정에 관한 법률 제53조제1항·제90조제1항"),
+    "해외직접투자명세등": ("기한까지 내지 않거나 거짓으로 내면 5천만원 이하 과태료(부과 대상 범위는 조문 MCP에서 확인)", "국제조세조정에 관한 법률 제58조제1항·제91조제1항"),
+    "해외부동산등명세": ("기한까지 내지 않거나 거짓으로 내면 대통령령으로 정하는 취득가액·처분가액·투자운용 소득의 10% 이하 과태료(1억원 한도)", "국제조세조정에 관한 법률 제58조제2항·제91조제2항"),
+    "해외신탁명세": ("기한까지 내지 않거나 거짓으로 내면 해외신탁재산 가액의 10% 이하 과태료(1억원 한도)", "국제조세조정에 관한 법률 제58조제3항·제91조제4항"),
+}
+_FIRST, _LAST = date(2022, 1, 1), date(2027, 12, 31)
+_NOTICE_LAST = date(2029, 12, 31)       # 요구·통지일 상한 — 공휴일표 밖 연도는 기한에 알림이 붙음
+
+
+def _due(raw: date, 이름: str, 주의: list) -> dict:
+    day, note, outside = DL.due_with_notes(raw, 이름)
+    out = {"기한": day.isoformat(), "기한(이월 전)": raw.isoformat()}
+    if note:
+        out["기한 이월"] = note
+    if outside and outside not in 주의:
+        주의.append(outside)
+    return out
+
+
+def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list | None = None, trust_value: int = 0,
+                                   explanation_notice: date | None = None, explanation_for: str | None = None, unexplained_amount: int = 0,
+                                   request_date: date | None = None, requested_amount: int = 0, allow_empty: bool = False) -> dict:
+    filings = list(dict.fromkeys(filings or []))
+    need(fiscal_end is not None or not filings, "filings(신고·제출 기한)를 계산하려면 fiscal_end(과세기간·사업연도 종료일)가 필요")
+    need(fiscal_end is None or _FIRST <= fiscal_end <= _LAST, f"fiscal_end — {_FIRST.isoformat()}~{_LAST.isoformat()}에 끝나는 과세기간·사업연도만 지원")
+    need(all(f in FILINGS for f in filings), f"filings 원소는 {' | '.join(FILINGS)}")
+    need(filings or explanation_notice or request_date or allow_empty, "filings(대상으로 확인된 신고·제출), explanation_notice, request_date 중 하나는 필요")
+    need(all(type(v) is int and v >= 0 for v in (trust_value, unexplained_amount, requested_amount)), "trust_value·unexplained_amount·requested_amount는 0 이상의 정수(원)")
+    need(not trust_value or "해외신탁명세" in filings, "trust_value(해외신탁재산 가액)는 filings에 '해외신탁명세'가 있을 때만")
+    need((explanation_notice is None) == (explanation_for is None), "explanation_notice(소명 요구를 받은 날)와 explanation_for(해외금융계좌 | 취득자금)는 함께")
+    need(explanation_for is None or explanation_for in EXPLANATIONS, f"explanation_for는 {' | '.join(EXPLANATIONS)}")
+    need(not unexplained_amount or explanation_notice is not None, "unexplained_amount(소명하지 않은 금액)는 explanation_notice가 있을 때만")
+    need(not requested_amount or explanation_for == "취득자금", "requested_amount(소명을 요구받은 금액)는 explanation_for='취득자금'일 때만 — 80% 기준(제59조제2항) 계산용")
+    need(not requested_amount or unexplained_amount <= requested_amount, "unexplained_amount(소명하지 않은 금액)가 requested_amount(요구받은 금액)보다 큼")
+    need(request_date is None or not filings or any(f != "해외금융계좌 신고" for f in filings), "request_date(자료 제출·보완 요구를 받은 날)는 명세서(해외직접투자·해외부동산·해외신탁)에만 — 제58조제5항")
+    for 이름, d in (("explanation_notice", explanation_notice), ("request_date", request_date)):
+        need(d is None or _FIRST <= d <= _NOTICE_LAST, f"{이름}는 {_FIRST.isoformat()}~{_NOTICE_LAST.isoformat()}")
+    주의, rows, out = [], [], {}
+    y = fiscal_end.year if fiscal_end else None
+    for f in filings:
+        불이행, 근거 = _PENALTY[f]
+        if f == "해외금융계좌 신고":
+            row = {"자료": f, "기간": f"{y + 1}-06-01~{y + 1}-06-30", **_due(date(y + 1, 6, 30), "신고기한", 주의),
+                   "계산": f"{y}년 보유분 — 다음 연도 6월 1일부터 30일까지"}
+        else:
+            row = {"자료": f, **_due(DL.month_end_plus(fiscal_end, 6), "제출기한", 주의), "계산": "과세기간·사업연도 종료일이 속하는 달의 말일부터 6개월"}
+        if f == "해외신탁명세" and trust_value:
+            불이행 += f" — 과태료 최고액 = min(가액 {trust_value:,}원 × 10%, 1억원) = {min(trust_value // 10, 100_000_000):,}원"
+        rows.append(row | {"과태료": 불이행, "근거": 근거})
+    if rows:
+        out["신고·제출 기한"] = rows
+    if explanation_notice is not None:
+        계좌 = explanation_for == "해외금융계좌"
+        금액 = f" — {unexplained_amount:,}원 × 20% = {unexplained_amount // 5:,}원" if unexplained_amount else ""
+        if not 계좌 and requested_amount and unexplained_amount * 5 <= requested_amount:
+            금액 = f" — 요구받은 {requested_amount:,}원 중 {requested_amount - unexplained_amount:,}원(80% 이상)을 소명해 전액 소명한 것으로 봄 → 0원"
+        elif not 계좌 and unexplained_amount and not requested_amount:
+            금액 += "(요구받은 금액의 80% 이상을 소명했으면 전액 소명으로 보아 과태료 없음 — requested_amount를 넣으면 계산)"
+        소명 = {"대상": "신고의무 위반금액의 출처(해외금융계좌)" if 계좌 else "취득자금의 출처(해외직접투자·해외부동산·해외신탁)",
+              **_due(explanation_notice + timedelta(days=90), "소명기한", 주의),
+              "계산": ("소명 요구를 받은 날부터 90일" if 계좌 else "통지를 받은 날부터 90일") + "(부득이한 사유로 연장을 신청해 과세당국이 승인하면 60일 범위에서 한 차례만 연장)",
+              "소명하지 않거나 거짓으로 소명한 경우": "그 금액의 20% 과태료" + 금액,
+              "근거": "국제조세조정에 관한 법률 제56조·제90조제2항" if 계좌 else "국제조세조정에 관한 법률 제59조·제91조제3항"}
+        if not 계좌:
+            소명["기준"] = "요구받은 금액의 80% 이상을 소명하면 전액 소명한 것으로 봄(제59조제2항)"
+        out["출처 소명"] = 소명
+    if request_date is not None:
+        out["자료 제출·보완 요구"] = {**_due(request_date + timedelta(days=60), "제출기한", 주의), "계산": "해외현지법인명세서등(해외직접투자명세등·해외부동산등명세·해외신탁명세)의 제출·보완 요구를 받은 날부터 60일",
+                               "과태료": "이 기한까지 내지 않거나 거짓으로 내면 명세서 종류별 과태료 대상(제91조제1항·제2항·제4항 각 제2호)",
+                               "근거": "국제조세조정에 관한 법률 제58조제5항·제6항"}
+    인자 = {"holdings": [_GUIDE_HOLDING[f] for f in filings]} if filings else {}
+    if y is not None and y <= _GUIDE_LAST_YEAR:
+        인자 = {"year": y} | 인자
+    out["조문 MCP에서 확인"] = {"도구": "offshore_case_guide(korean-tax-mcp)", "인자": 인자, "추가로 넣을 인자": "actor(개인 | 법인), unreported(내지 않은 것)",
+                           "확인할 것": "누가 신고·제출·소명 대상인지(금액 기준, 지분율, 거주자 범위, 면제 사유)와 연도별 적용 시기, 과태료를 부과하지 않는 사유, "
+                                   "수정신고·기한 후 신고를 해서 계좌 출처 소명 규정이 적용되지 않는 경우인지(제56조제3항)"}
+    if "해외금융계좌 신고" in filings and (fiscal_end.month, fiscal_end.day) != (12, 31):
+        주의.append(f"해외금융계좌는 역년 기준 — fiscal_end가 속하는 {y}년 보유분으로 계산함")
+    개정_관련 = any(f != "해외금융계좌 신고" for f in filings) or explanation_for == "취득자금" or request_date is not None
+    if "해외신탁명세" in filings and fiscal_end >= date(2025, 12, 31):
+        주의.append("해외신탁명세는 법률 제19928호 부칙 제3조의 적용례(2025.1.1. 이후 개시하는 과세기간·사업연도, 신탁 종류별로 다름)가 있음 — 조문 MCP에서 확인")
+    if 개정_관련 and (fiscal_end is None or fiscal_end < date(2025, 12, 31)):   # 과세기간·사업연도가 2025.1.1. 전에 개시했을 수 있음
+        주의.append("결과 문구는 현행 조문 기준 — 제58조제3항~제8항·제59조제1항·제91조제1항·제2항·제4항·제5항 개정규정은 2025.1.1. 시행(법률 제19928호 부칙 제1조)이고 "
+                  "해외신탁명세는 부칙 제3조의 적용례가 있음. 2025.1.1. 전에 개시한 과세기간·사업연도에 적용되던 조문은 조문 MCP에서 as_of로 확인")
+    주의.append("이 도구는 대상 여부를 판정하지 않음 — 대상으로 확인된 신고·제출의 기한과 금액만 계산. 대상·적용 시기는 조문 MCP(korean-tax-mcp)의 offshore_case_guide에서 확인")
+    주의.append("외국환거래법상 신고는 foreign_exchange_reporting, 신고하지 않은 해외 소득에 대한 세금의 부과제척기간은 tax_due_date를 넣거나 assessment_limitation(offshore=true)")
+    return {"결과": out, "주의": 주의, "근거": "국제조세조정에 관한 법률 제53조·제56조·제58조·제59조·제90조·제91조, 국세기본법 제5조"}
