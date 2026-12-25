@@ -89,6 +89,14 @@ def roll(d: date, labor_day: bool = True) -> dict:
     return {"날짜": cur, "건너뜀": skipped, "표_밖_연도": sorted(set(outside))}
 
 
+def effective_due(d: date, 이름: str = "법정신고기한") -> tuple[date, str | None]:
+    """법정기한이 토·일·공휴일·근로자의 날이면 그 다음 날이 기한(국세기본법 제5조제1항). (적용 기한, 넘겼으면 알림 문장)."""
+    day = roll(d)["날짜"]
+    if day == d:
+        return d, None
+    return day, f"{이름} {fmt(d)}은(는) {nonbusiness(d)} — 다음 날인 {fmt(day)}을 기한으로 보고 계산함(국세기본법 제5조제1항)"
+
+
 def add_months(d: date, months: int) -> date:
     """민법 제160조 — 초일 불산입(제157조)으로 d 다음 날부터 기산한 n개월의 말일 = d의 n개월 뒤 같은 날(없으면 그 달 말일)."""
     m = d.month - 1 + months
