@@ -25,11 +25,11 @@ def _due(raw: date, 이름: str, 주의: list) -> dict:
 
 
 def overseas_reporting_obligations(fiscal_end: date, account_peak: int = 0, direct_investment: bool = False, ownership: float = 0.0,
-                                   real_estate_acquired: int = 0, real_estate_disposed: int = 0, real_estate_income: int = 0,
+                                   real_estate_acquired: int = 0, real_estate_disposed: int = 0,
                                    trust_value: int = 0, trust_controlled: bool = False, explanation_notice: date | None = None) -> dict:
     need(_FIRST <= fiscal_end <= _LAST, f"fiscal_end={fiscal_end.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}에 끝나는 과세기간·사업연도만 지원")
-    need(all(type(v) is int and v >= 0 for v in (account_peak, real_estate_acquired, real_estate_disposed, real_estate_income, trust_value)),
-         "account_peak·real_estate_acquired·real_estate_disposed·real_estate_income·trust_value는 0 이상의 정수(원)")
+    need(all(type(v) is int and v >= 0 for v in (account_peak, real_estate_acquired, real_estate_disposed, trust_value)),
+         "account_peak·real_estate_acquired·real_estate_disposed·trust_value는 0 이상의 정수(원)")
     need(0 <= ownership <= 1, "ownership(해외직접투자를 받은 법인 지분율)은 0~1의 소수")
     need(not ownership or direct_investment, "ownership은 direct_investment=true일 때만")
     need(not trust_controlled or trust_value, "trust_controlled는 trust_value(해외신탁재산 가액)가 있을 때만")
@@ -91,6 +91,6 @@ def overseas_reporting_obligations(fiscal_end: date, account_peak: int = 0, dire
                               "기준": "소명 요구일 전 10년 안에 취득·설정한 것 — 요구받은 금액의 80% 이상을 소명하면 전액 소명한 것으로 봄",
                               "불이행": "소명하지 않거나 거짓으로 소명한 금액의 20% 과태료", "근거": "국제조세조정에 관한 법률 제59조·제91조제3항"}
     주의 += ["자료 제출·보완을 요구받으면 요구받은 날부터 60일 안에 제출(제58조제6항). 기한까지 제출이 불가능하다고 인정되는 등 부득이한 사유가 있으면 과태료를 부과하지 않음",
-             "거주자·내국법인 해당 여부(외국인 거주자 제외), 실질적 소유자·공동명의, 계좌 신고 면제(제54조), 해외신탁의 실질 통제 요건은 조문 MCP(korean-tax-mcp)에서 확인",
+             "거주자·내국법인 해당 여부(소득세법 제3조제1항 단서에 따른 외국인 거주자만 제외 — 모든 외국인 거주자가 빠지는 것이 아님), 실질적 소유자·공동명의, 계좌 신고 면제(제54조), 해외신탁의 실질 통제 요건은 조문 MCP(korean-tax-mcp)에서 확인",
              "외국환거래법상 신고(해외직접투자·해외부동산 취득 신고와 사후관리)는 foreign_exchange_reporting, 신고하지 않은 해외 소득에 대한 세금의 부과제척기간(역외거래 7년·무신고 10년·부정행위 15년)은 assessment_limitation(offshore=true)"]
     return {"결과": out, "주의": 주의, "근거": "국제조세조정에 관한 법률 제53조·제54조·제58조·제59조·제90조·제91조, 국세기본법 제5조"}

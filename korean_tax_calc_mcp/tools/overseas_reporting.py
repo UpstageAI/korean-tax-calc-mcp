@@ -18,7 +18,6 @@ def overseas_reporting_obligations(
     ownership: Annotated[float, Field(ge=0, le=1, description="해외직접투자를 받은 법인의 직접·간접 지분율(소수, 10%는 0.1)")] = 0.0,
     real_estate_acquired: Annotated[Won, Field(description="해외부동산등 취득가액(원)")] = 0,
     real_estate_disposed: Annotated[Won, Field(description="해외부동산등 처분가액(원)")] = 0,
-    real_estate_income: Annotated[Won, Field(description="해외부동산등 투자운용(임대) 소득(원) — 과태료 상한 안내용")] = 0,
     trust_value: Annotated[Won, Field(description="해외신탁재산 가액(원, 시가). 해외신탁을 설정하지 않았으면 0")] = 0,
     trust_controlled: Annotated[StrictBool, Field(description="위탁자가 해외신탁재산을 실질적으로 통제하는 등 요건을 충족하는지 — 조문 MCP에서 확인")] = False,
     explanation_notice: Annotated[CalendarDate | None, Field(description="취득자금 출처 소명 요구 통지를 받은 날(선택) — 소명기한 계산")] = None,
@@ -33,7 +32,7 @@ def overseas_reporting_obligations(
     계좌 과태료 금액은 overseas_account_reporting, 현지법인 서식은 overseas_subsidiary_statement, 외국환 신고는 foreign_exchange_reporting. 요건은 조문 MCP(korean-tax-mcp)."""
     try:
         r = _o.overseas_reporting_obligations(fiscal_end, account_peak, direct_investment, ownership, real_estate_acquired, real_estate_disposed,
-                                              real_estate_income, trust_value, trust_controlled, explanation_notice)
+                                              trust_value, trust_controlled, explanation_notice)
         if tax_due_date is not None:
             from ..tools_procedure import assessment_limitation_impl
             lim = assessment_limitation_impl(tax_due_date.isoformat(), tax_case, True, False, False, None)

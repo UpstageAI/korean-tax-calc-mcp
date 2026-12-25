@@ -42,5 +42,6 @@ def test_explanation_deadline_limitation_and_scope():
     r = ov(fiscal_end="2026-12-31", account_peak=600_000_000, explanation_notice="2026-03-10", tax_due_date="2022-05-31", tax_case="무신고")
     assert r["결과"]["취득자금 출처 소명"]["기한"] == "2026-06-08" and "80%" in r["결과"]["취득자금 출처 소명"]["기준"]
     assert (r["결과"]["역외거래 부과제척기간"]["제척기간(년)"], r["결과"]["역외거래 부과제척기간"]["만료일"]) == (10, "2032-05-31")
+    assert "조문 MCP" in dumps(r["주의"]) and "제3조제1항 단서에 따른 외국인 거주자만 제외" in dumps(r["주의"])
     assert "조문 MCP" in dumps(r["주의"]) and "error" in ov(fiscal_end="2021-12-31") and "error" in ov(fiscal_end="2026-12-31", ownership=0.5)
     assert call("find_tool", {"query": "해외부동산 명세서 제출"})["결과"]["후보"][0]["도구"] == "overseas_reporting_obligations"
