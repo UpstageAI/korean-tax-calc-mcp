@@ -41,10 +41,10 @@ def test_funnel_and_final():
     r = run()
     assert r["결과"]["후보_수"] == 20 and r["결과"]["최종_수"] == 8
     left = [f["남음"] for f in r["보고서_부록"]["단계별_탈락"]]
-    assert left == [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 8]      # 마지막 단계(S12)에서 C09·C20 둘
+    assert left == [20, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8]       # S1b에서 C09·C10 둘(practice_action=exclude — 지분 50% 이상도 25% 이상과 같이 탈락)
     fin = {m["company_id"]: m["최종"] for m in r["탈락_매트릭스"]}
     assert all(fin[f"C0{i}"] == "선정" for i in range(1, 9))
-    exp = {"C09": "S12", "C10": "S1b", "C11": "S2", "C12": "S3", "C13": "S4", "C14": "S5", "C15": "S6", "C16": "S7",
+    exp = {"C09": "S1b, S12", "C10": "S1b", "C11": "S2", "C12": "S3", "C13": "S4", "C14": "S5", "C15": "S6", "C16": "S7",
            "C17": "S9", "C18": "S10", "C19": "S11", "C20": "S12"}
     for cid, sc in exp.items():
         assert fin[cid] == f"탈락({sc})", cid
@@ -92,7 +92,7 @@ def test_manual_reason_required():
 
 def test_ownership_is_signal_not_exclusion_1225():
     """지분 50% 이상은 지분만으로 빼지 않는다 — 법인·구분 모름이면 검토 필요(미확인), 사람이 사유를 달면 확인됨."""
-    r = run(manual_decisions=[])
+    r = run(manual_decisions=[], screens=dict(BASE, practice_action="flag"))      # 기본(flag): 지분은 확인 신호
     m = {x["company_id"]: x for x in r["탈락_매트릭스"]}
     assert m["C09"]["S1a"].startswith("검토 필요") and "자동 탈락 아님" in m["C09"]["S1a"] and m["C09"]["최종"] == "선정" and m["C09"]["칸"].startswith("미확인")
     r = run(manual_decisions=[{"company_id": "C09", "decision": "accept", "reason": "지배주주와 거래 없음 확인"}, {"company_id": "C10", "decision": "accept", "reason": "실질 독립 확인"}])

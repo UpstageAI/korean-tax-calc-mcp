@@ -178,3 +178,25 @@ def test_qualitative_exclusion_is_flagged_as_judgment():
     w = [x for x in r["경고"] if x.startswith("앞 단계 정성 검토(품목·거래단계 판정)로 뺀 후보 1곳")]
     assert w and "달라질 수 있음" in w[0] and "accept" in w[0]
     assert not any(x.startswith("앞 단계 정성 검토(품목") for x in run(GOOD)["경고"])
+
+
+def test_review_fixes_edge_cases():
+    """검토에서 나온 경계: 지분 50% 이상도 practice_action=exclude면 탈락, 자기주식 비율은 관행 지분 기준에 쓰지 않음, 매출 구성 일부만 있으면 0으로 치지 않음, 50:50은 혼합."""
+    sc = {"practice_action": "exclude", "independence_pct": 25}
+    r = run(GOOD + _dist("H", "법인 60", 0.05, max_shareholder_pct=60, owner_kind="법인") + _dist("L", "법인 30", 0.05, max_shareholder_pct=30, owner_kind="법인")
+            + _dist("TS", "자기주식 30", 0.05, max_shareholder_pct=30, owner_kind="자기주식"), screens=sc)
+    mx = _mx(r)
+    assert mx["H"]["S1b"].startswith("탈락") and mx["L"]["S1b"].startswith("탈락")          # 50% 이상이 25~49%보다 느슨하지 않게
+    assert mx["TS"]["S1b"].startswith("건너뜀") and mx["TS"]["S1a"].startswith("미확인")
+    part = [dict(x, share_product=None, share_merchandise=None, share_service=0.1) for x in _dist("P", "일부", 0.05)]
+    half = [dict(x, share_product=0.5, share_merchandise=0.5, share_service=0) for x in _dist("HF", "반반", 0.05)]
+    only = [dict(x, share_product=None, share_merchandise=1.0, share_service=None) for x in _dist("O", "상품만", 0.05)]
+    mx = _mx(run(GOOD + part + half + only))
+    assert mx["P"]["S0"].startswith("미확인") and mx["HF"]["S0"].startswith("미확인") and "50%씩" in mx["HF"]["S0"] and mx["O"]["S0"] == "통과"
+    mx = _mx(run(GOOD + part + only, screens={"segment_min": 0.5}))
+    assert mx["P"]["S10"].startswith("미확인") and mx["O"]["S10"] == "통과"                # 모르는 칸을 0%로 읽어 빼지 않음
+    try:
+        bad = run(GOOD, internal_comparable={"checked": True, "result": None})
+    except ValueError:
+        bad = {"error": "ValueError"}
+    assert "error" in bad                                                          # 결과 글이 없으면(None) 받지 않음

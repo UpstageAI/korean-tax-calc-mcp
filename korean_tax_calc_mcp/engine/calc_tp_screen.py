@@ -16,7 +16,7 @@
 - 독립성은 후보의 거래가 특수관계 없는 자와의 거래인지로 본다 — 특수관계 매출 ÷ 매출, 특수관계 매입 ÷ 매출원가가 50% 이상이면 기본으로 뺀다.
   50%는 시행령 제2조②3호 다목(사업활동의 50% 이상을 거래 상대방에 의존)을 빌린 것이고 비교대상에 정해진 숫자 기준은 아니다 — 결과에 그렇게 적고, 뺀 회사는 사유와 함께 되살릴 수 있다.
 - 지분율은 확인 신호다. 시행령 제2조②의 50%는 거래 당사자 사이의 특수관계 기준이라, 개인·가족이 소유한 회사를 지분만으로 빼지 않는다.
-  법인 지배주주(50% 이상)·지배기업 서술이 있으면 그 주주·계열과의 거래를 사람이 확인하게 '미확인'으로 둔다.
+  법인 지배주주(50% 이상)가 있거나, 지분 자료 없이 지배기업 서술만 있으면 그 주주·계열과의 거래를 사람이 확인하게 '미확인'으로 둔다.
 - 관행 기준(지분 %, 연구개발·광고 상한)에 걸리면 기본은 확인 신호(미확인)이고, practice_action='exclude'일 때만 뺀다.
 - 결과는 확인됨·미확인·제외 세 칸이다. 자료가 없어 못 해 본 검사는 통과로 치지 않고 미확인으로 두며, 회사마다 물을 것을 낸다. 범위는 '확인됨만'과 '미확인 포함' 두 줄.
 """
@@ -252,7 +252,9 @@ def _parse(rows):
             c["meta"]["max_shareholder_pct"] = max(c["meta"].get("max_shareholder_pct", rec["max_shareholder_pct"]), rec["max_shareholder_pct"])
         if any(rec.get(k) is not None for k in _SHARE_COLS.values()) and y >= c["meta"].get("_share_year", y):   # 매출 구성은 가장 늦은 해 것
             c["meta"]["_share_year"] = y
-            c["meta"]["_shares"] = {f: rec.get(k) or Fraction(0) for f, k in _SHARE_COLS.items()}
+            got = {f: rec.get(k) for f, k in _SHARE_COLS.items()}
+            full = sum(v for v in got.values() if v is not None) >= Fraction(999, 1000)      # 넣은 칸만으로 매출 전부면 빈 칸은 0, 아니면 모르는 값으로 둠
+            c["meta"]["_shares"] = {f: (Fraction(0) if v is None and full else v) for f, v in got.items()}
         if rec.get("relevant_segment_share") is not None:       # 가장 작은 값
             c["meta"]["relevant_segment_share"] = min(c["meta"].get("relevant_segment_share", rec["relevant_segment_share"]), rec["relevant_segment_share"])
         for k in ("manual_decision", "manual_reason"):          # 사람 판단은 어느 행에 적혀 있어도 받되, 회사 안에서 서로 다르면 오류
@@ -286,8 +288,16 @@ def _function(m):
     if not sh:
         return None, "매출 구성 자료 없음(function_major·share_product·share_merchandise·share_service)"
     ev = "매출 구성 " + ", ".join(f"{k} {float(v) * 100:.0f}%" for k, v in sh.items() if v)
-    k = max(sh, key=sh.get)
-    return (k, ev) if sh[k] >= Fraction(1, 2) else ("혼합", ev + " — 어느 하나도 50% 미만")
+    known = {k: v for k, v in sh.items() if v is not None}
+    top = max(known.values())
+    lead = [k for k, v in known.items() if v == top]
+    if top > Fraction(1, 2) or (top == Fraction(1, 2) and len(lead) == 1):
+        return lead[0], ev
+    if len(lead) > 1 and top == Fraction(1, 2):
+        return "혼합", ev + " — 두 기능이 50%씩"
+    if len(known) < len(sh):
+        return None, ev + " — 일부 칸만 있어 가르지 못함"
+    return "혼합", ev + " — 어느 하나도 50% 미만"
 
 
 _KSIC_RANGE = {"제조": (10, 34), "유통": (45, 47)}       # 한국표준산업분류 대분류 C 제조업·G 도매 및 소매업의 중분류 번호
@@ -369,8 +379,8 @@ def _screen_company(c, years, sc, tested):
         out["S1b"] = ("건너뜀", "꺼짐")
     elif sh is None and not ind:
         out["S1b"] = ("건너뜀", f"{NO_INDEP} — S1a·S9·S9b에서 봄")
-    elif sh is not None and sh >= 50:
-        out["S1b"] = ("통과", "S1a에서 처리")
+    elif kind == "자기주식" and not (ind and ind in grades):
+        out["S1b"] = ("건너뜀", "가장 큰 칸이 자기주식 — 최대주주 지분율이 아님(S1a에서 물음)")
     elif (sh is not None and sh >= lim) or (ind and ind in grades):
         why = f"독립성 지표 {ind or '-'}·최대주주 {float(sh or 0):.0f}% — 관행 기준 {lim}%"
         if sc.get("practice_action") == "exclude":
@@ -574,7 +584,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
         if t_fn is None:
             문제.append(f"tested_party.function={tested_party['function']!r} — {'·'.join(FUNCTIONS)} 중 하나(판매·도매·소매는 유통, 용역은 서비스로 읽음)")
     if internal_comparable is not None and (not isinstance(internal_comparable, dict) or not isinstance(internal_comparable.get("checked"), bool)
-                                            or not str(internal_comparable.get("result", "")).strip()):
+                                            or not str(internal_comparable.get("result") or "").strip()):
         문제.append("internal_comparable — {checked: true|false, result: '확인한 내용(예: 분석대상이 특수관계 없는 자에게 같은 제품을 판 거래 없음)'}")
     sc = dict(DEFAULT_SCREENS)
     for k, v in (screens or {}).items():
@@ -901,7 +911,7 @@ def _criteria(sc, years, pli, averaging, qm, given=None):
     src = lambda k: "사용자 입력" if k in given else "입력 없음 — 꺼짐(값·출처는 조문 MCP transfer_pricing_guide)"
     out = [{"기준": "S0 기능 대분류", "값": "분석대상과 다른 쪽(제조·유통·서비스)이면 탈락, 가르지 못하면 미확인", "성격": "시행령 제14조②(사업활동의 기능)", "입력": "항상 적용 — tested_party.function과 후보 매출 구성"},
            {"기준": "S0b 정성 검토", "값": "앞 단계 권고(qualitative_review)가 없으면 미확인", "성격": "OECD 지침 3.43(정량·정성 기준)", "입력": "후보 행의 qualitative_review·review_questions"},
-           {"기준": "S1a 지배주주", "값": "법인 지배주주 50% 이상·지배기업 서술은 검토 필요(탈락 아님), 개인 주주는 표시만", "성격": "[확인 신호] 법 제2조①3호·영 제2조②의 50%는 거래 당사자 사이 기준", "입력": "max_shareholder_pct·owner_kind·control_note"}]
+           {"기준": "S1a 지배주주", "값": "법인 지배주주 50% 이상은 검토 필요(탈락 아님), 개인 주주는 표시만. 지배기업 서술(control_note)은 지분율·독립성 지표가 없을 때만 봄", "성격": "[확인 신호] 법 제2조①3호·영 제2조②의 50%는 거래 당사자 사이 기준", "입력": "max_shareholder_pct·owner_kind·control_note"}]
     for k, label in (("independence_pct", "S1b 독립성"), ("loss_years", "S5 지속 손실(연도 수)"), ("rnd_max", "S6 연구개발비/매출 상한"),
                      ("adv_max", "S7 광고선전비/매출 상한"), ("related_max", "S9 특수관계 매출 상한"), ("related_purchase_max", "S9b 특수관계 매입/매출원가 상한"), ("segment_min", "S10 해당 부문 비중 하한"), ("outlier_k", "S13 이상치 IQR 배수")):
         rel = k in ("related_max", "related_purchase_max")
