@@ -431,6 +431,8 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
             _chk.need((tax in ("상속세", "증여세")) == bool(inheritance_gift), f"tax={tax}와 inheritance_gift={inheritance_gift}가 맞지 않음 — 상속세·증여세면 inheritance_gift=true")
             _chk.need((tax in ("원천징수", "납세조합 징수 소득세")) == bool(withholding), f"tax={tax}와 withholding={withholding}이 맞지 않음 — "
                       "원천징수의무자·납세조합에 부과하는 분이면 tax='원천징수'(또는 '납세조합 징수 소득세'), withholding=true, due_date는 법정납부기한(국세기본법 시행령 제12조의3제2항제1호)")
+            _chk.need(not (tax == "종합부동산세" and start == "신고기한"), "종합부동산세는 고지받든 신고하든(종합부동산세법 제16조제3항) 납세의무가 성립한 날(과세기준일 6.1.)부터 셈 — "
+                      "start='성립일', due_date=과세기준일(국세기본법 시행령 제12조의3제1항제1호 괄호·제2호)")
             if start == "성립일":
                 _chk.need(tax in ("종합부동산세", "인지세"), f"start='성립일'은 종합부동산세·인지세만(국세기본법 시행령 제12조의3제1항제2호) — tax={tax}는 확정신고기한을 due_date로 넣고 start='신고기한'")
                 _chk.need(d == 계산, f"due_date={due_date} — start='성립일'이면 due_date가 성립일({계산.isoformat()})이어야 함")
@@ -439,7 +441,7 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
         if start == "성립일":                          # 넣은 날이 곧 성립일
             _chk.need(tax is not None or (d.month, d.day) == (6, 1), f"due_date={due_date} — start='성립일'에 세목이 없으면 종합부동산세(과세기준일 6월 1일)로 보는데 6월 1일이 아님. "
                       "인지세면 tax='인지세'와 accrual_base(작성일)를 함께 넣음(작성일 다음 날부터 셈)")
-            _chk.need(not inheritance_gift, "start='성립일'은 종합부동산세(고지분)·인지세만 — 상속세·증여세는 신고기한을 due_date로 넣고 start='신고기한'")
+            _chk.need(not inheritance_gift, "start='성립일'은 종합부동산세·인지세만 — 상속세·증여세는 신고기한을 due_date로 넣고 start='신고기한'")
             _chk.need(acc is None or acc == d, f"accrued_on={accrued_on} — start='성립일'이면 due_date({due_date})가 성립일이라 서로 같아야 함")
             acc = d
         if start == "추징사유발생일" and offshore and not inheritance_gift and case != "부정행위":
@@ -469,7 +471,7 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
         if withholding or case == "무신고":
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"start='{start}'는 신고기한이 없는 경우라 withholding·case='무신고'와 함께 쓸 수 없음 — "
-                             "신고하는 종합부동산세(종합부동산세법 제16조제3항)는 start='신고기한'에 신고기한을 넣음"]}
+                             "종합부동산세는 신고하는 경우(종합부동산세법 제16조제3항)도 과세기준일부터 세고 case는 '일반' 또는 '부정행위'"]}
         due = {"날짜": d, "건너뜀": [], "표_밖_연도": []}
         da = d
         # 기간 셈(국세기본법 제4조·민법 제157조): 종합부동산세는 과세기준일 0시에 성립하므로 그 날을 넣어 세고,
@@ -539,7 +541,7 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
         근거 += ", 제4조(민법 제161조)"
     근거 += ", 시행령 제12조의3" + ({"성립일": "①2호", "추징사유발생일": "②3호"}.get(start) or ("②1호" if withholding else "①1호"))
     if start == "성립일":
-        주의.append("성립일 기산은 종합부동산세(신고하지 않고 고지받는 경우)와 인지세만 — 종합부동산세 성립일은 과세기준일(매년 6.1.), 인지세는 과세문서 작성일(국세기본법 제21조제2항제6호·제10호). 날짜는 tax_accrual_date로 확인")
+        주의.append("성립일 기산은 종합부동산세(고지받는 경우와 종합부동산세법 제16조제3항에 따라 신고하는 경우 모두)와 인지세만 — 종합부동산세 성립일은 과세기준일(매년 6.1.), 인지세는 과세문서 작성일(국세기본법 제21조제2항제6호·제10호). 날짜는 tax_accrual_date로 확인")
         if tax == "인지세":
             판단.append({"항목": "기간 셈", "결론": f"문서를 작성한 때 성립하므로 작성일 다음 날({DL.fmt(첫날)})부터 {n}년 — 작성일을 넣어 세면 하루 이른 {DL.fmt(raw_end - timedelta(days=1))}. "
                          "인지세 제척기간의 첫날을 직접 다룬 회신은 확인하지 못함(민법 제157조 본문에 따름)", "근거": "국세기본법 제4조(민법 제157조)"})
@@ -669,15 +671,15 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
         결과["확정신고기한_기준_5년"] = _fin_end.isoformat()
         판단.append({"항목": "예정신고기간분", "결론": f"예정신고기한 기준으로 계산(이른 쪽). 확정신고기한({DL.fmt(_fin)}) 기준이면 {DL.fmt(_fin_end)}까지 — "
                      "신고기간별로 경정청구할 수 있다는 회신(서면-2020-법규기본-6397, 2023.3.16.)은 있으나 5년을 예정신고기한과 확정신고기한 중 어느 날부터 세는지 직접 다룬 회신은 "
-                     "찾지 못함(국세청 해석 검색 '부가가치세 예정신고 경정청구 법정신고기한 기산일', 2026-12-25). 이른 날 안에 청구하면 어느 쪽으로 보든 기한 내",
+                     "찾지 못함. 이른 날 안에 청구하면 어느 쪽으로 보든 기한 내",
                      "근거": "부가가치세법 제48조제1항·제49조제1항, 국세기본법 제45조의2제1항"})
-    if tax == "양도소득세" and not due_date:
+    if tax == "양도소득세" and not due_date and kind != "후발적":
         판단.append({"항목": "양도소득세 예정신고분", "결론": "예정신고만 한 경우에도 법정신고기한은 확정신고기한(다음 해 5.31.) — 확정신고기한 전에도 경정청구할 수 있음",
                      "근거": "국세청 징세과-106(2014.1.24.), 서면인터넷방문상담5팀-594(2007.2.15.)"})
     if tax == "소득세" and special == "사망" and "제74조제2항" in str(결과.get("법정신고기한")):
         판단.append({"항목": "직전 과세기간분", "결론": "6개월 기한은 피상속인이 직전 과세기간 확정신고를 하지 않고 1.1.~5.31. 사이에 사망한 경우만 — "
                      "사망 전에 이미 확정신고를 했으면 법정신고기한은 5.31.이라 special 없이 year만 넣어 다시 계산(그쪽이 더 이른 날)", "근거": "소득세법 제74조제2항"})
-    if tax == "양도소득세" and not due_date:
+    if tax == "양도소득세" and not due_date and kind != "후발적":
         주의.append("토지거래허가 대상 토지를 허가 전에 대금 청산한 경우 확정신고기한은 허가일(해제일)이 속하는 연도의 다음 해 5.31.(소득세법 제110조제1항 괄호) — year에 그 연도를 넣음")
     if tax == "부가가치세" and vat_type == "예정":
         주의.append("예정고지(부가가치세법 제48조제3항)로 납부한 분은 신고가 아니라 경정청구 대상이 아님 — 예정신고를 한 경우만. 간이과세자 예정부과기간 신고분은 이 도구가 계산하지 않음(기한 7.25.을 due_date로 넣음)")

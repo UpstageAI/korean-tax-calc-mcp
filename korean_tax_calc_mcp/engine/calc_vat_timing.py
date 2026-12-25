@@ -165,13 +165,26 @@ def _half(d: date):
     return (d.year, 1 if d.month <= 6 else 2)
 
 
-def period_of(d: date, 간이: bool) -> dict:
-    """공급시기 → 과세기간·예정신고(부과)기간 (법 제5조①, 제48조①, 제66조①)."""
+def period_of(d: date, 간이: bool, closed: date | None = None) -> dict:
+    """공급시기 → 과세기간·예정신고(부과)기간 (법 제5조①, 제48조①, 제66조①).
+    closed(폐업일)가 d와 같은 과세기간에 있으면 그 과세기간은 폐업일에 끝난다(법 제5조③) — 폐업일이 예정신고(부과)기간 안이면
+    그 기간분 전부가, 뒤면 예정신고(부과)기간이 끝난 다음 날부터 폐업일까지가 '폐업 확정' 칸이다."""
+    def _md(x): return f"{x.month}.{x.day}"
     if 간이:
+        if closed and closed.year == d.year and d <= closed:
+            if closed.month <= 6:
+                return {"과세기간": f"{d.year}", "예정구분": "폐업 확정", "기간키": f"{d.year} 폐업 확정(1.1~{_md(closed)})"}
+            if d.month > 6:
+                return {"과세기간": f"{d.year}", "예정구분": "폐업 확정", "기간키": f"{d.year} 폐업 확정(7.1~{_md(closed)})"}
         return {"과세기간": f"{d.year}", "예정구분": "예정부과기간" if d.month <= 6 else "예정부과기간 후",
                 "기간키": f"{d.year} {'예정부과기간(1.1~6.30)' if d.month <= 6 else '7.1~12.31'}"}
     y, h = _half(d)
     pre = d.month in (1, 2, 3, 7, 8, 9)
+    if closed and _half(closed) == (y, h) and d <= closed:
+        closed_pre = closed.month in (1, 2, 3, 7, 8, 9)
+        if closed_pre or not pre:                # 폐업일이 예정신고기간 안(전부 폐업 확정) 또는 d가 예정신고기간 뒤
+            first = ("1.1" if h == 1 else "7.1") if closed_pre else ("4.1" if h == 1 else "10.1")
+            return {"과세기간": f"{y}-{h}기", "예정구분": "폐업 확정", "기간키": f"{y}-{h}기 폐업 확정({first}~{_md(closed)})"}
     rng = {(1, True): "1.1~3.31", (1, False): "4.1~6.30", (2, True): "7.1~9.30", (2, False): "10.1~12.31"}[(h, pre)]
     return {"과세기간": f"{y}-{h}기", "예정구분": "예정" if pre else "확정",
             "기간키": f"{y}-{h}기 {'예정' if pre else '확정'}({rng})"}
@@ -557,7 +570,7 @@ def _cap_at_closure(parts, closed, kind, 판단, tx, name):
         out.append(p)
     if moved:
         판단.append({"항목": "폐업일 의제", "결론": f"폐업 전에 공급한 것으로 보고 폐업일({closed.isoformat()}) 뒤에 오는 공급시기 {moved:,}원을 폐업일로 당김 — "
-                     "폐업 뒤에 새로 한 공급이면 이 규정 대상이 아님. 신고기간 칸은 평소 구분 그대로이고, 폐업한 과세기간(개시일~폐업일)은 폐업 확정신고 한 번으로 신고(기한은 vat_period_due)", "근거": basis})
+                     "폐업 뒤에 새로 한 공급이면 이 규정 대상이 아님. 폐업한 과세기간은 폐업일에 끝나므로 신고기간 칸을 '폐업 확정'으로 냄(폐업일이 예정신고기간 안이면 그 기간분 전부 — 기한은 vat_period_due)", "근거": basis})
     return out
 
 
@@ -587,7 +600,7 @@ def judge(transactions, 사업자="일반", period=None, closed_on=None):
                 merged[key] = merged.get(key, 0) + p["금액"]
             items = []
             for (d, why, basis), amt in sorted(merged.items()):
-                per = period_of(d, 간이)
+                per = period_of(d, 간이, closed)
                 items.append({"공급시기": d.isoformat(), "금액": amt, "과세기간": per["과세기간"], "신고기간": per["기간키"], "사유": why, "근거": basis})
                 기간합[per["기간키"]] = 기간합.get(per["기간키"], 0) + amt
             row = {"거래": name, "판정": 형태, "공급시기별": items, "합계": sum(x["금액"] for x in items)}
@@ -614,7 +627,7 @@ def judge(transactions, 사업자="일반", period=None, closed_on=None):
             merged[key] = merged.get(key, 0) + p["금액"]
         items = []
         for (d, why, basis), amt in sorted(merged.items()):
-            per = period_of(d, 간이)
+            per = period_of(d, 간이, closed)
             items.append({"공급시기": d.isoformat(), "금액": amt, "과세기간": per["과세기간"], "신고기간": per["기간키"], "사유": why, "근거": basis})
             기간합[per["기간키"]] = 기간합.get(per["기간키"], 0) + amt
         row = {"거래": name, "판정": 형태, "공급시기별": items, "합계": sum(x["금액"] for x in items)}
