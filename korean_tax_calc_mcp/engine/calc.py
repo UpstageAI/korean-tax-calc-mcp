@@ -74,6 +74,8 @@ def underreport_parts(tax, fraud, fraud_tax=None, offshore=False, fraud_revenue=
         problems.append("fraud_tax·offshore·fraud_revenue는 fraud=true(부정행위)일 때만")
     if fraud_tax is not None and fraud_tax > tax:
         problems.append("fraud_tax(부정행위로 인한 과소신고납부세액)는 additional_tax를 넘을 수 없음")
+    if fraud_revenue is not None and zero_rated_base is not None:
+        problems.append("fraud_revenue(소득세·법인세 — 제47조의3제2항제1호)와 zero_rated_base(부가가치세 — 제2호)는 세목이 달라 함께 넣을 수 없음. 세목별로 나눠 계산")
     if problems:
         raise ValueError("; ".join(problems))
     part = (tax if fraud_tax is None else fraud_tax) if fraud else 0

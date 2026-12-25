@@ -40,7 +40,8 @@ def test_reduction_applies_to_the_whole():
     assert (r["감면전_가산세"], r["감면율"], r["가산세"]) == (19 * M, 0.9, 1_900_000)
 
 
-@pytest.mark.parametrize("kw", [{"offshore": True}, {"fraud_tax": M}, {"fraud_revenue": M}, {"fraud": True, "fraud_tax": 101 * M}])
+@pytest.mark.parametrize("kw", [{"offshore": True}, {"fraud_tax": M}, {"fraud_revenue": M}, {"fraud": True, "fraud_tax": 101 * M},
+                                {"fraud": True, "fraud_revenue": M, "zero_rated_base": M}])
 def test_inputs_that_do_not_fit(kw):
     r = run(**kw)
     assert "error" in r and "fraud" in json.dumps(r, ensure_ascii=False)
