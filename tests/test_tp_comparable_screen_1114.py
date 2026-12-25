@@ -24,12 +24,15 @@ def _tp(**kw):
 
 BASE = {**EX_SCREENS, "industry_codes": ["424210"], "size_min": 5e6, "size_max": 1e9,
         "loss_action": "exclude", "require_all_years": True,   # 0.61.0 기본(손실 사람 확인·연도 자료 필수 해제) 전 설정으로 기존 기댓값 유지
-        "related_max": 0.25}   # 호출자가 S9 상한을 직접 준 경우(기본값 아님, 0.72.0) — 이 파일의 기댓값을 그대로 확인하려고만 넘김
+        "related_max": 0.25,   # 호출자가 S9 기준을 직접 준 경우(기본값 50%가 아님) — 이 파일의 기댓값을 그대로 확인하려고만 넘김
+        "practice_action": "exclude"}   # 관행 기준에 걸리면 탈락(기본은 확인 신호 — 2026-12-25) — 원형 스크립트 기댓값을 그대로 확인하려고만 넘김
+# C09(최대주주 60%)는 지분만으로 빠지지 않는다(2026-12-25) — 원형 기댓값(8곳)을 그대로 확인하려고 사람이 뺀 것으로 넣음
+C09_OUT = [{"company_id": "C09", "decision": "reject", "reason": "법인 지배주주의 계열 거래(가정)"}]
 
 
 def run(**kw):
     a = dict(file_path=CSV, tested_party=_tp(), analysis_years=YEARS, tested_year=2025, screens=dict(BASE),
-             multi_year_reason={"code": 1, "text": "경기 변동"}, search_log={"db": "가상"})
+             multi_year_reason={"code": 1, "text": "경기 변동"}, search_log={"db": "가상"}, manual_decisions=C09_OUT)
     a.update(kw)
     return T.comparable_screen(**a)
 
@@ -38,10 +41,10 @@ def test_funnel_and_final():
     r = run()
     assert r["결과"]["후보_수"] == 20 and r["결과"]["최종_수"] == 8
     left = [f["남음"] for f in r["보고서_부록"]["단계별_탈락"]]
-    assert left == [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8]
+    assert left == [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 8]      # 마지막 단계(S12)에서 C09·C20 둘
     fin = {m["company_id"]: m["최종"] for m in r["탈락_매트릭스"]}
     assert all(fin[f"C0{i}"] == "선정" for i in range(1, 9))
-    exp = {"C09": "S1a", "C10": "S1b", "C11": "S2", "C12": "S3", "C13": "S4", "C14": "S5", "C15": "S6", "C16": "S7",
+    exp = {"C09": "S12", "C10": "S1b", "C11": "S2", "C12": "S3", "C13": "S4", "C14": "S5", "C15": "S6", "C16": "S7",
            "C17": "S9", "C18": "S10", "C19": "S11", "C20": "S12"}
     for cid, sc in exp.items():
         assert fin[cid] == f"탈락({sc})", cid
@@ -87,10 +90,14 @@ def test_manual_reason_required():
     assert "error" in r
 
 
-def test_manual_accept_cannot_override_legal_50():
-    r = run(manual_decisions=[{"company_id": "C09", "decision": "accept", "reason": "검토"}, {"company_id": "C10", "decision": "accept", "reason": "실질 독립 확인"}])
-    fin = {m["company_id"]: m["최종"] for m in r["탈락_매트릭스"]}
-    assert fin["C09"] == "탈락(S1a)" and fin["C10"] == "선정"
+def test_ownership_is_signal_not_exclusion_1225():
+    """지분 50% 이상은 지분만으로 빼지 않는다 — 법인·구분 모름이면 검토 필요(미확인), 사람이 사유를 달면 확인됨."""
+    r = run(manual_decisions=[])
+    m = {x["company_id"]: x for x in r["탈락_매트릭스"]}
+    assert m["C09"]["S1a"].startswith("검토 필요") and "자동 탈락 아님" in m["C09"]["S1a"] and m["C09"]["최종"] == "선정" and m["C09"]["칸"].startswith("미확인")
+    r = run(manual_decisions=[{"company_id": "C09", "decision": "accept", "reason": "지배주주와 거래 없음 확인"}, {"company_id": "C10", "decision": "accept", "reason": "실질 독립 확인"}])
+    m = {x["company_id"]: x for x in r["탈락_매트릭스"]}
+    assert m["C09"]["칸"] == "확인됨" and m["C10"]["최종"] == "선정" and m["C10"]["칸"] == "확인됨"
 
 
 def test_warnings_multi_year_and_period_mismatch():
@@ -138,7 +145,7 @@ def test_mixed_currency_skips_size():
 
 
 def test_server_tool():
-    r = S.tp_comparable_screen(tested_party=_tp(), analysis_years=YEARS, tested_year=2025, file_path=CSV, screens=dict(BASE))
+    r = S.tp_comparable_screen(tested_party=_tp(), analysis_years=YEARS, tested_year=2025, file_path=CSV, screens=dict(BASE), manual_decisions=C09_OUT)
     assert r["결과"]["최종_수"] == 8 and "탈락_매트릭스" in r
 
 
@@ -191,5 +198,5 @@ def test_wca_changes_values_and_int_ids_1114():
     rows = list(csv.DictReader(open(CSV, encoding="utf-8")))
     for x in rows:
         x["company_id"] = x["company_id"].replace("C", "")      # 숫자 id
-    r = run(file_path=None, rows=[dict(x, manual_decision="", manual_reason="") for x in rows], manual_decisions=[{"company_id": 20, "decision": "reject", "reason": "소매"}])
+    r = run(file_path=None, rows=[dict(x, manual_decision="", manual_reason="") for x in rows], manual_decisions=[{"company_id": 20, "decision": "reject", "reason": "소매"}, {"company_id": 9, "decision": "reject", "reason": "계열 거래(가정)"}])
     assert {m["company_id"]: m["최종"] for m in r["탈락_매트릭스"]}["20"] == "탈락(S12)"

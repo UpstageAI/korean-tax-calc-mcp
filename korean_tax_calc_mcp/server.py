@@ -1374,31 +1374,33 @@ def arm_length_range(comparables: Annotated[list, Field(description="비교대�
 
 @mcp.tool(annotations=CALC)
 @_guard
-def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석대상 당사자 {name, is_resident(국내 법인 true / 국외특수관계인 false — 소재지 자료로 정함), years: {연도: {revenue, cogs, opex, operating_profit, inventory, receivables, payables, total_assets}}}")],
+def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석대상 당사자 {name, is_resident(국내 법인 true / 국외특수관계인 false — 소재지 자료로 정함), function(제조|유통|서비스 — 후보와 기능 대분류를 맞춰 봄, 없으면 후보 전부 미확인), years: {연도: {revenue, cogs, opex, operating_profit, inventory, receivables, payables, total_assets}}}")],
                          analysis_years: Annotated[list[int], Field(description="비교대상 분석 연도 목록 [2022, 2023, 2024]")],
                          tested_year: Annotated[int, Field(description="검토 대상 사업연도(2016~2026) — 2020년까지는 구 국조법령 조문 번호로 근거를 냄")],
-                         file_path: Annotated[str | None, Field(description="데이터베이스에서 내보낸 후보 목록 CSV·XLSX 경로(회사×연도 한 행). 열: company_id, company_name, country, industry_code, year, currency, revenue, cogs, opex, operating_profit, total_assets, inventory, receivables, payables, rnd_expense, advertising_expense, related_party_revenue, related_party_purchase(특수관계자로부터의 매입 금액 — S9b에서 매출원가로 나눔), bvd_independence, max_shareholder_pct, control_note(지배·계열 관계 서술 — 지분율·독립성 지표가 없는 후보를 검토 필요로 표시), relevant_segment_share, special_flag, manual_decision, manual_reason")] = None,
+                         file_path: Annotated[str | None, Field(description="데이터베이스에서 내보낸 후보 목록 CSV·XLSX 경로(회사×연도 한 행). 열: company_id, company_name, country, industry_code, year, currency, revenue, cogs, opex, operating_profit, total_assets, inventory, receivables, payables, rnd_expense, advertising_expense, related_party_revenue, related_party_purchase(특수관계자로부터의 매입 금액 — S9b에서 매출원가로 나눔), bvd_independence, max_shareholder_pct, owner_kind(최대주주가 법인|개인|자기주식|모름), owner_name, control_note(지배·계열 관계 서술), share_product·share_merchandise·share_service(매출 중 제품·상품·용역 비율 0~1) 또는 function_major(제조|유통|서비스|혼합), qualitative_review(앞 단계 정성 검토 권고: 포함|사람 확인|제외 후보)·review_questions, relevant_segment_share, special_flag, manual_decision, manual_reason")] = None,
                          rows: Annotated[list[dict] | None, Field(description="file_path 대신 행 목록(같은 열)")] = None,
                          column_map: Annotated[dict | None, Field(description="데이터베이스 열 이름 → 표준 열 이름, 예 {'Operating revenue (Turnover)': 'revenue'}")] = None,
                          pli: Annotated[Literal["OM", "ROA", "NCP", "BERRY"], Field(description="지표 — OM 매출액 대비 거래순이익(기본, 시행령 제8조제1항1호)·ROA 자산 대비(2호)·NCP 원가·영업비용 대비(3호)·BERRY 영업비용 대비 매출총이익(4호)")] = "OM",
                          averaging: Annotated[Literal["weighted", "simple"], Field(description="다년 평균 — weighted(Σ분자/Σ분모, 기본)·simple(연도별 지표의 산술평균)")] = "weighted",
                          tested_years: Annotated[list[int] | None, Field(description="분석대상 기간(생략하면 analysis_years와 같음) — 다르면 경고")] = None,
-                         screens: Annotated[dict | None, Field(description="선정 기준. independence_pct(최대주주 %, 50 이하), independence_bvd_reject(등급 목록), industry_codes, size_min·size_max(평균 매출), loss_years·loss_action(review 또는 exclude), require_all_years, crisis_exception, rnd_max·adv_max·segment_min(소수), wc_band, related_max(특수관계 매출/매출)·related_purchase_max(특수관계 매입/매출원가), special_flags(목록), outlier_k(IQR 배수, 표시), sample_min·spread_ratio(경고), op_tolerance(영업이익 대사 오차, 기본 0.005). 관행 기준은 지정한 값만 적용")] = None,
-                         manual_decisions: Annotated[list[dict] | None, Field(description="사람의 판단 [{company_id, decision: accept|reject, reason(필수), evidence, reviewer}] — accept는 관행 기준 탈락을 뒤집을 수 있고 법정 50%는 못 뒤집음")] = None,
+                         screens: Annotated[dict | None, Field(description="선정 기준. independence_pct(최대주주 %, 50 이하), independence_bvd_reject(등급 목록), industry_codes, size_min·size_max(평균 매출), loss_years·loss_action(review 또는 exclude), require_all_years, crisis_exception, rnd_max·adv_max·segment_min(소수), wc_band, related_max(특수관계 매출/매출)·related_purchase_max(특수관계 매입/매출원가) — 이 값 이상이면 탈락, 기본 0.5(시행령 제2조제2항제3호 다목을 빌린 기준), null이면 끔, practice_action(관행 기준에 걸리면 flag 확인 신호(기본)|exclude 탈락), special_flags(목록), outlier_k(IQR 배수, 표시), sample_min·spread_ratio(경고), op_tolerance(영업이익 대사 오차, 기본 0.005). 관행 기준은 지정한 값만 적용")] = None,
+                         manual_decisions: Annotated[list[dict] | None, Field(description="사람의 판단 [{company_id, decision: accept|reject, reason(필수), evidence, reviewer}] — accept는 탈락을 되살리고 미확인을 확인됨으로 바꿈")] = None,
                          search_log: Annotated[dict | None, Field(description="데이터베이스 이름·추출일·검색 단계별 조건과 남은 수 — 보고서 부록에 그대로 실음")] = None,
                          quartile_method: Annotated[Literal["nts", "nts_rule_8_15", "excel_inc", "inclusive", "exclusive", "us"], Field(description="사분위 계산법(arm_length_range와 같음) — nts(기본, nts_rule_8_15도 같음, 국조법 기본통칙 8-15…1)·excel_inc(엑셀 QUARTILE.INC, 0.60.x까지 기본)·exclusive·us(26 CFR §1.482-1(e)(2)(iii)(C))")] = "nts",
                          wca: Annotated[dict | None, Field(description="운전자본 조정(단순형) {rate: 이자율 소수, rate_basis: 금리 근거(필수)}")] = None,
                          multi_year_reason: Annotated[dict | None, Field(description="다년도 자료 사유 {code: 1 경기 변동|2 사업전략|3 그 밖의 합리적 사유(시행규칙 제9조), text}")] = None,
                          op_source: Annotated[Literal["reported", "recalc"], Field(description="거래순이익 — reported(보고 영업이익, 기본)·recalc(매출−매출원가−판관비)")] = "reported",
                          fx: Annotated[dict | None, Field(description="통화별 환율 {'USD': 1, 'EUR': 1.08} — 통화가 섞였을 때 규모 기준용(size_min·size_max와 같은 통화로 환산, 기준 통화도 1로 넣음). 환율이 없는 통화의 회사는 규모 기준을 건너뜀")] = None,
-                         sensitivity: Annotated[bool, Field(description="민감도 시나리오(독립성·손실기업·단년·운전자본·사분위 계산법·이상치) 계산")] = True) -> dict:
+                         sensitivity: Annotated[bool, Field(description="민감도 시나리오(독립성·손실기업·단년·운전자본·사분위 계산법·이상치) 계산")] = True,
+                         internal_comparable: Annotated[dict | None, Field(description="내부 비교대상 확인 {checked: true|false, result: 확인한 내용} — 분석대상이 특수관계 없는 자와 한 같은 종류의 거래가 있는지(시행규칙 제7조제1항제4호)")] = None) -> dict:
     """Transfer pricing comparable company screening: rejection matrix, weighted average, sensitivity (비교대상 기업 선정).
     언제: 이전가격 거래순이익률방법의 비교기업 후보를 걸러 탈락 사유·사분위 범위를 구할 때.
-    입력: 2016~2026년 사업연도. 후보는 file_path 또는 rows. 최대주주 50% 기준과 비교대상 둘 이상은 필수이며 관행 기준은 screens로 지정한다. 지속 손실은 기본적으로 사람이 확인하고, 다년 결과를 주 결과로 쓰려면 사유를 넣는다."""
+    입력: 2016~2026년 사업연도. 후보는 file_path 또는 rows. 결과는 확인됨·미확인·제외 세 칸과 범위 두 줄(확인됨만·미확인 포함)이다. 특수관계 매출·매입 50% 이상은 기본으로 빼고(빌린 기준, 되살릴 수 있음) 지분율과 관행 기준은 확인 신호다. 자료가 없어 못 한 검사는 미확인으로 두고 회사마다 물을 것을 낸다."""
     r = TPS.comparable_screen(rows=rows, file_path=file_path, column_map=column_map, tested_party=tested_party, analysis_years=analysis_years,
                               tested_year=tested_year, pli=pli, averaging=averaging, tested_years=tested_years, screens=screens,
                               manual_decisions=manual_decisions, search_log=search_log, quartile_method=quartile_method, wca=wca,
-                              multi_year_reason=multi_year_reason, op_source=op_source, fx=fx, sensitivity=sensitivity)
+                              multi_year_reason=multi_year_reason, op_source=op_source, fx=fx, sensitivity=sensitivity,
+                              internal_comparable=internal_comparable)
     if "error" in r:
         return r
     extra = {k: v for k, v in r.items() if k not in ("결과", "근거")}
