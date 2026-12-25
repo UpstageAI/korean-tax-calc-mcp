@@ -68,6 +68,7 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
             row = {"자료": f, **_due(DL.month_end_plus(fiscal_end, 6), "제출기한", 주의), "계산": "과세기간·사업연도 종료일이 속하는 달의 말일부터 6개월"}
         if f == "해외신탁명세":
             옛, 새 = _TRUST_CAP[0][1], _TRUST_CAP[1][1]
+            요구기한 = DL.roll(request_date + timedelta(days=60))["날짜"] if request_date is not None else None     # 제58조⑥ — 아래 '자료 제출·보완 요구' 칸과 같은 날
             기한 = date.fromisoformat(row["기한"])
             제외 = "제90조 과태료 부과대상 금액에 포함된 해외신탁재산은 제외"
             액 = lambda cap, 이름: f"min(가액 {trust_value:,}원 × 10%, {이름}) = {min(trust_value // 10, cap):,}원"
@@ -79,9 +80,15 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
                 else:
                     불이행 += f"(위반행위일 {violation_date.isoformat()} — 2027.1.1. 시행 전의 위반행위라 종전 한도 1억원. 법률 제22146호 부칙 제4조)"
                     불이행 += f" — 과태료 최고액 = {액(옛, '1억원')}" if trust_value else ""
-            elif 기한 >= _TRUST_CAP_NEW - timedelta(days=1):       # 제출기한이 2026.12.31. 이후 — 기한을 넘기는 때가 시행일에 걸치거나 그 뒤
-                까닭 = ("제출기한이 2026.12.31.이라 기한이 지나는 때가 시행일과 맞닿음" if 기한 < _TRUST_CAP_NEW
-                      else "기한까지 내지 않은 위반은 2027.1.1. 이후지만, 그 전에 거짓으로 낸 경우 등은 시행 전 위반행위일 수 있음")
+            elif 기한 >= _TRUST_CAP_NEW - timedelta(days=1) or (요구기한 is not None and 요구기한 >= _TRUST_CAP_NEW - timedelta(days=1)):
+                # 제출기한(제58조③) 또는 자료 요구 뒤 60일 기한(제58조⑥ — 제91조④2호 위반)이 2026.12.31. 이후 — 기한을 넘기는 때가 시행일에 걸치거나 그 뒤
+                if 기한 >= _TRUST_CAP_NEW:
+                    까닭 = "기한까지 내지 않은 위반은 2027.1.1. 이후지만, 그 전에 거짓으로 낸 경우 등은 시행 전 위반행위일 수 있음"
+                elif 기한 == _TRUST_CAP_NEW - timedelta(days=1):
+                    까닭 = "제출기한이 2026.12.31.이라 기한이 지나는 때가 시행일과 맞닿음"
+                else:
+                    까닭 = (f"제출기한({기한.isoformat()})은 시행 전에 지났지만, 자료 제출·보완 요구에 따른 기한({요구기한.isoformat()})이 2026.12.31. 이후라 "
+                          "그 기한을 넘기는 위반(제91조제4항제2호)은 시행 뒤일 수 있음")
                 불이행 += (f"(2027.1.1. 이후의 위반행위는 개정 한도 10억원({제외}), 그 전의 위반행위는 종전 한도 1억원 — 법률 제22146호 부칙 제4조. "
                         f"{까닭}. 어느 날을 위반행위일로 볼지는 조문 글자로 정해지지 않아 판정하지 않음 — violation_date(위반행위일)를 넣으면 한 금액으로 계산)")
                 if trust_value:

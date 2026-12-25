@@ -15,7 +15,7 @@ Filing = Literal["해외금융계좌 신고", "해외직접투자명세등", "�
 def overseas_reporting_obligations(
     fiscal_end: Annotated[CalendarDate | None, Field(description="과세기간·사업연도 종료일(YYYY-MM-DD, 개인은 12-31). 2022-01-01~2027-12-31. filings를 넣으면 필수. 해외금융계좌는 이 날이 속하는 연도 보유분. 소명·자료 요구만 계산할 때는 그 요구의 대상이 된 과세기간 종료일(선택)")] = None,
     filings: Annotated[list[Filing] | None, Field(description="대상으로 확인된 신고·제출(여러 개) — 대상 여부는 조문 MCP offshore_case_guide에서 먼저 확인")] = None,
-    trust_value: Annotated[Won, Field(description="해외신탁재산 가액(원, 선택, 제58조제8항의 시가) — 해외신탁명세 과태료 상한 계산")] = 0,
+    trust_value: Annotated[Won, Field(description="해외신탁재산 가액(원, 선택, 제58조제8항의 시가) — 해외신탁명세 과태료 상한 계산. 개정 한도(10억원) 쪽은 제90조 과태료 부과대상 금액에 포함된 해외신탁재산을 뺀 가액이 바탕이니 해당하면 뺀 금액으로 따로 계산")] = 0,
     explanation_notice: Annotated[CalendarDate | None, Field(description="출처 소명 요구(통지)를 받은 날(선택) — explanation_for와 함께")] = None,
     explanation_for: Annotated[Literal["해외금융계좌", "취득자금"] | None, Field(description="무엇의 출처 소명인지: 해외금융계좌(신고의무 위반금액) / 취득자금(해외직접투자·해외부동산·해외신탁)")] = None,
     unexplained_amount: Annotated[Won, Field(description="소명하지 않거나 거짓으로 소명한 금액(원, 선택) — 20% 과태료 계산")] = 0,
