@@ -10,6 +10,7 @@ from fractions import Fraction
 from .calc import won
 from .errors import NoYearTable
 from .exact import exact as _x, floor_won as _floor, round_won as _round, trunc_won, tier
+from .periods import month_end_months_later, same_day_months_later
 
 # 키 = 사업연도(개시일이 속하는 연도). 값은 모두 법제처 efYd=그해1231 원문 + 개정 부칙 적용시기 대조(2026-09-30, knowledge/16 §법인 연도표).
 _T_OLD = [(200_000_000, 0.10), (20_000_000_000, 0.20), (math.inf, 0.22)]                                   # 제55조 2016·2017
@@ -3618,23 +3619,10 @@ _CATEGORY_LITERALS = ("제품·상품", "반제품·재공품", "원재료", "�
 
 def _date_sub_months(dt, months):
     """날짜에서 months 개월을 뺀 날짜(일은 그대로, 월만 차감). 그 달에 해당일이 없으면 말일."""
-    import calendar
-    m = dt.month - months
-    y = dt.year
-    while m <= 0:
-        m += 12; y -= 1
-    return date(y, m, min(dt.day, calendar.monthrange(y, m)[1]))
+    return same_day_months_later(dt, -months)
 
 
-def _date_add_months_last(dt, months):
-    """dt + months 개월 후 그 달의 말일."""
-    m = dt.month + months
-    y = dt.year
-    while m > 12:
-        m -= 12; y += 1
-    import calendar
-    last = calendar.monthrange(y, m)[1]
-    return date(y, m, last)
+_date_add_months_last = month_end_months_later   # dt + months 개월 후 그 달의 말일
 
 
 def inventory_valuation_adjustment(

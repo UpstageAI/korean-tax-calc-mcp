@@ -31,11 +31,11 @@
 시설물·권리 사용 용역(법 제16조①2호), 2016년 이전 공급분, 2028년 이후 간주공급(일반 거래는 기간만 배정하고 재확인 안내).
 """
 
-import calendar
 from datetime import date, timedelta
 
 from . import verified2027 as V27
 from .inputs import years_to
+from .periods import period_end_counting_first_day
 
 FIRST, LAST = date(2016, 1, 1), date(2026, 12, 31)
 # 2027년 공급분: 2026.12.22. 공포 부가가치세법 개정(법률 제22149호)은 제26조·제27조·제34조·제42조·제46조(2027.1.1.)와
@@ -148,12 +148,7 @@ def _d(v, what):
 
 def _civil_end(start: date, years: int = 0, months: int = 0) -> date:
     """민법 제160조: 기산일 start부터 n년·n개월 기간의 만료일(기산일에 해당한 날의 전일, 해당일이 없으면 그 월의 말일)."""
-    m = start.month - 1 + months + years * 12
-    y, mo = start.year + m // 12, m % 12 + 1
-    last = calendar.monthrange(y, mo)[1]
-    if start.day > last:
-        return date(y, mo, last)
-    return date(y, mo, start.day) - timedelta(days=1)
+    return period_end_counting_first_day(start, months + years * 12)
 
 
 def _rule17_era(d: date) -> str:

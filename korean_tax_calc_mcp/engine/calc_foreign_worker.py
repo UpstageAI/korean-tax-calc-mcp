@@ -41,6 +41,7 @@ from fractions import Fraction
 
 from . import calc_income as I
 from . import verified2027 as V27
+from .periods import same_day_years_later_or_march_1
 
 # ── 제18조의2 연도표(연말 시행본 문언) ──────────────────────────────────────────
 # start_deadline: 본문 '○○년 12월 31일 이전에 국내에서 최초로 근로를 제공하기 시작하는 경우'(None = 문언에 없음)
@@ -100,12 +101,7 @@ def _year_ok(year: int):
         raise ValueError(f"귀속연도 {year} — 2016~2027만 지원(2028 귀속은 대조 전)")
 
 
-def add_years(d: date, n: int) -> date:
-    """같은 월·일의 n년 뒤. 2월 29일이 없는 해면 3월 1일(그 전날이 2월 말일이 되도록)."""
-    try:
-        return d.replace(year=d.year + n)
-    except ValueError:
-        return date(d.year + n, 3, 1)
+add_years = same_day_years_later_or_march_1   # 2월 29일이 없는 해면 3월 1일
 
 
 def _last_year_within(start: date, n: int) -> int:
