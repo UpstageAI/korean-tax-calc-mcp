@@ -355,10 +355,11 @@ _CIT_RULE_2027 = ("법인세법 시행규칙 {0} — 2027.1.1. 시행본의 조�
                   "(달라진 것은 가상자산 거래 서식 2종뿐. 대조일 " + _V27.VERIFIED_ON_TEXT + ")")
 
 
-def _open_2027(articles=None, decree=None, rule=None, records=None, year_of=None):
+def _open_2027(articles=None, decree=None, rule=None, records=None, year_of=None, limit=None):
     """2027 사업연도 정상 결과에 대조 기록을 붙인다 — 쓰는 조문이 2027.1.1. 시행본에서 그대로인 것을 읽고 확인한 도구만.
     records를 주면 법인세법 문구 대신 그 목록(다른 법률의 대조 기록)을 붙인다.
-    year_of: year 없이 날짜로 사업연도를 정하는 도구용 — 넘겨받은 인자 dict에서 사업연도를 구하는 함수."""
+    year_of: year 없이 날짜로 사업연도를 정하는 도구용 — 넘겨받은 인자 dict에서 사업연도를 구하는 함수.
+    limit: records의 조회일이 공용 대조일과 다를 때 끝에 붙일 한계 문구(없으면 공용 문구)."""
     def deco(fn):
         sig = inspect.signature(fn)
 
@@ -375,7 +376,7 @@ def _open_2027(articles=None, decree=None, rule=None, records=None, year_of=None
                 year = next((v for k, v in r.items() if k.startswith("적용 연도")), None)
             if year == 2027 and isinstance(r, dict) and "error" not in r:
                 if records is not None:
-                    rec = list(records) + [_V27.LIMIT]
+                    rec = list(records) + [limit or _V27.LIMIT]
                 else:
                     rec = _cit_2027(articles, decree)
                     if rule:
@@ -1345,8 +1346,28 @@ def deemed_interest(movements: Annotated[list[Movement], Field(description="가�
     return _deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related)
 
 
+# 2026-12-26에 조문마다 2026-12-26·2027-01-01·2027-12-31 기준으로 조회해 본문 글자를 비교한 기록
+_TP_2027_ON = "2026-12-26 조회"
+_TP_2027_SAME = "2026-12-26, 2027-01-01, 2027-12-31 기준 시행본의 본문이 모두 같음"
+_TP_LAW_2027 = ("국제조세조정에 관한 법률 {} — " + _TP_2027_SAME +
+                "(2027.1.1. 시행 법률 제22146호 반영 — 그 부칙의 적용례·경과조치는 제27조·제80조·제91조에만 있음, " + _TP_2027_ON + ")")
+_TP_DECREE_2027 = ("국제조세조정에 관한 법률 시행령 {} — " + _TP_2027_SAME +
+                   "(세 기준일 모두 2026.2.27. 시행본 — 조회일 현재 2027년 시행으로 공포된 개정 없음, " + _TP_2027_ON + ")")
+_TP_RULE_2027 = ("국제조세조정에 관한 법률 시행규칙 제6조·제7조 — " + _TP_2027_SAME +
+                 "(세 기준일 모두 2026.3.20. 시행본 — 조회일 현재 2027년 시행으로 공포된 개정 없음, " + _TP_2027_ON + ")")
+_CIT52_2027 = ("법인세법 제52조, 법인세법 시행령 제88조 — " + _TP_2027_SAME + "(2027.1.1. 시행본 반영, " + _TP_2027_ON + ")")
+_TP_LIMIT_2027 = ("조회일(2026-12-26) 뒤에 공포되는 개정(통상 2~3월의 시행령·시행규칙·고시 개정 포함)은 반영 전 — "
+                  "korean-tax-mcp law_article(as_of=해당일)로 그날 시행본을 확인")
+_TP_CIRCULAR_NOTE = "국세청 기본통칙(사분위 계산 방법)은 법령이 아니라 대조 대상이 아님"
+
+
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _TP_LAW_2027.format("제6조·제7조·제8조·제13조"),
+    _TP_DECREE_2027.format("제14조·제15조·제22조~제25조"),
+    _TP_RULE_2027,
+    _TP_CIRCULAR_NOTE], limit=_TP_LIMIT_2027)
 def arm_length_range(comparables: Annotated[list, Field(description="비교대상의 지표 값 — 숫자 목록 [0.021, 0.035, ...] 또는 [{이름, 값}]. 이익률은 소수(3.5% = 0.035). 둘 이상")],
                      tested_value: Annotated[float, Field(description="분석대상 당사자의 같은 지표 값(소수)")],
                      base_amount: Annotated[float | None, Field(description="지표의 분모 금액(원) — 매출액 대비 이익률이면 분석대상 당사자의 매출액, 원가 대비면 원가, 영업비용 대비면 영업비용. 주면 조정액 = 차이 × 이 금액", ge=0)] = None,
@@ -1356,10 +1377,10 @@ def arm_length_range(comparables: Annotated[list, Field(description="비교대�
                      tested_is_resident: Annotated[bool | None, Field(description="소재지 자료 기준 분석대상 거주자 여부. 국내 법인은 true, 국외는 false. 조정 방향을 정하므로 필수")] = None,
                      higher_is_more_income: Annotated[bool, Field(description="지표가 높을수록 분석대상 당사자의 소득이 큰 지표인지(이익률은 True). 분석대상이 지급하는 가격·수수료율처럼 높을수록 소득이 줄면 False")] = True,
                      quartile_method: Annotated[Literal["nts", "nts_rule_8_15", "excel_inc", "inclusive", "exclusive", "us"], Field(description="nts(기본, nts_rule_8_15) 국세청 통칙 8-15…1, excel_inc(inclusive) 종전 기본 QUARTILE.INC, exclusive는 QUARTILE.EXC(셋 이상), us는 미국식 무보간")] = "nts",
-                     year: Annotated[int | None, Field(description="사업연도 개시연도(2016~2026). 생략 시 현행, 2021년부터 시행령 제15조, 2020년까지 구 제6조제4·5항 적용")] = None) -> dict:
+                     year: Annotated[int | None, Field(description="사업연도 개시연도(2016~2027). 생략 시 현행, 2021년부터 시행령 제15조, 2020년까지 구 제6조제4·5항 적용")] = None) -> dict:
     """Transfer pricing arm's length range: interquartile range, median and adjustment amount (정상가격 범위).
     언제: 국외특수관계인 이전가격이 비교대상의 정상가격 범위 안인지 확인하고 조정액과 방향을 구할 때.
-    입력: 비교대상 지표와 같은 단위의 분석대상 값, 분모 금액, 분석대상의 거주자 여부가 필요하다. 사분위 기본은 국세청 통칙. year는 개시연도(2016~2026, 2020년까지 구법)이며 생략하면 현행 조문이다."""
+    입력: 비교대상 지표와 같은 단위의 분석대상 값, 분모 금액, 분석대상의 거주자 여부가 필요하다. 사분위 기본은 국세청 통칙. year는 개시연도(2016~2027, 2020년까지 구법)이며 생략하면 현행 조문이다."""
     r = ALR.arm_length_range(comparables, tested_value, base_amount, range_type, point, point_value, tested_is_resident, higher_is_more_income, quartile_method, year)
     if "error" in r:
         return r
@@ -1559,12 +1580,16 @@ def provision_reserve_ledger(grants: Annotated[list, Field(description="연도�
 
 @mcp.tool(annotations=CALC)
 @_guard
+@_open_2027(records=[
+    _CIT52_2027,
+    "국제거래일 때 — " + _TP_LAW_2027.format("제4조·제7조·제8조·제13조"),
+    "국제거래일 때 — " + _TP_DECREE_2027.format("제4조")], limit=_TP_LIMIT_2027)
 def unfair_transaction(market_price: Annotated[float, Field(description="시가(단가, 원)")], actual_price: Annotated[float, Field(description="실제 거래 단가(원)")],
                        quantity: Annotated[int, Field(description="수량")],
                        wholly_owned_capital_increase: Annotated[bool, Field(description="100% 자회사 액면 증자 단독 인수 — True이면 차액이 있어도 부당행위계산=False로 계산. 해당 여부의 판단 근거는 조문 MCP(korean-tax-mcp) search_tax_rulings(query='100% 단독 출자 유상증자 신주 인수 부당행위계산')")] = False,
                        foreign_related: Annotated[bool, Field(description="거래 상대가 국외특수관계인(해외 자회사·해외 모회사 등)인지 — True면 국제거래라 법인세법 제52조 대신 국조법 정상가격 조정(3억·5% 기준 없음). transaction_type이 예외 유형이면 법인세법 제52조")] = False,
                        transaction_type: Annotated[Literal["일반", "무상이전·채무면제", "무수익자산", "출연금대납", "자본거래"], Field(description="거래 유형(foreign_related=True일 때만 의미) — '일반'(재화·용역·임대차·금전대차 등) 외 네 가지는 국제거래라도 법인세법 제52조를 적용하는 예외(국조령 제4조): 자산 무상 이전·채무 면제 / 수익 없는 자산 매입·현물출자·비용 부담 / 출연금 대신 부담 / 자본거래(증자·감자·합병 등)")] = "일반",
-                       year: Annotated[int | None, Field(description="거래가 속한 사업연도(2016~2026, 선택) — 국조법 조문 번호 표기용(2020년까지 구법 제3조·제4조). 생략하면 현행 조문")] = None) -> dict:
+                       year: Annotated[int | None, Field(description="거래가 속한 사업연도(2016~2027, 선택) — 국조법 조문 번호 표기용(2020년까지 구법 제3조·제4조). 생략하면 현행 조문")] = None) -> dict:
     """Wrongful calculation test for related party transactions vs market price (KRW 300M or 5%) (부당행위계산).
     부당행위계산 기준(시가와 실제 거래가 차이 3억 원 이상 또는 5% 이상). 언제: 특수관계인과의 거래 가격이 시가와 크게 차이 나 부당행위계산 부인 대상인지 확인할 때.
 입력: 시가(단가, 원) → market_price, 실제 거래 단가(원) → actual_price, 수량 → quantity, 100% 자회사 액면 증자 단독 인수 여부 → wholly_owned_capital_increase(기본 False).
@@ -1572,7 +1597,7 @@ def unfair_transaction(market_price: Annotated[float, Field(description="시가(
 wholly_owned_capital_increase=True(시가가 액면 미만인 법인의 신주를 100% 단독 출자 법인이 전부 인수)면 차액이 있어도 부당행위계산=False로 계산 — 판단 근거는 조문 MCP(korean-tax-mcp) search_tax_rulings(query='100% 단독 출자 유상증자 신주 인수 부당행위계산').
 국외특수관계인 거래(foreign_related=True): 국제거래에는 법인세법 제52조를 적용하지 않음(국조법 제4조제2항) → 결과의 적용_규정이 '국조법 정상가격 조정', 부당행위계산은 False, 차액 전부가 조정대상_차액(3억·5% 기준 없음). 입력한 시가를 정상가격으로 본 차액이며 정상가격 산출 자체는 하지 않음.
   예외 — transaction_type이 무상이전·채무면제, 무수익자산, 출연금대납, 자본거래면 국제거래라도 법인세법 제52조(국조령 제4조)로 종전처럼 판정."""
-    _e = _range_err(("year", year))
+    _e = _range_err(("year", year), max_year=2027)   # 2027: 아래 대조 기록(_open_2027)
     if _e: return _e
     _e = _neg_err(("market_price", market_price, "시가(단가)"), ("actual_price", actual_price, "실제 거래 단가"), ("quantity", quantity, "수량"))
     if _e:
