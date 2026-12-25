@@ -890,8 +890,11 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
            "comparables": [{"이름": companies[c]["meta"].get("company_name", c), "값": float(vals[c])} for c in sorted(alr_ids, key=lambda c: vals[c])],
            "tested_value": float(tv), "quartile_method": quartile_method, "tested_is_resident": tested_party["is_resident"],
            "base_amount_안내": "다년 평균 지표를 썼으면 어느 해 매출(지표 분모)을 곱할지 정해서 base_amount로 넣음 — 연도별 배분은 따로"}
-    if tested_year >= 2021:
+    from .calc_tp import YEAR_MAX as _ALR_YEAR_MAX
+    if 2021 <= tested_year <= _ALR_YEAR_MAX:
         alr["year"] = tested_year
+    elif tested_year > _ALR_YEAR_MAX:                    # 다음 도구가 아직 받지 않는 해 — 넘기면 오류가 나므로 뺌
+        alr["year_안내"] = f"arm_length_range는 {_ALR_YEAR_MAX}년까지의 조문 번호만 대조함 — year를 넣지 않았고, {tested_year} 사업연도의 조문 개정은 따로 확인"
     부록 = {"탐색_조건": {"search_log": search_log, "적용_기준": _criteria(sc, analysis_years, pli, averaging, quartile_method, screens)},
           "단계별_탈락": _funnel(companies, rows_res), "최종_비교대상_재무_요약": final_rows,
           "차이_조정": ({"운전자본_조정": "단순형: 조정 지표 = 지표 − 이자율 × (비교대상 운전자본/매출 − 분석대상 운전자본/매출)", "이자율": wca["rate"],
@@ -1025,8 +1028,9 @@ def _matrix(companies, rows_res, years=None):
                 row[k] = s + (f": {why}" if why and s != "통과" else "")
         fails = [k for k in FUNNEL_ORDER if k in r and r[k][0] == "탈락"]
         asks = [k for k in SCREEN_NAMES if k in r and r[k][0] in UNCONFIRMED]
-        row["최종"] = f"탈락({', '.join(fails)})" if fails else "선정"
-        row["칸"] = "제외" if fails else SPLIT if any(k in r and r[k][0] == SPLIT for k in SCREEN_NAMES) else (f"미확인({', '.join(asks)})" if asks else "확인됨")
+        is_split = not fails and any(k in r and r[k][0] == SPLIT for k in SCREEN_NAMES)
+        row["최종"] = f"탈락({', '.join(fails)})" if fails else f"{SPLIT}(범위에 넣지 않음)" if is_split else "선정"
+        row["칸"] = "제외" if fails else SPLIT if is_split else (f"미확인({', '.join(asks)})" if asks else "확인됨")
         out.append(row)
     return out
 
@@ -1089,4 +1093,7 @@ def _funnel(companies, rows_res):
         if n:
             left -= n
             out.append({"단계": f"{k} {SCREEN_NAMES[k]}", "탈락": n, "남음": left})
+    n = sum(1 for cid, r in rows_res.items() if cid not in gone and any(v[0] == SPLIT for v in r.values()))
+    if n:                                                # 탈락은 아니지만 범위에 넣지 않으므로 남은 수에서 따로 뺌 — 최종 비교대상 수와 맞춤
+        out.append({"단계": f"{SPLIT}(따로 둠 — 탈락 아님)", "탈락": 0, "따로_둠": n, "남음": left - n})
     return out
