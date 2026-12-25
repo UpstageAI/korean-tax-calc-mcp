@@ -1032,7 +1032,8 @@ def _guard(fn):
             return {"error": f"입력 오류: {e}"}
         key = (fn.__name__, _call_key(fn.__name__, a, k))
         count = _CALL_HISTORY.get().repeat_count(key)
-        repeat = count >= 2
+        # HTTP인데 연결별 기록으로 바뀌지 않은 채 불렸다면(프로세스 공용 기록) 다른 사용자의 호출이 섞였을 수 있어 알리지 않는다
+        repeat = count >= 2 and not (HTTP_MODE.get() and _CALL_HISTORY.get() is _LOCAL_HISTORY)
         try:
             with _chk.years_to(_chk.YEAR_MAX):   # 다른 도구가 넓힌 연도 상한을 물려받지 않게
                 inner = _attach_pay_amount(fn.__name__, fn(*a, **k))
