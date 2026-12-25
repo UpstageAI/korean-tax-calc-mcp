@@ -60,6 +60,7 @@ def test_capital_gains_uses_final_return_due_date():
     r = claim(tax="양도소득세", year=2024)
     assert due_and_end(r) == ("2025-05-31", "2025-06-02", "2030-06-03")
     assert "징세과-106" in dumps(r["판단"]) and r["결과"]["납세의무 성립일"]["날짜"] == "2024-12-31"
+    assert "제21조제3항제2호" in r["결과"]["납세의무 성립일"]["안내"]          # 예정신고납부분은 양도한 달의 말일에 성립
 
 
 def test_income_tax_death_and_departure():
@@ -118,3 +119,11 @@ def test_closure_due_date_on_holiday_and_inputs_that_are_ignored_or_refused():
     # 양도소득세·예정신고기간분 안내
     assert "토지거래허가" in dumps(claim(tax="양도소득세", year=2024)["주의"])
     assert "예정고지" in dumps(claim(tax="부가가치세", vat_type="예정", period="2024-1")["주의"])
+
+
+def test_preliminary_period_alternative_date_outside_holiday_table_is_flagged():
+    # 2022년 2기 예정분: 예정신고기한 기준 2027-10-25(표 안), 확정신고기한 기준 2028-01-25는 공휴일표 밖 — 그 사실을 알린다
+    r = claim(tax="부가가치세", vat_type="예정", period="2022-2")
+    assert r["결과"]["확정신고기한_기준_5년"] == "2028-01-25" and "2028년은 내장 공휴일표" in dumps(r["주의"])
+    # 출국도 직전 과세기간 특례는 5.31.까지 출국한 경우만
+    assert "1.1.~5.31." in dumps(claim(tax="소득세", special="출국", tax_base_date="2024-06-01", year=2023))

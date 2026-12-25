@@ -595,6 +595,8 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
         if 성립키:                                     # 세목·기간으로 정한 경우 성립일도 함께 — 공용 함수(engine.tax_accrual)
             _성립 = _ACC.accrual(*성립키)
             결과["납세의무 성립일"] = {"날짜": _성립["성립일"], "성립시기": _성립["성립시기"], "근거": _성립["근거"]}
+            if tax == "양도소득세":
+                결과["납세의무 성립일"]["안내"] = "확정신고분 기준 — 예정신고납부분은 양도일이 속하는 달의 말일에 성립(국세기본법 제21조제3항제2호)"
         five_raw = DL.after_months(da, 60)
         five = DL.roll(five_raw)
         outside += five["표_밖_연도"]
@@ -659,8 +661,11 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
     if tax == "부가가치세" and vat_type == "예정" and not due_date and kind in ("통상", "증액경정"):
         # 예정신고기간분: 신고기간별로 경정청구할 수 있다는 회신은 있으나 5년을 어느 기한부터 세는지 직접 다룬 회신은 찾지 못함 → 이른 쪽으로 냄
         _y, _h = (int(x) for x in re.fullmatch(r"\s*(\d{4})\s*-\s*([12])\s*", period).groups())
-        _fin = DL.roll(date(_y, 7, 25) if _h == 1 else date(_y + 1, 1, 25))["날짜"]
-        _fin_end = DL.roll(DL.after_months(_fin, 60))["날짜"]
+        _r_fin = DL.roll(date(_y, 7, 25) if _h == 1 else date(_y + 1, 1, 25))
+        _fin = _r_fin["날짜"]
+        _r_end = DL.roll(DL.after_months(_fin, 60))
+        _fin_end = _r_end["날짜"]
+        outside = list(outside) + _r_fin["표_밖_연도"] + _r_end["표_밖_연도"]      # 확정신고기한 기준 날짜도 공휴일표 밖이면 알림
         결과["확정신고기한_기준_5년"] = _fin_end.isoformat()
         판단.append({"항목": "예정신고기간분", "결론": f"예정신고기한 기준으로 계산(이른 쪽). 확정신고기한({DL.fmt(_fin)}) 기준이면 {DL.fmt(_fin_end)}까지 — "
                      "신고기간별로 경정청구할 수 있다는 회신(서면-2020-법규기본-6397, 2023.3.16.)은 있으나 5년을 예정신고기한과 확정신고기한 중 어느 날부터 세는지 직접 다룬 회신은 "
