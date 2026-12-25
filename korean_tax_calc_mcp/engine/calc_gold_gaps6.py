@@ -353,7 +353,6 @@ def inheritance_gift_valuation(
 
         # 감정이 둘 이상 → 평균 (영 제49①2호)
         if len(감정들) >= 2:
-            avg = sum(g["가액"] for g in 감정들) / len(감정들)
             # 평균값에서 날짜는 감정들의 날짜 중 평가기준일과 가장 가까운 것
             closest_dt = min(감정들, key=lambda g: abs((g["날짜"] - vd).days))["날짜"]
             return round_won(sum(g["가액"] for g in 감정들), div=len(감정들)), closest_dt, "감정 평균"   # 원 미만 반올림(0.5 올림)

@@ -174,7 +174,7 @@ def apply_capital_changes(items: list[dict], changes: list[dict], rate: float = 
     for ch in changes or []:
         try:
             when = _d(ch["일자"]); kind = ch.get("구분") or ch.get("kind"); n = int(ch.get("주식수") or ch.get("shares")); amt = float(ch.get("1주당금액") or ch.get("price") or 0)
-        except Exception as e:
+        except Exception:
             problems.append(f"증감자 항목 형식 오류 {ch} — {{일자 YYYY-MM-DD, 구분 증자|감자, 주식수, 1주당금액}}"); continue
         if kind not in ("증자", "감자"):
             problems.append(f"증감자 구분 '{kind}' — 증자|감자"); continue
@@ -210,7 +210,7 @@ _EST_REASONS = {
 
 def estimated_profit_check(est: dict, valuation_date: str, kind: str) -> tuple[float | None, list[dict], list[str]]:
     """추정이익 평가 요건(영 제56조② 1~4호) 판정 → 통과하면 1주당 추정이익 평균가액."""
-    vd = _d(valuation_date); 판단 = []; problems = []
+    vd = _d(valuation_date); 판단 = []
     avg = est.get("1주당추정이익평균") or est.get("avg")
     if avg is None:
         return None, [], ["estimated_profit에 1주당추정이익평균(둘 이상 신용평가전문기관·회계법인·세무법인 산출 평균)이 필요"]

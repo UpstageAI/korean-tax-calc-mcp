@@ -283,7 +283,6 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                     and not (k == "연장근로수당" and not facts.get("eligible_occupation")):
                 지급일_주의.append(f"{k}: {year}년분 중 {year + 1}년에 지급한 금액(예: 12월분을 다음 해 1월 지급)이 있으면 facts.paid_date(지급일)로 항목을 나눠 넣으세요 — "
                                 f"부칙이 지급받는 분 기준이라 그 금액은 {year + 1}년 한도 적용. 원천징수시기 특례(소득세법 제135조)의 지급 의제일이 아니라 실제 지급일로 보는지는 근거 없음(국세법령정보시스템 검색 '비과세 지급받는 분부터 적용 원천징수시기 특례 지급시기 의제' 등 2026-11-15, 해당 문서 없음), 서면질의 필요. 귀속연도 한도로 보면 year를 그대로 두고 paid_date를 빼고 계산해 비교")
-        구분 = r.get("구분", "과세")
         과세액 = amount
         비과세액 = 0
         비과세_성격 = ""
@@ -451,7 +450,6 @@ def earned_income_gross_pay_impl(year, items) -> dict:
             retired = facts.get("retired", False)
             related_party = facts.get("related_party", False)
             연한도 = r.get("연한도", 0)
-            근로해당 = r.get("근로소득해당", True)
             특수관계제외 = r.get("특수관계제외", False)
 
             if year == 2016:
@@ -1373,13 +1371,9 @@ def capital_gains_income_impl(asset_type, acquisition_date, transfer_date, trans
             필요경비_환산 = 환산취득가액 + 개산공제
             실제필요경비 = _bce + _be
             if 필요경비_환산 >= 실제필요경비:
-                최종취득가격 = 0  # 환산취득가액 사용
                 최종필요경비 = 필요경비_환산
-                취사용근거 = f"환산취득가액 {환산취득가액:,}원 + 개산공제 {개산공제:,}원 = {필요경비_환산:,}원 (환산취득가액+개산공제가 실제 필요경비 {실제필요경비:,}원 이상 → 제97조②2호 단서로 환산 side 사용)"
             else:
-                최종취득가격 = 0
                 최종필요경비 = 실제필요경비
-                취사용근거 = f"환산취득가액 {환산취득가액:,}원 + 개산공제 {개산공제:,}원 = {필요경비_환산:,}원 < 실제 필요경비(자본적지출 {_bce:,} + 양도비 {_be:,} = {실제필요경비:,}원) → 제97조②2호 단서로 실제 필요경비 사용"
         else:
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"acquisition_price=0: 환산취득가액 계산 필요 — acquisition_standard_price와 transfer_standard_price 둘 다 입력 필요 (소득세법 시행령 제176조의2②2호)"]}
@@ -2122,7 +2116,6 @@ def other_income_aggregate_impl(year, items) -> dict:
     항목별 = []
     산식_목록 = []
     근거_목록 = []
-    뇌물_여부 = False
     # 제14조③8호가목 열거에서 빠져 선택적 분리과세를 못 하는 종합과세분(2019년 이전: 22호의2·계약금 대체 위약금)
     선택불가_소득 = 0
     선택불가_설명 = []
@@ -2221,7 +2214,6 @@ def other_income_aggregate_impl(year, items) -> dict:
             소득 = amount - 비과세
             원천징수세율 = rule.get("원천징수세율", 0.2)
             원천징수세액 = _trunc_won(소득, 원천징수세율) if 소득 > 0 else 0
-            비과세소득 = 비과세
             비과세_합계 += 비과세
             if year < 2020 and 소득 > 0:
                 선택불가_소득 += 소득

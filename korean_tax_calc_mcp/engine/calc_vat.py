@@ -1099,8 +1099,7 @@ def vat_return_general(inputs: dict) -> dict:
     """일반과세자 부가가치세 신고서(별지 제21호서식 제1쪽 ① 신고내용) 집계.
     부품 도구 결과를 받아 (30) 차감ㆍ가감하여 납부할 세액(환급세액)까지 합산. 새 세법 판단은 하지 않음."""
     # ── 입력 추출(기본 0) ──
-    year = int(inputs.get("year", 0))
-    period = str(inputs.get("period", "1"))
+    int(inputs.get("year", 0))   # 숫자가 아니면 여기서 오류(값은 쓰지 않음)
     kind = str(inputs.get("kind", "확정"))
     e_filing_credit_given = int(inputs.get("e_filing_credit", 0))
     sales_invoice = int(inputs.get("sales_invoice", 0))
@@ -1459,7 +1458,7 @@ def vat_foreign_currency_base(context, items):
             합계 += 과세표준
 
         else:  # 대리납부 (영 제95조제3항)
-            지급일 = item["지급일"]
+            item["지급일"]   # 필수 칸 — 없으면 KeyError
             지급방식 = item.get("지급방식")
             지급일_환율 = item.get("지급일_환율")
 

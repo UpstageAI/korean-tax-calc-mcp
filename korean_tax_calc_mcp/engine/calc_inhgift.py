@@ -199,7 +199,7 @@ def _추정상속재산(year, presumed_items):
         if isinstance(unexplained, bool) or not isinstance(unexplained, int):
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"presumed_items[{_pi}].unexplained: 금액(원)을 넣으세요 — true/false 아님"]}
-        kind = item["kind"]
+        item["kind"]   # 필수 칸 — 없으면 KeyError
 
         if window == "1년":
             기준 = 기준1
@@ -280,6 +280,15 @@ def inheritance_tax(
                 "문제": ["배우자 단독상속인데 spouse 입력 없음"]}
 
     if spouse is not None:
+        _빠짐 = [k for k in ("actual", "legal_share") if spouse.get(k) is None]
+        if _빠짐:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"spouse에 {', '.join(_빠짐)} 없음 — actual(배우자가 실제 상속받은 금액, 원. 받은 것이 없으면 0 — 그래도 최소 5억원 공제), "
+                           "legal_share(배우자의 법정상속분, '3/5' 같은 분수나 0.6 같은 소수)를 함께 넣으세요"],
+                    "근거": "상속세 및 증여세법 제19조"}
+        _a = spouse["actual"]
+        if isinstance(_a, bool) or not isinstance(_a, (int, float)) or _a < 0:
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["spouse.actual — 배우자가 실제 상속받은 금액(0 이상, 원)"]}
         try:
             _parse_legal_share(spouse["legal_share"])
         except ValueError as e:

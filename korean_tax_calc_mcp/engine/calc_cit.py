@@ -695,7 +695,7 @@ def donation(base_income, carried_loss, special, general, special_carry=0, gener
     carry_first·social_ratio: 신고일로 고른 값(도구가 filing_date·fy_end로 정함) — None이면 연도표."""
     _cf, _sr = carry_first, social_ratio
     if year is None:
-        cap_ratio, carry_first, social_ok = (1.0 if sme else 0.8), True, True
+        cap_ratio, carry_first = (1.0 if sme else 0.8), True
         social_ratio = YEAR[2018]["기부금_사회적기업_비율"] if _sr is None else (_sr or None)   # 종전 호출: 20%(2018~2025 표)
     else:
         y = YEAR[year]
@@ -911,7 +911,6 @@ def min_tax_adjust(
                             "(두 조는 2027.1.1.부터 다른 내용의 조문), 부칙 제34조②는 시행 전에 개시한 과세연도만 종전 규정에 따르도록 정함. "
                             "종전 규정에 따라 이월된 이 공제가 2027.1.1. 이후 개시 과세연도에 최저한세 적용대상인지는 법률 원문만으로 정해지지 않음"
                             "(부칙 제46조·제47조·제69조는 공제·이월공제를 종전 규정에 따르게 할 뿐) — 예규·개정 서식 확인 뒤 판단")
-    참고코드 = {"183", "189", "1E5"}
     reductions = reductions or []
     credits = credits or []
     codes_used = set()
@@ -3165,7 +3164,6 @@ def dividend_received_deduction(
         problems.append(f"interest_excluded({interest_excluded}) > interest_paid({interest_paid})")
 
     # 사채권자의 이자 등(idx) 계산 필요 여부
-    need_total_assets = A > 0
 
     per_investee_results = []
     대상액_합계 = 0
@@ -3434,7 +3432,6 @@ def asset_grant_reserve(
     처분익금 = 0
     사용계획손금 = 0
     미사용익금 = 0
-    기말잔액 = 0
     자산별 = []
     세무조정 = []
 
@@ -3730,8 +3727,6 @@ def inventory_valuation_adjustment(
 
     change_dl_str = change_deadline.isoformat()
     first_dl_str = first_deadline.isoformat() if first_deadline else None
-    fy_start_str = fy_start
-    fy_end_str = fy_end
 
     # ── 구분별 계산 ──────────────────────────────────────────────────────────
     정산 = []
@@ -4113,7 +4108,6 @@ def foreign_subsidiary_dividend(args: dict):
                 "문제": [f"in_kind_restructuring — 내국법인이 발행주식총수를 전부 소유한 외국자회사여야 함(제18조의4제5항제1호). ownership_ratio={ownership}"]}
 
     # ── 지분율 요건 ─────────────────────────────────────────────────────
-    자원지분 = 0.05 if resource_dev else 0.10
     # 2023.1.1. 이후 수령: 10%(자원개발 5%), 그 전: 25%
     if ymd >= 20230101:
         기준지분 = 0.10 if not resource_dev else 0.05

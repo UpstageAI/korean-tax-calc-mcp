@@ -78,7 +78,6 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
             return _err(f"max_ownership_ratio={max_ownership_ratio!r} — 0~1 소수(예: 0.1 = 10%)")
 
     wh_art, src_art, treaty_art = _ho(seller_type, asset_kind, year)
-    국세 = "소득세" if seller_type == "개인" else "법인세"
     판단, 한계, 신고안내 = [], [], []
     근거 = [wh_art, src_art]
 

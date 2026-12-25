@@ -1129,15 +1129,12 @@ def deemed_dividend_capital_reduction_impl(shareholder_type, event, resolution_d
                 "필요 입력": ["resolution_date (YYYY-MM-DD)"]}
 
     res_yyyymmdd = res_dt.year * 10000 + res_dt.month * 100 + res_dt.day
-    year = res_dt.year
 
     # ── vocab 규칙 ──
     rule = vocab.rule_on("의제배당_감자", res_yyyymmdd)
-    basis_list = vocab.basis("의제배당_감자", year)
 
     단기소각_기간_년 = rule.get("단기소각_기간_년", 2)
     단기소각_적용사유 = rule.get("단기소각_적용사유", [])
-    취득구분 = rule.get("취득구분", {})
     단기소각_재원 = rule.get("단기소각_재원", {})
     사유별근거 = rule.get("사유별_근거", {})
     취득가액근거 = rule.get("취득가액_근거", {})

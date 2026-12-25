@@ -158,7 +158,6 @@ def largest_group(people, family, stakes, corp, on="2099-12-31"):
     holders = {h: r for h, c, r in stakes if c == corp}
     clusters = []
     for h in holders:
-        base = h if people.get(h, {}).get("구분") == "개인" else h
         grp = {x for x in holders if x == h or (people.get(x, {}).get("구분") == "개인" and people.get(h, {}).get("구분") == "개인" and is_kin(family, h, x, "상증", on))}
         if people.get(h, {}).get("구분") == "개인":
             _, ctl = controlled(people, family, stakes, h, on=on)
