@@ -365,3 +365,13 @@ def test_grade_only_independence_and_owner_row_1225():
     out = T.comparable_screen(rows=rows, **kw)
     s1a = {x["company_id"]: x for x in out["탈락_매트릭스"]}["c2"]["S1a"]
     assert s1a.startswith("검토 필요") and "가상 모회사" in s1a and "개인" not in s1a.split("—")[0]                # 70%는 2023년 법인 주주 — 2022년의 개인 주주로 읽지 않음
+    # 가장 큰 지분율 행에 주주 종류가 없으면 다른 해의 주주로 채우지 않음 — 같은 지분율 행의 것은 받음
+    rows = [{**r, **({"max_shareholder_pct": 70} if r["year"] == 2022 else {"max_shareholder_pct": 30, "owner_kind": "개인", "owner_name": "가상 개인"} if r["year"] == 2023 else {})}
+            if r["company_id"] == "c2" else
+            {**r, **({"max_shareholder_pct": 70} if r["year"] == 2022 else {"max_shareholder_pct": 70, "owner_kind": "법인", "owner_name": "가상 모회사"} if r["year"] == 2023 else {})}
+            if r["company_id"] == "c3" else r for r in base]
+    m = {x["company_id"]: x for x in T.comparable_screen(rows=rows, **kw)["탈락_매트릭스"]}
+    assert "가상 개인" not in m["c2"]["S1a"] and "구분 모름" in m["c2"]["S1a"] and "가상 모회사" in m["c3"]["S1a"]
+    rows = [{**r, "max_shareholder_pct": 80} if r["company_id"] == "c0" else {**r, "max_shareholder_pct": 80, "owner_kind": "자기주식", "bvd_independence": "A"} if r["company_id"] == "c1" else r for r in base]
+    m = {x["company_id"]: x for x in T.comparable_screen(rows=rows, screens={"independence_bvd_reject": ["C", "D"]}, **kw)["탈락_매트릭스"]}
+    assert m["c0"]["S1b"].startswith("건너뜀") and "등급으로만" in m["c0"]["S1b"] and m["c1"]["S1b"] == "통과"   # 등급이 없으면 건너뜀, 등급 A면 자기주식이어도 통과

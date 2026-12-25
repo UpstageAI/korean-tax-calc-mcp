@@ -275,17 +275,23 @@ def _parse(rows):
         c["years"][y] = rec
         for k in META_COLS:
             v = r.get(k)
-            if v not in (None, "") and k not in c["meta"]:
+            if v not in (None, "") and k not in c["meta"] and not (k in ("owner_kind", "owner_name") and c["meta"].get("_owner_locked")):
                 c["meta"][k] = str(v).strip()
         msp_ = rec.get("max_shareholder_pct")
         if msp_ is not None and (c["meta"].get("max_shareholder_pct") is None or msp_ > c["meta"]["max_shareholder_pct"]):
             c["meta"]["max_shareholder_pct"] = msp_             # 연도마다 다르면 가장 큰 값(어느 해든 특수관계 수준이면 걸리게)
-            for k in ("owner_kind", "owner_name"):              # 주주 종류·이름도 그 지분율이 적힌 행의 것 — 다른 해의 주주와 섞지 않음(그 행에 없으면 모름)
+            c["meta"]["_owner_locked"] = True                   # 지분율이 한 번이라도 적히면 주주 종류·이름은 가장 큰 지분율 행에서만 받음
+            for k in ("owner_kind", "owner_name"):              # 다른 해의 주주와 섞지 않음(그 행에 없으면 모름)
                 v = r.get(k)
                 if v not in (None, ""):
                     c["meta"][k] = str(v).strip()
                 else:
                     c["meta"].pop(k, None)
+        elif msp_ is not None and msp_ == c["meta"]["max_shareholder_pct"]:   # 같은 지분율이 적힌 다른 행 — 비어 있던 주주 종류·이름만 채움
+            for k in ("owner_kind", "owner_name"):
+                v = r.get(k)
+                if v not in (None, "") and k not in c["meta"]:
+                    c["meta"][k] = str(v).strip()
         if any(rec.get(k) is not None for k in _SHARE_COLS.values()) and y >= c["meta"].get("_share_year", y):   # 매출 구성은 가장 늦은 해 것
             c["meta"]["_share_year"] = y
             got = {f: rec.get(k) for f, k in _SHARE_COLS.items()}
@@ -417,9 +423,9 @@ def _screen_company(c, years, sc, tested):
     grades = [x.upper() for x in (sc["independence_bvd_reject"] or [])]
     if lim is None and not grades:
         out["S1b"] = ("건너뜀", "꺼짐")
-    elif sh is None and not ind:
-        out["S1b"] = ("건너뜀", f"{NO_INDEP} — S1a·S9·S9b에서 봄")
-    elif kind == "자기주식" and not (ind and ind in grades):
+    elif (sh is None or lim is None) and not ind:            # 지분 기준이 꺼져 있으면 등급이 없을 때 볼 것이 없음
+        out["S1b"] = ("건너뜀", f"{NO_INDEP} — S1a·S9·S9b에서 봄" if sh is None else "독립성 지표(bvd_independence) 없음 — 지분 기준은 꺼져 있어 등급으로만 봄")
+    elif lim is not None and kind == "자기주식" and not (ind and ind in grades):
         out["S1b"] = ("건너뜀", "가장 큰 칸이 자기주식 — 최대주주 지분율이 아님(S1a에서 물음)")
     elif (lim is not None and sh is not None and sh >= lim) or (ind and ind in grades):   # 지분 기준을 끄고 등급만 켰으면 등급으로만 봄
         why = f"독립성 지표 {ind or '-'}·" + (f"최대주주 {float(sh):.0f}%" if sh is not None else "최대주주 지분 자료 없음") + (f" — 관행 기준 {lim}%" if lim is not None else f" — 탈락 등급 {'·'.join(grades)}(지분 기준은 꺼짐)")
