@@ -143,6 +143,7 @@
  "commercial_rental_income": {"year": 2024, "leases": [{"보증금": 300000000, "건설비": 183000000, "임대일수": 182}]},
  "corporate_local_income_tax": {"tax_base": 500000000, "fiscal_start": "2026-01-01", "fiscal_end": "2026-12-31"},
  "deemed_acquisition_majority_shareholder": {"case": "최초", "ratio_after": 0.6, "property_total": 5000000000, "acquired_on": "2026-03-10"},
+ "excess_interest_limits": {"year": 2026, "interest_paid": 5000000000, "interest_received": 500000000, "income": 6000000000, "depreciation": 2000000000},
  "housing_holding_tax": {"year": 2025, "homes": [{"year": 2025, "home_id": "주택 A", "official_price": 1700000000}], "one_household_one_home": true, "age": 68, "holding_years": 10, "assessment": {"year": 2025, "source": "주택분 계산명세서", "property_tax_credit": 100000, "cap_deduction": 0}},
  "local_assessment_limitation": {"base_date": "2021-06-01", "start": "납세의무성립일", "case": "일반"},
  "local_comprehensive_income_tax": {"year": 2025, "tax_base": 20000000, "local_credit": 15000, "local_reduction": 5000, "prepayments": [{"year": 2025, "kind": "특별징수", "amount": 40000}]},
@@ -158,6 +159,7 @@
  "refund_claim_benefit": {"tax": "소득세", "refund_amount": 3650000, "due_date": "2024-05-31", "claim_date": "2026-06-01", "end_date": "2026-07-31", "payments": [{"paid_on": "2024-05-31", "amount": 5000000}]},
  "resident_tax_business": {"kind": "사업소분", "year": 2026, "owner": "법인", "area": 1000, "capital": 4000000000},
  "tax_accrual_date": {"tax": "부가가치세 예정신고", "base_date": "2026-03-31"},
+ "tp_adjustment_followup": {"adjustment": 1000000000, "basis": "결정·경정", "start_date": "2026-03-10", "counterparty": "주주"},
  "vat_period_due": {"on": "2026-05-20", "business": "일반"},
  "vehicle_tax_prepaid_refund": {"year": 2026, "period_start": "2026-01-01", "period_end": "2026-12-31", "owned_start": "2026-01-01", "owned_end": "2026-06-30", "period_tax": 365000, "paid_tax": 365000, "truncate_unit": 10, "confirmed_basis": "예시에서 확정한 귀속기간과 본세 기준", "paid_on": "2026-01-31", "event_date": "2026-07-01", "end_date": "2026-07-31"},
  "vehicle_tax_proration": {"year": 2026, "period_start": "2026-01-01", "period_end": "2026-12-31", "owned_start": "2026-12-30", "owned_end": "2026-12-31", "period_tax": 100000, "paid_tax": 0, "truncate_unit": 10, "confirmed_basis": "예시에서 확정한 귀속기간과 본세 기준"}
