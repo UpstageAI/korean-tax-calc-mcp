@@ -818,9 +818,9 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
                     c += 2
                 if cd["basis"]:
                     if isinstance(cd["basis"], list) and (_is_basis_list(cd["basis"]) or _is_wrapped_basis_list(cd["basis"])):
-                        bc = ws_sum.cell(r, c, _format_basis_short(cd["basis"]))
+                        ws_sum.cell(r, c, _format_basis_short(cd["basis"]))
                     else:
-                        bc = ws_sum.cell(r, c, _cell_value(cd["basis"]))
+                        ws_sum.cell(r, c, _cell_value(cd["basis"]))
                     c += 1
 
         고지행 = 첫데이터행 + len(결과들) + 1
@@ -885,7 +885,6 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
                     ws.cell(행, 3, inp.get("설명", ""))
                     행 += 1
 
-                calc_hdr_row = 행
                 for cc, h in enumerate(["단계", "수식", "도구 값", "확인", "설명"], 1):
                     c = ws.cell(행, cc, h); c.font = bold; c.fill = header_fill
                 행 += 1
@@ -2305,7 +2304,7 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
         for j in _judgement_rows(cd.get("data") or {}, f"계산 {_ci + 1}"):
             ws_jud.cell(행, 1, label)
             ws_jud.cell(행, 2, j.get("항목", ""))
-            con = ws_jud.cell(행, 3, _cell_value(j.get("결론", "")))
+            ws_jud.cell(행, 3, _cell_value(j.get("결론", "")))
             amt = j.get("금액")      # 금액이 없는 문장 판단은 빈칸(0으로 채우지 않음)
             if isinstance(amt, bool):
                 ws_jud.cell(행, 4, "예" if amt else "아니오")

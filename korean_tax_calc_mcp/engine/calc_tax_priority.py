@@ -268,7 +268,6 @@ def distribute(매각대금: int, 집행비용: int, 매각일: str, 재산종�
     판단: list[dict] = []
     if V27.in_2027(sale):
         판단.append(V27.judgement(_2027_대조, "2027년 매각(결정)분 적용 규정"))
-    문제: list[str] = []
     cs: list[_C] = []
     for i, raw in enumerate(claims):
         if not isinstance(raw, dict):

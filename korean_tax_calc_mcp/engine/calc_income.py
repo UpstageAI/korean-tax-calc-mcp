@@ -1842,7 +1842,6 @@ def personal_deduction(year, taxpayer, persons):
     # 부녀자 50만: 본인 여성 & 종합소득 ≤ 3천만 & (has_spouse 또는 (배우자 없음 + household_head + 기본공제대상 부양가족 1명 이상(배우자 제외)))
     # 한부모 100만: 배우자 없음 & 기본공제대상 직계비속/입양자 1명 이상. 부녀자와 중복 시 한부모만.
 
-    추가공제_합계 = 0
     경로우대_대상 = set()
     장애인_대상 = set()
     부녀자_대상 = False

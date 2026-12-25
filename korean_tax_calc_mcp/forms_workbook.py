@@ -178,9 +178,6 @@ def resolve_formula(f: str, *, res: dict | None, call_idx: int,
         if name and not (isinstance(val, float) and val == float("inf")):
             input_map[name] = val
 
-    calc_dict = res.get("계산", {})
-    result_dict = res.get("결과", {})
-
     def _fmt_val(v: Any) -> str:
         """도구 값을 엑셀 수식용 숫자 문자열로 변환."""
         if isinstance(v, bool):
@@ -398,7 +395,8 @@ def render_form_sheet(ws, tpl: dict, res: dict | None, input_map: dict[str, Any]
     """
     info: dict[str, Any] = {"개정일_생략": None}
     other_calls = other_calls or {}
-    tkey = tpl["key"] if tkey_override is None else tkey_override
+    if tkey_override is None:
+        tpl["key"]   # 필수 칸 — 없으면 KeyError
     local_slot_map = {s["id"]: s["cell"] for s in tpl.get("slots", [])}
 
     def _slot_on(s: dict) -> bool:
@@ -1114,7 +1112,6 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
         base_sme = ytbl["접대비_기본"]["중소"]
         base_gen = ytbl["접대비_기본"]["일반"]
         rev_tiers = ytbl["접대비_수입"]
-        import_total_limit = 0.3                                     # 계산.전통시장_지출 참고용(실제 값은 market 그대로)
         out = [_inp("중소기업여부", 1 if a.get("sme") else 0, "중소기업 여부"),
                _inp("기본한도_중소", base_sme, "기본한도(중소기업)"),
                _inp("기본한도_일반", base_gen, "기본한도(일반)"),

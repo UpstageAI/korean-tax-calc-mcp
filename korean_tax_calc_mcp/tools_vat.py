@@ -589,7 +589,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
                 purchase_price = int(item.get("purchase_price", 0))
                 imported = bool(item.get("imported", False))
                 customs_value = int(item.get("customs_value", 0))
-                customs_duty = int(item.get("customs_duty", 0))
+                int(item.get("customs_duty", 0))   # 숫자가 아니면 여기서 오류 — 관세는 매입가액에 넣지 않음(수입분은 관세의 과세가격)
                 freight_included = int(item.get("freight_included", 0))
                 taxable_goods = bool(item.get("taxable_goods", False))
                 usage = _normalize_usage(item.get("usage", {}))
@@ -636,7 +636,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
                 })
                 총_공제대상 += 공제대상
             eligible_purchase = 총_공제대상
-        except Exception as e:
+        except Exception:
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [_USAGE_ERROR_FORMAT]}
     else:
@@ -1695,8 +1695,6 @@ def input_tax_recalculation_impl(asset_type, acquired, ratios, input_tax, bundle
         appraisal = bundle.get("appraisal", None)
         standard_value = bundle.get("standard_value", None)
         book_value = bundle.get("book_value", None)
-
-        안분_규칙 = vocab.rule("토지건물_일괄공급_안분", 2026)
         판단_목록 = []
 
         if appraisal and appraisal.get("building") and appraisal.get("land"):
@@ -1856,9 +1854,6 @@ def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_val
             _r["범위"] = _범위
         return _r
 
-    안분_규칙 = vocab.rule("토지건물_일괄공급_안분", 2026)  # 적용 블록 없음 → 기본 판단 반환
-
-    우선순위 = 안분_규칙["우선순위"]
 
     판단_목록 = list(시점_판단)
     산식_목록 = []
@@ -1920,7 +1915,6 @@ def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_val
 
     # ── 계산식 단계 (SPEC_export_workbook_f · h) ─────────────────────────
     # 기준총계·건물비율·토지건물비율은 입력이 아니라 단계에서 계산한다.
-    토지건물비율 = 기준_토지 / 기준_건물 if 기준_건물 > 0 else 0
 
     계산식_입력 = [
         {"이름": "총거래가액", "값": total_price, "설명": f"일괄 거래가액 = {total_price:,}원"},

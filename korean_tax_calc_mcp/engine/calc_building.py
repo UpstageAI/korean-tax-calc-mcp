@@ -180,7 +180,6 @@ def building_standard_price(year: int, area_m2: float, structure: str, use: str,
     approx = year < 2016
     adj = 1.0; adj_lines = []; adj_notes = []
     if purpose in ("상증세", "상속", "증여", "상속증여"):
-        A = R["adjustment_rate_2026_상증세만"]
         if sidx < 100 and roof:
             low = roof.replace(" ", "")
             if any(k in low for k in ("패널", "유리", "슬레이트")):

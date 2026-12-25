@@ -86,3 +86,18 @@ def test_housing_holding_tax_tells_when_the_first_day_decides(acquired, noted):
                             one_household_one_home=True, birth_date="1980-01-01", assessment={"year": 2026, "source": "명세서", "property_tax_credit": 0})
     assert ("보유기간 경계" in r) is noted
     assert r["결과"]["장기보유공제율_pct"] == (20 if acquired == "2021-06-01" else 0)
+
+
+def test_residence_boundary_note_cites_the_ruling():
+    # 서면인터넷방문상담4팀-82(2006.1.19.): 거주기간은 전입일부터 전출일까지, 초일 산입
+    r = call("capital_gains_income", {"asset_type": "주택", "acquisition_date": "2018-05-01", "transfer_date": "2026-04-30", "transfer_price": 2_000 * M,
+                                      "acquisition_price": 900 * M, "one_house": True, "exempt_met": True, "residence_start": "2018-05-01"})
+    note = [j for j in r["판단"] if j["항목"] == "거주기간 경계"][0]
+    assert "4팀-82" in note["근거"] and "확인하지 못" not in note["결론"]
+
+
+def test_inheritance_spouse_missing_fields_are_named():
+    r = call("inheritance_tax", {"year": 2026, "estate_value": 3_000 * M, "spouse": {"legal_share": 0.6}})
+    assert r["error"].startswith("입력 확인 필요") and "actual" in r["문제"][0] and "KeyError" not in dumps(r)
+    r = call("inheritance_tax", {"year": 2026, "estate_value": 3_000 * M, "spouse": {"legal_share": "3/5", "actual": 0}, "children": 1})
+    assert r["결과"]["상속공제_합계"] == 1_000 * M      # 배우자 최소 5억 + 일괄 5억
