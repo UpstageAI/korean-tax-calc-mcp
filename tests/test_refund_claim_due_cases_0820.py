@@ -127,3 +127,12 @@ def test_preliminary_period_alternative_date_outside_holiday_table_is_flagged():
     assert r["결과"]["확정신고기한_기준_5년"] == "2028-01-25" and "2028년은 내장 공휴일표" in dumps(r["주의"])
     # 출국도 직전 과세기간 특례는 5.31.까지 출국한 경우만
     assert "1.1.~5.31." in dumps(claim(tax="소득세", special="출국", tax_base_date="2024-06-01", year=2023))
+
+
+def test_preliminary_period_note_for_increased_assessment_names_the_cap_not_a_deadline():
+    # 증액경정분(제45조의2제1항 단서)의 기한은 '안 날부터 3개월'과 5년 한도 중 이른 날 — 확정신고기한 기준 날짜를 기한처럼 적지 않는다
+    r = call_raw("refund_claim_deadline", {"kind": "증액경정", "tax": "부가가치세", "vat_type": "예정", "period": "2024-1", "event_date": "2026-03-10"})
+    t = dumps(r["판단"])
+    assert r["결과"]["경정청구_기한"] == "2026-06-10" and "한도는 2029-07-25" in t and "기준이면 2029-07-25" not in t
+    t = dumps(call_raw("refund_claim_deadline", {"tax": "부가가치세", "vat_type": "예정", "period": "2024-1"})["판단"])
+    assert "기준이면 2029-07-25" in t
