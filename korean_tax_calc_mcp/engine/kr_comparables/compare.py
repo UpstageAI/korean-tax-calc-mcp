@@ -19,7 +19,6 @@ rules 키(단위) — 없는 키의 기준은 끔
   표시만: [W3] 연구개발 다름, [L1] 손실 연도, [P0] 품목 대조 자료 없음, [C1] 실질 지배 신호 문장(참고)
 경계값은 포함(≤).
 """
-import copy
 import re
 
 from .schema import STATUS_OK, STATUS_NONE

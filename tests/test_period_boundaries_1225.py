@@ -1,19 +1,14 @@
 """기간 경계 — 국세청 회신·민법 기간 계산과 맞춘 값(2026-12-25 재점검)."""
-import json
 from datetime import date
 
 import pytest
 
-from tests._helpers import call
+from tests._helpers import call, dumps
 from korean_tax_calc_mcp.engine import calc_cit, calc_income
 from korean_tax_calc_mcp.engine.calc_capgains import full_years, held_years
 from korean_tax_calc_mcp.engine.calc_housing_holding import housing_holding_tax
 
 M = 1_000_000
-
-
-def dumps(x):
-    return json.dumps(x, ensure_ascii=False)
 
 
 @pytest.mark.parametrize("acquired, transferred, years", [

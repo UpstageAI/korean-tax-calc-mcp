@@ -1,7 +1,6 @@
 """2026.12.31.까지 창업한 기업의 2027 과세연도 창업감면(부칙 제40조제1항), 2027년 간주공급 공급시기, 2027년에 결정하는 광구 상각."""
-import json
 
-from tests._helpers import call
+from tests._helpers import call, dumps
 from tests.test_gaps_medium_g09 import MINE
 
 M = 1_000_000
@@ -10,10 +9,6 @@ A = {"tax": 10 * M, "taxable_base": 100 * M}
 
 def startup(**kw):
     return call("startup_tax_reduction", {**A, "year": 2027, **kw})
-
-
-def dumps(x):
-    return json.dumps(x, ensure_ascii=False)
 
 
 def test_existing_startup_keeps_old_rule_in_2027():

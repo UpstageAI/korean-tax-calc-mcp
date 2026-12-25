@@ -1,15 +1,10 @@
 """법정신고기한이 휴일이라 다음 날로 넘어간 경우의 감면 구간(국세기본법 제5조제1항·제48조제2항)."""
-import json
 
 import pytest
 
-from tests._helpers import call
+from tests._helpers import call, dumps
 
 M = 1_000_000
-
-
-def dumps(x):
-    return json.dumps(x, ensure_ascii=False)
 
 
 # 2025-05-31(토) → 2025-06-02(월)이 기한. 1개월 이내의 마지막 날은 2025-07-02

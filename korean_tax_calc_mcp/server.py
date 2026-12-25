@@ -10,9 +10,9 @@ import inspect
 import math
 import os
 import re
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
 
@@ -21,7 +21,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from .tool_catalog import ToolCatalog, request_connection
-from .engine import calc as K, calc_cit as C, calc_income as I, calc_vat as V, calc_capgains as CG
+from .engine import calc as K, calc_cit as C, calc_income as I, calc_vat as V
 from .engine import verified2027 as _V27
 from .engine.calc_local_income import daily_local_withholding
 from .engine.rounding import LOCAL_ROUNDING_BASIS
@@ -36,7 +36,6 @@ from .engine import tp_era as TPE
 from .engine import calc_tp_screen as TPS
 from .engine import calc_multiyear as MY
 from .engine import calc_incentive as INC
-from .engine.calc_cit import min_tax_adjust
 from .engine import calc_inhgift as IG
 from .engine import calc_gold_gaps6 as GG
 from .engine import calc_tax_priority as TP
@@ -56,7 +55,6 @@ from .engine import calc_acquisition_house as AH
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won, exact as _exact
 from .engine import inputs as _chk
 from .engine import calc_batch0300 as B
-from .engine import calc_cfc as CF
 from .engine import calc_cfc_followup as CFF
 from .engine import calc_tax_crime_fine as TCF
 from .engine import calc_nominee as NOM

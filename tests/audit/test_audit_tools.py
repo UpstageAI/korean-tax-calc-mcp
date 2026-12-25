@@ -273,6 +273,7 @@ def _call_tool_with_key_and_mock(fn_name, mock_return, **args) -> dict:
     from unittest.mock import patch
     server_mod_name = "korean_tax_calc_mcp.server"
     orig_key = os.environ.get("UPSTAGE_API_KEY")
+    orig_server = sys.modules.get(server_mod_name)
     os.environ["UPSTAGE_API_KEY"] = "test-key-for-test"
     try:
         # chat_json이 내부적으로 부르는 chat을 패치 → chat_json→chat→(mock chat)→JSON 문자열
@@ -285,6 +286,9 @@ def _call_tool_with_key_and_mock(fn_name, mock_return, **args) -> dict:
                 text = result.content[0].text if result.content else "{}"
                 return json.loads(text)
     finally:
+        if orig_server is not None:
+            sys.modules[server_mod_name] = orig_server   # 새로 읽은 server를 남겨 두면 뒤 시험이 서로 다른 server 두 벌을 섞어 쓰게 된다
+            setattr(sys.modules["korean_tax_calc_mcp"], "server", orig_server)
         if orig_key is not None:
             os.environ["UPSTAGE_API_KEY"] = orig_key
         else:

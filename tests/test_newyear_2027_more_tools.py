@@ -1,16 +1,11 @@
 """2027년을 받게 한 도구(인정이자·임원 퇴직소득·연금계좌·특수관계·여러 해 표·재산평가·일감몰아주기) — 쓰는 조문이 2027.1.1. 시행본에서 그대로."""
-import json
 
 import pytest
 
-from tests._helpers import call
+from tests._helpers import call, dumps
 
 M = 1_000_000
 PEOPLE = {"갑": {"구분": "개인"}, "수혜": {"구분": "법인"}, "특관": {"구분": "법인"}}
-
-
-def dumps(x):
-    return json.dumps(x, ensure_ascii=False)
 
 
 CASES = [
