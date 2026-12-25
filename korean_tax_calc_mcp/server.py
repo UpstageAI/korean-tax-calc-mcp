@@ -2248,14 +2248,24 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
                            due: Annotated[str | None, Field(description="법정신고기한 YYYY-MM-DD")] = None,
                            amended_on: Annotated[str | None, Field(description="수정신고일 YYYY-MM-DD")] = None,
                            foreknown: Annotated[bool, Field(description="경정할 것을 미리 알았는지 여부(기본 False)")] = False,
-                           prior_amended_on: Annotated[str | None, Field(description="같은 세목·과세기간을 전에 수정신고(또는 기한 후 신고)한 날 YYYY-MM-DD — 이번이 다시 하는 수정신고일 때. 2020.1.1. 전이면 이번 감면도 종전 비율(법률 제16841호 부칙 제22조 후단)")] = None) -> dict:
-    """Underreporting penalty tax (10% general, 40% fraud) with amended return reduction (과소신고가산세).
-    과소신고가산세(일반 과소신고 10%, 부정행위 40%)와 국세기본법 제48조제2항 수정신고 감면. 언제: 신고한 세액보다 실제 세액이 더 클 때 가산세 금액을 구하고, 수정신고를 했으면 감면을 적용한다.
+                           prior_amended_on: Annotated[str | None, Field(description="같은 세목·과세기간을 전에 수정신고(또는 기한 후 신고)한 날 YYYY-MM-DD — 이번이 다시 하는 수정신고일 때. 2020.1.1. 전이면 이번 감면도 종전 비율(법률 제16841호 부칙 제22조 후단)")] = None,
+                           fraud_tax: Annotated[int | None, Field(description="부정행위로 인한 과소신고납부세액(원) — 일부만 부정행위일 때. 나머지는 10%. 생략하면 전부 부정행위", ge=0)] = None,
+                           offshore: Annotated[bool, Field(description="역외거래(2019년까지는 국제거래)에서 발생한 부정행위면 true — 60%")] = False,
+                           fraud_revenue: Annotated[int | None, Field(description="소득세·법인세를 신고한 복식부기의무자·법인: 부정행위로 과소신고된 과세표준 관련 수입금액(원) — 1만분의 14와 비교해 큰 금액", ge=0)] = None,
+                           zero_rated_base: Annotated[int | None, Field(description="부가가치세: 과소신고하거나 신고하지 않은 영세율과세표준(원) — 1천분의 5를 더함", ge=0)] = None) -> dict:
+    """Underreporting penalty tax (10% general, 40% fraud, 60% offshore fraud) with amended return reduction (과소신고가산세).
+    과소신고가산세(일반 과소신고 10%, 부정행위 40%, 역외거래 부정행위 60%)와 국세기본법 제48조제2항 수정신고 감면. 언제: 신고한 세액보다 실제 세액이 더 클 때 가산세 금액을 구하고, 수정신고를 했으면 감면을 적용한다.
 입력: 과소신고한 세액(원) → additional_tax, 부정행위 여부 → fraud(기본 False), 감면 종류 → reduction, 법정신고기한 → due, 수정신고일 → amended_on, 미리 알았는지 → foreknown(기본 False), 전에 한 수정신고일 → prior_amended_on.
+  일부만 부정행위면 그 세액 → fraud_tax, 역외거래 → offshore, 복식부기의무자·법인의 관련 수입금액 → fraud_revenue, 영세율과세표준 → zero_rated_base. 부정행위인지는 판정하지 않는다.
 감면율: 수정신고일이 2020.1.1. 이후면 90·75·50·30·20·10%(1개월·3개월·6개월·1년·1년 6개월·2년 이내), 그 전이면 50·20·10%(6개월·1년·2년 이내).
   2020.1.1. 전에 수정신고한 분을 2020.1.1. 이후 다시 수정신고하면 종전 비율(법률 제16841호 부칙 제22조 후단) — prior_amended_on.
 결과: 가산세·감면전_가산세·감면율·감면액, 근거(국세기본법 제47조의3, 감면은 제48조제2항). Under-reporting penalty with amended-return reduction under Article 48(2)."""
-    감면전 = K.penalty_underreport(additional_tax, fraud)
+    나눔 = fraud_tax is not None or offshore or fraud_revenue is not None or zero_rated_base is not None
+    계산줄 = []
+    if 나눔:
+        감면전, 계산줄 = K.underreport_parts(additional_tax, fraud, fraud_tax, offshore, fraud_revenue, zero_rated_base)
+    else:
+        감면전 = K.penalty_underreport(additional_tax, fraud)
     가산세 = 감면전
     감면율 = 0.0
     감면액 = 0
@@ -2328,13 +2338,19 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
         elif 종전_재수정:
             근거.append("법률 제16841호 부칙 제22조 후단(2020.1.1. 전 수정신고분을 그 뒤 다시 수정신고 — 종전 감면율)")
 
-    결과 = {"가산세": 가산세, "세율": 0.4 if fraud else 0.1}
+    결과 = {"가산세": 가산세, "세율": (0.6 if offshore else 0.4) if fraud else 0.1}
     if reduction and due and amended_on:
         결과["감면전_가산세"] = 감면전
         결과["감면율"] = 감면율
         결과["감면액"] = 감면액
 
+    if 나눔:
+        근거[0] = "국세기본법 제47조의3제1항·제2항"
     out = _ok(결과, ", ".join(근거))
+    if 나눔:
+        out["계산"] = {"감면_전": 계산줄 + [f"합계 {감면전:,}원"]}
+        if fraud_revenue is not None:
+            out["주의"] = ["수입금액 기준은 소득세법 제70조·제124조 또는 법인세법 제60조·제76조의17·제97조의 신고를 한 복식부기의무자·법인만(제47조의3제2항제1호)"]
     if 종전_재수정 and not foreknown:
         out["판단"] = [{"항목": "감면율", "결론": f"{prior_amended_on}(2020.1.1. 전)에 수정신고한 분을 {amended_on}에 다시 수정신고 — 종전 제48조제2항제1호 비율(6개월 50%·1년 20%·2년 10%)",
                        "근거": "법률 제16841호 부칙 제22조 후단, 구 국세기본법 제48조제2항제1호"}]

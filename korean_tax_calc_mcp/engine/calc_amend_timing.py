@@ -146,7 +146,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
     if default_dates and as_of is None:
         notes.append(f"시점을 넣지 않아 오늘({fmt(base_day)})·1개월 뒤·3개월 뒤로 비교함")
     limits = [
-        "역외거래 부정행위(60%)는 과소신고·무신고 모두 다루지 않음. 부정과소신고의 수입금액 기준(제47조의3제2항), 초과환급신고분도 다루지 않음",
+        "역외거래 부정행위(60%)는 과소신고·무신고 모두 다루지 않음. 부정과소신고의 수입금액 기준(제47조의3제2항), 초과환급신고분도 다루지 않음 — 과소신고 쪽 금액은 underreporting_penalty(offshore·fraud_revenue)로",
         "예정·중간신고분을 확정신고기한까지 고친 경우의 50% 감면(제48조제2항제3호)은 다루지 않음",
         "환급받은 세액을 되돌려 내는 경우의 납부지연 기산일(환급받은 날의 다음 날)은 다루지 않음",
     ]
