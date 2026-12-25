@@ -73,14 +73,21 @@ def test_discovery_and_year_boundary():
     assert "error" in call("vehicle_ownership_tax", {"year": 2028, "electric": True})
 
 
-def test_2027_age_and_unverified_prepayment():
+def test_2027_age_and_prepayment():
     args = {"year": 2027, "displacement_cc": 1600, "age_start_on": "2025-07-01"}
     result = call("vehicle_ownership_tax", args)["결과"]
     assert (result["제1기_경감률(%)"], result["제2기_경감률(%)"]) == (0, 5)
     assert result["자동차세_연세액"] == 218_400
     assert result["지방교육세_연세액"] == 65_520
+    # 2027년 연납: 제128조제3항(2027-09-09 시행본)·시행령 제125조제6항이 2026-12-26 기준 시행본과 같음(2026-12-26 조회)
     output = call("vehicle_ownership_tax", {**args, "prepay_month": 1})
-    assert "공제일수" in output["error"] and "결과" not in output
+    prepaid = output["결과"]
+    # 218,400 × 334/365 × 5% = 9,992.5… → 공제 후 208,407, 지방교육세 62,522
+    assert (prepaid["연납_공제일수"], prepaid["연납_기준일수"], prepaid["자동차세_연납공제액"]) == (334, 365, 9_992)
+    assert (prepaid["자동차세_공제_후_연세액"], prepaid["지방교육세_공제_후_연세액"], prepaid["공제_후_연간_합계"]) == (208_407, 62_522, 270_929)
+    assert sum("2026-12-26 조회 기준" in note and "2027-01-01·09-09 시행본" in note for note in output["주의"]) == 1
+    # 9월: 제2기분 106,400 × 92/184 × 5% = 2,660
+    assert call("vehicle_ownership_tax", {**args, "prepay_month": 9})["결과"]["자동차세_연납공제액"] == 2_660
 
 
 def test_first_supported_ownership_year():

@@ -17,9 +17,13 @@ _PASSENGER_RATES = {
     "education_rate": 30,
 }
 # 2026-12-21에 2027년 두 시행본의 제127조·제151조와 시행령 제122조·제123조를 대조.
-# 2027년 연납 기한과 공제일수는 확인 전이다.
+# 2026-12-26: 제127조·제128조·제150조·제151조(2027-01-01·09-09 시행본)와 시행령 제122조·제123조·제125조(2027-09-16 기준 조회)가
+# 2026-12-26 기준 시행본과 글자가 같음을 확인 — 연납 신고납부기간·산식(제128조제3항)과 이자율 100분의 5(시행령 제125조제6항)를 2027년에도 쓴다.
+# 제128조제3항·제4항 개정규정은 2026.1.1. 이후 납세의무 성립분부터(법률 제21308호 부칙 제1조·제16조).
 _YEAR_TABLE = {2026: _PASSENGER_RATES, 2027: _PASSENGER_RATES}
-_PREPAY_PERCENT = {2026: 5}
+_PREPAY_PERCENT = {2026: 5, 2027: 5}
+_LUMP_LIMIT = 100_000      # 제128조제4항: 연세액 10만원 이하
+_VERIFIED_2027 = "2026-12-26"
 _PREPAY_END_DAYS = {1: 31, 3: 31, 6: 30, 9: 30}
 
 
@@ -35,7 +39,7 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
     if year == 2027:
         basis.extend(["지방세법 2027-01-01·09-09 시행본(법률 제21308호·제21901호), "
                       "제21308호 부칙 제1조 및 제21901호 부칙 제1조·제6조",
-                      "지방세법 시행령 대통령령 제36878호 시행본 (2026-12-21 확인)"])
+                      f"지방세법 시행령 대통령령 제36878호 시행본(제122조·제123조·제125조, {_VERIFIED_2027} 조회)"])
     result = {"과세연도": year}
     if electric:
         need(displacement_cc in (None, 0), "전기 승용차는 배기량을 생략하거나 0으로 입력하세요.")
@@ -67,8 +71,32 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
         "자동차세_연세액": int(annual),
         "지방교육세율(%)": rates["education_rate"],
         "지방교육세_연세액": int(annual * education_rate),
-        "공제_전_합계": int(annual * (1 + education_rate)),
+        "공제_전_합계": int(annual) + int(annual * education_rate),
     })
+    notes_extra = []
+    rate_2027_note = (f"2027년 연납·일괄 부과 공제는 {_VERIFIED_2027} 조회 기준 시행본(지방세법 제128조제3항·제4항 2027-01-01·09-09 시행본, 시행령 제125조제6항 이자율 100분의 5)으로 계산했습니다. "
+                      "그 뒤 시행령이 개정되면 이자율이 달라질 수 있으니 조문 MCP에서 확인하세요.")
+    lump_rate = _PREPAY_PERCENT.get(year)
+    if annual <= _LUMP_LIMIT and lump_rate is not None:
+        # 제128조제4항: 제1기분을 부과할 때 전액을 부과·징수할 수 있고, 이 경우 제2기분 세액 × 이자율을 공제한 금액이 연세액
+        lump_discount = second * Fraction(lump_rate, 100)
+        lump_after = annual - lump_discount
+        result["제1기_일괄부과_시"] = {
+            "공제율(%)": lump_rate,
+            "공제액": int(lump_discount),
+            "자동차세_연세액": int(lump_after),
+            "지방교육세": int(lump_after * education_rate),
+            "합계": int(lump_after) + int(lump_after * education_rate),
+        }
+        calculation.append(f"연세액 10만원 이하 — 제1기분 부과 때 전액을 부과하면 공제 = 제2기분 세액 × {lump_rate}%")
+        basis.extend(["지방세법 제128조제4항", "지방세법 시행령 제125조제6항"])
+        notes_extra.append("연세액이 10만원 이하라 지방자치단체가 제1기분을 부과할 때 전액을 부과·징수할 수 있습니다(지방세법 제128조제4항 — '할 수 있다'). "
+                           "그렇게 부과된 경우의 금액을 '제1기_일괄부과_시'에 함께 냈습니다. 실제로 일괄 부과됐는지는 고지서로 확인하세요.")
+        if year == 2027:
+            notes_extra.append(rate_2027_note)
+    if age_start is not None and age_start.year == year and not electric:
+        notes_extra.append("차령기산일이 과세연도 안에 있습니다. 그 해에 신규등록한 차량이면 수시 부과 대상입니다"
+                           "(지방세법 제128조제2항제1호 '수시로 부과할 수 있다') — 등록 뒤 기간의 금액은 vehicle_tax_proration으로 확인하세요. 이 결과는 1년 내내 소유한 경우의 금액입니다.")
     calculation.extend([
         f"각 기분은 경감 전 연세액 ÷ 2 × (1 − 경감률). 제1기 {age_rates[0]}%, 제2기 {age_rates[1]}% 경감",
         f"지방교육세는 납부할 자동차세의 {rates['education_rate']}%",
@@ -78,7 +106,8 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
         need(prepay_month in _PREPAY_END_DAYS, "연납 신고납부월은 1·3·6·9월 중 하나여야 합니다.")
         prepay_rate = _PREPAY_PERCENT.get(year)
         need(prepay_rate is not None,
-             f"{year}년 연납 기한과 공제일수는 미확인입니다. 공제 전 세액은 prepay_month를 생략해 계산하세요.")
+             f"{year}년 연납 이자율(지방세법 시행령 제125조제6항)과 신고납부기간(지방세법 제128조제3항)을 아직 대조하지 않았습니다. "
+             "공제 전 세액은 prepay_month를 생략해 계산하고, 연납 조문은 조문 MCP(korean-tax-mcp)에서 확인하세요.")
         year_end = date(year, 12, 31)
         due = date(year, prepay_month, _PREPAY_END_DAYS[prepay_month])
         days = (year_end - due).days
@@ -100,13 +129,19 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
             "자동차세_연납공제액": int(discount),
             "자동차세_공제_후_연세액": int(annual_after),
             "지방교육세_공제_후_연세액": int(annual_after * education_rate),
-            "공제_후_연간_합계": int(annual_after * (1 + education_rate)),
+            "공제_후_연간_합계": int(annual_after) + int(annual_after * education_rate),
         })
+        if year == 2027 and rate_2027_note not in notes_extra:
+            notes_extra.append(rate_2027_note)
         calculation.append(f"연납 공제 = {base_name} × {days}/{denominator} × {prepay_rate}%")
         basis.extend(["지방세법 제128조제3항", "지방세법 시행령 제125조제3항·제6항", "법률 제21308호 부칙 제1조·제16조"])
 
     return {"결과": result, "근거": " · ".join(basis), "계산": calculation, "주의": [
-        "연중 계속 소유를 전제로 한 표준 산출세액입니다. 신규·이전·말소 일할 부과 및 환급, 조례 세율·비과세·감면은 적용 범위 밖입니다.",
-        "금액은 각각 원 미만을 버려 표시합니다. 고지 단계의 10원 미만 끝수 처리와 10만원 이하 자동차세의 제1기 일괄 부과는 별도입니다.",
+        "연중 계속 소유한 비영업용 승용자동차의 표준 산출세액입니다(그 해에 신규등록한 차량은 수시 부과 대상). 신규등록·말소·승계취득, 비과세·감면 대상 전환, 영업용·비영업용 전환에 따른 수시 부과(지방세법 제128조제2항)와 "
+        "일할 계산·환급, 조례 세율(자동차세 제127조제3항, 지방교육세 제151조제2항)·비과세·감면은 적용 범위 밖입니다.",
+        "지방교육세는 비영업용 승용자동차 자동차세의 납세의무자가 냅니다. 국가, 지방자치단체, 「초·중등교육법」에 따라 학교를 경영하는 학교법인(목적사업에 직접 사용하는 자동차만)은 "
+        "납세의무자에서 빠지므로(지방세법 제150조제7호) 그 경우 지방교육세를 빼고 보세요 — 이 도구는 판정하지 않습니다.",
+        "금액은 각각 원 미만을 버려 표시하고, 합계는 표시한 자동차세와 지방교육세를 더한 값입니다. 두 기분 세액의 합과 연세액, 공제액과 공제 후 세액은 각각 버려 1원 차이가 날 수 있습니다. 고지 단계의 10원 미만 끝수 처리는 별도입니다.",
         "연납은 법 조문에 적힌 월말 기한을 기준으로 계산합니다. 공제 후 연간 합계에는 이미 납부한 기분도 포함됩니다.",
+        *notes_extra,
     ]}
