@@ -129,6 +129,16 @@ def due_with_notes(d: date, 이름: str = "제출기한") -> tuple[date, str | N
     return day, note, (outside_note(r["표_밖_연도"]) if r["표_밖_연도"] else None)
 
 
+def local_due(d: date, 이름: str = "납부기한") -> tuple[date, str | None, str | None]:
+    """지방세 기한 — 토·일, 공휴일·대체공휴일, 노동절이면 그 다음 날(지방세기본법 제24조제1항).
+    (적용 기한, 넘겼으면 알림 문장, 그 해가 공휴일표 밖이면 알림 문장)."""
+    r = roll(d)
+    day = r["날짜"]
+    skipped = "·".join(f"{s['날짜']} {s['사유']}" for s in r["건너뜀"])
+    note = None if day == d else f"{이름} {fmt(d)}이 휴일({skipped})이라 {fmt(day)}이 기한(지방세기본법 제24조제1항)"
+    return day, note, (outside_note(r["표_밖_연도"]) if r["표_밖_연도"] else None)
+
+
 add_months = same_day_months_later                    # n개월 뒤 같은 날(없으면 말일) — 옛 이름
 
 

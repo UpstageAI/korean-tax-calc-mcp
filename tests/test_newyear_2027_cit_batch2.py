@@ -32,6 +32,44 @@ def test_2027_same_as_2026(tool):
     assert TOOLS[tool] in rec and "2026-12-24" in rec
 
 
+def test_repeat_notice_does_not_break_the_year_comparison():
+    """같은 프로세스에서 2026 본보기 입력이 먼저 불려 반복 알림('안내')이 붙어도 2026·2027 비교는 계산만 본다."""
+    tool = "nonbusiness_interest_disallowance"
+    args = CALLS[tool]
+    call(tool, args)
+    call(tool, args)
+    r26 = call(tool, args)
+    r27 = call(tool, shift(args, 2027 - args["year"]))
+    assert "안내" in r26
+    assert norm(r26) == norm(r27)
+
+
+def test_year_limit_is_isolated_between_concurrent_calls():
+    """연도 상한은 호출마다 따로(ContextVar) — 한 호출이 넓힌 상한이 동시에 도는 다른 스레드·다른 태스크에 새지 않는다."""
+    import asyncio
+    import threading
+
+    from korean_tax_calc_mcp.engine import inputs
+
+    seen = {}
+
+    async def earlier_task():
+        seen["task"] = inputs.year_limit()
+
+    async def main():
+        task = asyncio.ensure_future(earlier_task())      # 넓히기 전에 시작된 다른 호출
+        with inputs.years_to(2027):
+            thread = threading.Thread(target=lambda: seen.update(thread=inputs.year_limit()))
+            thread.start()
+            thread.join()
+            await task
+            seen["inside"] = inputs.year_limit()
+        seen["after"] = inputs.year_limit()
+
+    asyncio.run(main())
+    assert seen == {"task": 2026, "thread": 2026, "inside": 2027, "after": 2026}
+
+
 @pytest.mark.parametrize("tool", list(TOOLS))
 def test_2028_blocked(tool):
     try:

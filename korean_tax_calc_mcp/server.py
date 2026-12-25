@@ -6877,7 +6877,7 @@ def vehicle_ownership_tax(
     """Annual vehicle ownership tax for non-commercial passenger cars (비영업용 승용 자동차세).
     언제: 2026·2027년 연중 보유한 비영업용 승용차의 자동차세·지방교육세를 계산할 때.
     입력: 배기량 차량은 cc·차령기산일, 전기·태양열·알코올 차량은 electric을 넣는다. 영업용 승용차는 세율이 달라 대상이 아니다. 신규·이전·말소는 vehicle_tax_proration을 쓴다.
-    결과: 기분별 자동차세, 연간 지방교육세, 연납 공제(1·3·6·9월), 연세액 10만원 이하면 제1기 일괄 부과 때의 금액."""
+    결과: 기분별 자동차세, 연간 지방교육세, 연납 공제와 납부기한(1·3·6·9월, 말일이 토·일·공휴일이면 그 다음 날), 연세액 10만원 이하면 제1기 일괄 부과 때의 금액."""
     age_start = _chk.to_date("age_start_on", age_start_on) if age_start_on is not None else None
     return VT.vehicle_tax(year, electric, displacement_cc, age_start, prepay_month)
 

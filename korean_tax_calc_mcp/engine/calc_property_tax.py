@@ -1,6 +1,9 @@
 """일반 주택 한 채의 재산세. 과세기준일은 해당 연도 6월 1일."""
 from __future__ import annotations
 
+from datetime import date
+
+from . import calc_deadline as DL
 from .exact import exact, floor_won
 
 _PRICE_BREAKS = (300_000_000, 600_000_000)
@@ -173,16 +176,23 @@ def residential_property_tax(
     july_education = education_tax if lump_sum else education_tax // 2
     schedule = [{
         "법정납기": f"{year}-07-16 ~ {year}-07-31",
+        "납부기한": date(year, 7, 31),
         "재산세액": july_tax,
         "지방교육세": july_education,
     }]
     if not lump_sum:
         schedule.append({
             "법정납기": f"{year}-09-16 ~ {year}-09-30",
+            "납부기한": date(year, 9, 30),
             "재산세액": property_tax - july_tax,
             "지방교육세": education_tax - july_education,
         })
     for notice in schedule:
+        applied, roll_note, outside = DL.local_due(notice["납부기한"], "납기 말일")
+        notice["납부기한"] = applied.isoformat()
+        for extra in (roll_note, outside):
+            if extra and extra not in notes:
+                notes.append(extra)
         amount = notice["재산세액"]
         notice["합계세액"] = amount + notice["지방교육세"]
         notice["분할납부_가능_최대액"] = max(0, amount - 2_500_000) if amount <= 5_000_000 else amount // 2

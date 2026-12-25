@@ -3,6 +3,7 @@
 from datetime import date
 from fractions import Fraction
 
+from . import calc_deadline as DL
 from .errors import NoYearTable
 from .inputs import need
 
@@ -121,8 +122,10 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
             base_name = "제2기분 세액"
         discount = discount_base * Fraction(days * prepay_rate, denominator * 100)
         annual_after = annual - discount
+        applied, roll_note, outside = DL.local_due(due, "연납 신고납부기간 말일")
         result.update({
-            "연납_납부기한": due.isoformat(),
+            "연납_납부기한": applied.isoformat(),
+            **({"연납_납부기한(이월 전)": due.isoformat()} if applied != due else {}),
             "연납_공제일수": days,
             "연납_기준일수": denominator,
             "연납_공제율(%)": prepay_rate,
@@ -134,6 +137,25 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
         if year == 2027 and rate_2027_note not in notes_extra:
             notes_extra.append(rate_2027_note)
         calculation.append(f"연납 공제 = {base_name} × {days}/{denominator} × {prepay_rate}%")
+        if roll_note:
+            notes_extra.append(roll_note)
+            if prepay_month != 6:        # 6월 연납 공제식에는 일수가 없다(제128조제3항 표)
+                alt_days = (year_end - applied).days
+                alt_after = annual - discount_base * Fraction(alt_days * prepay_rate, denominator * 100)
+                result["달리_볼_때"] = {
+                    "보는_방법": "공제 일수를 넘어간 납부기한의 다음 날부터 12월 31일까지로 셀 때",
+                    "연납_공제일수": alt_days,
+                    "자동차세_연납공제액": int(annual - alt_after),
+                    "자동차세_공제_후_연세액": int(alt_after),
+                    "지방교육세_공제_후_연세액": int(alt_after * education_rate),
+                    "공제_후_연간_합계": int(alt_after) + int(alt_after * education_rate),
+                }
+                notes_extra.append(
+                    f"연납 공제 일수는 조문에 적힌 신고납부기간 말일({due.isoformat()})의 다음 날부터 세어 계산했습니다. 납부기한이 휴일이라 넘어갈 때 "
+                    "공제 일수도 넘어간 날의 다음 날부터 세는지는 지방세법 제128조제3항·시행령 제125조제3항 문언('납부기한의 다음 날부터')만으로 가르지 못해, "
+                    "그렇게 셀 때의 금액을 `달리_볼_때`에 함께 둡니다(기한 특례는 납부할 수 있는 날을 늦춰 주는 규정이라 공제 계산의 시작점은 조문에 적힌 말일로 두었습니다). 실제 공제액은 납부서(위택스·지방자치단체)에서 확인하세요.")
+        if outside:
+            notes_extra.append(outside)
         basis.extend(["지방세법 제128조제3항", "지방세법 시행령 제125조제3항·제6항", "법률 제21308호 부칙 제1조·제16조"])
 
     return {"결과": result, "근거": " · ".join(basis), "계산": calculation, "주의": [
@@ -142,6 +164,6 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
         "지방교육세는 비영업용 승용자동차 자동차세의 납세의무자가 냅니다. 국가, 지방자치단체, 「초·중등교육법」에 따라 학교를 경영하는 학교법인(목적사업에 직접 사용하는 자동차만)은 "
         "납세의무자에서 빠지므로(지방세법 제150조제7호) 그 경우 지방교육세를 빼고 보세요 — 이 도구는 판정하지 않습니다.",
         "금액은 각각 원 미만을 버려 표시하고, 합계는 표시한 자동차세와 지방교육세를 더한 값입니다. 두 기분 세액의 합과 연세액, 공제액과 공제 후 세액은 각각 버려 1원 차이가 날 수 있습니다. 고지 단계의 10원 미만 끝수 처리는 별도입니다.",
-        "연납은 법 조문에 적힌 월말 기한을 기준으로 계산합니다. 공제 후 연간 합계에는 이미 납부한 기분도 포함됩니다.",
+        "연납 납부기한은 신고납부기간 말일이 토·일, 공휴일·대체공휴일이면 그 다음 날입니다(지방세기본법 제24조제1항). 공제 후 연간 합계에는 이미 납부한 기분도 포함됩니다.",
         *notes_extra,
     ]}
