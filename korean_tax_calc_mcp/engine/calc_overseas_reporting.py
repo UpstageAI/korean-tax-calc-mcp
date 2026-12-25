@@ -50,7 +50,7 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     need(violation_date is None or "해외신탁명세" in filings, "violation_date(해외신탁명세 위반행위일)는 filings에 '해외신탁명세'가 있을 때만")
     need(violation_date is None or date(2025, 1, 1) <= violation_date <= _NOTICE_LAST, f"violation_date — 2025-01-01~{_NOTICE_LAST.isoformat()}")
     need(violation_date is None or violation_date > fiscal_end,
-         f"violation_date({violation_date}) — 과세기간·사업연도 종료일({fiscal_end}) 뒤의 날이어야 함. 그 과세기간의 명세는 종료일이 지난 뒤에 내므로(제58조제3항) 제출하지 않거나 거짓으로 낸 위반은 그 뒤에 생김")
+         f"violation_date({violation_date}) — 과세기간·사업연도 종료일({fiscal_end}) 뒤의 날이어야 함. 명세 제출 기간이 종료일이 속하는 달의 말일부터라(제58조제3항) 그 과세기간 명세를 내지 않거나 거짓으로 낸 위반은 종료일 뒤에 생기는 것으로 봄")
     need((explanation_notice is None) == (explanation_for is None), "explanation_notice(소명 요구를 받은 날)와 explanation_for(해외금융계좌 | 취득자금)는 함께")
     need(explanation_for is None or explanation_for in EXPLANATIONS, f"explanation_for는 {' | '.join(EXPLANATIONS)}")
     need(not unexplained_amount or explanation_notice is not None, "unexplained_amount(소명하지 않은 금액)는 explanation_notice가 있을 때만")
@@ -82,10 +82,13 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
                 else:
                     불이행 += f"(위반행위일 {violation_date.isoformat()} — 2027.1.1. 시행 전의 위반행위라 종전 한도 1억원. 법률 제22146호 부칙 제4조)"
                     불이행 += f" — 과태료 최고액 = {액(옛, '1억원')}" if trust_value else ""
+            elif fiscal_end >= _TRUST_CAP_NEW - timedelta(days=1):     # 종료일이 2026.12.31. 이후 — 그 과세기간 명세의 위반행위는 모두 종료일 뒤, 곧 2027.1.1. 이후
+                불이행 += f"(과세기간·사업연도가 2026.12.31. 이후에 끝나 위반행위가 2027.1.1. 이후 — 개정 한도 10억원, {제외}. 법률 제22146호 부칙 제4조)"
+                불이행 += f" — 과태료 최고액 = {액(새, '10억원')}" if trust_value else ""
             elif 기한 >= _TRUST_CAP_NEW - timedelta(days=1) or (요구기한 is not None and 요구기한 >= _TRUST_CAP_NEW - timedelta(days=1)):
                 # 제출기한(제58조③) 또는 자료 요구 뒤 60일 기한(제58조⑥ — 제91조④2호 위반)이 2026.12.31. 이후 — 기한을 넘기는 때가 시행일에 걸치거나 그 뒤
                 if 기한 >= _TRUST_CAP_NEW:
-                    까닭 = "기한까지 내지 않은 위반은 2027.1.1. 이후지만, 그 전에 거짓으로 낸 경우 등은 시행 전 위반행위일 수 있음"
+                    까닭 = f"기한({기한.isoformat()})까지 내지 않은 위반은 2027.1.1. 이후지만, 2026년 안에 거짓으로 낸 경우 등은 시행 전 위반행위일 수 있음"
                 elif 기한 == _TRUST_CAP_NEW - timedelta(days=1):
                     까닭 = "제출기한이 2026.12.31.이라 기한이 지나는 때가 시행일과 맞닿음"
                 else:
