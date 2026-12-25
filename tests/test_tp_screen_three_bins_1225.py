@@ -390,8 +390,8 @@ def test_unconfirmed_blockers_all_listed_and_sorted_1225():
     assert by["V"]["특수관계 매출"]["상태"].startswith("받은 자료에 없음") and by["Q"]["기능·품목 정성 검토"]["상태"].startswith("자료는 있음")
     assert all(b["받으면_풀리는_것"] and b["까닭"] for x in u for b in x["막는_사유"])
     top = res["확인_요약"]
-    assert top.startswith("공개 자료만으로 확인된 곳 3곳") and "특수관계 매출 2" in top and "한 가지만 풀면 확인됨이 되는 곳 2곳" in top
-    assert run(GOOD)["결과"]["확인_요약"] == "공개 자료만으로 확인된 곳 3곳"
+    assert top.startswith("받은 자료만으로 확인된 곳 3곳") and "특수관계 매출 2" in top and "한 가지만 풀면 확인됨이 되는 곳 2곳" in top
+    assert run(GOOD)["결과"]["확인_요약"] == "받은 자료만으로 확인된 곳 3곳"
     import json as _j
     assert run([{**r, "data_gaps": _j.dumps(r["data_gaps"], ensure_ascii=False)} if r.get("data_gaps") else r for r in base])["결과"]["미확인_회사"][2]["막는_사유"] == u[2]["막는_사유"]
 
@@ -401,3 +401,22 @@ def test_candidate_rows_carry_data_gaps_1225():
     prof = {"related_sales_ratio": {"value": None, "note": "특수관계자 절 못 찾음"}, "related_purchase_ratio": {"value": 0.1}, "mix_coverage": {"value": None, "note": "매출 하위 행 없음"},
             "owner_pct": {"value": None, "note": "주주 표 못 찾음"}, "max_shareholder_pct": {"value": 30.0}}
     assert C.gap_cells(prof) == {"related_party_revenue": "특수관계자 절 못 찾음", "relevant_segment_share": "매출 하위 행 없음"}
+
+
+def test_unconfirmed_blockers_review_fixes_1225():
+    """검토 반영: 까닭 글에 '없음'이 있다고 공개 자료에 없다고 단정하지 않음, 분석대상 기능이 없어 막힌 곳은 분석대상 입력이 풀리는 것, 사람 판단으로 넣은 곳은 따로 셈, 이름이 같은 사유는 하나로."""
+    for note, head in (("합계 행이 둘 이상(당기·전기 묶음 구분 없음) — 사람 확인", "받은 자료에 없음"), ("매출 없음", "받은 자료에 없음"), ("특수관계자 절 못 찾음", "공개 자료에 없음"),
+                       ("매출 열 못 찾음", "공개 자료에 있으나 값을 읽지 못함")):
+        res = run(GOOD + _dist("U", "자료 없음", 0.10, related_party_revenue=None, data_gaps={"related_party_revenue": note}))["결과"]
+        assert res["미확인_회사"][0]["막는_사유"][0]["상태"].startswith(head), note
+    res = run(GOOD, function=None)["결과"]
+    assert all("tested_party.function" in b["받으면_풀리는_것"] for x in res["미확인_회사"] for b in x["막는_사유"] if b["기준"] == "S0")
+    res = run(GOOD + _dist("U", "자료 없음", 0.10, related_party_revenue=None), manual_decisions=[{"company_id": "U", "decision": "accept", "reason": "주석을 직접 확인"}])["결과"]
+    assert res["확인_요약"].startswith("받은 자료만으로 확인된 곳 3곳(따로, 사람 판단으로 확인됨에 넣은 곳 1곳)")
+    res = run(GOOD + _dist("P", "법인 지배주주", 0.10, max_shareholder_pct=80, owner_kind="법인", related_party_revenue=None, related_party_purchase=None),
+              screens={"independence_pct": 50, "related_max": None, "related_purchase_max": None})["결과"]
+    p = res["미확인_회사"][0]
+    assert p["막는_사유_수"] == 1 and p["막는_사유"][0]["기준"] == "S1a·S1b" and "한 가지만 풀면 확인됨이 되는 곳 1곳" in res["확인_요약"]
+    rb = [{"사유": "품목"}]
+    res = run(GOOD + _dist("Q", "정성", 0.12, qualitative_review="사람 확인", review_questions="품목 확인", review_blockers=rb))["결과"]
+    assert res["미확인_회사"][0]["막는_사유"][0]["까닭"]

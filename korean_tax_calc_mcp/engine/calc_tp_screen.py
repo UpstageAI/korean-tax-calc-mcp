@@ -21,6 +21,7 @@
 - 결과는 확인됨·미확인·제외 세 칸이다. 자료가 없어 못 해 본 검사는 통과로 치지 않고 미확인으로 두며, 회사마다 물을 것을 낸다. 범위는 '확인됨만'과 '미확인 포함' 두 줄.
 """
 import json
+import re
 import csv
 from datetime import date
 from fractions import Fraction
@@ -125,6 +126,8 @@ RESOLVE = {
     "S9b": ("특수관계 매입", "감사보고서 주석 '특수관계자와의 거래'의 매입 내역 또는 회사 확인", ("related_party_purchase",)),
     "S10": ("해당 부문 비중", "부문별·제품별 매출 구성", ("relevant_segment_share",)),
 }
+_GAP_NONE = re.compile(r"절 못 찾음|하위 행 없음")          # 후보 찾기 도구가 '그 절·행이 공시에 없다'고 적은 까닭
+_GAP_UNREAD = re.compile(r"열 못 찾음|못 읽음")             # 절은 찾았는데 값을 못 읽은 까닭
 STATE_NONE, STATE_UNREAD, STATE_JUDGE, STATE_GIVEN = "공개 자료에 없음", "공개 자료에 있으나 값을 읽지 못함", "자료는 있음 — 사람 판단 필요", "받은 자료에 없음"
 
 
@@ -136,18 +139,30 @@ def _blockers(meta, res):
         if st not in UNCONFIRMED:
             continue
         name, need, cols = RESOLVE.get(k, (SCREEN_NAMES.get(k, k), "", ()))
+        if k == "S0" and "분석대상 기능" in why:               # 후보 자료가 아니라 분석대상 입력이 있어야 풀리는 갈래
+            need = ("분석대상의 기능(tested_party.function — 제조·유통·서비스) 입력" if "입력 없음" in why else "후보가 분석대상과 같은 기능인지 확인한 결과(후보 행의 function_major 열)")
         rb = meta.get("review_blockers") if k == "S0b" else None
         if isinstance(rb, list) and any(isinstance(x, dict) and x.get("사유") for x in rb):
             for x in rb:
                 if isinstance(x, dict) and x.get("사유"):
-                    out.append({"기준": k, "사유": str(x["사유"])[:60], "상태": str(x.get("상태") or STATE_JUDGE)[:80], "까닭": str(x.get("까닭") or "")[:300],
+                    out.append({"기준": k, "사유": str(x["사유"])[:60], "상태": str(x.get("상태") or STATE_JUDGE)[:80], "까닭": str(x.get("까닭") or why)[:300],
                                 "받으면_풀리는_것": str(x.get("받으면_풀리는_것") or x.get("받으면 풀리는 것") or need)[:200]})
             continue
         if st == "검토 필요":
             state = STATE_JUDGE
         else:
             note = next((str(gaps[c]) for c in cols if gaps.get(c)), "")
-            state = (f"{STATE_NONE}({note})" if "절 못 찾음" in note or "없음" in note else f"{STATE_UNREAD}({note}) — 공시 원문의 그 표를 직접 확인") if note else f"{STATE_GIVEN}(공시에 있는지는 이 도구가 알 수 없음)"
+            if _GAP_NONE.search(note):
+                state = f"{STATE_NONE}({note})"
+            elif _GAP_UNREAD.search(note):
+                state = f"{STATE_UNREAD}({note}) — 공시 원문의 그 표를 직접 확인"
+            else:                                             # 까닭이 없거나 위 두 갈래가 아닌 까닭(분모 없음·표 구조가 애매함 등) — 공시에 있는지 단정하지 않음
+                state = f"{STATE_GIVEN}({note or '공시에 있는지는 이 도구가 알 수 없음'})" + (" — 공시 원문을 직접 확인" if note else "")
+        same = next((b for b in out if b["사유"] == name and b["기준"] != "S0b"), None)
+        if same:                                              # 이름이 같은 사유(지분·지배 관계: S1a·S1b)는 하나로 — 한 가지를 두 번 세지 않음
+            same["기준"] += "·" + k
+            same["까닭"] = (same["까닭"] + " / " + why)[:400]
+            continue
         out.append({"기준": k, "사유": name, "상태": state, "까닭": why[:300], "받으면_풀리는_것": need})
     return out
 
@@ -926,7 +941,8 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
         for x in {b["사유"] for b in blk[c]}:
             dist[x] = dist.get(x, 0) + 1
     one = sum(len(b) == 1 for b in blk.values())
-    요약 = (f"공개 자료만으로 확인된 곳 {len(confirmed)}곳" + (f" — 미확인 {len(unconf)}곳을 막는 사유(한 회사에 여럿이면 겹쳐 셈): "
+    by_hand = [c for c in confirmed if str((_manual(companies[c], decisions) or {}).get("decision") or "").lower() == "accept"]
+    요약 = (f"받은 자료만으로 확인된 곳 {len(confirmed) - len(by_hand)}곳" + (f"(따로, 사람 판단으로 확인됨에 넣은 곳 {len(by_hand)}곳)" if by_hand else "") + (f" — 미확인 {len(unconf)}곳을 막는 사유(한 회사에 여럿이면 겹쳐 셈): "
                                                 + ", ".join(f"{k} {v}" for k, v in sorted(dist.items(), key=lambda kv: (-kv[1], kv[0])))
                                                 + f". 한 가지만 풀면 확인됨이 되는 곳 {one}곳 — 미확인_회사는 막는 사유가 적은 순" if unconf else ""))
     결과 = {"확인_요약": 요약, "못_한_검사": 못함, "세_칸": 칸, "범위_두_줄": 두줄, "표본_민감도": 민감,
