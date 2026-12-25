@@ -23,6 +23,7 @@ _FIRST, _LAST = date(2022, 1, 1), date(2027, 12, 31)
 # 해외신탁명세 과태료 한도(제91조제4항): 시행일 → 한도. 2026.12.22. 개정으로 2027.1.1.부터 10억원(제90조 과태료 부과대상 금액에 포함된 해외신탁재산은 제외)
 _TRUST_CAP = ((date(2025, 1, 1), 100_000_000), (date(2027, 1, 1), 1_000_000_000))
 _TRUST_CAP_NEW = _TRUST_CAP[-1][0]
+_TRUST_FIRST = date(2025, 1, 1)         # 제58조제3항 개정규정 시행일 — 이 날 이후 개시하는 과세기간·사업연도부터(법률 제19928호 부칙 제1조 단서·제3조)
 _NOTICE_LAST = date(2029, 12, 31)       # 요구·통지일 상한 — 공휴일표 밖 연도는 기한에 알림이 붙음
 
 
@@ -47,6 +48,9 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     need(filings or explanation_notice or request_date or allow_empty, "filings(대상으로 확인된 신고·제출), explanation_notice, request_date 중 하나는 필요")
     need(all(type(v) is int and v >= 0 for v in (trust_value, unexplained_amount, requested_amount)), "trust_value·unexplained_amount·requested_amount는 0 이상의 정수(원)")
     need(not trust_value or "해외신탁명세" in filings, "trust_value(해외신탁재산 가액)는 filings에 '해외신탁명세'가 있을 때만")
+    need("해외신탁명세" not in filings or fiscal_end >= _TRUST_FIRST,
+         f"해외신탁명세는 {_TRUST_FIRST.isoformat()} 전에 끝난 과세기간·사업연도에는 이 도구가 다루지 않음 — 제58조제3항 개정규정은 2025.1.1. 시행이고 "
+         "2025.1.1. 이후 개시하는 과세기간·사업연도부터 적용(법률 제19928호 부칙 제1조 단서·제3조)")
     need(violation_date is None or "해외신탁명세" in filings, "violation_date(해외신탁명세 위반행위일)는 filings에 '해외신탁명세'가 있을 때만")
     need(violation_date is None or date(2025, 1, 1) <= violation_date <= _NOTICE_LAST, f"violation_date — 2025-01-01~{_NOTICE_LAST.isoformat()}")
     need(violation_date is None or violation_date > fiscal_end,
@@ -138,6 +142,16 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     if 개정_관련 and (fiscal_end is None or fiscal_end < date(2025, 12, 31)):   # 과세기간·사업연도가 2025.1.1. 전에 개시했을 수 있음
         주의.append("결과 문구는 현행 조문 기준 — 제58조제3항~제8항·제59조제1항·제91조제1항·제2항·제4항·제5항 개정규정은 2025.1.1. 시행(법률 제19928호 부칙 제1조)이고 "
                   "해외신탁명세는 부칙 제3조의 적용례가 있음. 2025.1.1. 전에 개시한 과세기간·사업연도에 적용되던 조문은 조문 MCP에서 as_of로 확인")
+    if request_date is not None and (not filings or any(f in ("해외직접투자명세등", "해외부동산등명세") for f in filings)):
+        주의.append("자료 제출·보완 요구에는 기간 제한이 걸릴 수 있음(해외직접투자명세등·해외부동산등명세) — 2024.1.1. 시행본 제58조제3항 단서: '제1항 각 호 외의 부분 또는 제2항 각 호 외의 부분에 따른 기한의 다음 날부터 "
+                  "2년이 지난 경우에는 해외현지법인명세서등의 제출이나 보완을 요구할 수 없다'. 2025.1.1. 시행본 제58조제5항에는 이 단서가 없고(제58조제3항부터 제8항까지의 개정규정은 2025.1.1. 시행 — 법률 제19928호 부칙 제1조 단서), "
+                  "부칙 제3조의2는 '제58조제5항의 개정규정은 이 법 시행 전에 … 기한이 도래한 경우로서 이 법 시행 당시 그 기한의 다음 날부터 2년이 지나지 아니한 경우에 대해서도 적용한다'고 정함"
+                  "(부칙 제1조 본문의 시행일은 2024.1.1., 단서의 시행일은 2025.1.1. — '이 법 시행 당시'를 어느 날로 볼지는 이 도구가 정하지 않음). "
+                  "이 도구는 요구가 그 기간 안인지 가리지 않고 요구받은 날부터 60일만 계산 — 제출기한이 2025.1.1. 전이면 조문 MCP에서 확인")
+    옛날 = [d for d in (explanation_notice, request_date) if d is not None] + [date.fromisoformat(r["기한(이월 전)"]) for r in rows]
+    if any(d < date(2023, 1, 1) for d in 옛날):
+        주의.append("근거의 제90조·제91조는 2023.1.1. 시행본부터의 조 번호 — 2022.1.1. 시행본에서는 같은 과태료가 제62조(해외금융계좌)·제63조(해외현지법인 등)에 있었고 "
+                  "이 도구가 쓰는 비율·금액(20%, 5천만원, 10%·1억원 한도)은 같음. 그때 적용되던 조문은 조문 MCP에서 as_of로 확인")
     주의.append("이 도구는 대상 여부를 판정하지 않음 — 대상으로 확인된 신고·제출의 기한과 금액만 계산. 대상·적용 시기는 조문 MCP(korean-tax-mcp)의 offshore_case_guide에서 확인")
     주의.append("외국환거래법상 신고는 foreign_exchange_reporting, 신고하지 않은 해외 소득에 대한 세금의 부과제척기간은 tax_due_date를 넣거나 assessment_limitation(offshore=true)")
     return {"결과": out, "주의": 주의, "근거": "국제조세조정에 관한 법률 제53조·제56조·제58조·제59조·제90조·제91조, 국세기본법 제5조"}
