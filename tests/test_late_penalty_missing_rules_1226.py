@@ -49,3 +49,16 @@ def test_export_detail_uses_rolled_dates():
     out = export_form_inputs(T, a, data)
     inputs = {i["이름"]: i["값"] for i in out["계산식_입력"]}
     assert data["결과"]["일수분"] == 52_800 and inputs["일수1"] == 24 and "일수2" not in inputs
+
+
+def test_exclusion_zeroes_alternative_reading_too_and_old_stamp_tax():
+    old = {"unpaid_tax": 10 * M, "due": "2019-05-31", "until": "2026-08-10", "accrued_on": "2018-12-31"}
+    plain = call_raw("late_payment_penalty", old)
+    assert plain["결과"]["달리_볼_때"]["가산세"] > 0
+    for extra in ({"exclusion": "6호"}, {"overlap": "중간예납·예정신고납부"}):
+        r = call_raw("late_payment_penalty", {**old, **extra})
+        alt = r["결과"]["달리_볼_때"]
+        assert r["결과"]["가산세"] == 0 and alt["가산세"] == 0 and alt["적용 제외 전 금액"] == plain["결과"]["달리_볼_때"]["가산세"]
+        assert "적용 제외·중복 배제 전 금액으로는" in str(r["주의"])
+    st = call_raw("late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2018-03-31", "until": "2018-06-30", "tax_item": "인지세"})
+    assert "결과" not in st and "100분의 300" not in str(st["문제"]) and "as_of" in str(st["문제"])
