@@ -46,6 +46,7 @@ from .engine import calc_stock_val as SV
 from .engine import calc_official_price as OP
 from .engine import calc_building as BL
 from .engine import calc_property_tax as PT
+from .engine.offshore_scope import KIND_DESC as _OFFSHORE_KIND_DESC
 from .engine import calc_donation_ind as DI
 from .engine import calc_deadline as DL
 from .engine import tax_accrual as _ACC
@@ -2063,17 +2064,22 @@ def underreporting_penalty(additional_tax: WON, fraud: Annotated[bool, Field(des
                            foreknown: Annotated[bool, Field(description="경정할 것을 미리 알았는지 여부(기본 False)")] = False,
                            prior_amended_on: Annotated[str | None, Field(description="같은 세목·과세기간을 전에 수정신고(또는 기한 후 신고)한 날 YYYY-MM-DD — 이번이 다시 하는 수정신고일 때. 2020.1.1. 전이면 이번 감면도 종전 비율(법률 제16841호 부칙 제22조 후단)")] = None,
                            fraud_tax: Annotated[int | None, Field(description="부정행위로 인한 과소신고납부세액(원) — 일부만 부정행위일 때. 나머지는 10%. 생략하면 전부 부정행위", ge=0)] = None,
-                           offshore: Annotated[bool, Field(description="역외거래(2019년까지는 국제거래)에서 발생한 부정행위면 true — 60%")] = False,
+                           offshore: Annotated[bool, Field(description="역외거래(국제거래 또는 거주자끼리의 국외 자산·용역 관련 거래)에서 발생한 부정행위면 true — 60%. 단 2019.12.31.까지 거래분은 국제거래에서 발생한 부정행위만 60%(법률 제16841호 부칙 제7조) — traded_on·offshore_kind로 가름")] = False,
                            fraud_revenue: Annotated[int | None, Field(description="소득세·법인세를 신고한 복식부기의무자·법인: 부정행위로 과소신고된 과세표준 관련 수입금액(원) — 1만분의 14와 비교해 큰 금액", ge=0)] = None,
-                           zero_rated_base: Annotated[int | None, Field(description="부가가치세: 과소신고하거나 신고하지 않은 영세율과세표준(원) — 1천분의 5를 더함", ge=0)] = None) -> dict:
+                           zero_rated_base: Annotated[int | None, Field(description="부가가치세: 과소신고하거나 신고하지 않은 영세율과세표준(원) — 1천분의 5를 더함", ge=0)] = None,
+                           traded_on: Annotated[str | None, Field(description="offshore일 때: 부정행위가 생긴 거래의 거래일 YYYY-MM-DD(선택) — 2020.1.1. 이후 거래분부터 역외거래 전체가 60%. 2019년 이전 거래와 그 뒤 거래가 섞이면 나눠 계산")] = None,
+                           offshore_kind: Annotated[Literal["국제거래", "국외자산·용역"] | None, Field(description=_OFFSHORE_KIND_DESC)] = None) -> dict:
     """Underreporting penalty tax (10% general, 40% fraud, 60% offshore fraud) with amended return reduction (과소신고가산세).
     과소신고가산세(일반 과소신고 10%, 부정행위 40%, 역외거래 부정행위 60%)와 국세기본법 제48조제2항 수정신고 감면. 언제: 신고한 세액보다 실제 세액이 더 클 때 가산세 금액을 구하고, 수정신고를 했으면 감면을 적용한다.
 입력: 과소신고한 세액(원) → additional_tax, 부정행위 여부 → fraud(기본 False), 감면 종류 → reduction, 법정신고기한 → due, 수정신고일 → amended_on, 미리 알았는지 → foreknown(기본 False), 전에 한 수정신고일 → prior_amended_on.
   일부만 부정행위면 그 세액 → fraud_tax, 역외거래 → offshore, 복식부기의무자·법인의 관련 수입금액 → fraud_revenue, 영세율과세표준 → zero_rated_base. 부정행위인지는 판정하지 않는다.
+역외거래 60%의 시점: 2020.1.1. 이후 거래분은 역외거래 전체, 2019.12.31.까지 거래분은 국제거래(거래 상대가 비거주자·외국법인)에서 발생한 부정행위만 60%이고 거주자끼리의 국외 자산·용역 거래는 40%(구 제47조의3제1항제1호가목, 법률 제16841호 부칙 제7조).
+  거래일 → traded_on, 거래 종류 → offshore_kind. 넣은 값과 법정신고기한(due)으로 갈리지 않으면 두 금액을 '경우별'로 함께 보이고 무엇을 확인할지 적는다(법정신고기한이 2022.1.1. 이후면 2020.1.1. 이후 거래로 봄).
 감면율: 수정신고일이 2020.1.1. 이후면 90·75·50·30·20·10%(1개월·3개월·6개월·1년·1년 6개월·2년 이내), 그 전이면 50·20·10%(6개월·1년·2년 이내).
   2020.1.1. 전에 수정신고한 분을 2020.1.1. 이후 다시 수정신고하면 종전 비율(법률 제16841호 부칙 제22조 후단) — prior_amended_on.
 결과: 가산세·감면전_가산세·감면율·감면액, 근거(국세기본법 제47조의3, 감면은 제48조제2항). Under-reporting penalty with amended-return reduction under Article 48(2)."""
-    return _underreporting_penalty_impl(additional_tax, fraud, reduction, due, amended_on, foreknown, prior_amended_on, fraud_tax, offshore, fraud_revenue, zero_rated_base)
+    return _underreporting_penalty_impl(additional_tax, fraud, reduction, due, amended_on, foreknown, prior_amended_on, fraud_tax, offshore, fraud_revenue, zero_rated_base,
+                                        traded_on, offshore_kind)
 
 
 @mcp.tool(annotations=CALC)
@@ -2329,14 +2335,15 @@ def assessment_limitation(due_date: Annotated[str, Field(description="법정신�
                           accrued_on: Annotated[str | None, Field(description="납세의무 성립일(YYYY-MM-DD, 선택) — 역외거래 7년·10년은 2019.1.1. 이후 성립분부터. 법정신고기한이 2019년이고 offshore면 필요(예: 2018년 귀속 소득세는 성립일 2018-12-31)")] = None,
                           start: Annotated[Literal["신고기한", "성립일", "추징사유발생일"], Field(description="due_date가 무슨 날인지. 신고기한(기본): 확정신고기한·원천징수분 법정납부기한 — 그 다음 날부터 / 성립일: 종합부동산세(고지분·신고분 모두)는 과세기준일(6.1.)을 넣어 그 날부터, 인지세는 tax='인지세'·accrual_base와 함께 작성일을 넣어 그 다음 날부터 / 추징사유발생일: 공제·감면·비과세·낮은 세율 적용분을 의무불이행으로 추징하는 사유가 생긴 날 — 그 다음 날부터(국세기본법 시행령 제12조의3, 기간 셈은 민법 제157조)")] = "신고기한",
                           tax: Annotated[str | None, Field(description="세목(선택) — accrual_base와 함께 넣으면 납세의무 성립일을 계산해 accrued_on 대신 씀. 값은 tax_accrual_date의 tax와 같음(소득세·법인세·부가가치세·상속세·증여세·종합부동산세·인지세·원천징수 등)")] = None,
-                          accrual_base: Annotated[str | None, Field(description="그 세목의 기준일(YYYY-MM-DD, 선택): 소득세·법인세·부가가치세는 과세기간이 끝나는 날, 상속세는 상속개시일, 증여세는 증여일, 원천징수는 지급일, 종합부동산세는 그 해 6월 1일")] = None) -> dict:
+                          accrual_base: Annotated[str | None, Field(description="그 세목의 기준일(YYYY-MM-DD, 선택): 소득세·법인세·부가가치세는 과세기간이 끝나는 날, 상속세는 상속개시일, 증여세는 증여일, 원천징수는 지급일, 종합부동산세는 그 해 6월 1일")] = None,
+                          offshore_kind: Annotated[Literal["국제거래", "국외자산·용역"] | None, Field(description=_OFFSHORE_KIND_DESC)] = None) -> dict:
     """Statute of limitations: national tax assessment limitation period and expiry date (부과제척기간).
     국세 부과제척기간과 만료일(2020년 이후 부과분 기준 현행 조문). 언제: 어느 과세기간의 세금이든 부과·제척기간이 언제까지인지 역산한다.
 입력: 확정신고기한(원천징수분은 법정납부기한, YYYY-MM-DD) → due_date — 예정신고·중간예납기한은 넣지 않는다(기산일이 아님, 넣은 날이 그 모양이면 알림). 종합부동산세(신고분 포함)·인지세는 성립일, 감면 추징은 사유 발생일을 넣고 start로 구분, 부과 성격(일반·무신고·부정행위) → case, 역외거래 여부 → offshore, 상속세·증여세 여부 → inheritance_gift, 원천징수분 → withholding.
 기한 특례: 법정신고기한(납부기한)이 토·일·공휴일·대체공휴일·노동절이면 다음 날이 기한(국세기본법 제5조제1항)이라 그다음 날부터 기산하고, 만료일이 토요일·공휴일이면 다음 날 만료(국세기본법 제4조·민법 제161조, 기본통칙 4-0…2). 공휴일표 2016~2027.
-결과: 제척기간(년)·법정신고기한(적용)(원천징수분은 법정납부기한(적용))·기산일·만료일(이월 전 역법상 만료일 함께), 근거(국세기본법 제26조의2제1항·제2항·제4항, 시행령 제12조의3, 기한이 미뤄졌으면 제5조제1항, 만료일이 미뤄졌으면 제4조). 일반 5년(역외 7년), 무신고 7년(역외 10년), 부정행위 10년(역외 15년), 상속·증여 10년(부정 등 15년). 역외 7년·10년은 2019.1.1. 이후 납세의무 성립분부터이고 그 전 성립분은 5년·7년(역외 부정행위 15년은 법률 제12848호 부칙 제4조로 2015.1.1. 이후 부과할 수 있는 날이 개시하는 분부터 — 이 도구 범위인 법정신고기한 2016.1.1. 이후분은 모두 15년). 법정신고기한 2016.1.1. 이후만 지원.
+결과: 제척기간(년)·법정신고기한(적용)(원천징수분은 법정납부기한(적용))·기산일·만료일(이월 전 역법상 만료일 함께), 근거(국세기본법 제26조의2제1항·제2항·제4항, 시행령 제12조의3, 기한이 미뤄졌으면 제5조제1항, 만료일이 미뤄졌으면 제4조). 일반 5년(역외 7년), 무신고 7년(역외 10년), 부정행위 10년(역외 15년), 상속·증여 10년(부정 등 15년). 역외 7년·10년은 2019.1.1. 이후 납세의무 성립분부터이고 그 전 성립분은 5년·7년. 역외 부정행위 15년도 2018.12.31.까지 성립분은 국제거래(거래 상대가 비거주자·외국법인)에서 발생한 부정행위만이고 거주자끼리의 국외 자산·용역 거래는 10년(구 제26조의2제1항제1호, 법률 제16097호 부칙 제10조) — offshore_kind로 가르고, 비우면 두 결과를 '경우별'로 함께 보임(국제거래 15년은 법률 제12848호 부칙 제4조로 2015.1.1. 이후 부과할 수 있는 날이 개시하는 분부터라 이 도구 범위인 법정신고기한 2016.1.1. 이후분은 모두 15년). 법정신고기한 2016.1.1. 이후만 지원.
 경정청구가 있으면 제척기간이 지나도 청구일부터 2개월 안에 경정할 수 있음(제26조의2제6항제3호) — 경정청구 기한은 refund_claim_deadline."""
-    return _assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start, tax, accrual_base)
+    return _assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withholding, accrued_on, start, tax, accrual_base, offshore_kind)
 
 
 
@@ -6391,7 +6398,7 @@ _DEEMED_RENT_2027 = [
 @_guard
 @_open_2027(records=_DEEMED_RENT_2027, limit=_TP_LIMIT_2027)
 def corporate_deemed_rent_income(
-    year: Annotated[int, Field(description="사업연도(개시일이 속하는 연도, 2016~2027) — 정기예금이자율은 그 해 1월 1일 이후 개시하는 사업연도분부터 바뀜(법인세법 시행규칙 제6조의 2020·2021·2023·2024·2025년 개정 부칙). 2027은 정기예금이자율을 rate에 넣을 때만 계산(2027년 개시 사업연도에 적용될 이율 미확정)", ge=2016, le=2027)],
+    year: Annotated[int, Field(description="사업연도(개시일이 속하는 연도, 2016~2027) — 정기예금이자율은 그 해 1월 1일 이후 개시하는 사업연도분부터 바뀜(법인세법 시행규칙 제6조의 2020·2021·2023·2024·2025년 개정 부칙 — 2016~2019·2022년 이율은 각 연말 시행본 값이고 그 해 개정의 부칙 적용례는 확인하지 않음). 2027은 정기예금이자율을 rate에 넣을 때만 계산(2027년 개시 사업연도에 적용될 이율 미확정)", ge=2016, le=2027)],
     rentals: Annotated[list, Field(description="[{구분:'주택'|'비주택', 보증금(원), 건설비(건물 취득·건설 누계, 원), 임대면적비율?(기본1=건물 전체, 소수), 일수?(기본 그 해 일수)}]")],
     financial_income: Annotated[int, Field(description="비주택 임대사업 금융수익 합계(수입이자·할인료·배당금 등, 원)", ge=0)] = 0,
     rate: Annotated[str | float | None, Field(description="정기예금이자율(소수 또는 '%' 표기 예 '5%', 1 초과면 ÷100, 생략 시 연도표)")]=None,
@@ -6406,7 +6413,7 @@ def corporate_deemed_rent_income(
 
 
 _ESTIMATED_2027 = [
-    "소득세법 제19조(사업소득)·제80조(결정과 경정)·제160조(장부의 비치·기록) — 2026-12-26 기준(2026.7.1. 시행본)과 2027-01-01 기준(2027.1.1. 시행본, 법률 제22151호 반영)의 본문이 같음(조회일 2026-12-26)",
+    "소득세법 제19조(사업소득)·제80조(결정과 경정)·제160조(장부의 비치·기록) — 2026-12-26 기준(2026.7.1. 시행본)과 2027-01-01 기준(2027.1.1. 시행본)의 본문이 같음(조회일 2026-12-26)",
     "소득세법 시행령 제143조(추계 산식·단순경비율 대상 수입금액 기준)·제208조제5항(간편장부대상자 수입금액 기준) — 2026-12-26 기준(2026.12.3. 시행본)과 "
     "2027-01-01·2027-12-31 기준(2027.1.1. 시행본)의 본문이 같음. 두 조를 고친 부칙 가운데 가장 최근 것은 2025.12.30. 대통령령 제35947호(부처 이름 변경)이고 "
     "2027.1.1. 시행본에 두 조를 고친 개정령 부칙이 없음(조회일 2026-12-26)",

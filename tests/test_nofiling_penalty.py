@@ -88,9 +88,11 @@ def test_rates_same_for_older_due_dates(due):
 
 
 def test_older_wording_notes():
-    offshore = run(unfiled_tax=10_000_000, due="2019-05-31", kind="역외_부정행위")
+    offshore = run(unfiled_tax=10_000_000, due="2019-05-31", kind="역외_부정행위", offshore_kind="국제거래")
     assert offshore["결과"]["가산세"] == 6_000_000
-    assert any("국제거래" in note for note in offshore["주의"])
+    assert "국제거래" in offshore["판단"][0]["결론"]
+    both = run(unfiled_tax=10_000_000, due="2019-05-31", kind="역외_부정행위")     # 2019.12.31.까지 거래분 — 국제거래인지 갈라야 함
+    assert [v["가산세"] for v in both["결과"]["경우별"].values()] == [6_000_000, 4_000_000]
     has_note = lambda **kw: any("전자적 용역" in note for note in run(unfiled_tax=1_000_000, **kw)["주의"])
     assert has_note(due="2020-07-27", zero_rated_base=0)
     assert has_note(due="2020-07-27")                       # 영세율과세표준을 넣지 않은 부가가치세 무신고
