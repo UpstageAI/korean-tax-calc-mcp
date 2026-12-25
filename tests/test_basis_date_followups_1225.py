@@ -106,6 +106,8 @@ def test_no_preliminary_notice_after_switch_to_general():
     assert "error" in vp(on="2026-07-05", change="간이포기", waiver_filed_on="2026-08-10", closed_on="2026-07-20")
     # 폐업하면 다음 해가 없으므로 '다음 해 예정부과 전액' 주의를 붙이지 않는다
     assert "전액" not in dumps(vp(on="2026-08-10", change="일반→간이", closed_on="2026-10-20").get("주의", []))
+    # 폐업일이 그 과세기간 뒤(다음 해 7월 이후)면 다음 해 예정부과가 있으므로 주의를 남긴다
+    assert "전액" in dumps(vp(on="2025-08-10", change="일반→간이", closed_on="2026-12-31").get("주의", []))
 
 
 def test_simplified_closure_bin_and_late_invoice_basis_names_the_act():

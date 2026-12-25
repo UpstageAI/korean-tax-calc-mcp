@@ -149,7 +149,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
                          "예정부과기간에 세금계산서를 발급한 간이과세자는 그 기한까지 신고해야 함", "근거": "부가가치세법 제66조제1항·제3항"})
     if change:
         주의.append("유형이 바뀌는 시기와 간이과세 적용 여부(부가가치세법 제61조·제62조), 간이과세 포기 신고(제70조)의 요건은 조문 MCP(korean-tax-mcp)에서 확인 — 이 도구는 넣은 대로 과세기간만 나눔")
-        if change == "일반→간이" and business == "간이" and closed_on is None:
+        if change == "일반→간이" and business == "간이" and not closing:
             주의.append("이 과세기간(7.1.~12.31.) 다음 해의 예정부과는 직전 과세기간 납부세액의 50%가 아니라 전액(부가가치세법 제66조제1항 괄호)")
     else:
         주의.append("일반과세자와 간이과세자 사이의 유형 전환, 간이과세 포기가 있는 해는 과세기간이 달라짐(부가가치세법 제5조제4항·제5항) — change(포기는 waiver_filed_on도)를 넣으면 그 과세기간으로 계산")
