@@ -14,6 +14,7 @@ from fractions import Fraction
 from datetime import date
 
 from .exact import trunc_won as _trunc_won, exact as _exact
+from . import calc_deadline as _DL
 
 
 def _ok(result, basis, *, 주의=None, 판단=None):
@@ -364,7 +365,10 @@ def overseas_account_reporting(
     if 면제체크:
         신고의무 = False
 
-    신고기한 = f"{year+1}-06-30"
+    # 신고기한(다음 연도 6.30.)이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항 — 국제조세조정에 관한 법률은 같은 법 제2조제2호의 세법)
+    신고기한_원 = date(year + 1, 6, 30)
+    신고기한_적용, 신고기한_알림 = _DL.effective_due(신고기한_원, "신고기한")
+    신고기한 = 신고기한_적용.isoformat()
 
     # 과태료 부과기준은 부과일로 나눈다: 2025.2.28. 이후 부과분은 개정 기준(보유연도와 무관). assessed_on이 없으면 지금 부과하는 것으로 본다.
     구기준 = False
@@ -415,7 +419,7 @@ def overseas_account_reporting(
             경계 = [date(y1, 12, 30), date(y1 + 1, 6, 30), date(y1 + 2, 6, 30), date(y1 + 4, 6, 30)]
             표 = (70, 50, 20, 10) if corr_date < date(2020, 2, 11) else (90, 70, 50, 30)
             감경비율 = 0
-            if corr_date <= date(y1, 6, 30):
+            if corr_date <= 신고기한_적용:
                 연도_주의.append("corrected_on이 신고기한 이전 — 수정신고 감경 대상 아님(기한 내 정정)")
             else:
                 for 끝, 율 in zip(경계, 표):
@@ -444,7 +448,8 @@ def overseas_account_reporting(
     ]
 
     주의목록 = [
-        f"신고기한 {신고기한}은 공휴일 조정 없음(국조법 제53조①)",
+        (신고기한_알림 + " — 수정신고 감경 구간(6개월·1년·2년·4년)은 6.30.부터 달력으로 센 날짜 그대로이니 구간 끝에 걸리면 관할 세무서 확인") if 신고기한_알림
+        else f"신고기한 {신고기한} — 토·일·공휴일이 아니라 그대로(국조법 제53조①, 국세기본법 제5조제1항)",
         "기한 후 신고 감경은 영 제147조④2호 표 확인(미신고자 대상)",
     ]
     주의목록.append(
@@ -466,6 +471,7 @@ def overseas_account_reporting(
         "최고잔액": 최고잔액,
         "최고잔액_월": 최고잔액_월,
         "신고기한": 신고기한,
+        "신고기한(이월 전)": 신고기한_원.isoformat(),
         "기준금액": 기준금액,
         "위반금액": 위반금액,
         "과태료": 과태료,

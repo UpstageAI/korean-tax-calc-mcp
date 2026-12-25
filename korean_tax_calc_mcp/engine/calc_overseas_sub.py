@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from datetime import date
 from .periods import month_end_months_later as _month_end_plus
+from . import calc_deadline as _DL
 
 _억 = 100_000_000
 
@@ -146,7 +147,7 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
 
     결과 = {
         "명세서_제출대상": True, "재무상황표_제출대상": 재무, "재무상황표_사유": 사유,
-        "손실거래명세서_제출대상": 손실, "제출기한": 기한.isoformat(),
+        "손실거래명세서_제출대상": 손실, "제출기한": _DL.effective_due(기한, "제출기한")[0].isoformat(), "제출기한(이월 전)": 기한.isoformat(),
         "직접지분율": direct, "간접지분율": indirect, "지분율_합계": total, "투자금액": invest,
         "항등식_확인": 항등식, "항등식_불일치": 불일치, "항등식_오른쪽": 우변,
     }
@@ -163,7 +164,7 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
     if 손실 is not None:
         판단.append(("손실거래명세서 제출 대상" if 손실 else "손실거래명세서 제출 대상 아님")
                     + f" — {filer} 기준 단일 {단일 // _억}억원·5년 누적 {누적 // _억}억원 이상, 제2호나목 해당자만(영 제98조제1항제3호)")
-    판단.append(f"제출기한 {기한.isoformat()} — 사업연도(과세기간) 종료일 {end.isoformat()}이 속하는 달의 말일부터 6개월(법 제58조제1항)")
+    판단.append(f"제출기한 {기한.isoformat()} — 사업연도(과세기간) 종료일 {end.isoformat()}이 속하는 달의 말일부터 6개월(법 제58조제1항)" + _기한특례(기한))
     if 불일치:
         판단.append(f"재무상황표 금액 확인 필요 {불일치}건 — 항등식_확인의 '확인 필요' 줄(서식에 산식으로 적힌 것은 아니고 회계 항등식·하위 과목 합계)")
     주의 = [
@@ -179,6 +180,12 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
         주의.insert(0, f"{year}년 개시분이지만 종전 제출기한({종전기한.isoformat()})이 2021.1.1. 전에 지나지 않아 제58조제1항의 기한(6개월)과 새 서식을 적용(법률 제17651호 부칙 제28조) — "
                       "엑셀 서식 틀은 제출기한 날 시행 중인 판(별지 제47호서식 2021.3.16. 전부개정본, 별지 제48호서식은 2022.3.18. 전이면 2021판·이후면 2022판)")
     return {"결과": 결과, "근거": _근거, "판단": 판단, "주의": 주의, "fin": fin, "end": end, "종전": False, "서식판": 서식판}
+
+
+def _기한특례(기한: date) -> str:
+    """제출기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항) — 판단 줄에 붙일 말."""
+    적용, 알림 = _DL.effective_due(기한, "제출기한")
+    return f". {알림}" if 알림 else ""
 
 
 def _종전(결과, filer, 재무, 사유, 손실, 단일, 누적, 기한, end, direct, total, invest, related_party, 불일치, fin) -> dict:
@@ -199,7 +206,7 @@ def _종전(결과, filer, 재무, 사유, 손실, 단일, 누적, 기한, end, 
     if 손실 is not None:
         판단.append((f"손실거래명세서({서식[2]}) 제출 대상" if 손실 else "손실거래명세서 제출 대상 아님")
                     + f" — {filer} 기준 거래 건별 손실금액이 단일 {단일 // _억}억원·5년 누적 {누적 // _억}억원 이상, 제2호나목 해당자만({영}제3호)")
-    판단.append(f"제출기한 {기한.isoformat()} — {기한말}. 공휴일·신고기한 연장은 반영하지 않음")
+    판단.append(f"제출기한 {기한.isoformat()} — {기한말}" + _기한특례(기한) + ". 신고기한 연장은 반영하지 않음")
     if 불일치:
         판단.append(f"재무상황표 금액 확인 필요 {불일치}건 — 항등식_확인의 '확인 필요' 줄(서식에 산식으로 적힌 것은 아니고 회계 항등식·하위 과목 합계)")
     주의 = [

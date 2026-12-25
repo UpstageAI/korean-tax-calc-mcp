@@ -770,6 +770,35 @@ def _ok(r, basis, **extra):
     return {"결과": r, "근거": basis, **extra}
 
 
+def _year_or_today(year, name: str, what: str, hi: int = 2027, hint: date | None = None, hint_name: str = ""):
+    """연도를 안 넣은 호출 — 박힌 옛 연도로 조용히 계산하지 않는다.
+    hint(지급일·근로 제공일 등)가 있으면 그 해, 없으면 오늘이 속하는 해로 보고 그 사실을 알리는 문장을 함께 돌려준다. (연도, 알림 또는 None)"""
+    if year is not None:
+        return year, None
+    if hint is not None:
+        return hint.year, f"{name}을(를) 넣지 않아 {hint_name} {hint.isoformat()}이 속하는 {hint.year}년 규정으로 계산함"
+    y = date.today().year
+    _chk.need(y <= hi, f"{name}이(가) 필요 — 오늘이 속하는 {y}년은 이 도구가 다루는 범위(~{hi}) 밖이라 {what}를 직접 넣어야 함")
+    return y, (f"{name}을(를) 넣지 않아 오늘이 속하는 {y}년 규정으로 계산함 — {what}가 다르면 {name}에 넣어 다시 계산"
+               "(연도에 따라 세율·공제·근거 조문이 달라짐)")
+
+
+def _year_note(out: dict, year: int, note: str | None, key: str = "적용 연도") -> dict:
+    """계산에 쓴 연도를 결과에 드러내고, 연도를 미루어 본 경우 주의에 알린다."""
+    if not isinstance(out, dict) or "error" in out:
+        return out
+    out[key] = year
+    if note:
+        old = out.get("주의")
+        if old is None:
+            out["주의"] = note
+        elif isinstance(old, list):
+            old.insert(0, note)
+        else:
+            out["주의"] = f"{note} / {old}"
+    return out
+
+
 # 국제거래 정상가격 조정의 소득처분(0.41.0): 반환 여부 확인 전까지 임시유보(국조령 제24조①). 별지 제15호서식 작성방법의 처분 이름을 그대로 쓴다.
 _TP_DISP = "임시유보"
 _TP_DISP_BASIS = TPE.DISP[TPE.ERA_NEW]["근거"]
@@ -2395,16 +2424,28 @@ def income_tax(base: Annotated[int, Field(description="종합소득 과세표준
 @mcp.tool(annotations=CALC)
 @_guard
 def withholding_tax(kind: Annotated[str, Field(description="소득 종류: 이자·배당·비영업대금·사업·기타·봉사료·일용·비실명·외국인직업운동가·온투업이자. 사업소득 가운데 의료보건·보험모집·방문판매·음료배달은 2027년 지급분부터 세율이 달라(3%) 따로 넣는다")],
-                    amount: WON, year: Annotated[int, Field(description="지급연도(2016~2027)")] = 2025,
+                    amount: WON, year: Annotated[int | None, Field(description="지급연도(2016~2027). 생략하면 paid_date의 해, 그것도 없으면 오늘이 속하는 해로 보고 결과의 '적용 연도'·'주의'에 알림 — 지난 해나 다음 해 지급분은 꼭 넣는다(사업소득은 2027.1.1. 지급분부터 2%)")] = None,
                     contract_over_3_years: Annotated[bool, Field(description="외국인직업운동가의 프로스포츠구단 계약기간이 3년을 넘는지 — 2019~2024년 지급분은 3년 이하 계약만 20%, 넘으면 3%. 2025년부터는 계약기간과 무관하게 20%")] = False,
                     paid_date: Annotated[str | None, Field(description="지급일(YYYY-MM-DD, 선택) — 소액부징수(제86조) 사업소득 예외는 2024.7.1. 이후 지급분부터라 2024년 사업소득이면 필요")] = None,
                     continuous_personal_service: Annotated[bool, Field(description="사업소득이 「부가가치세법」 제26조제1항제15호 인적용역을 계속적·반복적으로 공급하고 받은 대가인지 — 2024.7.1. 이후 지급분은 1천원 미만이어도 징수(제86조제1호, 시행령 제149조의3). 기본 False")] = False) -> dict:
     """Domestic withholding tax amount on interest, dividends, business and other income (원천징수세액).
     국내 원천징수세액(소득세분). 언제: 이자·배당·사업·기타소득 등을 지급할 때 원천징수할 소득세액을 구한다.
-입력: 소득 종류(이자·배당·비영업대금·사업·기타·봉사료·일용·비실명·외국인직업운동가·온투업이자, 2027년부터 의료보건·보험모집·방문판매·음료배달) → kind, 지급액(원) → amount, 지급연도(2016~2027) → year, 외국인직업운동가 계약기간 3년 초과 여부 → contract_over_3_years, 지급일(선택) → paid_date, 부가가치세법 제26조제1항제15호 인적용역 계속·반복 공급 대가 여부 → continuous_personal_service.
+입력: 소득 종류(이자·배당·비영업대금·사업·기타·봉사료·일용·비실명·외국인직업운동가·온투업이자, 2027년부터 의료보건·보험모집·방문판매·음료배달) → kind, 지급액(원) → amount, 지급연도(2016~2027) → year(생략하면 지급일의 해, 없으면 오늘이 속하는 해 — 결과 '적용 연도'에 표시), 외국인직업운동가 계약기간 3년 초과 여부 → contract_over_3_years, 지급일(선택) → paid_date, 부가가치세법 제26조제1항제15호 인적용역 계속·반복 공급 대가 여부 → continuous_personal_service.
 소액부징수(제86조제1호): 원천징수세액 1천원 미만이면 징수하지 않음 — 이자소득은 제외(2016~2027 같음), 2024.7.1. 이후 지급하는 부가가치세법 제26조제1항제15호 인적용역 계속·반복 공급 사업소득도 제외(법률 제19933호 부칙).
 연도: 비실명 38%(~2017)·40%(2018)·42%(2019~2022)·45%(2023~), 외국인직업운동가 3%(~2018)·20%(2019~2024는 계약기간 3년 이하만, 2025~ 제한 없음), 온투업이자 25%(~2019)·14%(2020~), 사업 3%(~2026)·2%(2027.1.1. 이후 지급분, 의료보건·보험모집·방문판매·음료배달은 3% — 법률 제22151호 부칙 제16조).
 결과: 원천징수세액·적용 세율, 근거(소득세법 제129조). 지방소득세 10% 별도. 비거주자·외국법인은 nonresident_withholding 사용. 국내 withholding tax (소득세분) on interest, dividends, business income, etc."""
+    out = _withholding_tax_body(kind, amount, year, contract_over_3_years, paid_date, continuous_personal_service)
+    return out
+
+
+def _withholding_tax_body(kind, amount, year, contract_over_3_years, paid_date, continuous_personal_service):
+    _pd = _chk.to_date("paid_date", paid_date) if paid_date else None
+    year, _yn = _year_or_today(year, "year", "지급연도", hint=_pd, hint_name="지급일")
+    out = _withholding_tax_calc(kind, amount, year, contract_over_3_years, paid_date, continuous_personal_service)
+    return _year_note(out, year, _yn)
+
+
+def _withholding_tax_calc(kind, amount, year, contract_over_3_years, paid_date, continuous_personal_service):
     if paid_date:   # year는 지급연도 — 지급일과 다른 해면 같은 사실을 두 값으로 다르게 준 것(0.59.1)
         _pd = _chk.to_date("paid_date", paid_date)
         _chk.need(_pd.year == year, f"paid_date={paid_date} — 지급일의 연도가 지급연도 year={year}와 다름. year에는 지급일이 속하는 연도를 넣으세요")
@@ -2631,15 +2672,16 @@ def nonresident_inheritance_gift(
 @_guard
 def retirement_income_tax(income: Annotated[int, Field(description="퇴직소득금액(퇴직급여, 비과세 제외, 원)")],
                           years_of_service: Annotated[int, Field(description="근속연수(1~60년)")],
-                          retire_year: Annotated[int, Field(description="퇴직한 해(2016~2027). 2016~2019년 퇴직은 종전 규정 세액과 개정규정 세액을 퇴직연도별 비율로 더함(법률 제12852호 부칙 제25조). 근속연수공제표(2023 개정)·기본세율표가 이 해 기준", ge=2016, le=2027)] = 2025,
+                          retire_year: Annotated[int, Field(description="퇴직한 해(2016~2027). 2016~2019년 퇴직은 종전 규정 세액과 개정규정 세액을 퇴직연도별 비율로 더함(법률 제12852호 부칙 제25조). 근속연수공제표(2023 개정)·기본세율표가 이 해 기준. 생략하면 오늘이 속하는 해로 보고 결과의 '적용 연도'·'주의'에 알림 — 2022년 이전 퇴직은 근속연수공제표가 달라 꼭 넣는다", ge=2016, le=2027)] = None,
                           years_before_2013: Annotated[int, Field(description="2012.12.31. 이전 근속연수(년, 1년 미만은 1년으로 올림) — 2016~2019년 퇴직의 종전 규정 세액에서만 씀(법률 제11611호 부칙 제22조제2항). 2013.1.1. 이후 입사면 0", ge=0, le=60)] = 0) -> dict:
     """Retirement income tax on severance pay with service-year deduction (퇴직소득세).
     퇴직소득세(근속연수공제·환산급여 방식). 언제: 퇴직금(퇴직급여)을 지급할 때 퇴직소득세를 계산한다.
-입력: 퇴직소득금액(퇴직급여, 비과세 제외, 원) → income, 근속연수(1~60년) → years_of_service, 퇴직한 해 → retire_year(기본 2025), 2012.12.31. 이전 근속연수 → years_before_2013(2016~2019년 퇴직만).
+입력: 퇴직소득금액(퇴직급여, 비과세 제외, 원) → income, 근속연수(1~60년) → years_of_service, 퇴직한 해 → retire_year(생략하면 오늘이 속하는 해로 보고 결과에 표시), 2012.12.31. 이전 근속연수 → years_before_2013(2016~2019년 퇴직만).
 계산: 2020~2027년 퇴직은 환산급여 방식(2027년 퇴직은 제22조·제48조·제55조가 그대로라 2026년 표로 계산하고 대조 기록을 붙임). 2016~2019년 퇴직은 종전 규정(40% 정률공제 + 근속연수공제, 5배 환산 — 2012.12.31. 이전 근속분은 연분연승) 세액과 개정규정 세액을 2016년 80:20, 2017년 60:40, 2018년 40:60, 2019년 20:80으로 더함(법률 제12852호 부칙 제25조).
 연도: 근속연수공제는 2023.1.1. 이후 퇴직 개정표(100만·200만·250만·300만), 2022년까지는 구표(30만·50만·80만·120만). 기본세율은 퇴직한 해 표.
 결과: 퇴직소득세(산출세액)와 계산 단계 — 근속연수공제·환산급여·환산급여공제·퇴직소득과세표준·환산산출세액, 산식, 근거(소득세법 제48조·제55조제2항). Retirement income tax (근속연수공제·환산급여 방식)."""
-    return _retirement_income_tax_impl(income, years_of_service, retire_year, years_before_2013)
+    retire_year, _yn = _year_or_today(retire_year, "retire_year", "퇴직한 해")
+    return _year_note(_retirement_income_tax_impl(income, years_of_service, retire_year, years_before_2013), retire_year, _yn, "적용 연도(퇴직한 해)")
 
 
 def _executive_retirement_error(problem):
@@ -3044,7 +3086,7 @@ def thin_capitalization(equity: WON,
                         borrowings: Annotated[int | None, Field(description="국외지배주주등 차입금 합계(원). loans를 넣으면 생략(넣으면 loans 평균잔액 합계와 대조)", ge=0)] = None,
                         total_interest: Annotated[int | None, Field(description="그 차입금의 지급이자 총액(원). loans를 넣으면 생략(넣으면 loans의 interest 합계와 대조)", ge=0)] = None,
                         ratio: Annotated[float | int, Field(description="적용 배수(기본적으로 2, 금융업 등 업종 배수는 별도 확인)")] = 2,
-                        year: YEAR_TO_2027 = 2026,
+                        year: Annotated[int | None, Field(description="사업연도(2016~2027). 생략하면 오늘이 속하는 해로 보고 결과의 '적용 연도'·'주의'에 알림 — 2020년까지는 근거 조문이 구 국조법 제14조", ge=2016, le=2027)] = None,
                         recipient_residence_country: Annotated[str | None, Field(description="수취인 거주지국(ISO 2자 코드 또는 국명). 지정 시 배당 처분에 따른 원천징수 재계산 제공")] = None,
                         interest_treaty_rate: Annotated[float | None, Field(description="이자 조세조약 제한세율(소수, 예: 0.12 = 12%). 생략 시 국내세율 적용")] = None,
                         dividend_treaty_rate: Annotated[float | None, Field(description="배당 조세조약 제한세율(소수, 예: 0.15 = 15%). 생략 시 국내세율 적용")] = None,
@@ -3054,6 +3096,13 @@ def thin_capitalization(equity: WON,
     """Thin capitalization: non-deductible interest on excess debt from foreign controlling shareholders (과소자본).
     언제: 국외지배주주 차입금의 과소자본 손금불산입 이자와 소득처분을 계산할 때.
     입력: 사업연도(2016~2027) 중 자본이 바뀌면 출자금액은 적수의 일평균이다. 직접·보증 차입이 섞이거나 이자율이 다르면 합계 대신 loans에 차입별 이율·기간을 넣는다. 같은 이율·차입일의 적수 안분은 2021년부터다."""
+    year, _yn = _year_or_today(year, "year", "사업연도")
+    return _year_note(_thin_capitalization_calc(equity, borrowings, total_interest, ratio, year, recipient_residence_country,
+                                                interest_treaty_rate, dividend_treaty_rate, recipient_type, loans, days_in_year), year, _yn, "적용 연도(사업연도)")
+
+
+def _thin_capitalization_calc(equity, borrowings, total_interest, ratio, year, recipient_residence_country,
+                              interest_treaty_rate, dividend_treaty_rate, recipient_type, loans, days_in_year):
     법조, 영조 = C.thin_cap_basis(year)
     from .engine.calc_income import _load_issues
     if loans:
@@ -3298,7 +3347,7 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
                             no_invoice_purchase_incl_vat: Annotated[int, Field(description="세금계산서 발급 의무자로부터 미수취한 매입 공급대가(원)")] = 0,
                             prior_year_supply_incl_vat: Annotated[int, Field(description="직전 연도 공급대가(원) — 납부의무 면제 판정 참조")] = 0,
                             prepaid_tax: Annotated[int, Field(description="예정부과 고지·예정신고 납부·수시부과세액(원) — 제67조2항에 따라 차가감 납부세액에서 공제, 음수면 환급세액")] = 0,
-                            year: Annotated[int, Field(description="적용 연도(2016~2027)")] = 2026,
+                            year: Annotated[int | None, Field(description="적용 연도 = 과세기간(2016~2027). 생략하면 폐업일(closed_on)의 해, 없으면 오늘이 속하는 해로 보고 결과의 '적용 연도'·'주의'에 알림")] = None,
                             business_start: Annotated[str | None, Field(description="사업 개시일(YYYY-MM-DD) — 제69조3항 12개월 환산 면제 판정에 사용")] = None,
                             closed_on: Annotated[str | None, Field(description="휴업·폐업·유형전환일(YYYY-MM-DD) — 제69조3항 12개월 환산 면제 판정에 사용")] = None,
                             industries: Annotated[list | None, Field(description="겸영 업종 목록 [{value_added_rate, supply_incl_vat}] — 제63조2항 후문, 공급대가·부가가치율 대신 업종별로 납부세액 계산")] = None,
@@ -3313,7 +3362,14 @@ def vat_simplified_taxpayer(supply_incl_vat: Annotated[int, Field(description="�
     """VAT simplified taxpayer VAT payable step by step, incl. exemption from payment (간이과세자 납부세액).
     언제: 간이과세자의 업종별 공급대가·부가가치율에서 납부세액과 납부의무 면제를 계산할 때.
     입력: 2016~2027년. 공급대가는 부가세 포함, 겸영은 industries와 공급대가 합계 중 하나만 넣는다. 2021년은 7.1. 전후 업종과 매입·카드 발급분을 나누고 개업·휴폐업일을 명시한다."""
-    return _vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purchase_incl_vat, mileage_supply_incl_vat, card_cash_receipt_supply_incl_vat, no_invoice_purchase_incl_vat, prior_year_supply_incl_vat, prepaid_tax, year, business_start, closed_on, industries, food_lodging, invoice_purchase_before_202107, card_cash_receipt_before_202107, no_invoice_purchase_before_202107, e_filing, filed_on, e_invoice_count, e_invoice_credit_used)
+    _co = None
+    if year is None and closed_on:
+        try:
+            _co = date.fromisoformat(str(closed_on)[:10])
+        except ValueError:
+            _co = None
+    year, _yn = _year_or_today(year, "year", "과세기간(연도)", hint=_co, hint_name="휴업·폐업·유형전환일")
+    return _year_note(_vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purchase_incl_vat, mileage_supply_incl_vat, card_cash_receipt_supply_incl_vat, no_invoice_purchase_incl_vat, prior_year_supply_incl_vat, prepaid_tax, year, business_start, closed_on, industries, food_lodging, invoice_purchase_before_202107, card_cash_receipt_before_202107, no_invoice_purchase_before_202107, e_filing, filed_on, e_invoice_count, e_invoice_credit_used), year, _yn, "적용 연도(과세기간)")
 
 
 @mcp.tool(annotations=CALC)
@@ -3543,14 +3599,25 @@ def foreign_expert_income_reduction(
 @_guard
 @_open_2027(records=[_V27.same("소득세법", "제47조제2항·제59조제3항·제86조·제129조제1항제4호·제134조제3항"),
                      "지방세법 제103조의13제1항"" — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 " + _V27.VERIFIED_ON_TEXT + ")"])
-def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일급(원)")], year: Annotated[int, Field(description="지급연도(2016~2027)")] = 2025,
+def daily_worker_withholding(daily_wage: Annotated[int, Field(description="일급(원)")], year: Annotated[int | None, Field(description="지급연도(2016~2027). 생략하면 work_date의 해, 그것도 없으면 오늘이 속하는 해로 보고 결과의 '적용 연도'·'주의'에 알림")] = None,
                              work_date: Annotated[str | None, Field(description="근로 제공일(YYYY-MM-DD, 선택) — 일용 근로소득공제(1일 10만→15만원)는 2019.1.1. 이후 발생(근로 제공) 소득분부터라 지급연도와 다르면 이 날짜로 정함")] = None,
                              work_days: Annotated[int, Field(strict=True, gt=0, description="한 사람에게 동일한 일급·공제 기준으로 한 번에 지급하는 근로일수. 매일 지급하면 호출마다 1일")] = 1) -> dict:
     """Daily worker withholding tax on daily wages (6%, 55% credit) (일용근로자 원천징수).
     일용근로자 원천징수세액((일급 − 근로소득공제) × 6% × (1 − 55%), 1천 원 미만 소액부징수). 언제: 일용근로자에게 일급을 지급할 때 원천징수할 세액을 계산한다.
-입력: 일급(원) → daily_wage, 지급연도(2016~2027) → year, 근로 제공일(선택) → work_date, 한 번에 지급하는 근로일수(기본 1일) → work_days. 모든 날의 일급과 공제 기준이 같을 때 사용한다.
+입력: 일급(원) → daily_wage, 지급연도(2016~2027) → year(생략하면 근로 제공일의 해, 없으면 오늘이 속하는 해 — 결과에 표시), 근로 제공일(선택) → work_date, 한 번에 지급하는 근로일수(기본 1일) → work_days. 모든 날의 일급과 공제 기준이 같을 때 사용한다.
 연도: 일용 근로소득공제 1일 10만원(2018.12.31.까지 근로 제공분), 15만원(2019.1.1. 이후 발생 소득분 — 법률 제16104호 부칙 일반적 적용례). 근로 제공일 기준이라 2018.12.에 일하고 2019년에 받으면 10만원 — work_date로 구분.
 결과: 지급분 원천징수세액, 개인지방소득세 특별징수세액과 10원 미만을 버린 지방세 납부액. 일급 20만원을 7일분 한 번에 지급하면 지방세 납부액은 940원, 하루씩 지급하면 매회 130원이다(2019년 이후 근로 제공분). Withholding on daily workers' wages."""
+    _wd = None
+    if work_date and year is None:
+        try:
+            _wd = date.fromisoformat(str(work_date)[:10])
+        except ValueError:
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"work_date={work_date!r} — 근로 제공일 YYYY-MM-DD"]}
+    year, _yn = _year_or_today(year, "year", "지급연도", hint=_wd, hint_name="근로 제공일")
+    return _year_note(_daily_worker_withholding_calc(daily_wage, year, work_date, work_days), year, _yn, "적용 연도(지급연도)")
+
+
+def _daily_worker_withholding_calc(daily_wage, year, work_date, work_days):
     # 2027 지급분: 제47조②·제59조③·제129조①4호가 2027.1.1. 시행본에서 그대로 — 2026 표로 계산(소득세 연도표는 늘리지 않음). 그 밖의 연도표 밖은 오류
     national_tax = I.daily_worker_tax(daily_wage, 2026 if year == 2027 else year, work_days)
     기준연도, 주의 = year, None
@@ -7120,7 +7187,7 @@ def overseas_account_reporting(
     판단: 실질적 소유자 안내 — 명의와 무관하게 사실상 관리하는 자가 보유자(영 제94조(1항)),
     내국인이 의결권 100% 직·간접 보유한 외국법인 계좌는 비조약국이면 실질적 소유자(영 제94조(2항)),
     공동명의자는 각자 전체 잔액 보유로 봄(제53조(2항2호)).
-    주의: 신고기한은 공휴일 조정 없음(법 제53조(1항)), 기한 후 신고 감경은 영 제147조(4항2호) 표 확인.
+    주의: 신고기한(다음 해 6.30.)이 토·일·공휴일이면 그 다음 날로 미뤄 내고 이월 전 날짜도 함께 냄(국세기본법 제5조제1항), 기한 후 신고 감경은 영 제147조(4항2호) 표 확인.
     """
     # 그 해 계좌 잔액은 그 해가 끝난 뒤 다음 해 6월에 신고한다(법 제53조제1항) — 수정신고일·과태료 부과일이 신고대상 연도 안이면 서로 맞지 않는 입력(0.59.1)
     for _n, _v in (("corrected_on", corrected_on), ("assessed_on", assessed_on)):

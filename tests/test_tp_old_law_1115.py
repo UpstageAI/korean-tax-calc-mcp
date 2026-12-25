@@ -128,7 +128,7 @@ def test_overseas_subsidiary_statement_old_years():
     assert b["결과"]["적용_규정"] == "종전" and b["결과"]["제출기한"] == "2020-12-31"
     # 개인 2019년: 다음 연도 5.31., 손실거래 10억원 기준
     p = O.statement(2019, "개인", None, ownership_direct=0.6, equity_investment=500 * M, related_party=True, loss_single_year=1_000 * M)
-    assert p["결과"]["제출기한"] == "2020-05-31" and p["결과"]["손실거래명세서_제출대상"] is True and "구 소득세법 제165조의2제1항" in p["근거"]
+    assert p["결과"]["제출기한"] == "2020-06-01" and p["결과"]["제출기한(이월 전)"] == "2020-05-31" and p["결과"]["손실거래명세서_제출대상"] is True and "구 소득세법 제165조의2제1항" in p["근거"]
     p20 = O.statement(2020, "개인", None, ownership_direct=0.6, equity_investment=500 * M)
     assert p20["결과"]["적용_규정"] == "현행" and p20["결과"]["제출기한"] == "2021-06-30"
     assert "error" in O.statement(2015, "법인", "2015-12-31", **kw)

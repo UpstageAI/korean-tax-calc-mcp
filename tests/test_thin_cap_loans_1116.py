@@ -174,12 +174,13 @@ def test_legacy_individual_key_unchanged():
 
 # ── 5. loans 없을 때 종전 결과와 같음(결과 전체 대조) ───────────────────────────
 def _strip(r):
-    return {k: v for k, v in r.items() if k not in ("호출_id", "엑셀")}
+    # '적용 연도(사업연도)'는 0.82.0에서 덧붙인 칸(쓴 연도 표시) — 여기서는 그 전부터 있던 칸이 그대로인지만 본다
+    return {k: v for k, v in r.items() if k not in ("호출_id", "엑셀", "적용 연도(사업연도)")}
 
 
 def test_legacy_full_result_2026():
     # 출자 20억, 차입 50억, 이자 3억 → 한도 40억, 초과 10억, 손금불산입 3억 × 10/50 = 60,000,000
-    r = c("thin_capitalization", {"equity": 2_000_000_000, "borrowings": 5_000_000_000, "total_interest": 300_000_000})
+    r = c("thin_capitalization", {"equity": 2_000_000_000, "borrowings": 5_000_000_000, "total_interest": 300_000_000, "year": 2026})
     exp = {"결과": {"출자금액": 2_000_000_000, "총차입금": 5_000_000_000, "적용배수": 2, "한도차입금": 4_000_000_000,
                   "초과차입금": 1_000_000_000, "지급이자": 300_000_000, "손금불산입 이자": 60_000_000, "처분": "배당",
                   "근거": "국제조세조정에 관한 법률 제22조(과소자본 손금불산입), 동법 시행령 제46조~제50조"},
@@ -219,7 +220,7 @@ def test_legacy_full_result_no_excess():
 
 def test_legacy_financial_ratio_6():
     # 금융업 6배: 출자 1억 × 6 = 6억, 차입 9억 → 초과 3억, 이자 4,500만 × 3/9 = 15,000,000
-    r = c("thin_capitalization", {"equity": 100_000_000, "borrowings": 900_000_000, "total_interest": 45_000_000, "ratio": 6})
+    r = c("thin_capitalization", {"equity": 100_000_000, "borrowings": 900_000_000, "total_interest": 45_000_000, "ratio": 6, "year": 2026})
     assert r["결과"]["한도차입금"] == 600_000_000 and r["결과"]["손금불산입 이자"] == 15_000_000
     assert "세무조정" not in r and "주의" not in r and "계산" not in r
 

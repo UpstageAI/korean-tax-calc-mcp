@@ -90,7 +90,8 @@ def test_tax_foreign_and_prelim():
     r = T(transfer_date="2017-05-01", market="비상장", major_shareholder=False, sme=False, gain=10_000_000)
     assert r["결과"]["예정신고기한"] == "2017-08-31"   # 분기(6/30)+2개월
     r = T(transfer_date="2026-11-20", market="비상장", major_shareholder=False, sme=False, gain=10_000_000)
-    assert r["결과"]["예정신고기한"] == "2027-02-28"   # 반기(12/31)+2개월
+    assert r["계산"]["예정신고"]["기한(이월 전)"] == "2027-02-28"   # 반기(12/31)+2개월
+    assert r["결과"]["예정신고기한"] == "2027-03-02"   # 2.28.(일)·3.1.(삼일절) → 3.2.(국세기본법 제5조제1항)
 
 
 def test_tax_missing_facts_and_loss():
