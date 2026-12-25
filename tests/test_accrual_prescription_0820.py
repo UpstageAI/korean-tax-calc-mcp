@@ -148,7 +148,7 @@ def test_limitation_flags_dates_that_look_like_interim_due_dates(due, final):
 
 
 def test_limitation_from_accrual_date_and_clawback_event():
-    # 종합부동산세(고지분): 성립일 2026-06-01 그날부터 5년 → 2031-05-31(토) → 2031-06-02(월)
+    # 종합부동산세(고지분·신고분 모두 — 시행령 제12조의3①1호 괄호): 성립일 2026-06-01 그날부터 5년 → 2031-05-31(토) → 2031-06-02(월)
     r = lim(due_date="2026-06-01", start="성립일")
     assert (r["결과"]["만료일(역법)"][:10], r["결과"]["만료일"]) == ("2031-05-31", "2031-06-02") and r["근거"].endswith("시행령 제12조의3①2호")
     assert r["결과"]["기산일"].endswith("2026-06-01(월)")
