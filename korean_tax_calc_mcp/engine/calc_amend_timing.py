@@ -13,7 +13,7 @@ from .. import kst
 
 from . import calc as K
 from . import calc_cit as C
-from .calc_deadline import add_months, after_months, effective_due, fmt, nonbusiness
+from .calc_deadline import add_months, after_months, effective_due, fmt, nonbusiness, outside_note_for
 from .calc_nofiling_penalty import late_relief_table, nofiling_penalty
 from .calc_vat import late_payment
 
@@ -75,6 +75,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
 
     shifted = []
+    기한_표_밖 = [due, pay_due]
     due, note = effective_due(due)
     if note:
         shifted.append(note)
@@ -132,6 +133,9 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         if last_day >= days[0] and nonbusiness(last_day):
             notes.append(f"감면 구간의 마지막 날 {fmt(last_day)}은(는) {nonbusiness(last_day)} — 표는 달력 날짜 그대로 가름. "
                          "기한 특례(국세기본법 제5조)가 이 기간에 적용되는지는 조문에서 확인")
+    표_밖 = outside_note_for(*기한_표_밖, *(last_day for last_day, _, _ in table if last_day >= days[0]))
+    if 표_밖:
+        notes.append(표_밖)
     daily = late_payment(additional_tax, 1, start=(days[-1] + timedelta(days=1)).isoformat())
     old_rate = pay_due + timedelta(days=1) < RATE_22_FROM
 

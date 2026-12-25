@@ -70,7 +70,10 @@ def local_tax_penalty(
         )
     except ValueError as exc:
         return {"error": str(exc)}
-    return {"결과": result, "근거": "지방세기본법 제53조~제55조·제57조, 시행령 제34조·제36조", "주의": ROUNDING}
+    from ..engine.calc_deadline import outside_note_for
+    표_밖 = outside_note_for(filing_due, payment_due, notice_due)
+    return {"결과": result, "근거": "지방세기본법 제53조~제55조·제57조, 시행령 제34조·제36조",
+            "주의": [ROUNDING, f"{표_밖} — 입력한 기한이 휴일인지 이 도구가 다 확인하지 못함"] if 표_밖 else ROUNDING}
 
 
 TOOLS = (

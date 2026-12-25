@@ -1,7 +1,7 @@
 """기한·기간 계산 — 국세기본법 제4조(기간 계산, 민법 준용)·제5조제1항(기한의 특례)·제45조의2(경정 등의 청구).
 
-공휴일은 data/kr_holidays.json(2016~2027)에서 꺼낸다. 표 밖의 해는 토·일과 날짜가 고정된 공휴일만 보고,
-설·추석·부처님 오신 날·대체공휴일·선거일·임시공휴일은 확인하지 못했다고 결과에 밝힌다.
+공휴일은 data/kr_holidays.json(2016~2027)에서 꺼낸다. 표 밖의 해는 토·일, 날짜가 고정된 공휴일과(표 뒤의 해는) 그 대체공휴일만 보고,
+설·추석·부처님 오신 날과 그 대체공휴일·선거일·임시공휴일은 확인하지 못했다고 결과에 밝힌다.
 """
 import json
 import os
@@ -44,14 +44,39 @@ def labor_day_name(d: date) -> str:
     return "노동절" if d >= date(2025, 11, 11) else "근로자의 날"
 
 
+# 토·일요일과 겹치면 대체공휴일이 생기는 날짜 고정 공휴일(관공서의 공휴일에 관한 규정 제3조제1항제1호 — 국경일, 노동절, 어린이날, 기독탄신일).
+# 1월 1일·현충일은 대체 대상이 아니다.
+_SUBSTITUTED = ((3, 1), (5, 1), (5, 5), (7, 17), (8, 15), (10, 3), (10, 9), (12, 25))
+
+
 def _fixed_holidays(y: int) -> dict:
-    """표 밖의 해 — 「공휴일에 관한 법률」의 날짜 고정 공휴일만(음력·대체·선거·임시 제외)."""
+    """표 밖의 해 — 날짜가 고정된 공휴일만(음력·대체·선거·임시 제외).
+    한글날은 2013년부터(관공서의 공휴일에 관한 규정 제2조제2호, 2012.12.28. 시행 — 2012.10.9.에는 '3·1절, 광복절 및 개천절'만),
+    노동절·제헌절은 2026년부터 공휴일이다. 2007년 이전의 제헌절·식목일은 당시 규정을 확인하지 못해 넣지 않는다."""
     fx = {(1, 1): "1월 1일", (3, 1): "3·1절", (5, 5): "어린이날", (6, 6): "현충일", (8, 15): "광복절",
-          (10, 3): "개천절", (10, 9): "한글날", (12, 25): "기독탄신일"}
+          (10, 3): "개천절", (12, 25): "기독탄신일"}
+    if y >= 2013:
+        fx[(10, 9)] = "한글날"
     if y >= 2026:
         fx[(5, 1)] = "노동절"
         fx[(7, 17)] = "제헌절"
     return fx
+
+
+def _outside_table_holidays(y: int) -> dict:
+    """표 밖의 해의 공휴일 — 날짜 고정 공휴일과, 표 뒤의 해(2028년~)는 그 공휴일이 토·일요일과 겹칠 때의 대체공휴일
+    (그 공휴일 다음의 첫 번째 비공휴일 — 관공서의 공휴일에 관한 규정 제3조제1항·제3항).
+    설·추석·부처님 오신 날과 그 대체공휴일, 선거일, 임시공휴일은 알 수 없어 넣지 않는다 — 그래서 대체공휴일이 하루 더 밀리는 경우도 잡지 못한다."""
+    days = {date(y, m, d): f"{name}(공휴일)" for (m, d), name in _fixed_holidays(y).items()}
+    if y > table_range()[1]:
+        for m, d in _SUBSTITUTED:
+            day = date(y, m, d)
+            if day in days and day.weekday() >= 5:
+                sub = day + timedelta(days=1)
+                while sub.weekday() >= 5 or sub in days:
+                    sub += timedelta(days=1)
+                days[sub] = days[day].replace("(공휴일)", "") + " 대체공휴일(대체공휴일)"
+    return days
 
 
 def nonbusiness(d: date, labor_day: bool = True) -> str | None:
@@ -67,9 +92,9 @@ def nonbusiness(d: date, labor_day: bool = True) -> str | None:
         if h:
             return f"{h[0]}({h[1]})"
     else:
-        n = _fixed_holidays(d.year).get((d.month, d.day))
+        n = _outside_table_holidays(d.year).get(d)
         if n:
-            return f"{n}(공휴일)"
+            return n
     if labor_day and (d.month, d.day) == (5, 1):
         return labor_day_name(d)
     return None
@@ -125,5 +150,11 @@ def skip_reasons(skipped: list) -> str:
 
 def outside_note(years: list[int]) -> str:
     lo, hi = table_range()
-    return (f"{', '.join(map(str, years))}년은 내장 공휴일표({lo}~{hi}) 밖 — 토·일과 날짜가 고정된 공휴일만 반영했고 "
-            "설·추석·부처님 오신 날·대체공휴일·선거일·임시공휴일은 확인하지 못함. 그해 공휴일을 확인해 다시 보세요")
+    return (f"{', '.join(map(str, years))}년은 내장 공휴일표({lo}~{hi}) 밖 — 토·일, 날짜가 고정된 공휴일과 그 대체공휴일({hi + 1}년부터)만 반영했고 "
+            "설·추석·부처님 오신 날과 그 대체공휴일·선거일·임시공휴일은 확인하지 못함. 그해 공휴일을 확인해 다시 보세요")
+
+
+def outside_note_for(*days) -> str | None:
+    """기한으로 쓰는 날(들)과 그 날에서 넘겨 간 날 가운데 공휴일표 밖의 해가 있으면 알림 문장, 없으면 None."""
+    years = sorted({y for d in days if d is not None for y in roll(d)["표_밖_연도"]})
+    return outside_note(years) if years else None
