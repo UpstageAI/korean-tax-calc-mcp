@@ -15,7 +15,8 @@ def call(name, **kw):
     return getattr(S, name).__wrapped__(**kw)
 
 
-THIS = date.today().year
+from korean_tax_calc_mcp import kst
+THIS = kst.today().year
 
 
 def test_withholding_tax_year_omitted_uses_today_and_says_so():
@@ -137,11 +138,7 @@ def test_explicit_year_gives_same_amounts_and_no_guess_note():
 
 
 def test_year_or_today_asks_when_today_is_past_supported_range(monkeypatch):
-    class Later(date):
-        @classmethod
-        def today(cls):
-            return date(2028, 2, 1)
-    monkeypatch.setattr(S, "date", Later)
+    monkeypatch.setattr(kst, "today", lambda: date(2028, 2, 1))
     with pytest.raises(ValueError):
         S._year_or_today(None, "year", "지급연도")
     assert S._year_or_today(2027, "year", "지급연도") == (2027, None)

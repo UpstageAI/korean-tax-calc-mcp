@@ -14,6 +14,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 import zipfile
+from ... import kst
 
 from . import ksic as KS
 from . import statements as ST
@@ -703,7 +704,7 @@ def run(industry_codes=None, years=None, listed="둘 다", revenue_min=None, rev
     dc = client or DartClient(key=key, max_calls=max_calls)
     up_key = upstage_key if upstage_key is not None else os.environ.get("UPSTAGE_API_KEY", "")
     if as_of is not None:
-        as_of = min(date.fromisoformat(as_of), date.today())
+        as_of = min(date.fromisoformat(as_of), kst.today())
     R = _Run(dc, up_key, solar_http, as_of)
     solar_cap = SOL.set_cap(R.stat, max_solar_calls)       # 매출 분류·세분류 판정이 함께 쓰는 실행당 Solar 호출 상한(캐시에서 읽는 것은 세지 않음)
     IX = CorpIndex()

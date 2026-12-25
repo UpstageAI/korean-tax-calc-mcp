@@ -238,7 +238,8 @@ def test_interrupted_pool_keeps_fetched_candidates_and_retries(env):
 def test_same_day_filing_is_visible_on_next_lookup(env):
     from datetime import date
 
-    today = date.today()
+    from korean_tax_calc_mcp import kst
+    today = kst.today()
     day = today.strftime("%Y%m%d")
     rows = []
 

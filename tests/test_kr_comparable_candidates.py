@@ -181,12 +181,8 @@ def test_cache_reuse(env):
 
 
 def test_unlisted_year_end_cache_resumes_after_cap(env, monkeypatch):
-    class FilingDate(datetime.date):
-        @classmethod
-        def today(cls):
-            return cls(2026, 12, 17)
-
-    monkeypatch.setattr(datetime, "date", FilingDate)
+    from korean_tax_calc_mcp import kst
+    monkeypatch.setattr(kst, "today", lambda: datetime.date(2026, 12, 17))
     args = dict(industry_codes=["46"], years=[2024, 2025], listed="비상장")
     C.run(**args, build_index_only=True, client=_client(Transport()))
 
@@ -202,7 +198,8 @@ def test_unlisted_year_end_cache_resumes_after_cap(env, monkeypatch):
 
 
 def test_company_filings_refresh_on_explicit_cutoff_today(env):
-    today = datetime.date.today()
+    from korean_tax_calc_mcp import kst
+    today = kst.today()
     rows = []
 
     def transport(url):
