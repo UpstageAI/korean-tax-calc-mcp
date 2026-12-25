@@ -15,7 +15,7 @@ from .exact import exact, floor_won
 
 # 법률 제16854호 부칙 제1조·제5조·제14조, 제17768호 부칙 제1조제5호·제6조.
 FIRST_DATE = date(2020, 1, 1)
-VERIFIED_THROUGH = date(2026, 12, 17)
+VERIFIED_THROUGH = date(2026, 12, 26)       # 제53조~제57조·시행령 제34조를 이 날 기준 시행본(2026.10.2.)으로 대조
 # (본세 성립일, 제55조 제1·2호 한도, 고지 후 정률, 월 이율, 기간 한도, 소액 제외 기준)
 PAYMENT_RULES = (
     (FIRST_DATE, "0.75", None, None, None, None),
@@ -137,8 +137,9 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
         if fraud_tax is not None and (late or not fraud or not 0 <= fraud_tax <= base):
             raise ValueError("부정 과소신고 세액은 기한 내 신고의 과소신고액 범위에서 입력하세요")
         if base:
-            if end > VERIFIED_THROUGH:
-                raise ValueError(f"무신고·과소신고가산세와 신고 감면은 법령 확인 기준일({VERIFIED_THROUGH})까지 지원합니다.")
+            # 무신고·과소신고가산세와 신고 감면은 법정신고기한·실제 신고일·수정신고일로 정해짐 — 계산 기준일(as_of)이 확인 기준일 뒤여도 그 날짜들이 안이면 계산
+            if max(d for d in (filing_due, filed_on, amended_on) if d is not None) > VERIFIED_THROUGH:
+                raise ValueError(f"무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일이 법령 확인 기준일({VERIFIED_THROUGH}) 이내인 경우까지 지원합니다.")
             try:
                 value, formula, basis, relief_note = _filing_penalty(
                     late, base, fraud, fraud_tax, filing_due, filed_on if late else amended_on,
