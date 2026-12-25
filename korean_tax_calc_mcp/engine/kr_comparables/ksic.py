@@ -65,6 +65,30 @@ def search(query, level=None, limit=30):
     return [{"code": it["code"], "name": it["name"], "level": it["level"]} for it in hits[:limit]]
 
 
+# 기능 대분류와 한국표준산업분류 중분류 — 제조업(C)은 10~34, 도매 및 소매업(G)은 45~47(46 도매 및 상품 중개업, 47 소매업). 그 밖은 서비스 등으로 묶는다.
+FUNCTION_RANGE = {"제조": (10, 34), "유통": (45, 47), "도매": (46, 46), "소매": (47, 47)}
+
+
+def function_of(code):
+    """코드 앞 두 자리(중분류)로 제조·유통·그 밖을 가름. 두 자리 미만이면 None."""
+    d = re.sub(r"\D", "", str(code or ""))[:2]
+    if len(d) < 2:
+        return None
+    n = int(d)
+    return "제조" if 10 <= n <= 34 else "유통" if 45 <= n <= 47 else "그 밖"
+
+
+def in_function(code, function):
+    """코드가 그 기능의 분류 범위 안인가 — function은 FUNCTION_RANGE의 키. 서비스는 제조·유통이 아닌 분류."""
+    d = re.sub(r"\D", "", str(code or ""))[:2]
+    if len(d) < 2:
+        return None
+    if function == "서비스":
+        return function_of(code) == "그 밖"
+    lo, hi = FUNCTION_RANGE[function]
+    return lo <= int(d) <= hi
+
+
 def describe(code):
     """입력 코드 하나를 풀어 씀 — 11차에 있으면 이름·단계·상위, 10차 코드면 11차 연계, 없으면 None."""
     c = str(code).strip().upper().lstrip("C") if str(code).strip().upper() != "C" else "C"

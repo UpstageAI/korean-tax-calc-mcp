@@ -604,10 +604,60 @@ def _unchecked(rest, IX, prefixes):
     return {"확인_안_한_회사_수": n, "그중_업종_코드_맞음_색인기준": hit, "그중_색인_없음": unknown}
 
 
-def run(industry_codes, years, listed="둘 다", revenue_min=None, revenue_max=None, limit=30, fs_pref="별도",
+FUNCTION_OPTS = ("제조", "유통", "도매", "소매", "서비스")
+FUNCTION_ALIAS = {"판매": "유통", "용역": "서비스"}
+PLAN_MAX_CODES = 15
+PLAN_BASIS = ("후보는 분석대상의 기능에 맞는 분류에서 찾음 — 비교가능성은 사업활동의 기능·자산·위험과 재화의 종류로 보고(국제조세조정에 관한 법률 시행령 제14조제2항), "
+              "잠재 비교대상의 핵심 특성은 분석대상 거래의 기능 분석에서 정함(OECD 이전가격지침 3.4의 7단계). 분류표는 한국표준산업분류 11차")
+
+
+def function_plan(tested_function, industry_codes=None, product_keywords=None):
+    """분석대상 기능·제품군 → 후보를 찾을 분류. 반환 (쓸 코드 목록, 설명 dict).
+    입력 코드 가운데 기능이 다른 분류(예: 판매 자회사인데 제조업 코드)는 빼고 이유를 적는다. product_keywords를 주면 그 낱말이 이름에 든
+    같은 기능의 세세분류를 더한다. 어느 쪽도 남지 않으면 ValueError."""
+    f = FUNCTION_ALIAS.get(str(tested_function).strip(), str(tested_function).strip())
+    if f not in FUNCTION_OPTS:
+        raise ValueError(f"tested_function은 {FUNCTION_OPTS} 중 하나(판매는 유통, 용역은 서비스로 읽음)")
+    lo_hi = KS.FUNCTION_RANGE.get(f)
+    scope = f"한국표준산업분류 중분류 {lo_hi[0]}~{lo_hi[1]}" if lo_hi and lo_hi[0] != lo_hi[1] else f"한국표준산업분류 중분류 {lo_hi[0]}" if lo_hi else "제조업(10~34)·도매 및 소매업(45~47)이 아닌 분류"
+    used, dropped, seen = [], [], set()
+    for c in industry_codes or []:
+        p_ = str(c).strip().upper().lstrip("C")
+        d_ = KS.describe(p_)
+        if d_ is None or d_.get("level") == "10차 코드":
+            used.append({"code": p_, "name": (d_ or {}).get("name", ""), "이유": "입력한 코드 — 분류표에서 기능을 확인하지 못해 그대로 둠"}); seen.add(p_); continue
+        ok = KS.in_function(p_, f)
+        if ok is False:
+            dropped.append({"code": p_, "name": d_["name"], "이유": f"{KS.function_of(p_)} 분류 — 분석대상 기능({f}, {scope})과 달라 뺌. 이 분류의 회사는 기능이 달라 선별에서 대부분 빠짐"})
+        elif p_ not in seen:
+            used.append({"code": p_, "name": d_["name"], "이유": f"입력한 코드 — 분석대상 기능({f})과 같은 분류"}); seen.add(p_)
+    cut = 0
+    for kw in [str(k).strip() for k in (product_keywords or []) if str(k).strip()]:
+        for it in KS.search(kw, level="세세분류", limit=500):
+            if not KS.in_function(it["code"], f) or it["code"] in seen or any(it["code"].startswith(u["code"]) for u in used):
+                continue
+            if len(used) >= PLAN_MAX_CODES:
+                cut += 1; continue
+            used.append({"code": it["code"], "name": it["name"], "이유": f"분류 이름에 '{kw}' — 분석대상 기능({f})과 같은 분류"}); seen.add(it["code"])
+    if not used:
+        raise ValueError(f"분석대상 기능({f})에 맞는 분류가 남지 않음 — 뺀 코드: {[d['code'] for d in dropped]}. product_keywords에 제품군 낱말(예: ['기계'])을 주거나 "
+                         f"ksic_lookup으로 {scope} 안의 코드를 찾아 industry_codes에 넣으세요")
+    plan = {"분석대상_기능": f, "찾는_범위": scope, "쓴_분류": used, "뺀_분류": dropped, "근거": PLAN_BASIS,
+            "읽는 법": "쓴_분류에서만 후보를 찾음. 뺀_분류를 그래도 보려면 tested_function을 비우고 다시 부름. 같은 기능 안에서 품목·거래단계가 맞는지는 앞 단계 정성 검토와 선별이 봄"}
+    if cut:
+        plan["잘림"] = f"낱말에 걸린 분류 {cut}개는 넣지 않음(한 번에 {PLAN_MAX_CODES}개까지) — 낱말을 좁히거나 industry_codes로 직접 지정"
+    return [u["code"] for u in used], plan
+
+
+def run(industry_codes=None, years=None, listed="둘 다", revenue_min=None, revenue_max=None, limit=30, fs_pref="별도",
         unlisted_window=None, max_calls=300, client=None, solar_http=None, upstage_key=None, build_index_only=False,
-        short_code_keywords=None, short_code_subclass="표시만", max_solar_calls=None, as_of=None):
+        short_code_keywords=None, short_code_subclass="표시만", max_solar_calls=None, as_of=None, tested_function=None, product_keywords=None):
     """반환 {'결과': ..., '근거': [...], '주의': [...]} 또는 키 없음 안내."""
+    plan = None
+    if tested_function:
+        industry_codes, plan = function_plan(tested_function, industry_codes, product_keywords)
+    elif product_keywords:
+        raise ValueError("product_keywords는 tested_function(분석대상 기능)과 함께 줍니다 — 낱말만으로는 제조·도매·소매 가운데 어느 분류에서 찾을지 정할 수 없음")
     key = os.environ.get(KEY_ENV, "")
     if client is None and not key:
         return {"결과": {"상태": "꺼짐 — OpenDART 인증키 없음", "안내": KEY_GUIDE}, "근거": [], "주의": ["이 도구만 꺼지고 다른 도구는 그대로 씁니다."]}
@@ -747,6 +797,7 @@ def run(industry_codes, years, listed="둘 다", revenue_min=None, revenue_max=N
     method = sorted(R.methods)
     low_acc = any("정확도 낮음" in m for m in method)
     result = {
+        **({"기능_기준_분류": plan} if plan else {}),
         "후보_수": len(found),
         "후보_행": cand_rows,
         "후보_프로필": profiles,

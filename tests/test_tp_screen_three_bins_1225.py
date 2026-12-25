@@ -200,3 +200,67 @@ def test_review_fixes_edge_cases():
     except ValueError:
         bad = {"error": "ValueError"}
     assert "error" in bad                                                          # 결과 글이 없으면(None) 받지 않음
+
+
+# ---------- 판정 갈림 칸 · 표본 민감도 · 넓히는 길 · 연도 상한 ----------
+GOOD_IDS = ["A", "B", "C"]
+def test_split_judgment_is_its_own_bin():
+    """앞 단계 판정을 여러 번 받았는데 제외와 제외 아님이 갈리면 자동으로 넣지도 빼지도 않는다."""
+    rows = (GOOD + _dist("SP", "갈림", 0.30, qualitative_review="사람 확인|제외 후보|제외 후보", review_questions="품목 근거 문장 확인")
+            + _dist("AO", "모두 제외", 0.05, qualitative_review="제외 후보|제외 후보") + _dist("AK", "포함·확인", 0.05, qualitative_review="포함|사람 확인")
+            + _dist("SL", "갈림 글자", 0.05, qualitative_review="판정 갈림"))
+    r = run(rows)
+    res, mx = r["결과"], _mx(r)
+    assert mx["SP"]["S0b"].startswith("판정 갈림") and mx["SP"]["칸"] == "판정 갈림" and mx["SL"]["칸"] == "판정 갈림"
+    assert mx["AO"]["S0b"].startswith("탈락") and mx["AK"]["S0b"].startswith("검토 필요")
+    assert res["세_칸"]["판정 갈림"] == 2 and res["세_칸"]["제외"] == 1 and sum(res["세_칸"].values()) == res["후보_수"]
+    ids = {x["company_id"] for x in res["판정_갈림_회사"]}
+    assert ids == {"SP", "SL"} and res["판정_갈림_회사"][-1]["갈린_판정"] == ["사람 확인", "제외 후보", "제외 후보"]
+    assert "품목 근거 문장 확인" in res["판정_갈림_회사"][-1]["물을_것"][0]
+    two = res["범위_두_줄"]
+    assert two["미확인 포함"]["n"] == len(GOOD_IDS) + 1 and two["판정 갈림까지 포함"]["n"] == len(GOOD_IDS) + 3     # 범위에는 넣지 않고 참고 줄만
+    assert "SP" not in {x["company_id"] for x in r["최종_비교대상"]}
+    assert any(w.startswith("판정 갈림 2곳") for w in r["경고"])
+    r2 = run(rows, manual_decisions=[{"company_id": "SP", "decision": "accept", "reason": "원문 확인 — 같은 품목"}, {"company_id": "SL", "decision": "reject", "reason": "원문 확인 — 다른 품목"}])
+    assert _mx(r2)["SP"]["칸"] == "확인됨" and _mx(r2)["SL"]["칸"] == "제외" and "판정 갈림" not in r2["결과"]["세_칸"]
+    assert "판정 갈림" not in run(GOOD)["결과"]["세_칸"] and "판정 갈림까지 포함" not in run(GOOD)["결과"]["범위_두_줄"]
+    bad = run(GOOD + _dist("BD", "틀린 값", 0.05, qualitative_review="포함|몰라"))
+    assert "error" in bad and "qualitative_review" in bad["문제"][0]
+
+
+def test_sample_sensitivity_and_widening_guide():
+    r = run(GOOD)["결과"]
+    s = r["표본_민감도"]
+    assert s["n"] == len(GOOD_IDS) and len(s["표"]) == len(GOOD_IDS) and "숫자 기준은 법령·지침에서 찾지 못함" in s["읽는 법"]
+    lo, hi = s["한_곳_빠질_때_중위값%"]
+    assert lo <= s["중위값%"] <= hi and abs(s["가장_크게_바꾸는_회사"]["중위값_변화%p"]) == max(abs(x["중위값_변화%p"]) for x in s["표"])
+    assert s["결론_뒤집힘"] == bool(s["뒤집는_회사"])
+    if not s["결론_뒤집힘"]:
+        assert "넓히는_길" not in r                                          # 확인됨 둘 이상이고 결론이 안 흔들리면 안내하지 않음
+    two = run([x for x in GOOD if x["company_id"] in GOOD_IDS[:2]])["결과"]
+    assert two["표본_민감도"]["n"] == 2 and two["표본_민감도"]["결론_뒤집힘"] and "넓히는_길" in two
+    w = two["넓히는_길"]
+    assert [x["근거"] for x in w["길"]] == ["OECD 지침 3.38", "OECD 지침 3.35·3.38", "OECD 지침 3.38", "시행규칙 제9조, OECD 지침 3.75"]
+    assert "정해져 있지 않음" in w["주의"] and "먼저" in w and "미확인_회사" in w["먼저"]
+    unc = run([dict(x, related_party_revenue=None, related_party_purchase=None) for x in GOOD])["결과"]     # 확인됨 0 → 안내
+    assert unc["세_칸"]["확인됨"] == 0 and "넓히는_길" in unc
+    one = run([x for x in GOOD if x["company_id"] == GOOD_IDS[0]])
+    assert "error" in one and "넓히는_길" in one
+
+
+def test_tested_year_upper_bound_follows_today(monkeypatch):
+    import datetime
+
+    class D(datetime.date):
+        @classmethod
+        def today(cls):
+            return cls(2028, 3, 2)
+    monkeypatch.setattr(T, "date", D)
+    r = run(GOOD, tested_year=2028)
+    assert "error" not in r and any(w.startswith("2028 사업연도 — 근거 조문은 2026년 시행본까지") for w in r["경고"])
+    assert "자료 없음" in " ".join(run(GOOD, tested_year=2029)["문제"]) and "error" in run(GOOD, tested_year=2015)
+
+
+def test_two_tools_answer_differently_is_explained():
+    r = run(GOOD)
+    assert any("tp_comparability_review는 '사람 확인'으로, 이 도구는 '제외'로" in x for x in r["주의"])

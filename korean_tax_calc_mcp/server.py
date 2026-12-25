@@ -1376,7 +1376,7 @@ def arm_length_range(comparables: Annotated[list, Field(description="비교대�
 @_guard
 def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석대상 당사자 {name, is_resident(국내 법인 true / 국외특수관계인 false — 소재지 자료로 정함), function(제조|유통|서비스 — 후보와 기능 대분류를 맞춰 봄, 없으면 후보 전부 미확인), years: {연도: {revenue, cogs, opex, operating_profit, inventory, receivables, payables, total_assets}}}")],
                          analysis_years: Annotated[list[int], Field(description="비교대상 분석 연도 목록 [2022, 2023, 2024]")],
-                         tested_year: Annotated[int, Field(description="검토 대상 사업연도(2016~2026) — 2020년까지는 구 국조법령 조문 번호로 근거를 냄")],
+                         tested_year: Annotated[int, Field(description="검토 대상 사업연도(2016년부터 오늘이 속한 해까지 — 아직 오지 않은 해는 자료 없음으로 답함) — 2020년까지는 구 국조법령 조문 번호로 근거를 냄")],
                          file_path: Annotated[str | None, Field(description="데이터베이스에서 내보낸 후보 목록 CSV·XLSX 경로(회사×연도 한 행). 열: company_id, company_name, country, industry_code, year, currency, revenue, cogs, opex, operating_profit, total_assets, inventory, receivables, payables, rnd_expense, advertising_expense, related_party_revenue, related_party_purchase(특수관계자로부터의 매입 금액 — S9b에서 매출원가로 나눔), bvd_independence, max_shareholder_pct, owner_kind(최대주주가 법인|개인|자기주식|모름), owner_name, control_note(지배·계열 관계 서술), share_product·share_merchandise·share_service(매출 중 제품·상품·용역 비율 0~1) 또는 function_major(제조|유통|서비스|혼합), qualitative_review(앞 단계 정성 검토 권고: 포함|사람 확인|제외 후보)·review_questions, relevant_segment_share, special_flag, manual_decision, manual_reason")] = None,
                          rows: Annotated[list[dict] | None, Field(description="file_path 대신 행 목록(같은 열)")] = None,
                          column_map: Annotated[dict | None, Field(description="데이터베이스 열 이름 → 표준 열 이름, 예 {'Operating revenue (Turnover)': 'revenue'}")] = None,
@@ -1395,7 +1395,7 @@ def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석
                          internal_comparable: Annotated[dict | None, Field(description="내부 비교대상 확인 {checked: true|false, result: 확인한 내용} — 분석대상이 특수관계 없는 자와 한 같은 종류의 거래가 있는지(시행규칙 제7조제1항제4호)")] = None) -> dict:
     """Transfer pricing comparable company screening: rejection matrix, weighted average, sensitivity (비교대상 기업 선정).
     언제: 이전가격 거래순이익률방법의 비교기업 후보를 걸러 탈락 사유·사분위 범위를 구할 때.
-    입력: 2016~2026년 사업연도. 후보는 file_path 또는 rows. 결과는 확인됨·미확인·제외 세 칸과 범위 두 줄(확인됨만·미확인 포함)이다. 특수관계 매출·매입 50% 이상은 기본으로 빼고(빌린 기준, 되살릴 수 있음) 지분율과 관행 기준은 확인 신호다. 자료가 없어 못 한 검사는 미확인으로 두고 회사마다 물을 것을 낸다."""
+    입력: 2016년부터 오늘이 속한 해까지의 사업연도. 후보는 file_path 또는 rows. 결과는 확인됨·미확인·제외 세 칸과 범위 두 줄(확인됨만·미확인 포함)이다. 앞 단계 판정이 갈린 회사는 판정 갈림 칸으로 따로 두고, 한 곳이 빠질 때 중위값이 얼마나 바뀌는지(표본_민감도)를 함께 낸다. 특수관계 매출·매입 50% 이상은 기본으로 빼고(빌린 기준, 되살릴 수 있음) 지분율과 관행 기준은 확인 신호다. 자료가 없어 못 한 검사는 미확인으로 두고 회사마다 물을 것을 낸다."""
     r = TPS.comparable_screen(rows=rows, file_path=file_path, column_map=column_map, tested_party=tested_party, analysis_years=analysis_years,
                               tested_year=tested_year, pli=pli, averaging=averaging, tested_years=tested_years, screens=screens,
                               manual_decisions=manual_decisions, search_log=search_log, quartile_method=quartile_method, wca=wca,
@@ -1409,11 +1409,11 @@ def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석
 
 @mcp.tool(annotations=CALC_OPEN, description="""Korean comparable company candidates from DART filings: financials, revenue mix and profile (국내 비교기업 후보·프로필).
 언제: 국내 공시에서 이전가격 비교기업 후보와 기능·자산·위험 프로필을 찾을 때.
-입력: 본인 발급 DART_API_KEY 필요. 12월 결산 기준 industry_codes·years, listed·revenue_min·revenue_max·limit으로 범위를 정한다. fs_pref는 재무제표 기준, unlisted_window·as_of는 비상장 감사보고서 접수 기준이다. build_index_only·max_calls로 탐색량을 정한다. short_code_keywords는 short_code_subclass보다 우선한다. Solar 분류는 선택이며 사업 설명·매출 행을 전송한다(max_solar_calls).""")
+입력: 본인 발급 DART_API_KEY 필요. 12월 결산 기준 industry_codes·years, listed·revenue_min·revenue_max·limit으로 범위를 정한다. fs_pref는 재무제표 기준, unlisted_window·as_of는 비상장 감사보고서 접수 기준이다. build_index_only·max_calls로 탐색량을 정한다. tested_function(분석대상 기능)과 product_keywords(제품군 낱말)를 주면 그 기능의 분류에서만 찾고 고른 분류와 이유를 기능_기준_분류에 적는다. short_code_keywords는 short_code_subclass보다 우선한다. Solar 분류는 선택이며 사업 설명·매출 행을 전송한다(max_solar_calls).""")
 @_guard
 def kr_comparable_candidates(
-        industry_codes: Annotated[list[str], Field(description="KSIC 업종 코드 앞자리 목록(등록 코드 2~5자리)")],
-        years: Annotated[list[int], Field(description="분석할 사업연도 목록")],
+        industry_codes: Annotated[list[str] | None, Field(description="KSIC 업종 코드 앞자리 목록(등록 코드 2~5자리). tested_function과 product_keywords를 주면 비워도 됨")] = None,
+        years: Annotated[list[int] | None, Field(description="분석할 사업연도 목록(필수)")] = None,
         listed: Annotated[Literal["상장", "비상장", "둘 다"], Field(description="상장 구분 — 상장(코스피·코스닥·코넥스)|비상장(외부감사 대상)|둘 다")] = "둘 다",
         revenue_min: Annotated[int | None, Field(description="마지막 연도 매출 하한(원, 선택)", ge=0)] = None,
         revenue_max: Annotated[int | None, Field(description="마지막 연도 매출 상한(원, 선택)", ge=0)] = None,
@@ -1425,14 +1425,17 @@ def kr_comparable_candidates(
         short_code_keywords: Annotated[list[str] | None, Field(description="짧은 등록 업종 코드 후보의 사업 설명에서 찾을 품목 낱말. 하나도 없으면 제외. short_code_subclass보다 우선")] = None,
         short_code_subclass: Annotated[Literal["거름", "표시만", "끔"], Field(description="짧은 업종 코드 후보의 세분류 처리. 표시만·거름·끔 중 선택. 거름도 판정 불가 후보는 유지하며 제외 목록은 사람 확인")] = "표시만",
         max_solar_calls: Annotated[int, Field(description="캐시 외 매출·세분류 Solar 호출 합산 상한. 도달 후 매출은 규칙 분류, 세분류는 확인 필요. 재실행 시 캐시 사용", ge=0, le=500)] = 60,
-        as_of: Annotated[str | None, Field(description="비상장 감사보고서 접수 기준일 YYYY-MM-DD(당일 포함). 지정하면 각 분석 연도의 다음 해를 조회하며, unlisted_window를 주면 그 기간을 사용합니다.")] = None) -> dict:
+        as_of: Annotated[str | None, Field(description="비상장 감사보고서 접수 기준일 YYYY-MM-DD(당일 포함). 지정하면 각 분석 연도의 다음 해를 조회하며, unlisted_window를 주면 그 기간을 사용합니다.")] = None,
+        tested_function: Annotated[Literal["제조", "유통", "도매", "소매", "서비스", "판매", "용역"] | None, Field(description="분석대상의 기능. 주면 그 기능의 분류에서만 후보를 찾고, 기능이 다른 입력 코드는 빼고 이유를 결과의 기능_기준_분류에 적음(예: 판매 자회사인데 제조업 코드)")] = None,
+        product_keywords: Annotated[list[str] | None, Field(description="분석대상 제품군 낱말(예: ['기계']). tested_function과 함께 주면 이름에 그 낱말이 든 같은 기능의 세세분류를 더함")] = None) -> dict:
     from .engine.kr_comparables import candidates as KRC
     win = tuple(unlisted_window) if unlisted_window else None
     if win is not None and len(win) != 2:
         raise ValueError("unlisted_window는 [시작 YYYYMMDD, 끝 YYYYMMDD]")
     r = KRC.run(industry_codes=industry_codes, years=years, listed=listed, revenue_min=revenue_min, revenue_max=revenue_max,
                 limit=limit, fs_pref=fs_pref, unlisted_window=win, max_calls=max_calls, build_index_only=build_index_only,
-                short_code_keywords=short_code_keywords, short_code_subclass=short_code_subclass, max_solar_calls=max_solar_calls, as_of=as_of)
+                short_code_keywords=short_code_keywords, short_code_subclass=short_code_subclass, max_solar_calls=max_solar_calls, as_of=as_of,
+                tested_function=tested_function, product_keywords=product_keywords)
     extra = {k: v for k, v in r.items() if k not in ("결과", "근거")}
     return _ok(r["결과"], r["근거"], **extra)
 
