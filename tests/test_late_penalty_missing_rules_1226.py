@@ -76,3 +76,9 @@ def test_export_of_excluded_late_payment_penalty_has_no_formula():
     assert data["결과"]["가산세"] == 0 and out is data and "계산식" not in out and "계산식_입력" not in out
     with pytest.raises(Exception):
         call_raw("withholding_late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2024-01-25", "until": "2025-03-10", "exclusion": "6호"})
+
+
+def test_changelog_example_sunday_due_after_july_2026():
+    """변경 기록 예시 — 기한 2026.8.30.(일) → 8.31., 납부 9.30.: 9.1.~9.29. 29일(법정납부기한의 다음 날부터 납부일의 전날까지 — 제47조의4제1항제1호)."""
+    r = call_raw("late_payment_penalty", {"unpaid_tax": 10 * M, "due": "2026-08-30", "until": "2026-09-30"})
+    assert r["결과"]["일수"] == 29 and r["결과"]["가산세"] == 63_800 and r["결과"]["법정납부기한(적용)"] == "2026-08-31"
