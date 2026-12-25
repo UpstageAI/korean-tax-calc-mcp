@@ -45,6 +45,9 @@ _BASIS = {
 }
 
 
+_CURRENT_TEXT = " (2026-12-26 현재 시행본 기준 안내 — 해당 연도 시행본의 글자는 조문 MCP에서 확인하세요.)"
+
+
 def residential_property_tax(
     year: int,
     official_price: int,
@@ -62,6 +65,8 @@ def residential_property_tax(
     amounts = (prior_official_price, prior_tax_equivalent, prior_urban_tax_equivalent)
     if official_price <= 0 or any(amount is not None and amount < 0 for amount in amounts):
         raise ValueError("공시가격은 양수, 직전 연도 입력 금액은 0 이상이어야 합니다.")
+    if prior_official_price == 0:
+        raise ValueError("직전 연도 공시가격은 양수여야 합니다. 직전 연도 공시가격이 없는 주택이면 비워 두세요(시행령 제109조의2제1항).")
 
     price_tier = sum(official_price > threshold for threshold in _PRICE_BREAKS)
     reduced_rates = _MARKET_RATES[year]
@@ -97,6 +102,7 @@ def residential_property_tax(
         "직전_연도_과세표준_상당액": None if prior_base is None else floor_won(prior_base),
         "과세표준상한액": None if base_cap is None else floor_won(base_cap),
         "과세표준상한_적용": base_cap is not None and raw_base > base_cap,
+        **({} if historical else {"직전_공시가격_입력": prior_official_price is not None}),
         "과세표준": tax_base,
         "1세대_1주택_특례세율_적용": special,
         "한계세율": marginal_rate,
@@ -111,7 +117,23 @@ def residential_property_tax(
     if historical:
         notes.append("2021~2023년에는 과세표준상한이 없고, 당시 세부담상한은 직전 연도 세액 상당액을 기준으로 적용합니다.")
     else:
-        notes.append("직전 공시가격이 없는 주택은 해당 연도 공시가격을 사용합니다.")
+        notes.append("직전 공시가격이 없는 주택은 해당 연도 공시가격을 사용합니다(시행령 제109조의2제1항)."
+                     + ("" if prior_official_price is not None else
+                        " prior_official_price를 넣지 않아 '직전 공시가격 없음'으로 계산했습니다 — 직전 연도 공시가격이 있는 주택이면 넣어 다시 계산하세요(과세표준상한이 달라질 수 있음)."))
+    if urban_area:
+        notes.append("도시지역분은 표준 1천분의 1.4로 계산했습니다. 조례로 1천분의 2.3까지 다르게 정할 수 있습니다(지방세법 제112조제2항) — 해당 지방자치단체 조례를 확인하세요." + _CURRENT_TEXT * (year in _HISTORICAL_BASIS))
+    if special:
+        notes.append("1세대 1주택 특례세율은 ① 조례로 가감한 세율을 적용한 세액이 특례세율 세액보다 적으면 적용하지 않고(지방세법 제111조의2제3항), "
+                     "② 지방세특례제한법의 재산세 경감 규정(같은 법 제92조의2의 자동이체 등 납부 세액공제는 제외)과 겹치면 경감 효과가 큰 것 하나만 적용합니다(같은 조 제4항) "
+                     "— 이 도구는 두 경우를 판정하지 않습니다." + _CURRENT_TEXT * historical)
+    elif year > 2026 and one_household_one_home and official_price <= 900_000_000:
+        notes.append("1세대 1주택 특례세율은 2026년 성립분까지만 적용되어(법률 제17769호 부칙 제2조 — 시행일부터 6년이 되는 날까지 성립한 납세의무) 일반 세율로 계산했습니다.")
+    if burden_rate is not None:
+        notes.append("직전 연도 세액 상당액은 지방세법 시행령 제118조에 따라 산정한 값을 넣습니다 — 직전 연도의 법령과 과세표준으로 산출한 세액이고, "
+                     "직전 연도에 같은 납세의무자에게 그 주택에 과세된 세액이 있으면 그 세액(제2호가목). "
+                     "다만 올해 1세대 1주택 특례세율·조례 가감세율·비과세·감면이 적용되는지가 직전 연도와 다르면 직전 연도에도 올해와 같게 보고 계산합니다(제3호). "
+                     "직전 연도에 특례세율을 적용받은 주택이 올해 시가표준액 9억원 초과로 일반 세율이 되면(납세의무자 동일) 제3호에도 불구하고 직전 연도에 과세된 세액입니다(제4호). "
+                     "실제 과세된 세액이 없어 계산한 세액(제2호가목 본문·나목·다목)이 주택가격이 비슷한 인근 주택에 실제 과세된 세액과 현저히 다르면 그 세액을 고려합니다(제2호라목). 이 도구는 넣은 값을 그대로 씁니다." + _CURRENT_TEXT * historical)
     if year > 2026:
         notes.append("2027~2029년분은 확인 기준일까지 공포된 규정 기준입니다. 이후 개정에 따라 결과가 달라질 수 있습니다.")
 
