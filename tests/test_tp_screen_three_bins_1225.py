@@ -2,6 +2,8 @@
 
 배경: 탈락만 아니면 '선정'으로 내서, 자료가 없어 못 해 본 검사(건너뜀)와 사람이 확인할 신호(검토 필요)가 통과와 섞였다.
 제조·유통 가르기는 매출 구성 자료가 없으면 조용히 건너뛰었다. 지분 50% 이상은 개인 소유까지 무조건 탈락했다."""
+import json
+
 from korean_tax_calc_mcp import server as S
 from korean_tax_calc_mcp.engine import calc_tp_screen as T
 
@@ -320,3 +322,25 @@ def test_year_after_next_tool_limit_is_not_passed_on(monkeypatch):
     r = T.comparable_screen(rows=rows, tested_party=tp, analysis_years=yrs, tested_year=y, multi_year_reason={"code": 1, "text": "경기 변동"}, search_log={"db": "가상"})
     a = r["arm_length_range_입력"] if "arm_length_range_입력" in r else r["결과"]["arm_length_range_입력"]
     assert "year" not in a and str(y) in a["year_안내"]
+
+
+def test_share_and_ownership_units_checked_1225():
+    """해당 부문 비중은 0~1 소수, 최대주주 지분율은 0~100 백분율 — 단위가 틀리면 계산하지 않거나(범위 밖) 경고(0과 1 사이 지분율)."""
+    base = [{"company_id": f"c{i}", "company_name": f"가상{i}", "year": y, "revenue": 100 + i, "operating_profit": 3 + i, "is_listed": True, "country": "KR", "industry_code": "46539"}
+            for i in range(4) for y in (2022, 2023, 2024)]
+    tp = {"name": "가상 분석대상", "is_resident": True, "years": {y: {"revenue": 100, "operating_profit": 3} for y in (2022, 2023, 2024)}}
+    kw = dict(tested_party=tp, analysis_years=[2022, 2023, 2024], tested_year=2024, multi_year_reason={"code": 1, "text": "가정"})
+    bad = [{**r, "relevant_segment_share": 70} if r["company_id"] == "c0" else r for r in base]
+    out = T.comparable_screen(rows=bad, **kw)
+    assert "error" in out and any("relevant_segment_share는 0~1 소수" in m for m in out["문제"])
+    bad = [{**r, "max_shareholder_pct": 120} if r["company_id"] == "c1" else r for r in base]
+    out = T.comparable_screen(rows=bad, **kw)
+    assert "error" in out and any("max_shareholder_pct는 0~100 백분율" in m for m in out["문제"])
+    small = [{**r, "max_shareholder_pct": 0.6} if r["company_id"] == "c2" else r for r in base]
+    out = T.comparable_screen(rows=small, **kw)
+    assert "error" not in out and any("max_shareholder_pct가 0과 1 사이" in w and "c2" in w for w in out["경고"])
+    ok = [{**r, "max_shareholder_pct": 60, "relevant_segment_share": 0.7} for r in base]
+    out = T.comparable_screen(rows=ok, **kw)
+    assert "error" not in out and not any("max_shareholder_pct가 0과 1 사이" in w for w in out["경고"])
+    w1 = json.dumps(T.WIDEN, ensure_ascii=False)
+    assert "사유를 적으라는 조문은 찾지 못함" in w1 and "사유를 적어 채택(시행령 제15조④)" not in w1

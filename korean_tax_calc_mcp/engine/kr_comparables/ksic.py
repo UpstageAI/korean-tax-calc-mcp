@@ -65,8 +65,9 @@ def search(query, level=None, limit=30):
     return [{"code": it["code"], "name": it["name"], "level": it["level"]} for it in hits[:limit]]
 
 
-# 기능 대분류와 한국표준산업분류 중분류 — 제조업(C)은 10~34, 도매 및 소매업(G)은 45~47(46 도매 및 상품 중개업, 47 소매업). 그 밖은 서비스 등으로 묶는다.
-FUNCTION_RANGE = {"제조": (10, 34), "유통": (45, 47), "도매": (46, 46), "소매": (47, 47)}
+# 기능 대분류와 한국표준산업분류 중분류 — 제조업(C)은 10~34, 도매 및 소매업(G)은 45~47(46 도매 및 상품 중개업, 47 소매업),
+# 서비스는 운수(H, 49)부터 협회·수리·기타 개인 서비스(S, 96)까지. 농림어업·광업(01~08), 전기·가스·수도·폐기물·건설(35~42)은 어느 기능에도 넣지 않는다.
+FUNCTION_RANGE = {"제조": (10, 34), "유통": (45, 47), "도매": (46, 46), "소매": (47, 47), "서비스": (49, 96)}
 
 
 def function_of(code):
@@ -75,16 +76,14 @@ def function_of(code):
     if len(d) < 2:
         return None
     n = int(d)
-    return "제조" if 10 <= n <= 34 else "유통" if 45 <= n <= 47 else "그 밖"
+    return "제조" if 10 <= n <= 34 else "유통" if 45 <= n <= 47 else "서비스" if 49 <= n <= 96 else "그 밖"
 
 
 def in_function(code, function):
-    """코드가 그 기능의 분류 범위 안인가 — function은 FUNCTION_RANGE의 키. 서비스는 제조·유통이 아닌 분류."""
+    """코드가 그 기능의 분류 범위 안인가 — function은 FUNCTION_RANGE의 키. 두 자리 미만(대분류 글자 포함)이면 None."""
     d = re.sub(r"\D", "", str(code or ""))[:2]
     if len(d) < 2:
         return None
-    if function == "서비스":
-        return function_of(code) == "그 밖"
     lo, hi = FUNCTION_RANGE[function]
     return lo <= int(d) <= hi
 
