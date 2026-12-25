@@ -12,7 +12,8 @@ CASE_NO = re.compile(r"[0-9]{2,4}(?:두|구합|누)[0-9]{2,6}|조심[0-9]{4}[가
 
 # 0.60.0 기준선(파일별 판례 번호 개수). 늘리지 말 것 — 판단은 조문 MCP로.
 BASELINE = {
-    "server.py": 4,                  # 0.60.0 7 → 판단 근거를 조문 MCP로 옮겨 4
+    "server.py": 2,                  # 0.60.0 7 → 판단 근거를 조문 MCP로 옮겨 4 → 지금 3건 가운데 1건이 본문과 함께 tools_adjustments.py로 옮겨 가 2(합계 그대로)
+    "tools_adjustments.py": 1,       # server.py에서 본문과 함께 옮겨 온 1건(새로 늘린 것이 아님)
     "engine/calc_incentive.py": 4,   # 0.60.0 8 → 위탁제조 결정례를 조문 MCP sme_tax_incentives_guide로 안내해 4
     "engine/calc_vat.py": 9,
     "engine/calc_nominee.py": 2,

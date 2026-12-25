@@ -1296,3 +1296,682 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
                판단=판단,
                산식=("전부: 간주시가 합 = " + f"{간주시가_합:,}원" if mode == "전부" else
                      f"간주시가 합 {간주시가_합:,} × 면세비율 {면세비율*100:.1f}% = {과세표준:,}원"))
+
+
+def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_debt_confirmed, prepaid_assessed, business_start, closed_on, ledger, entertainment_venue, business_type_before_202107, e_filing, filed_on, e_invoice_count, e_invoice_credit_used, e_filing_source) -> dict:
+    """server.simplified_vat_return의 본문(서명·설명은 그쪽 참조)."""
+    from .server import MISSING, _attach_vat_filing, _simplified_annualize   # 순환 import 회피 — 호출 시점에 가져옴
+
+    from .engine.calc_vat import (
+        SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, default_filed_on, simplified_electronic_credits,
+    )
+
+    filing = None
+    if e_filing is MISSING and e_filing_source is None:
+        e_filing = False
+    else:
+        if e_filing is MISSING:  # 출처만으로는 신고 방식을 알 수 없다.
+            e_filing = None
+        filing = {
+            "직접_전자신고": e_filing, "출처": e_filing_source, "근거": SIMPLIFIED_E_FILING_BASIS,
+            "과세연도": year, "공제_기준일": filed_on or default_filed_on(year, "2"), "단위": "원",
+        }
+        if e_filing is None:
+            return {
+                "전자신고_인계": {**filing, "공제액": None},
+                "다음_행동": {"담당": "세무 담당자", "질문": "신고 접수증에서 납세자가 직접 전자 확정신고한 사실이 확인됩니까?"},
+                "안내": "신고 방식을 확인한 뒤 e_filing에 true 또는 false를 넣어 다시 계산하세요.",
+            }
+
+    # ── 빈 원장 거부 ──
+    if not ledger.get("공급"):
+        return {"error": "입력 확인 필요 — 원장 항목이 없음",
+                "허용값": {"공급": {"필수": "공급 항목 목록 [{항목, 금액}]"},
+                           "매입": {"선택": "매입 항목 목록 [{항목, 금액}]"}}}
+
+    # 2016~2020 과세기간·2021 과세기간(상반기 종전 + 하반기 개정, 법률 제17653호 부칙 제8조·제10조~제13조)은 종전 산식 모듈에서 계산
+    if year < 2022:
+        from .engine.calc_vat_simplified_old import simplified_return_old
+        result = simplified_return_old(year, business_type, ledger, bad_debt_confirmed=bad_debt_confirmed, prior_year_supplies=prior_year_supplies,
+                                       prepaid_assessed=prepaid_assessed, business_start=business_start, closed_on=closed_on,
+                                       entertainment_venue=entertainment_venue, business_type_before_202107=business_type_before_202107,
+                                       annualize=_simplified_annualize, e_filing=e_filing, filed_on=filed_on,
+                                       e_invoice_count=e_invoice_count, e_invoice_credit_used=e_invoice_credit_used)
+        return _attach_vat_filing(result, filing)
+    if entertainment_venue or business_type_before_202107:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["entertainment_venue·business_type_before_202107은 2021.6.30.까지 공급분(year 2016~2021)에만 씀"]}
+
+    # ── 원장형 입력 처리 ──
+    원장항목_규칙 = vocab.rule("간이과세자_원장항목", year)
+    공급_역할목록 = 원장항목_규칙.get("공급", {})
+    매입_역할목록 = 원장항목_규칙.get("매입", {})
+
+    총공급대가 = 0
+    카드발급 = 0
+    자기마일리지 = 0
+    세금계산서수취 = 0
+    계산서수취 = 0
+    미수취매입 = 0
+    면세농산물 = 0
+    문제_항목 = []
+
+    for 공급항목 in ledger.get("공급", []):
+        항목명 = 공급항목.get("항목", "")
+        금액 = int(공급항목.get("금액", 0))
+        총공급대가 += 금액
+        역할_찾음 = False
+        for 역할명, 역할정보 in 공급_역할목록.items():
+            for kw in 역할정보.get("키워드", []):
+                if kw in 항목명:
+                    if 역할명 == "발급세액공제대상":
+                        카드발급 += 금액
+                    elif 역할명 == "과세표준제외":
+                        자기마일리지 += 금액
+                    역할_찾음 = True
+                    break
+            if 역할_찾음:
+                break
+        if not 역할_찾음:
+            문제_항목.append(항목명)
+
+    for 매입항목 in ledger.get("매입", []):
+        항목명 = 매입항목.get("항목", "")
+        금액 = int(매입항목.get("금액", 0))
+        역할_찾음 = False
+        for 역할명, 역할정보 in 매입_역할목록.items():
+            for kw in 역할정보.get("키워드", []):
+                if kw in 항목명:
+                    if 역할명 == "세금계산서등수취":
+                        세금계산서수취 += 금액
+                    elif 역할명 == "세금계산서미수취":
+                        미수취매입 += 금액
+                    elif 역할명 == "계산서수취":
+                        계산서수취 += 금액
+                    elif 역할명 == "면세농산물":
+                        면세농산물 += 금액
+                    역할_찾음 = True
+                    break
+            if 역할_찾음:
+                break
+        if not 역할_찾음:
+            문제_항목.append(항목명)
+
+    if 문제_항목:
+        허용값 = {역할명: {"키워드": 역할정보.get("키워드", [])} for 역할명, 역할정보 in {**공급_역할목록, **매입_역할목록}.items()}
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"어휘에 없는 항목명: {', '.join(문제_항목)}"], "허용값": 허용값}
+
+    # 업종 유효성 검사 — vocab.rule에서 연도별로 부가가치율 표 읽기
+    vat_rule = vocab.rule("간이과세자_납부세액", year)
+    부가가치율표 = vat_rule["부가가치율"]
+    if not 부가가치율표:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": [f"year={year}의 부가가치율 표를 vocab에서 읽을 수 없음"],
+                "허용값": {}, "안내": "연도표 없는 해는 추정하지 않음"}
+    if business_type not in 부가가치율표:
+        # 법령 표(영 제111조②) 표기 — 띄어쓰기·'및'·가운뎃점·'관련' 차이는 같은 업종으로, 흔한 줄임말은 어휘 업종_별칭으로
+        def _업종키(t):
+            return re.sub(r"[\s·ㆍ・,]|및|관련", "", str(t))
+        찾은 = vat_rule.get("업종_별칭", {}).get(_업종키(business_type)) or next(
+            (k for k in 부가가치율표 if _업종키(k) == _업종키(business_type)), None)
+        if 찾은 in 부가가치율표:
+            business_type = 찾은
+    if business_type not in 부가가치율표:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": [f"business_type='{business_type}' 은(는) 지원하지 않음"],
+                "허용값": {k: {"설명": f"부가가치율 {v}"} for k, v in 부가가치율표.items()},
+                "안내": "허용 업종 목록에서 선택하세요."}
+    대손확정 = int(bad_debt_confirmed)
+    if prior_year_supplies is None:
+        if 미수취매입 > 0:
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"세금계산서 미수취 매입 {미수취매입:,}원이 있어 가산세 판정에 prior_year_supplies(직전연도 공급대가)가 필요"]}
+        prior_year_supplies = 0   # 미수취 매입이 없으면 가산세 0이라 값과 무관
+    직전연도 = int(prior_year_supplies)
+    예정고지 = int(prepaid_assessed)
+
+    부가가치율 = 부가가치율표[business_type]
+
+    # 1. 과세표준 = total − self_mileage (영 제61조②9호)
+    과세표준 = 총공급대가 - 자기마일리지
+
+    # 2. 납부세액 = 과세표준 × 부가가치율 × 10% (제63조②). 원 미만 절사
+    납부세액 = _floor_won(과세표준, 부가가치율, 0.1)
+
+    # 3. 납부의무 면제: 과세표준(공급대가 합계) < 기준(그해) → 모두 0 (제69조①)
+    면제기준_rule = vocab.rule("간이과세자_납부의무면제", year)
+    면제기준 = 면제기준_rule["기준"]
+    # 기본 판단 기준과 적용 기간 기준 중 연도별로 vocab.basis에서 정함 — rule이 이미 적용 블록 기준으로 덮어쓴 값을 반환
+    면제판정_공급대가, 환산_개월수 = _simplified_annualize(총공급대가, year, business_start, closed_on)
+    납부의무면제 = 면제판정_공급대가 < 면제기준
+
+    # 공제·가산에 필요한 규칙(면제 여부와 무관하게 연도별로 vocab에서 읽기)
+    세금계산서수취공제_rule = vocab.rule("세금계산서등수취세액공제", year)
+    세금계산서수취공제율 = 세금계산서수취공제_rule["공제율"]
+    카드공제_rule = vocab.rule("신용카드매출전표등발급세액공제", year)
+    카드공제율 = 카드공제_rule["공제율"]
+    카드공제한도 = 카드공제_rule["한도"]
+    미수취_rule = vocab.rule("간이과세자_세금계산서미수취가산세", year)
+    미수취가산세율 = 미수취_rule["가산세율"]
+    영수증발급기준 = 미수취_rule["영수증발급기준"]
+
+    if 납부의무면제:
+        납부세액 = 0
+        세금계산서수취공제 = 0
+        카드발급공제 = 0
+        공제합계 = 0
+        공제후세액 = 0
+    else:
+        # 4. 세금계산서등수취세액공제 = tax_invoice_received × 0.5% (제63조③1호)
+        세금계산서수취공제 = _trunc_won(세금계산서수취, 세금계산서수취공제율)
+
+        # 5. 신용카드매출전표등발급세액공제 = min(card × 공제율, 한도) (제46조①3호)
+        카드발급공제 = _trunc_won(min(_exact(카드발급) * _exact(카드공제율), 카드공제한도))
+
+        # 6. 공제 합계가 납부세액을 넘으면 넘는 부분은 없음 (제63조⑥)
+        공제합계 = min(세금계산서수취공제 + 카드발급공제, 납부세액)
+        공제후세액 = max(0, 납부세액 - 공제합계)
+
+    electronic = e_filing or e_invoice_count
+    if electronic:
+        전자신고공제, 전자발급공제 = simplified_electronic_credits(
+            year, 공제후세액, e_filing, filed_on, e_invoice_count, e_invoice_credit_used,
+        )
+        공제합계 += 전자신고공제 + 전자발급공제
+        공제후세액 -= 전자신고공제 + 전자발급공제
+
+    # 7. 세금계산서미수취가산세 = no_tax_invoice_from_issuer × 0.5% — 납부의무 면제와 무관하게 적용
+    #   (제69조①은 제63조② 납부의무만 면제, 제69조②는 제60조① 미등록 가산세만 배제. CodeSolar 지적 후 Claude 확인 10-13)
+    #   다만 prior_year_supplies < 영수증발급기준(4,800만)이면 0 (제68조의2②1호, 제36조①2호가목)
+    if 직전연도 < 영수증발급기준:
+        미수취가산세 = 0
+    else:
+        미수취가산세 = _trunc_won(미수취매입, 미수취가산세율)
+
+    # 8. 의제매입세액공제 0 (2021-07-01부터 적용 없음), 대손세액공제 적용 없음 — 판단에 명시
+    의제매입세액공제 = 0
+
+    # 9. 차가감납부세액 = 공제후세액 + 가산세 − 예정부과·예정신고 납부·수시부과 세액(제67조②) — 음수면 환급세액.
+    #   면제(제69조①)면 납부세액은 0이나 가산세는 남고, 자진 납부한 예정부과세액은 가산세 충당 뒤 환급(제69조④). vat_simplified_taxpayer와 같은 산식(0.25.5).
+    차가감납부세액 = 공제후세액 + 미수취가산세 - 예정고지
+    환급세액 = max(0, -차가감납부세액)
+
+    # 판단 목록
+    판단 = [
+        {"항목": "과세표준", "결론": f"{과세표준:,}원 (공급대가 합계 {총공급대가:,}원 − 자기적립마일리지 {자기마일리지:,}원)",
+         "근거": "부가가치세법 제63조①·⑤, 시행령 제61조②9호"},
+        {"항목": "부가가치율", "결론": f"{부가가치율*100:.0f}% ({business_type})",
+         "근거": vocab.basis("간이과세자_납부세액", year)},
+        {"항목": "납부세액", "결론": f"{납부세액:,}원 (과세표준 × 부가가치율 × 10%)",
+         "근거": "부가가치세법 제63조②"},
+        {"항목": "세금계산서등수취세액공제", "결론": f"{세금계산서수취공제:,}원 (수취 공급대가 {세금계산서수취:,}원 × {세금계산서수취공제율*100:.1f}%)",
+         "근거": "부가가치세법 제63조③1호"},
+        {"항목": "신용카드매출전표등발급세액공제", "결론": f"{카드발급공제:,}원 (발급분 {카드발급:,}원 × {카드공제율*100:.1f}%, 한도 {카드공제한도:,}원)",
+         "근거": "부가가치세법 제46조①3호"},
+        {"항목": "의제매입세액공제", "결론": "0원 (2021-07-01부터 간이과세자 적용 없음, 제65조 삭제)",
+         "근거": "부가가치세법 제65조 삭제(2021.2.17. 개정)"},
+        {"항목": "대손세액공제", "결론": "적용 없음 (제45조 대손세액공제는 일반과세자 납부세액 공제, 간이과세자 미적용)",
+         "근거": "부가가치세법 제45조① — 간이과세자 납부세액 계산 범위 밖"},
+        *([
+            {"항목": "전자신고세액공제", "결론": f"{전자신고공제:,}원", "근거": SIMPLIFIED_E_FILING_BASIS},
+            {"항목": "전자세금계산서발급세액공제", "결론": f"{전자발급공제:,}원", "근거": SIMPLIFIED_E_INVOICE_BASIS},
+        ] if electronic else []),
+        {"항목": "공제합계", "결론": f"{공제합계:,}원 (납부세액 {납부세액:,}원 한도)",
+         "근거": "부가가치세법 제63조⑥"},
+        {"항목": "공제후세액", "결론": f"{공제후세액:,}원",
+         "근거": "부가가치세법 제63조⑥"},
+        {"항목": "세금계산서미수취가산세", "결론": (
+            f"{미수취가산세:,}원 (미수취 매입 {미수취매입:,}원 × {미수취가산세율*100:.1f}%)" if 미수취가산세 > 0 else
+            (f"0원 (직전연도 공급대가 {직전연도:,}원 < 영수증발급기준 {영수증발급기준:,}원 → 영수증 발급 기간)" if 직전연도 < 영수증발급기준 else
+             f"0원 (직전연도 공급대가 {직전연도:,}원 ≥ {영수증발급기준:,}원 — 세금계산서 발급 대상 간이과세자, 미수취 매입 {미수취매입:,}원)"),
+            ),
+         "근거": "부가가치세법 제68조의2②1호, 제36조①2호가목"},
+        {"항목": "차가감납부세액", "결론": f"{차가감납부세액:,}원 (공제후세액 {공제후세액:,}원 + 가산세 {미수취가산세:,}원 − 예정부과세액 공제 {예정고지:,}원)"
+                                    + (f" → 환급세액 {환급세액:,}원" if 환급세액 else ""),
+         "근거": "부가가치세법 제63조⑥, 제67조②(예정부과·예정신고 납부·수시부과 세액 공제)"},
+    ]
+    if 납부의무면제 and 예정고지 > 0:
+        판단.append({"항목": "면제 사업자 예정부과세액 환급", "결론": f"자진 납부한 예정부과세액 {예정고지:,}원은 환급(제69조④)"
+                     + (f" — 남은 가산세 {미수취가산세:,}원 충당 뒤 {환급세액:,}원" if 미수취가산세 else ""),
+                     "근거": "부가가치세법 제69조④"})
+    if 대손확정 > 0:
+        판단.append({"항목": "대손 확정액", "결론": f"{대손확정:,}원 — 간이과세자 납부세액에 영향 없음(제45조 일반과세자 대상)",
+                     "근거": "부가가치세법 제45조① — 간이과세자 과세표준·납부세액 계산 범위 밖"})
+
+    산식 = [
+        f"과세표준 = total − self_mileage = {총공급대가:,} − {자기마일리지:,} = {과세표준:,}원 (영 제61조②9호)",
+        f"납부세액 = 과세표준 × 부가가치율 × 10% = {과세표준:,} × {부가가치율} × 0.1 = {납부세액:,}원 (제63조②)",
+        f"세금계산서등수취세액공제 = tax_invoice_received × 0.5% = {세금계산서수취:,} × 0.005 = {세금계산서수취공제:,}원 (제63조③1호)",
+        f"신용카드매출전표등발급세액공제 = min(card × {카드공제율}, {카드공제한도:,}) = min({카드발급:,} × {카드공제율}, {카드공제한도:,}) = {카드발급공제:,}원 (제46조①3호)",
+        (f"공제합계 = min({세금계산서수취공제:,} + {카드발급공제:,} + 전자신고 {전자신고공제:,} + 전자발급 {전자발급공제:,}, {납부세액:,}) = {공제합계:,}원"
+         if electronic else
+         f"공제합계 = min(매입공제 + 카드공제, 납부세액) = min({세금계산서수취공제:,} + {카드발급공제:,}, {납부세액:,}) = {공제합계:,}원 (제63조⑥)"),
+        f"공제후세액 = max(0, 납부세액 − 공제합계) = max(0, {납부세액:,} − {공제합계:,}) = {공제후세액:,}원",
+        f"세금계산서미수취가산세 = {('0원 (영수증 발급 기간)' if 직전연도 < 영수증발급기준 else '0원 (미수취 매입 없음)') if 미수취가산세 == 0 else f'no_tax_invoice × 0.5% = {미수취매입:,} × 0.005 = {미수취가산세:,}원 (제68조의2②1호)'}",
+        f"차가감납부세액 = 공제후세액 + 가산세 − 예정부과세액 공제 = {공제후세액:,} + {미수취가산세:,} − {예정고지:,} = {차가감납부세액:,}원 (제67조②, 음수면 환급세액 {환급세액:,}원)",
+    ]
+
+    result = {
+        "판단": 판단,
+        "계산": {
+            "과세표준": 과세표준,
+            "부가가치율": 부가가치율,
+            "납부세액": 납부세액,
+            "세금계산서등수취세액공제": 세금계산서수취공제,
+            "신용카드매출전표등발급세액공제": 카드발급공제,
+            "의제매입세액공제": 의제매입세액공제,
+            **({"전자신고세액공제": 전자신고공제, "전자세금계산서발급세액공제": 전자발급공제} if electronic else {}),
+            "공제합계": 공제합계,
+            "공제후세액": 공제후세액,
+            "세금계산서미수취가산세": 미수취가산세,
+        },
+        "결과": {
+            "납부의무면제": 납부의무면제,
+            "예정부과세액_공제": 예정고지,
+            "차가감납부세액": 차가감납부세액,
+            "환급세액": 환급세액,
+            **({"면제판정_공급대가": 면제판정_공급대가, "환산_개월수": 환산_개월수} if 환산_개월수 else {}),
+        },
+        "산식": 산식,
+        "근거": vocab.basis("간이과세자_납부세액", year) + vocab.basis("세금계산서등수취세액공제", year) +
+                vocab.basis("신용카드매출전표등발급세액공제", year) + vocab.basis("간이과세자_납부의무면제", year) +
+                vocab.basis("간이과세자_세금계산서미수취가산세", year),
+    }
+    return _attach_vat_filing(result, filing)
+
+
+def vat_return_general_impl(year, period, kind, sales_invoice, sales_buyer_invoice, sales_card_cash, sales_other, deemed_supply, sales_zero_invoice, sales_zero_other, prelim_omitted_sales, bad_debt_credit, purchase_invoice, import_vat_deferred, purchase_invoice_fixed, prelim_omitted_purchase, purchase_buyer_invoice, purchase_card_cash, purchase_deemed, purchase_other_credit, recovered_input, nondeductible, common_nondeductible, other_credit, card_sales_credit, small_biz_reduction, prepaid_refund_pending, prepaid_assessed, occasional_assessed, prepaid_by_transferee, prepaid_buyer_special, prepaid_by_card_company, penalties, e_filing, filed_on, ledger) -> dict:
+    """server.vat_return_general의 본문(서명·설명은 그쪽 참조)."""
+    from .engine.calc_vat import vat_return_general as _eng, validate_ledger_entries, e_filing_credit_amount, default_filed_on  # 엔진이 ledger를 집계하므로 서버는 검사만
+
+    # ledger 검사(먼저) + scalar 중복 검사
+    if ledger is not None:
+        집계, ve = validate_ledger_entries(ledger)
+        if ve:
+            return ve
+        # ledger를 주면 원장 항목에 대응하는 scalar 입력은 전부 0이어야 함(명세 1-3) — 엔진이 원장 집계값으로 덮어쓰므로 무시되는 입력을 막는다
+        scalar_inputs = {
+            "sales_invoice": sales_invoice, "sales_buyer_invoice": sales_buyer_invoice,
+            "sales_card_cash": sales_card_cash, "sales_other": sales_other,
+            "deemed_supply": deemed_supply, "sales_zero_invoice": sales_zero_invoice,
+            "sales_zero_other": sales_zero_other, "prelim_omitted_sales": prelim_omitted_sales,
+            "purchase_invoice": purchase_invoice, "purchase_invoice_fixed": purchase_invoice_fixed,
+            "prelim_omitted_purchase": prelim_omitted_purchase, "purchase_buyer_invoice": purchase_buyer_invoice,
+            "purchase_card_cash": purchase_card_cash, "purchase_deemed": purchase_deemed,
+            "purchase_other_credit": purchase_other_credit, "recovered_input": recovered_input,
+            "nondeductible": nondeductible, "common_nondeductible": common_nondeductible,
+            "bad_debt_credit": bad_debt_credit, "import_vat_deferred": import_vat_deferred,
+        }
+        dup_keys = [k for k, v in scalar_inputs.items() if int(v or 0) != 0]
+        if dup_keys:
+            raise ValueError(f"ledger와 scalar 입력이 중복됨: {', '.join(dup_keys)} — 하나로 통일해 입력")
+
+    # 0.59.1: 신고일이 그 과세기간(예정은 예정신고기간)이 시작하기 전이면 서식 신고가 있을 수 없음 — 막는다.
+    #   과세기간이 끝나기 전 날짜는 폐업(과세기간이 폐업일에 끝남 — 법 제49조제1항 괄호)이면 있을 수 있어 계산하고 주의만 붙인다.
+    _신고일_주의 = None
+    if filed_on:
+        _fd = _chk.to_date("filed_on", filed_on)
+        _ps = date(year, 1 if str(period) == "1" else 7, 1)
+        _pe = date(year, *{("1", "예정"): (3, 31), ("1", "확정"): (6, 30), ("2", "예정"): (9, 30), ("2", "확정"): (12, 31)}[(str(period), kind)])
+        _chk.need(_fd >= _ps, f"filed_on={filed_on} — 신고일이 {year}년 제{period}기({_ps.isoformat()}~) 시작 전. 그 과세기간의 신고일을 넣으세요")
+        if _fd <= _pe:
+            _신고일_주의 = (f"filed_on={filed_on} — 신고 대상 기간({_ps.isoformat()}~{_pe.isoformat()})이 끝나기 전 날짜. 폐업이 아니면 기간이 끝난 뒤 25일 안에 신고"
+                         f"(부가가치세법 제48조제1항·제49조제1항) — 날짜를 확인")
+    # e_filing_credit 계산
+    if e_filing:
+        _filed_on = filed_on if filed_on else default_filed_on(year, period)
+        efc = e_filing_credit_amount(_filed_on, kind)
+    else:
+        efc = 0
+
+    r = _eng({
+        "year": year, "period": period, "kind": kind,
+        "sales_invoice": sales_invoice, "sales_buyer_invoice": sales_buyer_invoice,
+        "sales_card_cash": sales_card_cash, "sales_other": sales_other,
+        "deemed_supply": deemed_supply, "sales_zero_invoice": sales_zero_invoice,
+        "sales_zero_other": sales_zero_other, "prelim_omitted_sales": prelim_omitted_sales,
+        "bad_debt_credit": bad_debt_credit, "purchase_invoice": purchase_invoice,
+        "import_vat_deferred": import_vat_deferred, "purchase_invoice_fixed": purchase_invoice_fixed,
+        "prelim_omitted_purchase": prelim_omitted_purchase, "purchase_buyer_invoice": purchase_buyer_invoice,
+        "purchase_card_cash": purchase_card_cash, "purchase_deemed": purchase_deemed,
+        "purchase_other_credit": purchase_other_credit, "recovered_input": recovered_input,
+        "nondeductible": nondeductible, "common_nondeductible": common_nondeductible,
+        "other_credit": other_credit, "card_sales_credit": card_sales_credit,
+        "small_biz_reduction": small_biz_reduction, "prepaid_refund_pending": prepaid_refund_pending,
+        "prepaid_assessed": prepaid_assessed, "occasional_assessed": occasional_assessed,
+        "prepaid_by_transferee": prepaid_by_transferee, "prepaid_buyer_special": prepaid_buyer_special,
+        "prepaid_by_card_company": prepaid_by_card_company, "penalties": penalties,
+        "e_filing_credit": efc, "ledger": ledger,
+    })
+    # 0.43.0: 별지 제21호서식 본표 틀이 금액 칸을 '입력·가정'의 이름으로 잇도록 서식 칸 값을 입력 이름으로도 돌려준다
+    f = r.get("서식") if isinstance(r, dict) else None
+    if isinstance(f, dict):
+        g = lambda k, sub=None: (f.get(k) or {}).get(sub, 0) if sub else f.get(k, 0)
+        names = [("과세_세금계산서_발급분", g("(1) 세금계산서 발급분", "금액"), "(1) 금액"), ("과세_매입자발행_세금계산서", g("(2) 매입자발행 세금계산서", "금액"), "(2) 금액"),
+                 ("과세_신용카드_현금영수증", g("(3) 신용카드ㆍ현금영수증 발행분", "금액"), "(3) 금액"), ("과세_기타", g("(4) 기타(정규영수증 외 매출분)", "금액"), "(4) 금액 — 간주공급 포함"),
+                 ("영세율_세금계산서_발급분", g("(5) 영세율 세금계산서 발급분", "금액"), "(5) 금액"), ("영세율_기타", g("(6) 영세율 기타", "금액"), "(6) 금액"),
+                 ("예정신고_누락분_매출", g("(7) 예정신고 누락분", "금액"), "(7) 금액"), ("대손세액_가감", g("(8) 대손세액 가감"), "(8) 세액 — 공제는 음수"),
+                 ("일반매입", g("(10) 일반매입", "금액"), "(10) 금액"), ("일반매입_세액", g("(10) 일반매입", "세액"), "(10) 세액"),
+                 ("수입분_납부유예", g("(11) 수출기업 수입분 납부유예"), "(11) 세액"),
+                 ("고정자산매입", g("(12) 고정자산매입", "금액"), "(12) 금액"), ("고정자산매입_세액", g("(12) 고정자산매입", "세액"), "(12) 세액"),
+                 ("예정신고_누락분_매입", g("(13) 예정신고 누락분", "금액"), "(13) 금액"), ("예정신고_누락분_매입_세액", g("(13) 예정신고 누락분", "세액"), "(13) 세액"),
+                 ("매입자발행_세금계산서_매입", g("(14) 매입자발행 세금계산서", "금액"), "(14) 금액"), ("매입자발행_세금계산서_매입_세액", g("(14) 매입자발행 세금계산서", "세액"), "(14) 세액"),
+                 ("그밖의_공제매입세액", g("(15) 그 밖의 공제매입세액"), "(15) 세액"), ("공제받지못할_매입세액", g("(17) 공제받지 못할 매입세액"), "(17) 세액"),
+                 ("그밖의_경감공제세액", g("(19) 그 밖의 경감ㆍ공제세액"), "(19)"), ("신용카드매출전표등_발행공제", g("(20) 신용카드매출전표등 발행공제 등"), "(20)"),
+                 ("소규모_감면세액", g("(22) 소규모 개인사업자 부가가치세 감면세액"), "(22)"), ("예정신고_미환급세액", g("(23) 예정신고 미환급세액"), "(23)"),
+                 ("예정고지세액", g("(24) 예정고지세액"), "(24)"), ("수시부과세액", g("(25) 수시부과세액"), "(25)"),
+                 ("사업양수자_대리납부세액", g("(26) 사업양수자가 대리납부한 세액"), "(26)"), ("매입자납부특례_납부세액", g("(27) 매입자 납부특례에 따라 납부한 세액"), "(27)"),
+                 ("신용카드업자_대리납부세액", g("(28) 신용카드업자가 대리납부한 세액"), "(28)"), ("가산세액_계", g("(29) 가산세액 계"), "(29)")]
+        r["계산식_입력"] = [{"이름": n, "값": int(v or 0), "설명": f"별지 제21호서식 {d}"} for n, v, d in names]
+        r["계산식_입력"].append({"이름": "과세연도", "값": int(year), "설명": "과세기간이 속하는 연도"})
+        # 2025년 과세기간의 서식 판: (1)~(30) 칸 서식은 <개정 2025. 7. 4.>(기획재정부령 제1136호, 부칙 '공포한 날부터 시행' — 서식 적용례 없음)부터라
+        # 그 전에 신고하는 제1기 예정신고(기한 4.25.)는 <개정 2025. 3. 21.> 서식((1)~(27))
+        r["계산식_입력"].append({"이름": "예정신고_1기", "값": int(period == "1" and kind == "예정"), "설명": "제1기 예정신고이면 1 — 2025년 과세기간의 서식 판 선택에 씀"})
+    if _신고일_주의 and isinstance(r, dict) and "error" not in r:
+        r["주의"] = (r["주의"] if isinstance(r.get("주의"), list) else ([r["주의"]] if r.get("주의") else [])) + [_신고일_주의]
+    return r
+
+
+def input_tax_recalculation_impl(asset_type, acquired, ratios, input_tax, bundle) -> dict:
+    """server.input_tax_recalculation의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _neg_err, _range_err   # 순환 import 회피 — 호출 시점에 가져옴
+    _e = _neg_err(("input_tax", input_tax, "매입세액 총액"))
+    if _e:
+        return _e
+    _e = _range_err(("acquired.year", (acquired or {}).get("year") if isinstance(acquired, dict) else None), *[(f"ratios[{_i}].year", _r.get("year")) for _i, _r in enumerate(ratios or []) if isinstance(_r, dict)])
+    if _e:
+        return _e
+
+    # ── 입력 충돌 검사 ──
+    if input_tax is not None and bundle is not None:
+        return {"error": "입력 확인 필요 — input_tax와 bundle을 함께 입력할 수 없음. 한 가지 방식으로 입력하세요"}
+    if input_tax is None and bundle is None:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["해당 재화 매입세액 input_tax(원) 또는 토지·건물 일괄공급 안분 입력 bundle 중 하나가 필요"]}
+
+    # ── bundle 처리 ──
+    if bundle is not None:
+        total_price = int(bundle.get("total_price", 0))
+        vat_included = bool(bundle.get("vat_included", False))
+        appraisal = bundle.get("appraisal", None)
+        standard_value = bundle.get("standard_value", None)
+        book_value = bundle.get("book_value", None)
+
+        안분_규칙 = vocab.rule("토지건물_일괄공급_안분", 2026)
+        판단_목록 = []
+
+        if appraisal and appraisal.get("building") and appraisal.get("land"):
+            기준_건물 = float(appraisal["building"])
+            기준_토지 = float(appraisal["land"])
+            판단_목록.append({"항목": "안분 기준", "결론": f"감정평가가액(건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 우선순위 1순위", "근거": "부가가치세법 시행령 제64조①1호"})
+        elif standard_value and standard_value.get("building") and standard_value.get("land"):
+            기준_건물 = float(standard_value["building"])
+            기준_토지 = float(standard_value["land"])
+            판단_목록.append({"항목": "안분 기준", "결론": f"기준시가(건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 우선순위 2순위", "근거": "부가가치세법 시행령 제64조①1호"})
+        elif book_value and book_value.get("building") and book_value.get("land"):
+            기준_건물 = float(book_value["building"])
+            기준_토지 = float(book_value["land"])
+            판단_목록.append({"항목": "안분 기준", "결론": f"장부가액(건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 우선순위 3순위", "근거": "부가가치세법 시행령 제64조①2호"})
+        else:
+            return {"error": "안분 기준 없음 — bundle에 appraisal·standard_value·book_value 중 하나 필요"}
+
+        기준_총계 = 기준_건물 + 기준_토지
+        건물비율 = 기준_건물 / 기준_총계
+
+        if vat_included:
+            L_B비 = 기준_토지 / 기준_건물
+            건물_공급가액 = int(total_price / (1 + L_B비 + 0.1))
+            부가가치세 = _floor_won(건물_공급가액, 0.1)
+        else:
+            건물_공급가액 = _trunc_won(total_price, 건물비율)
+            부가가치세 = _floor_won(건물_공급가액, 0.1)
+
+        input_tax = 부가가치세
+        판단 = 판단_목록
+    else:
+        판단 = []
+
+    recal_year = int(acquired["year"])
+    재계산_규칙 = vocab.rule("공통매입세액_재계산", recal_year)
+
+    변동기준 = 재계산_규칙["변동기준"]
+    체감률표 = 재계산_규칙["체감률"]
+    if asset_type not in 체감률표:
+        return {"error": f"지원하지 않는 자산 종류 '{asset_type}'", "허용값": list(체감률표)}
+    체감률 = 체감률표[asset_type]
+
+    if asset_type not in ("건물·구축물", "기타감가상각자산"):
+        return {"error": f"asset_type='{asset_type}' 은(는) 지원하지 않음 — '건물·구축물' 또는 '기타감가상각자산'"}
+
+    acq_year = int(acquired["year"])
+    acq_period = acquired["period"]
+
+    def _half(p):
+        """과세기간 표기 1·'1'·'1기'·'제1기' → 1, 2기 → 2 (그 밖은 입력 오류)."""
+        t = str(p).strip().removeprefix("제").removesuffix("기")
+        _chk.need(t in ("1", "2"), f"period={p!r} — 과세기간은 1·2(또는 '1기'·'2기')")
+        return int(t)
+
+    def _period_key(y, p):
+        # 경과된 과세기간 수는 과세기간(반기) 단위(영 제83조② 후단 → 제66조② 후단), 취득일은 그 과세기간 개시일로 봄(영 제83조⑤)
+        return int(y) * 2 + (_half(p) - 1)
+
+    acq_pk = _period_key(acq_year, acq_period)
+
+    # 기준비율 = 취득 과세기간 비율
+    기준비율 = None
+    for r in ratios:
+        if _period_key(r["year"], r["period"]) == acq_pk:
+            기준비율 = float(r["exempt_ratio"])
+            break
+    if 기준비율 is None:
+        return {"error": f"취득 과세기간({acq_year}-{acq_period}) 비율이 ratios에 없음"}
+
+    이력 = []
+    당기_세액 = 0
+
+    for i, r in enumerate(ratios):
+        y = int(r["year"])
+        p = r["period"]
+        비율 = float(r["exempt_ratio"])
+        pk = _period_key(y, p)
+
+        변동 = round(비율 - 기준비율, 10)  # 부동소수 오차 제거
+
+        # 경과과세기간수: 취득 기간은 0, 그다음부터 1씩 증가
+        경과과세기간수 = pk - acq_pk
+        if 경과과세기간수 < 0:
+            경과과세기간수 = 0
+
+        재계산 = abs(변동) >= 변동기준
+        현재기준비율 = 기준비율  # 이 시점의 기준비율 (재계산 전)
+
+        if 재계산:
+            경감 = max(0.0, 1.0 - 체감률 * 경과과세기간수)
+            if 경감 <= 0:
+                세액 = 0
+            else:
+                세액 = _trunc_won(input_tax, 경감, 변동)
+            기준비율 = 비율  # 새 기준비율로 갱신
+        else:
+            세액 = 0
+
+        이력.append({
+            "year": y,
+            "period": p,
+            "비율": 비율,
+            "기준비율": 현재기준비율,
+            "변동": 변동,
+            "재계산": 재계산,
+            "경과과세기간수": 경과과세기간수,
+            "세액": 세액,
+        })
+        당기_세액 = 세액
+
+    결과 = {"당기_납부세액_가산": 당기_세액, "매입세액": input_tax}
+    if asset_type == "건물·구축물":
+        결과["건물_매입세액"] = input_tax   # 옛 이름(호환용, 폐지 예정) — 건물·구축물일 때만
+    return {
+        "이력": 이력,
+        "결과": 결과,
+        "판단": 판단,
+        "근거": vocab.basis("공통매입세액_재계산", recal_year),
+    }
+
+
+def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_value, book_value, other_assets, appraisal_date, supply_date, building_taxable_ratio) -> dict:
+    """server.bundled_supply_split의 본문(서명·설명은 그쪽 참조)."""
+    from .server import _bundled_supply_general, _neg_err, _range_err, _rows   # 순환 import 회피 — 호출 시점에 가져옴
+    _e = _neg_err(*[(f"{_n}.{_k}", _v.get(_k), "감정가액·기준시가·장부가액") for _n, _v in (("appraisal", appraisal), ("standard_value", standard_value), ("book_value", book_value))
+                    if isinstance(_v, dict) for _k in ("building", "land")],
+                  *[(f"other_assets[{_i}].{_k}", _x.get(_k), "다른 자산의 가액") for _i, _x in _rows(other_assets) for _k in ("book_value", "standard_value", "appraisal")])
+    if _e:
+        return _e
+    _e = _range_err(("supply_date", supply_date))
+    if _e:
+        return _e
+
+    if not 0 <= building_taxable_ratio <= 1:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"building_taxable_ratio는 0~1 (입력 {building_taxable_ratio})"]}
+    시점_판단 = []
+    if appraisal:
+        if appraisal_date and supply_date:
+            공급일, 감정일 = date.fromisoformat(supply_date), date.fromisoformat(appraisal_date)
+            전기_개시 = date(공급일.year - 1, 7, 1) if 공급일.month <= 6 else date(공급일.year, 1, 1)
+            당기_종료 = date(공급일.year, 6, 30) if 공급일.month <= 6 else date(공급일.year, 12, 31)
+            if not 전기_개시 <= 감정일 <= 당기_종료:
+                appraisal = None
+                시점_판단.append({"항목": "감정가액 시점", "결론": f"감정평가일 {appraisal_date}는 {전기_개시.isoformat()}~{당기_종료.isoformat()} 밖이라 감정가액을 쓰지 않음",
+                                  "근거": "부가가치세법 시행령 제64조①1호"})
+        else:
+            시점_판단.append({"항목": "감정가액 시점", "결론": "감정평가일을 확인하지 않고 감정가액을 사용함 — appraisal_date·supply_date를 주면 쓸 수 있는 기간인지 판정(직전 과세기간 개시일~공급시기 과세기간 종료일)",
+                              "근거": "부가가치세법 시행령 제64조①1호"})
+    # 범위: 제29조⑨1호(구분 불분명)를 전제로 안분 — 2호(실지 구분가액이 안분액과 100분의 30 이상 차이)는 판정하지 않음.
+    #   2호는 2022.1.1. 이후 공급분부터(법률 제18577호 부칙 제7조: 시행 전 공급분은 종전) — 그 전 공급분은 2호 사유가 없음.
+    _범위 = ("실지거래가액 중 토지·건물 가액 구분이 불분명한 경우(부가가치세법 제29조⑨1호)로 보고 안분 — 실지 구분가액이 안분액과 100분의 30 이상 차이 나는 경우(같은 항 2호)는 판정하지 않음"
+            + ("(2호는 2022.1.1. 이후 공급분부터 — 이 공급은 2호 사유 없음, 법률 제18577호 부칙 제7조)" if supply_date and supply_date < "2022-01-01"
+               else "(2호는 2022.1.1. 이후 공급분부터, 법률 제18577호 부칙 제7조)"))
+    if other_assets or building_taxable_ratio != 1:
+        _r = _bundled_supply_general(total_price, vat_included, appraisal, standard_value, book_value, other_assets or [], building_taxable_ratio, 시점_판단)
+        if isinstance(_r, dict) and "결과" in _r:
+            _r["범위"] = _범위
+        return _r
+
+    안분_규칙 = vocab.rule("토지건물_일괄공급_안분", 2026)  # 적용 블록 없음 → 기본 판단 반환
+
+    우선순위 = 안분_규칙["우선순위"]
+
+    판단_목록 = list(시점_판단)
+    산식_목록 = []
+
+    # 기준 선택: 우선순위 따라
+    기준_건물 = 0
+    기준_토지 = 0
+    기준_명칭 = ""
+
+    if appraisal and appraisal.get("building") and appraisal.get("land"):
+        기준_건물 = float(appraisal["building"])
+        기준_토지 = float(appraisal["land"])
+        기준_명칭 = "감정평가가액"
+        판단_목록.append({"항목": "안분 기준", "결론": f"감정평가가액(건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 우선순위 1순위",
+                          "근거": "부가가치세법 시행령 제64조①1호"})
+        산식_목록.append(f"안분 기준: 감정평가가액 (건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 영 제64조①1호")
+    elif standard_value and standard_value.get("building") and standard_value.get("land"):
+        기준_건물 = float(standard_value["building"])
+        기준_토지 = float(standard_value["land"])
+        기준_명칭 = "기준시가"
+        판단_목록.append({"항목": "안분 기준", "결론": f"기준시가(건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 우선순위 2순위",
+                          "근거": "부가가치세법 시행령 제64조①1호"})
+        산식_목록.append(f"안분 기준: 기준시가 (건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 영 제64조①1호")
+    elif book_value and book_value.get("building") and book_value.get("land"):
+        기준_건물 = float(book_value["building"])
+        기준_토지 = float(book_value["land"])
+        기준_명칭 = "장부가액"
+        판단_목록.append({"항목": "안분 기준", "결론": f"장부가액(건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 우선순위 3순위",
+                          "근거": "부가가치세법 시행령 제64조①2호"})
+        산식_목록.append(f"안분 기준: 장부가액 (건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 영 제64조①2호")
+    else:
+        return {"error": "안분 기준 없음 — 감정평가가액·기준시가·장부가액 중 하나를 입력하세요"}
+
+    기준_총계 = 기준_건물 + 기준_토지
+    건물비율 = 기준_건물 / 기준_총계
+
+    if vat_included:
+        # B + L + 0.1B = total, B:L = 기준 비율
+        # B = total ÷ (1 + L/B비 + 0.1)
+        L_B비 = 기준_토지 / 기준_건물
+        B = int(total_price / (1 + L_B비 + 0.1))
+        부가가치세 = _floor_won(B, 0.1)
+        토지_가액 = total_price - B - 부가가치세
+        판단_목록.append({"항목": "건물 공급가액(안분)", "결론": f"{B:,}원 (부가세 포함 총 {total_price:,}원, 건물·토지 비율 {건물비율:.4f}, 부가세 별도)",
+                          "근거": "부가가치세법 시행령 제64조①"})
+        산식_목록.append(f"부가세 포함: B + L + 0.1B = {total_price:,}, B:L = {기준_건물:,.0f}:{기준_토지:,.0f}")
+        산식_목록.append(f"B = {total_price:,} ÷ (1 + {L_B비:.4f} + 0.1) = {B:,}원")
+    else:
+        B = _trunc_won(total_price, 건물비율)
+        부가가치세 = _floor_won(B, 0.1)
+        토지_가액 = total_price - B
+        판단_목록.append({"항목": "건물 공급가액(안분)", "결론": f"{B:,}원 (총 {total_price:,}원 × 건물비율 {건물비율:.4f})",
+                          "근거": "부가가치세법 시행령 제64조①"})
+        산식_목록.append(f"부가세 별도: B = {total_price:,} × {건물비율:.4f} = {B:,}원")
+
+    산식_목록.append(f"부가가치세 = {B:,} × 10% = {부가가치세:,}원")
+    산식_목록.append(f"토지 가액 = {total_price:,} − {B:,} − {부가가치세:,} = {토지_가액:,}원" if vat_included else
+                     f"토지 가액 = {total_price:,} − {B:,} = {토지_가액:,}원")
+
+    # ── 계산식 단계 (SPEC_export_workbook_f · h) ─────────────────────────
+    # 기준총계·건물비율·토지건물비율은 입력이 아니라 단계에서 계산한다.
+    토지건물비율 = 기준_토지 / 기준_건물 if 기준_건물 > 0 else 0
+
+    계산식_입력 = [
+        {"이름": "총거래가액", "값": total_price, "설명": f"일괄 거래가액 = {total_price:,}원"},
+        {"이름": "부가세포함여부", "값": vat_included, "설명": f"부가세 포함 여부 = {vat_included}"},
+        {"이름": "기준건물", "값": int(기준_건물), "설명": f"건물 기준가액({기준_명칭}) = {기준_건물:,.0f}원"},
+        {"이름": "기준토지", "값": int(기준_토지), "설명": f"토지 기준가액({기준_명칭}) = {기준_토지:,.0f}원"},
+    ]
+
+    계산식 = [
+        {
+            "이름": "기준총계",
+            "식": "기준건물 + 기준토지",
+            "값": int(기준_총계),
+            "설명": f"기준가액 합계 = 기준건물 + 기준토지 = {기준_건물:,.0f} + {기준_토지:,.0f} = {기준_총계:,.0f}원",
+        },
+        {
+            "이름": "건물비율",
+            "식": "기준건물 / 기준총계",
+            "값": 건물비율,
+            "설명": f"건물비율 = 기준건물 / 기준총계 = {기준_건물:,.0f} / {기준_총계:,.0f} = {건물비율:.4f}",
+        },
+        {
+            "이름": "건물_공급가액",
+            "식": f"IF(부가세포함여부,ROUNDDOWN(총거래가액*기준건물/(기준건물*1.1+기준토지),0),ROUNDDOWN(총거래가액*건물비율,0))",
+            "값": B,
+            "설명": f"부가세 포함: B = 총거래가액 × 기준건물 / (기준건물×1.1 + 기준토지) = {B:,}원, 부가세 별도: B = 총거래가액 × 건물비율 = {B:,}원 (영 제64조①)",
+        },
+        {
+            "이름": "부가가치세",
+            "식": "ROUNDDOWN(건물_공급가액*0.1,0)",
+            "값": 부가가치세,
+            "설명": f"부가가치세 = 건물_공급가액 × 10% = {B:,} × 0.1 = {부가가치세:,}원",
+        },
+        {
+            "이름": "토지_가액",
+            "식": "IF(부가세포함여부,총거래가액-건물_공급가액-부가가치세,총거래가액-건물_공급가액)",
+            "값": 토지_가액,
+            "설명": f"토지 가액 = 총거래가액 − 건물_공급가액{' − 부가가치세' if vat_included else ''} = {토지_가액:,}원",
+        },
+    ]
+
+    return {
+        "판단": 판단_목록,
+        "결과": {
+            "건물_공급가액": B,
+            "토지_가액": 토지_가액,
+            "부가가치세": 부가가치세,
+        },
+        "산식": 산식_목록,
+        "근거": vocab.basis("토지건물_일괄공급_안분", 2026),
+        "계산식_입력": 계산식_입력,
+        "계산식": 계산식,
+        "범위": _범위,
+    }
