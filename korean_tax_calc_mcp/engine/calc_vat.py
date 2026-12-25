@@ -1626,6 +1626,9 @@ def vat_reverse_charge(year, items, taxable_supply=None, exempt_supply=None):
             세액 = 0
 
         기한_법정, 기한_적용 = _신고납부기한(지급일)
+        from .calc_deadline import outside_note_for as _표밖
+        if _표밖(date.fromisoformat(기한_법정)) and _표밖(date.fromisoformat(기한_법정)) not in 주의:
+            주의.append(_표밖(date.fromisoformat(기한_법정)))
 
         결과_항목별.append({
             "이름": 이름,

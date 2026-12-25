@@ -2129,6 +2129,8 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
     if why:
         주의.append(f"납부기한 {due}은(는) {why} — 납부기한이 토요일·일요일·공휴일이면 그 다음 날이 기한(지방세기본법 제24조제1항). "
                   "계산은 입력한 due 그대로이니, 연장된 기한으로 보려면 due를 그 다음 영업일로 넣으세요")
+    if DL.outside_note_for(d0, nd):
+        주의.append(f"{DL.outside_note_for(d0, nd)} — 입력한 기한이 휴일인지 이 도구가 다 확인하지 못함")
     if d1 == d0 and nd is None:
         결과 = {"세목": 세목, "가산세": 0, "3%분": 0, "일수분": 0, "한도_10%": _floor_won(unpaid_tax, 0.10), "한도_적용": False, "일수": 0,
               "고지후분": 0, "고지후_일수": 0, "경과_개월": 0, "독촉비용": 0, "한도_50%": None if pre2024 else _floor_won(unpaid_tax, 0.50), "50%한도_적용": False,
@@ -7485,6 +7487,10 @@ def nominee_gift_tax(asset_value: Annotated[int, Field(ge=0, description="명의
     if isinstance(lim, dict) and "결과" in lim:
         r["결과"]["부과제척기간"] = {k: lim["결과"][k] for k in lim["결과"] if k in ("제척기간(년)", "법정신고기한(적용)", "기산일", "만료일", "만료일(역법)")}
         r["근거"].append(["국세기본법", "제26조의2", "④", "상속세·증여세 부과제척기간(10년, 무신고 등 15년)"])
+        _lim_notes = lim.get("주의") or []
+        for _m in ([_lim_notes] if isinstance(_lim_notes, str) else _lim_notes):
+            if "공휴일표" in _m and _m not in r["주의"]:
+                r["주의"].append(_m)       # 만료일이 공휴일표 밖의 해면 그 알림을 함께 싣는다
     else:
         r["주의"].append("부과제척기간을 계산하지 못함 — assessment_limitation으로 따로 확인: " + str((lim or {}).get("error") or (lim or {}).get("문제") or lim)[:200])
     return _ok(r["결과"], r["근거"], 판단=r["판단"], 주의=r["주의"])
