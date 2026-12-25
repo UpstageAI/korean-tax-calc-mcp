@@ -15,12 +15,12 @@ Filing = Literal["해외금융계좌 신고", "해외직접투자명세등", "�
 def overseas_reporting_obligations(
     fiscal_end: Annotated[CalendarDate, Field(description="과세기간·사업연도 종료일(YYYY-MM-DD, 개인은 12-31). 2022-01-01~2027-12-31. 해외금융계좌는 이 날이 속하는 연도 보유분")],
     filings: Annotated[list[Filing] | None, Field(description="대상으로 확인된 신고·제출(여러 개) — 대상 여부는 조문 MCP offshore_case_guide에서 먼저 확인")] = None,
-    trust_value: Annotated[Won, Field(description="해외신탁재산 가액(원, 선택) — 해외신탁명세 과태료 상한 계산")] = 0,
+    trust_value: Annotated[Won, Field(description="해외신탁재산 가액(원, 선택, 제58조제8항의 시가) — 해외신탁명세 과태료 상한 계산")] = 0,
     explanation_notice: Annotated[CalendarDate | None, Field(description="출처 소명 요구(통지)를 받은 날(선택) — explanation_for와 함께")] = None,
     explanation_for: Annotated[Literal["해외금융계좌", "취득자금"] | None, Field(description="무엇의 출처 소명인지: 해외금융계좌(신고의무 위반금액) / 취득자금(해외직접투자·해외부동산·해외신탁)")] = None,
     unexplained_amount: Annotated[Won, Field(description="소명하지 않거나 거짓으로 소명한 금액(원, 선택) — 20% 과태료 계산")] = 0,
     requested_amount: Annotated[Won, Field(description="소명을 요구받은 금액(원, 선택, 취득자금만) — 80% 이상 소명하면 전액 소명으로 보는 기준 계산")] = 0,
-    request_date: Annotated[CalendarDate | None, Field(description="자료 제출·보완 요구를 받은 날(선택) — 60일 기한 계산")] = None,
+    request_date: Annotated[CalendarDate | None, Field(description="해외직접투자·해외부동산·해외신탁 명세의 제출·보완 요구를 받은 날(선택) — 60일 기한 계산")] = None,
     tax_due_date: Annotated[CalendarDate | None, Field(description="관련 세금의 법정신고기한(선택) — 넣으면 역외거래 부과제척기간 만료일을 함께 냄")] = None,
     tax_case: Annotated[Literal["일반", "무신고", "부정행위"], Field(description="제척기간용(tax_due_date와 함께): 일반(과소신고) / 무신고 / 부정행위")] = "일반",
 ) -> dict:

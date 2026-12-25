@@ -63,4 +63,12 @@ def test_no_eligibility_judgment_and_inputs():
                 {"fiscal_end": "2026-12-31", "explanation_notice": "2026-03-10", "explanation_for": "해외금융계좌", "requested_amount": 10},
                 {"fiscal_end": "2026-12-31", "explanation_notice": "2026-03-10", "explanation_for": "취득자금", "requested_amount": 10, "unexplained_amount": 11}):
         assert "error" in ov(**bad), bad
+    # 2025.1.1. 전에 개시했을 수 있는 과세기간·사업연도에는 개정규정 시행일 알림(부칙 제19928호 제1조·제3조)
+    note = lambda fe: "부칙 제1조" in dumps(ov(fiscal_end=fe, filings=["해외신탁명세"])["주의"])
+    assert note("2025-03-31") and note("2024-12-31") and not note("2025-12-31")
+    for bad in ({"fiscal_end": "2028-01-01", "filings": ["해외신탁명세"]}, {"fiscal_end": "2026-12-31", "request_date": "2028-01-05"},
+                {"fiscal_end": "2026-12-31", "explanation_notice": "2021-12-31", "explanation_for": "취득자금"},
+                {"fiscal_end": "2026-12-31", "filings": ["해외금융계좌 신고"], "request_date": "2026-03-10"}):
+        assert "error" in ov(**bad), bad
+    assert "error" not in ov(fiscal_end="2022-01-01", filings=["해외직접투자명세등"])
     assert call("find_tool", {"query": "해외부동산 명세서 제출"})["결과"]["후보"][0]["도구"] == "overseas_reporting_obligations"
