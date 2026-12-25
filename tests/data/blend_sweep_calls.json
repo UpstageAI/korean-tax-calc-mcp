@@ -154,6 +154,7 @@
  "loss_carryback_vs_carryforward": {"kind": "법인", "year": 2023, "loss": 300000000, "prior_base": 500000000, "future_bases": [100000000, 150000000, 400000000]},
  "nofiling_penalty": {"unfiled_tax": 10000000, "due": "2026-05-31", "kind": "일반"},
  "nonresidential_property_tax": {"year": 2026, "asset_class": "일반 상가 건축물", "standard_value": 100000000, "prior_tax_equivalent": 150000},
+ "overseas_reporting_obligations": {"fiscal_end": "2026-12-31", "account_peak": 600000000, "direct_investment": true, "ownership": 1.0, "real_estate_acquired": 300000000},
  "payment_withholding_rows": {"rows": [{"label": "국내 개인(계속·반복)", "tool": "withholding_tax", "args": {"kind": "사업", "amount": 500000, "year": 2026, "paid_date": "2026-11-10", "continuous_personal_service": true}}, {"label": "해외 개인", "tool": "nonresident_withholding", "args": {"income_kind": "인적용역", "amount": 1000000, "recipient_type": "개인", "residence_country": "US", "service_location": "국내", "year": 2026}}]},
  "personal_loss_carryback_refund": {"year": 2025, "loss": 30000000, "prior_base": 80000000, "prior_decided_tax": 12000000, "prior_all_business": true},
  "refund_claim_benefit": {"tax": "소득세", "refund_amount": 3650000, "due_date": "2024-05-31", "claim_date": "2026-06-01", "end_date": "2026-07-31", "payments": [{"paid_on": "2024-05-31", "amount": 5000000}]},

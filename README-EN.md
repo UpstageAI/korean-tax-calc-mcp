@@ -288,7 +288,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>International tax and cross-border</b> (23)</summary>
+<summary><b>International tax and cross-border</b> (24)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -314,6 +314,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `overseas_account_reporting` | overseas financial account reporting: duty (month-end balance over KRW 500m), exemptions, deadline, penalties and reductions (Int'l Tax Adjustment Act arts. 53, 90) |
 | `corporate_filing_obligations` | external audit, tax adjustment, international transaction filing obligations |
 | `excess_interest_limits` | Order of interest-deduction limits: 30% earnings-stripping cap versus thin capitalization, then hybrids and transfer pricing |
+| `overseas_reporting_obligations` | Overseas asset reporting duties on one sheet: accounts, direct investment, real estate, trusts, penalties and limitation period |
 | `tp_adjustment_followup` | After a transfer-pricing adjustment: provisional reserve, repatriation certificate deadline, interest, deemed dividend or contribution |
 
 </details>
