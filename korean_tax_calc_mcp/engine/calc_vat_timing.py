@@ -529,7 +529,25 @@ def _deemed_parts(tx, i, kind, 간이):
     return kind, [{"공급시기": day, "금액": result["과세표준"], "사유": f"재화의 {event}", "근거": basis}], []
 
 
-def judge(transactions, 사업자="일반", period=None):
+def _cap_at_closure(parts, closed, kind, 판단):
+    """폐업 전에 공급한 재화·용역의 공급시기가 폐업일 뒤에 오면 폐업일(영 제28조제9항·제29조제3항)."""
+    if closed is None:
+        return parts
+    basis = "부가가치세법 시행령 제29조제3항" if kind.startswith("용역") else "부가가치세법 시행령 제28조제9항"
+    out, moved = [], 0
+    for p in parts:
+        if p["공급시기"] > closed:
+            moved += p["금액"]
+            p = {**p, "공급시기": closed, "사유": p["사유"] + f" → 원래 공급시기 {p['공급시기'].isoformat()}가 폐업일 뒤라 폐업일", "근거": p["근거"] + ", " + basis}
+        out.append(p)
+    if moved:
+        판단.append({"항목": "폐업일 의제", "결론": f"폐업 전에 공급한 것으로 보고 폐업일({closed.isoformat()}) 뒤에 오는 공급시기 {moved:,}원을 폐업일로 당김 — "
+                     "폐업 뒤에 새로 한 공급이면 이 규정 대상이 아님. 신고기간 칸은 평소 구분 그대로이고, 폐업한 과세기간(개시일~폐업일)은 폐업 확정신고 한 번으로 신고(기한은 vat_period_due)", "근거": basis})
+    return out
+
+
+def judge(transactions, 사업자="일반", period=None, closed_on=None):
+    closed = _d(closed_on, "closed_on(폐업일)") if closed_on else None
     if 사업자 not in ("일반", "간이", "일반과세자", "간이과세자"):
         raise InputError("사업자 — '일반' 또는 '간이'")
     간이 = 사업자.startswith("간이")
@@ -544,6 +562,7 @@ def judge(transactions, 사업자="일반", period=None):
         if kind in KOREAN_VAT_EXPORT_TYPES:   # 신규 수출 유형 — 선적일·확정일·인도일 기준
             name = tx.get("이름") or f"거래{n}"
             형태, parts, 판단, 영30 = _handle_export_type(tx, n)
+            parts = _cap_at_closure(parts, closed, kind, 판단)
             merged = {}
             for p in parts:
                 if p["공급시기"] < FIRST:
@@ -570,6 +589,7 @@ def judge(transactions, 사업자="일반", period=None):
         else:
             형태, parts, 판단, 영30 = _base_parts(tx, n)
             parts = _apply_invoices(tx, n, parts, 영30, 간이, 판단)
+        parts = _cap_at_closure(parts, closed, kind, 판단)
         merged = {}
         for p in parts:
             if p["공급시기"] < FIRST:

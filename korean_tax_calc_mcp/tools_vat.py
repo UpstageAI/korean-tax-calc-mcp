@@ -1100,12 +1100,12 @@ def vat_bad_debt_credit_impl(bad_debt_incl_vat, supply_receivable, recovered, re
                "부가가치세법 제45조①")
 
 
-def vat_supply_timing_impl(transactions, business, period) -> dict:
+def vat_supply_timing_impl(transactions, business, period, closed_on=None) -> dict:
     """server.vat_supply_timing의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     from .engine import calc_vat_timing as VT
     try:
-        r, rows, 판단 = VT.judge(transactions, business, period)
+        r, rows, 판단 = VT.judge(transactions, business, period, closed_on)
     except VT.InputError as e:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
     # ── 계산식 단계: 거래별·공급시기별 금액(공급시기 판정 결과)을 입력으로, 기간별 합계는 그 행들의 합 ──

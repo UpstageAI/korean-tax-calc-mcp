@@ -73,3 +73,21 @@ def test_inputs_are_validated_on_the_real_tool_path():
         vp(on="2026-13-01")
     assert "2016-01-01~2027-12-31" in dumps(vp(on="2015-12-31"))
     assert "유형 전환" in dumps(vp(on="2026-05-20")["주의"])
+
+
+def test_supply_time_after_closure_is_pulled_to_closure_date():
+    # 장기할부: 인도 2026-03-01, 약정 2026-06-30·2026-12-31·2027-06-30 각 1천만 원. 2026-09-15 폐업 → 뒤 두 번은 폐업일(영 제28조제9항)
+    tx = {"이름": "기계", "종류": "장기할부", "인도일": "2026-03-01",
+          "대가": [{"약정일": "2026-06-30", "금액": 10_000_000}, {"약정일": "2026-12-31", "금액": 10_000_000}, {"약정일": "2027-06-30", "금액": 10_000_000}]}
+    open_ = call_raw("vat_supply_timing", {"transactions": [tx]})
+    closed = call_raw("vat_supply_timing", {"transactions": [tx], "closed_on": "2026-09-15"})
+    assert [x["공급시기"] for x in open_["거래별"][0]["공급시기별"]] == ["2026-06-30", "2026-12-31", "2027-06-30"]
+    got = {}
+    for x in closed["거래별"][0]["공급시기별"]:
+        got[x["공급시기"]] = got.get(x["공급시기"], 0) + x["금액"]
+    assert got == {"2026-06-30": 10_000_000, "2026-09-15": 20_000_000}
+    assert closed["결과"]["기간별_과세표준"] == {"2026-1기 확정(4.1~6.30)": 10_000_000, "2026-2기 예정(7.1~9.30)": 20_000_000}
+    assert "제28조제9항" in dumps(closed) and "폐업일 의제" in dumps(closed["판단"]) and "vat_period_due" in dumps(closed["판단"])
+    assert closed["결과"]["거래_합계"] == open_["결과"]["거래_합계"] == 30_000_000
+    # 폐업일이 마지막 공급시기 뒤면 달라지는 것이 없다
+    assert call_raw("vat_supply_timing", {"transactions": [tx], "closed_on": "2027-12-31"})["결과"] == open_["결과"]
