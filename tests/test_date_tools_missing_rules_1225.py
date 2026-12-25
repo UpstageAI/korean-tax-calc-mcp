@@ -62,7 +62,7 @@ def test_penalties_after_designated_due_date():
     # 기한이 추석 연휴(2026-09-24)면 9.28.(월)이 기한 → 월분 첫 성립 10.29., 3%분 9.29.
     assert R(acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2026-09-24"))["성립일"] == "2026-10-29"
     assert R(acc(tax="납부지연가산세(지정납부기한 후 3%분)", base_date="2026-09-24"))["성립일"] == "2026-09-29"
-    # 1.30. 기한 → 1.31.~2.28. 한 달(말일 처리) → 3.1.
+    # 1.29. 기한 → 1.30.~2.28. 한 달(말일 처리) → 3.1.
     assert R(acc(tax="납부지연가산세(지정납부기한 후 월분)", base_date="2027-01-29"))["성립일"] == "2027-03-01"
     # 지정납부기한이 2026.7.1. 전이면 종전 규정(법률 제21212호 부칙 제4조) — 값을 내지 않음
     for t in ("납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)"):
@@ -113,7 +113,8 @@ def test_new_business_notes_do_not_contradict():
     assert "50%를" in dumps(vp(on="2026-03-10")["판단"])                       # 계속 사업자는 그대로
     # 과세기간 첫날(7.1.·1.1.)에 개업한 경우도 직전 과세기간이 없음
     assert "50%를" not in dumps(vp(on="2026-07-10", opened_on="2026-07-01")["판단"])
-    assert "50%를" not in dumps(vp(on="2026-05-10", business="간이", opened_on="2026-01-01")["판단"])
+    first = dumps(vp(on="2026-05-10", business="간이", opened_on="2026-01-01")["판단"])
+    assert "50%를" not in first and "예정부과 고지가 없음" in first and "세금계산서를 발급했으면" in first
 
 
 def test_skipped_days_are_named_one_by_one():

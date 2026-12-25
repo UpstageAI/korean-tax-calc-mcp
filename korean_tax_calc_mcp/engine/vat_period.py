@@ -111,7 +111,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
         elif seg and business == "일반" and start > hs:
             판단.append({"항목": 예정이름, "결론": f"간이과세 포기 뒤 첫 일반 과세기간 — 과세기간 개시일부터 예정신고기간 끝까지({_span(start, mid)})로 표시. "
                          "이 경우의 예정신고기간·예정고지를 직접 다룬 규정·회신은 확인하지 못함", "근거": "부가가치세법 제5조제5항제2호·제48조제1항"})
-        elif start > ps:
+        elif start > ps or (business != "일반" and opened_on is not None and opened_on >= ps):      # 1.1. 개업도 직전 과세기간이 없음
             판단.append({"항목": 예정이름, "결론": "신규 사업자는 직전 과세기간이 없어 예정부과 고지가 없음 — 예정부과기간에 세금계산서를 발급했으면 "
                          f"사업 개시일부터 6.30.까지({_span(start, mid)})의 분을 예정부과기한까지 신고", "근거": "부가가치세법 제66조제1항·제3항"})
 
