@@ -286,3 +286,13 @@ def test_second_review_fixes():
     assert two["확인됨만"]["범위_안"] != two["미확인 포함"]["범위_안"]
     assert r["경고"][0].startswith("범위 안/밖 결론이 대상에 따라 다름") and "arm_length_range_입력은 확인됨만" in r["경고"][0]
     assert not any(w.startswith("범위 안/밖 결론이 대상에 따라 다름") for w in run(GOOD)["경고"])
+
+
+def test_revenue_mix_shares_must_be_fractions():
+    """매출 구성 비율을 백분율로 넣으면 한쪽 기능으로 굳지 않게 입력 오류로 돌려준다."""
+    for bad in ({"share_product": 40, "share_merchandise": None, "share_service": None},
+                {"share_product": -0.1, "share_merchandise": 0.9, "share_service": 0.0},
+                {"share_product": 0.7, "share_merchandise": 0.6, "share_service": 0.0}):
+        e = run(GOOD + [dict(x, **bad) for x in _dist("P", "백분율", 0.05)])
+        assert "error" in e and any("0~1 소수" in m for m in e["문제"]), bad
+    assert "error" not in run(GOOD + [dict(x, share_product=0.3334, share_merchandise=0.3333, share_service=0.3334) for x in _dist("R", "반올림", 0.05)])

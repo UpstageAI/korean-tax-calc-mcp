@@ -138,6 +138,7 @@
  "withholding_return": {"year": 2026, "month": 3, "lines": [{"코드": "A25", "인원": 2, "총지급액": 5000000, "소득세": 200000}, {"코드": "A26", "인원": 3, "총지급액": 40000000, "소득세": 1000000}, {"코드": "A27", "인원": 3, "총지급액": 0, "소득세": 600000}, {"코드": "A28", "인원": 3, "총지급액": 0, "소득세": 400000}], "paid_month": 3, "filed_on": "2026-04-10"},
  "withholding_tax": {"kind": "기타", "amount": 4000, "year": 2025},
  "amended_return_timing_compare": {"additional_tax": 10000000, "due": "2026-05-31", "dates": ["2026-12-24", "2027-01-24", "2027-03-24"]},
+ "collection_prescription": {"tax_amount": 30000000, "start": "고지", "due": "2021-03-31", "interruptions": [{"kind": "독촉", "until": "2021-04-30"}]},
  "commercial_rental_income": {"year": 2024, "leases": [{"보증금": 300000000, "건설비": 183000000, "임대일수": 182}]},
  "housing_holding_tax": {"year": 2025, "homes": [{"year": 2025, "home_id": "주택 A", "official_price": 1700000000}], "one_household_one_home": true, "age": 68, "holding_years": 10, "assessment": {"year": 2025, "source": "주택분 계산명세서", "property_tax_credit": 100000, "cap_deduction": 0}},
  "local_assessment_limitation": {"base_date": "2021-06-01", "start": "납세의무성립일", "case": "일반"},
@@ -152,6 +153,7 @@
  "payment_withholding_rows": {"rows": [{"label": "국내 개인(계속·반복)", "tool": "withholding_tax", "args": {"kind": "사업", "amount": 500000, "year": 2026, "paid_date": "2026-11-10", "continuous_personal_service": true}}, {"label": "해외 개인", "tool": "nonresident_withholding", "args": {"income_kind": "인적용역", "amount": 1000000, "recipient_type": "개인", "residence_country": "US", "service_location": "국내", "year": 2026}}]},
  "personal_loss_carryback_refund": {"year": 2025, "loss": 30000000, "prior_base": 80000000, "prior_decided_tax": 12000000, "prior_all_business": true},
  "refund_claim_benefit": {"tax": "소득세", "refund_amount": 3650000, "due_date": "2024-05-31", "claim_date": "2026-06-01", "end_date": "2026-07-31", "payments": [{"paid_on": "2024-05-31", "amount": 5000000}]},
+ "tax_accrual_date": {"tax": "부가가치세 예정신고", "base_date": "2026-03-31"},
  "vehicle_tax_prepaid_refund": {"year": 2026, "period_start": "2026-01-01", "period_end": "2026-12-31", "owned_start": "2026-01-01", "owned_end": "2026-06-30", "period_tax": 365000, "paid_tax": 365000, "truncate_unit": 10, "confirmed_basis": "예시에서 확정한 귀속기간과 본세 기준", "paid_on": "2026-01-31", "event_date": "2026-07-01", "end_date": "2026-07-31"},
  "vehicle_tax_proration": {"year": 2026, "period_start": "2026-01-01", "period_end": "2026-12-31", "owned_start": "2026-12-30", "owned_end": "2026-12-31", "period_tax": 100000, "paid_tax": 0, "truncate_unit": 10, "confirmed_basis": "예시에서 확정한 귀속기간과 본세 기준"}
 }

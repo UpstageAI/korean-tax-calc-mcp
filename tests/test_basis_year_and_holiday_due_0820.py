@@ -154,3 +154,19 @@ def test_due_dates_outside_holiday_table_say_so():
     assert "error" not in r and "내장 공휴일표" in dumps(r)
     r = call_raw("stock_capital_gains_tax", {"transfer_date": "2027-08-20", "market": "코스피", "major_shareholder": True, "sme": False, "transfer_price": 1_000_000_000, "acquisition_price": 400_000_000, "acquisition_date": "2020-01-01"})
     assert "error" not in r and "내장 공휴일표" in dumps(r)        # 예정신고기한 2028-02-29
+
+
+def test_international_statement_and_filing_obligation_due_dates_roll():
+    # 12월 결산 2023 사업연도 → 2024-06-30(일) → 2024-07-01
+    r = call_raw("international_transaction_statement", {"year": 2023, "parties": [{"name": "A", "sales": {"inventory": 600_000_000}}]})
+    assert (r["결과"]["제출기한"], r["결과"]["제출기한(이월 전)"]) == ("2024-07-01", "2024-06-30")
+    assert "국세기본법 제5조제1항" in dumps(r["판단"])
+    r = call_raw("corporate_filing_obligations", {"year": 2023, "assets": 10_000_000_000, "revenue": 10_000_000_000,
+                                                   "foreign_direct_investment": True, "related_goods": 600_000_000})
+    assert r["결과"]["해외직접투자명세"] == {"대상": True, "기한": "2024-07-01", "기한(이월 전)": "2024-06-30"}
+    assert r["결과"]["제출기한"].startswith("2024-07-01") and r["결과"]["제출기한(이월 전)"] == "2024-06-30"
+    assert "2024-07-01" in dumps(r["주의"])
+    # 휴일이 아니면 두 날짜가 같고 알림이 없다
+    r = call_raw("corporate_filing_obligations", {"year": 2024, "assets": 10_000_000_000, "revenue": 10_000_000_000, "foreign_direct_investment": True})
+    assert r["결과"]["해외직접투자명세"]["기한"] == r["결과"]["해외직접투자명세"]["기한(이월 전)"] == "2025-06-30"
+    assert "다음 날인" not in dumps(r.get("주의", []))

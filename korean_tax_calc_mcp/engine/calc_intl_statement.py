@@ -26,6 +26,7 @@
 from datetime import date
 
 from . import calc_cit as C
+from . import calc_deadline as _DL
 from .periods import month_end_months_later as _month_end_plus
 
 # (서식 칸 번호 매출, 매입, 입력 키, 이름, 거래 유형)
@@ -188,9 +189,12 @@ def statement(args: dict) -> dict:
     종전기한 = _month_end_plus(fy_end, 3)
     six = fy_start >= date(2021, 1, 1) or 종전기한 >= date(2021, 1, 1)
     deadline = (_month_end_plus(fy_end, 6) if six else 종전기한) if anyobl else None
+    # 제출기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항 — 국제조세조정에 관한 법률은 같은 법 제2조제2호의 세법). 서식 판·경과규정 판정은 이월 전 날짜로 한다
+    기한_적용, 기한_알림, 기한_표밖 = _DL.due_with_notes(deadline) if deadline else (None, None, None)
     if deadline:
         판단.append({"항목": "제출기한", "결론": f"{deadline.isoformat()} — " + ("사업연도 종료일이 속하는 달의 말일부터 6개월" if six
-                                                                       else "법인세 신고기한(사업연도 종료일이 속하는 달의 말일부터 3개월)"),
+                                                                       else "법인세 신고기한(사업연도 종료일이 속하는 달의 말일부터 3개월)")
+                   + (f". {기한_알림}" if 기한_알림 else ""),
                    "근거": "국제조세조정에 관한 법률 제16조②" if fy_start >= date(2021, 1, 1) else
                    (f"법률 제17651호 부칙 제5조①(종전 기한 {종전기한.isoformat()}이 2021.1.1. 현재 지나지 않아 6개월 — corporate_filing_obligations와 같음)" if six
                     else f"구 국제조세조정에 관한 법률 제11조①, 법률 제17651호 부칙 제23조①(종전 기한 {종전기한.isoformat()}이 2021.1.1. 전에 지남)")})
@@ -276,7 +280,8 @@ def statement(args: dict) -> dict:
         "재화거래_합계": by_type["재화"], "용역거래_합계": by_type["용역"], "무형자산거래_합계": by_type["무형"],
         "국외특수관계인별_최대": party_max,
         "국제거래명세서_제출": stmt, "요약손익계산서_제출": summ, "정상가격산출방법신고서_제출": tpdoc,
-        "제출기한": deadline.isoformat() if deadline else None,
+        "제출기한": 기한_적용.isoformat() if deadline else None,
+        "제출기한(이월 전)": deadline.isoformat() if deadline else None,
         "함께_낼_서식": with_forms, "별지20_작성": bool(form20),
     }
     if obr.get("통합보고서_제출자_제외"):
@@ -343,7 +348,7 @@ def statement(args: dict) -> dict:
         for k, nm in (("representative", "신고인_대표자"), ("industry", "신고인_업종"), ("address", "신고인_소재지")):
             계산식_입력.append({"이름": nm, "값": filer.get(k) or "", "설명": "국제거래명세서 제출인 칸(서식 칸용)"})
 
-    주의 = []
+    주의 = [기한_표밖] if 기한_표밖 else []
     if year == 2019 and not args.get("fy_start") and not args.get("fy_end"):
         주의.append("사업연도를 역년으로 보고 제출기한을 정함 — 2019 개시 사업연도가 2020.10.1. 이후 끝나면(종전 기한이 2021.1.1. 이후) 6개월 기한이라 fy_start·fy_end를 넣는다(법률 제17651호 부칙 제5조①)")
     if year <= 2020:

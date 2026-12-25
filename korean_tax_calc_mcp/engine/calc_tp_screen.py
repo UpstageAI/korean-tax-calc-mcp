@@ -255,6 +255,11 @@ def _parse(rows):
                 문제.append(f"{cid} {y} — {k} 숫자 아님: {r.get(k)!r}")
         if rec.get("revenue") is not None and rec["revenue"] < 0:
             문제.append(f"{cid} {y} — 매출이 음수")
+        sh = [rec[k] for k in _SHARE_COLS.values() if rec.get(k) is not None]
+        if any(v < 0 or v > 1 for v in sh) or sum(sh, Fraction(0)) > Fraction(1001, 1000):   # 매출 구성은 소수(0.4) — 백분율(40)로 넣으면 한쪽 기능으로 굳어 버림
+            문제.append(f"{cid} {y} — 매출 구성 비율(share_product·share_merchandise·share_service)은 0~1 소수이고 합이 1을 넘을 수 없음(백분율이 아님)")
+            for k in _SHARE_COLS.values():
+                rec[k] = None
         c = companies.setdefault(cid, {"company_id": cid, "years": {}, "meta": {}})
         rec["_src"] = {k: str(r[k]).strip() for k in SRC_COLS if r.get(k) not in (None, "")}
         c["years"][y] = rec

@@ -387,7 +387,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>VAT, penalties, limitation, refund claims and interest</b> (24)</summary>
+<summary><b>VAT, penalties, limitation, refund claims and interest</b> (26)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -403,7 +403,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `withholding_late_payment_penalty` | withholding tax late-payment penalty (Framework Act Art. 47-5: 3% + daily, capped); `tax="local"` for the local income tax collected with it (Framework Act on Local Taxes Art. 56) |
 | `invoice_penalty` | invoice penalty |
 | `invoice_penalty_bundle` | tax invoice penalties for one supply with several grounds — overlap excluded (VAT Act art. 60(2), (9)), then totals |
-| `assessment_limitation` | assessment period |
+| `assessment_limitation` | assessment limitation period — counted from the final return due date, the accrual date, or the clawback event date |
 | `refund_claim_deadline` | refund claim (경정청구) deadline — ordinary 5 years, subsequent-event 3 months, increased-assessment 3 months; weekend/holiday rule applied |
 | `national_tax_refund_interest` | national tax refund interest by rate period, allocating refunds to the latest installments first |
 | `vat_exempt_use_deemed_supply` | exempt-use deemed supply |
@@ -413,8 +413,10 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `vat_tax_base_adjustments` | VAT tax base adjustments — returns, allowances, discounts, incentives, bad debts, and sales paid with mileage/points (VAT Act art.29, Decree art.61) |
 | `vat_supply_timing` | supply timing |
 | `amended_return_timing_compare` | Amended or late return timing table: reduced filing penalty, late payment penalty and relief cut-off dates per filing date |
+| `collection_prescription` | Extinctive prescription of national tax collection (5 or 10 years) with interruption and suspension |
 | `nofiling_penalty` | No-filing penalty tax with revenue-based floor, zero-rated base add-on and late-filing reduction |
 | `refund_claim_benefit` | Refund claim benefit sheet: deadline check, refund of tax, refund interest and linked local income tax refund |
+| `tax_accrual_date` | When a national tax liability accrues and how it becomes fixed, by tax type |
 
 </details>
 <details>

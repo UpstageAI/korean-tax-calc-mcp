@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from fractions import Fraction
 
 from .calc import won
+from . import calc_deadline as _DLN
 from .errors import NoYearTable
 from .exact import exact as _x, floor_won as _floor, round_won as _round, trunc_won, tier
 from .periods import month_end_months_later, same_day_months_later
@@ -4726,7 +4727,12 @@ def corporate_filing_obligations(args: dict):
     해외직접 = {"대상": foreign_direct_investment}
     종전기한 = corp_filing_due(fe)
     해외_6개월 = fs >= date(2021, 1, 1) or 종전기한 >= date(2021, 1, 1)
-    해외직접["기한"] = (month_end_plus(fe, 6) if 해외_6개월 else 종전기한).isoformat() if foreign_direct_investment else None
+    # 기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항). 경과규정 판정(해외_6개월)은 이월 전 날짜로 한다
+    _국조기한 = month_end_plus(fe, 6) if 해외_6개월 else 종전기한
+    _국조적용, _국조알림, _국조표밖 = _DLN.due_with_notes(_국조기한)
+    해외직접["기한"] = _국조적용.isoformat() if foreign_direct_investment else None
+    if foreign_direct_investment:
+        해외직접["기한(이월 전)"] = _국조기한.isoformat()
     해외근거 = ("국제조세조정에 관한 법률 제58조①(사업연도 종료일이 속하는 달의 말일부터 6개월)" + ("" if fs >= date(2021, 1, 1) else ", 법률 제17651호 부칙 제17조(종전 기한이 2021.1.1. 현재 지나지 않은 분)") if 해외_6개월
                else "구 법인세법 제121조의2①(법인세 신고기한까지), 법률 제17651호 부칙 제28조(2021.1.1. 전에 종전 기한이 지난 분)")
 
@@ -4778,8 +4784,9 @@ def corporate_filing_obligations(args: dict):
                          "근거": "구 국제조세조정에 관한 법률 제11조①(2019.1.1. 시행본), 법률 제16843호 부칙 제2조"})
     if 국제거래명세서 or 요약손익 or 정상가격신고서:
         # 법률 제17651호 부칙 제5조①·제23조①: 2021.1.1. 전 개시 사업연도도 종전 기한(법인세 신고기한)이 2021.1.1. 현재 지나지 않았으면 6개월
-        결과["제출기한"] = (f"{month_end_plus(fe, 6).isoformat()}(사업연도 종료일이 속하는 달의 말일부터 6개월)" if 해외_6개월
-                       else f"{종전기한.isoformat()}(법인세 신고기한)")
+        결과["제출기한"] = (f"{_국조적용.isoformat()}(사업연도 종료일이 속하는 달의 말일부터 6개월)" if 해외_6개월
+                       else f"{_국조적용.isoformat()}(법인세 신고기한)")
+        결과["제출기한(이월 전)"] = _국조기한.isoformat()
     if 국제거래명세서:
         판단.append({"항목": "국제거래명세서", "결론": ("국제거래명세서 제출 대상 — 국외특수관계인 거래 재화 5억·용역 1억·무형자산 1억 중 하나 초과(영 제36조 1호)" if 무형포함
                                                     else "국제거래명세서 제출 대상 — 국외특수관계인과 국제거래가 있음(금액 기준 면제는 2023.1.1. 이후 개시 과세연도부터)")
@@ -4811,6 +4818,10 @@ def corporate_filing_obligations(args: dict):
         판단.append({"항목": "해외직접투자명세", "결론": f"해외현지법인 명세서등 제출 대상 — 기한: {해외직접['기한']}" + ("" if fy_given else "(12월 결산 기준)"), "근거": 해외근거})
 
     주의 = []
+    if (foreign_direct_investment or 결과.get("제출기한")) and _국조알림:
+        주의.append(_국조알림)
+    if (foreign_direct_investment or 결과.get("제출기한")) and _국조표밖:
+        주의.append(_국조표밖)
     if not fy_given and year in (2019, 2020):
         주의.append(f"사업연도를 역년({year}.1.1.~{year}.12.31.)으로 보고 판정 — 사업연도가 역년과 다르면 fy_start·fy_end를 넣는다"
                   "(외부감사 신기준은 2019.11.1. 이후 시작 사업연도, 국제거래명세서·해외현지법인 자료 6개월 기한은 종전 기한이 2021.1.1. 현재 지나지 않은 분부터)")
