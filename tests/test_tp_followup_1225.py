@@ -70,3 +70,11 @@ def test_thresholds_written_in_the_decree_1225b():
     assert note in dumps(tp(**(BASE | {"start_date": "2027-03-10"}))["주의"]) and note not in dumps(tp(**BASE)["주의"])
     assert note in dumps(tp(**BASE, correlative_notice_date="2027-02-10")["결과"]["대응조정 수정신고·경정청구"]["주의"])
     assert "그날 시행본" in dumps(tp(**(BASE | {"start_date": "2025-03-10"}))["주의"]) and "그날 시행본" not in dumps(tp(**BASE)["주의"])
+    # 90일 이내에 개시됐는데 결과 통보 전이면 기한이 정해지지 않음 — 통지서 기준 기한을 조용히 내지 않음. 90일 뒤 개시면 통지서 기준 그대로
+    assert "결과 통보 전" in tp(**BASE, map_start_date="2026-04-01")["error"] and tp(**BASE, map_start_date="2026-06-09")["결과"]["반환 확인서 제출"]["기한"] == "2026-06-08"
+    # 이전소득금액통지서는 과세당국이 처분할 때만 — 신고한 경우에는 통지서 기준 90일 기한을 내지 않고 안내도 붙이지 않음
+    self_filed = dict(BASE, basis="신고", exclusion="처분 요청서 제출")
+    assert "error" in tp(**self_filed, transfer_notice_date="2026-03-20") and "transfer_notice_date" not in dumps(tp(**self_filed)["주의"])
+    assert "결정·경정할 당시" in dumps(tp(**dict(BASE, exclusion="폐업"), returned=1)["주의"])
+    # 기한이 2027년으로 넘어가면(통지 2026-11-15 → 2027-02-15) 알림
+    assert note in dumps(tp(**(BASE | {"start_date": "2026-11-15"}))["주의"])

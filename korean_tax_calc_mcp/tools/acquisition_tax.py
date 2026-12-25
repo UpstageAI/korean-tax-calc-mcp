@@ -13,7 +13,7 @@ Ratio = Annotated[float, Field(ge=0, le=1)]
 
 
 def acquisition_tax(
-    cause: Annotated[Literal["매매·교환", "상속", "증여", "원시취득", "합병·분할", "공유물·합유물 분할", "개수·지목변경"], Field(description="취득 원인 — 매매·교환(유상승계), 상속, 증여(상속 외 무상), 원시취득(신축 등), 합병·분할(법인 — 세액만, 신고기한은 계산하지 않음), 공유물·합유물 분할(2.3%), 개수·지목변경(면적이 늘지 않는 개수·토지 지목변경 등 가액 증가 — 2%)")],
+    cause: Annotated[Literal["매매·교환", "상속", "증여", "원시취득", "합병·분할", "공유물·합유물 분할", "개수·지목변경"], Field(description="취득 원인 — 매매·교환(유상승계), 상속, 증여(상속 외 무상), 원시취득(신축 등), 합병·분할(법인 — 세액만, 신고기한은 계산하지 않음), 공유물·합유물 분할(2.3% — 세액만, 신고기한은 계산하지 않음), 개수·지목변경(면적이 늘지 않는 개수·토지 지목변경 등 가액 증가 — 2%)")],
     asset: Annotated[Literal["농지", "농지 외 부동산", "주택"], Field(description="물건 — 농지, 농지 외 부동산(토지·상가·오피스텔 등), 주택. 주택 매매는 calc_acquisition_house")],
     tax_base: Annotated[Won, Field(description="과세표준(원) — 매매는 사실상취득가격, 상속은 시가표준액, 증여는 시가인정액(또는 시가표준액), 원시취득은 사실상취득가격")],
     acquired_on: Annotated[CalendarDate, Field(description="취득일(YYYY-MM-DD) — 상속은 상속개시일. 2023-03-14~2027-12-31")],
