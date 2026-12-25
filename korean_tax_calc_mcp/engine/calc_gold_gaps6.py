@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from typing import Literal
 
 from .exact import floor_won, round_won
+from .periods import same_day_months_later as _add_months, same_day_years_later as _add_years
 
 M = 1_000_000
 
@@ -17,14 +18,6 @@ def _parse_date(s: str) -> date:
         return date.fromisoformat(s)
     except (ValueError, TypeError):
         raise ValueError(f"날짜 형식 오류: '{s}' — YYYY-MM-DD 형식으로 입력하세요")
-
-
-def _add_years(d: date, n: int) -> date:
-    """날짜에 n년을 더한다(윤년 2월 29일 처리)."""
-    try:
-        return d.replace(year=d.year + n)
-    except ValueError:
-        return d.replace(year=d.year + n, day=28)
 
 
 # ── pension_account_withdrawal ──────────────────────────────────────────
@@ -481,25 +474,3 @@ def inheritance_gift_valuation(
     }
 
     return {"결과": 결과, "계산": 계산, "판단": 판단}
-
-
-# ── 월 더하기/빼기 헬퍼 ──────────────────────────────────────────────────
-
-def _add_months(d: date, months: int) -> date:
-    """날짜에 months(음수 가능)를 더한다.
-
-    평가기간 계산용: 상속=전후 6개월, 증여=전 6개월~후 3개월.
-    월 단위 이동 후 일은 원본 일 유지, 말일인 경우 말일로 조정.
-    """
-    total_months = d.year * 12 + d.month - 1 + months
-    new_year = total_months // 12
-    new_month = total_months % 12 + 1
-    new_day = min(d.day, _days_in_month(new_year, new_month))
-    return date(new_year, new_month, new_day)
-
-
-def _days_in_month(year: int, month: int) -> int:
-    if month == 12:
-        return 31
-    import calendar
-    return calendar.monthrange(year, month)[1]

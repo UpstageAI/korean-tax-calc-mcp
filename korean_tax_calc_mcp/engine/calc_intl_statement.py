@@ -23,10 +23,10 @@
 - 적용: 제613호 부칙 제2조·제717호 부칙 제3조·제772호 부칙 제2조①·제840호 부칙 제3조·제901호 부칙 제4조 "시행 이후 제출하는 분부터". 제559호·제663호 부칙에는 서식 적용례가 없어 시행일(공포일)부터로 봄.
   → 제출기한 날 시행 중인 서식 판을 고른다(기한 전에 낸 경우는 그때 시행 중이던 판).
 """
-import calendar
 from datetime import date
 
 from . import calc_cit as C
+from .periods import month_end_months_later as _month_end_plus
 
 # (서식 칸 번호 매출, 매입, 입력 키, 이름, 거래 유형)
 FIELDS = [
@@ -61,13 +61,6 @@ def _edition(table, d):
     if d is None:
         return 0
     return next((code for start, code in table if d >= start), 0)
-
-
-def _month_end_plus(d: date, months: int) -> date:
-    y, m = d.year, d.month + months
-    while m > 12:
-        y, m = y + 1, m - 12
-    return date(y, m, calendar.monthrange(y, m)[1])
 
 
 def _amt(v, where, 문제):

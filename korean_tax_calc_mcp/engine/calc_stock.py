@@ -12,6 +12,7 @@ from typing import Any
 from .calc_capgains import held_years
 from .exact import floor_won
 from .rounding import pct_text
+from .periods import same_day_months_later as _add_months
 
 _RULES: dict | None = None
 _MARKETS = ("코스피", "코스닥", "코넥스", "비상장", "K-OTC", "국외")
@@ -378,14 +379,6 @@ def _bracket_tax(base: int, brackets: list) -> tuple[int, str]:
 
 def _end_of_month(d: date) -> date:
     return d.replace(day=calendar.monthrange(d.year, d.month)[1])
-
-
-def _add_months(d: date, n: int) -> date:
-    y, m = d.year, d.month + n
-    while m > 12:
-        y, m = y + 1, m - 12
-    last = calendar.monthrange(y, m)[1]
-    return date(y, m, min(d.day, last))
 
 
 def prelim_deadline(td: date, unit: str) -> date:

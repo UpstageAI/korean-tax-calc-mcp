@@ -3,10 +3,10 @@
 공휴일은 data/kr_holidays.json(2016~2027)에서 꺼낸다. 표 밖의 해는 토·일과 날짜가 고정된 공휴일만 보고,
 설·추석·부처님 오신 날·대체공휴일·선거일·임시공휴일은 확인하지 못했다고 결과에 밝힌다.
 """
-import calendar
 import json
 import os
 from datetime import date, timedelta
+from .periods import month_end_months_later, period_end_counting_first_day, period_end_excluding_first_day, same_day_months_later
 
 _WD = "월화수목금토일"
 _HOL: dict | None = None
@@ -97,33 +97,16 @@ def effective_due(d: date, 이름: str = "법정신고기한") -> tuple[date, st
     return day, f"{이름} {fmt(d)}은(는) {nonbusiness(d)} — 다음 날인 {fmt(day)}을 기한으로 보고 계산함(국세기본법 제5조제1항)"
 
 
-def add_months(d: date, months: int) -> date:
-    """민법 제160조 — 초일 불산입(제157조)으로 d 다음 날부터 기산한 n개월의 말일 = d의 n개월 뒤 같은 날(없으면 그 달 말일)."""
-    m = d.month - 1 + months
-    y, m = d.year + m // 12, m % 12 + 1
-    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+add_months = same_day_months_later                    # n개월 뒤 같은 날(없으면 말일) — 옛 이름
 
 
-def period_last_day(first_day: date, months: int) -> date:
-    """민법 제160조 — first_day 0시부터 시작하는 n개월(년) 기간의 마지막 날.
-    최후의 달에서 기산일에 해당한 날의 전날, 그 달에 해당일이 없으면 그 달 말일."""
-    m = first_day.month - 1 + months
-    y, m = first_day.year + m // 12, m % 12 + 1
-    last = calendar.monthrange(y, m)[1]
-    return date(y, m, last) if first_day.day > last else date(y, m, first_day.day) - timedelta(days=1)
+period_last_day = period_end_counting_first_day     # 첫날을 넣은 기간의 마지막 날 — 옛 이름
 
 
-def after_months(day: date, months: int) -> date:
-    """'day가 지난 후 n개월(년) 이내', 'day부터 n개월 이내'의 마지막 날 — day 다음 날을 기산일로 한 기간의 말일(민법 제157조·제160조).
-    day가 달의 말일이면 n개월 뒤 달의 말일이 된다(예: 4월 30일 → 3개월 → 7월 31일, 2023-02-28 → 5년 → 2028-02-29)."""
-    return period_last_day(day + timedelta(days=1), months)
+after_months = period_end_excluding_first_day       # 그날 다음 날부터 센 기간의 마지막 날 — 옛 이름
 
 
-def month_end_plus(d: date, months: int) -> date:
-    """'d가 속하는 달의 말일부터 n개월 이내' — 그 기간의 마지막 날(n개월 뒤 달의 말일)."""
-    m = d.month - 1 + months
-    y, m = d.year + m // 12, m % 12 + 1
-    return date(y, m, calendar.monthrange(y, m)[1])
+month_end_plus = month_end_months_later             # 그 달 말일부터 n개월 — 옛 이름
 
 
 def outside_note(years: list[int]) -> str:

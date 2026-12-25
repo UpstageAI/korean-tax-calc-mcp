@@ -5,8 +5,8 @@ from datetime import date, datetime
 from typing import Any
 
 from . import verified2027 as V27
-from .calc_deadline import period_last_day
 from .exact import floor_won as _floor
+from .periods import full_years_counting_first_day, full_years_excluding_first_day, same_day_years_later
 
 # ── 2027년 양도분(대조 기록) ─────────────────────────────────────────────────
 # 소득세법 일부개정법률(법률 제22151호, 2026.12.22. 공포, 2027.1.1. 시행)과 양도소득세 조문을 조 단위로 대조했다.
@@ -54,27 +54,13 @@ def _parse_date(s: str) -> date:
     return datetime.strptime(s, "%Y-%m-%d").date()
 
 
-def add_years(d: date, n: int) -> date:
-    """날짜 d에 n년을 더한다. 2월 29일은 n년 뒤 2월 28일로."""
-    y = d.year + n
-    try:
-        return d.replace(year=y)
-    except ValueError:
-        # 2월 29일 → 윤년이 아니면 2월 28일
-        return d.replace(year=y, day=28)
+add_years = same_day_years_later                       # 2월 29일이 없는 해면 2월 28일
 
 
 FIRST_DAY_BASIS = "소득세법 제95조제4항, 재산46014-205(2002.12.18.)·서면인터넷방문상담4팀-2482(2006.7.27.)·사전-2020-법령해석재산-0604(2020.11.17.)"
 
 
-def held_years(start: date, end: date) -> int:
-    """양도소득세 만 보유 년수 — '취득일부터 양도일까지'라 초일(취득일)을 넣어 센다(민법 제157조 초일 불산입을 쓰지 않음).
-    국세청 회신 재산46014-205(장기보유특별공제·세율·보유 월수), 사전-2020-법령해석재산-0604(1세대 1주택 비과세).
-    예: 2024-05-01 취득 → 2026-04-30 양도면 2년."""
-    n = 0
-    while period_last_day(start, 12 * (n + 1)) <= end:
-        n += 1
-    return n
+held_years = full_years_counting_first_day             # 만 보유 년수 — 취득일을 넣어 셈(재산46014-205, 사전-2020-법령해석재산-0604)
 
 
 def first_day_note(start: date, end: date, 항목: str = "보유기간") -> dict | None:
@@ -88,17 +74,7 @@ def first_day_note(start: date, end: date, 항목: str = "보유기간") -> dict
             "거주기간을 직접 다룬 회신은 확인하지 못했으니 하루 차이로 요건이 갈리면 관할 세무서에 확인", "근거": "소득세법 시행령 제154조제6항"}
 
 
-def full_years(start: date, end: date) -> int:
-    """만 년수 (초일 불산입 — 생일로 세는 나이 등). start의 n년 뒤 같은 날 ≤ end인 최대 n.
-    예: 2016-02-29 → 2019-02-28은 3년."""
-    n = 0
-    while True:
-        candidate = add_years(start, n + 1)
-        if candidate <= end:
-            n += 1
-        else:
-            break
-    return n
+full_years = full_years_excluding_first_day            # 만 년수 — 첫날을 뺌(생일로 세는 나이 등)
 
 
 def residence_years_from_periods(periods, acquired: date, transferred: date) -> int:

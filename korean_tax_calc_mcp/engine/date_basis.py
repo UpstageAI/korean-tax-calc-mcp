@@ -6,18 +6,13 @@ fy_start·fy_end·filing_date를 받으면 이 모듈로 날짜를 정하고, �
 """
 from __future__ import annotations
 
-import calendar
 from datetime import date, timedelta
 
 from .inputs import need, to_date
+from .periods import month_end_months_later, same_day_years_later_or_march_1
 
 
-def month_end_plus(d: date, months: int) -> date:
-    """d가 속하는 달의 말일부터 months개월이 되는 날(그 달의 말일)."""
-    y, m = d.year, d.month + months
-    while m > 12:
-        y, m = y + 1, m - 12
-    return date(y, m, calendar.monthrange(y, m)[1])
+month_end_plus = month_end_months_later
 
 
 def corp_filing_due(fy_end: date) -> date:
@@ -26,12 +21,7 @@ def corp_filing_due(fy_end: date) -> date:
     return month_end_plus(fy_end, 3)
 
 
-def shift_year(d: date, n: int) -> date:
-    """n년 뒤(앞) 같은 날. 2월 29일이 없는 해면 3월 1일 — 사업연도 개시일을 옮길 때 쓴다."""
-    try:
-        return d.replace(year=d.year + n)
-    except ValueError:
-        return date(d.year + n, 3, 1)
+shift_year = same_day_years_later_or_march_1   # 사업연도 개시일을 옮길 때 — 2월 29일이 없는 해면 3월 1일
 
 
 def year_start_from_end(end: date) -> date:

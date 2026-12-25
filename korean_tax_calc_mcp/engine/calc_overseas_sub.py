@@ -23,8 +23,8 @@
 """
 from __future__ import annotations
 
-import calendar
 from datetime import date
+from .periods import month_end_months_later as _month_end_plus
 
 _억 = 100_000_000
 
@@ -64,12 +64,6 @@ def _오류(문제: list[str]) -> dict:
     return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제,
             "허용값": {"year": "2016~2027", "filer": "법인 | 개인", "비율": "0 이상 1 이하",
                      "financials": "별지 제48호서식 코드 문자열(01~93 중 서식에 있는 번호) → 원"}}
-
-
-def _month_end_plus(d: date, months: int) -> date:
-    y, m = d.year, d.month + months
-    y, m = y + (m - 1) // 12, (m - 1) % 12 + 1
-    return date(y, m, calendar.monthrange(y, m)[1])
 
 
 def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_direct=0.0, ownership_indirect=0.0,

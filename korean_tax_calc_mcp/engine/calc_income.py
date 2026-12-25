@@ -14,6 +14,7 @@ from .calc_deadline import period_last_day
 from .errors import NoYearTable
 from .exact import exact as _x, floor_won as _floor, round_won as _round, tier
 from .inputs import supported_year
+from .periods import months_elapsed_counting_first_day as _civil_months_elapsed
 
 
 def _load_income_rules():
@@ -339,23 +340,6 @@ WL_AMEND_DATE = "2026-07-01"   # 법률 제21212호(2025.12.23.) 제47조의5 �
 # 법률 제22143호(2026.12.22.) — 제47조의5①2호 '납부고지일의 전날(고지 전 납부는 그 납부일)까지', 3호 '납부일까지 경과한 개월 수'.
 # 부칙 제5조: 2호는 시행 이후 법정납부기한이 도래하는 경우부터, 3호는 시행 이후 지정납부기한이 도래하는 경우부터.
 WL_2027_DATE = "2027-01-01"
-
-
-def _civil_months_elapsed(start, last_day, cap=None):
-    """start(기산일)부터 last_day(마지막 날, 포함)까지 경과한 개월 수 — 민법 제160조(국기법 제4조):
-    n개월은 n개월 뒤 기산일에 해당한 날의 전일에 만료, 그 달에 해당일이 없으면 그 달 말일에 만료."""
-    import calendar
-    from datetime import date, timedelta
-    n = 0
-    while cap is None or n < cap:
-        y, m = divmod(start.month - 1 + n + 1, 12)
-        y, m = start.year + y, m + 1
-        last = calendar.monthrange(y, m)[1]
-        end = date(y, m, start.day) - timedelta(days=1) if start.day <= last else date(y, m, last)
-        if end > last_day:
-            break
-        n += 1
-    return n
 
 
 def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=None, dunning_fee=0, notice_amount=None, pre2020=False):
