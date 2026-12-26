@@ -713,6 +713,13 @@
  "find_tool": {
   "query": "상가 매매 취득세"
  },
+ "fire_facility_resource_tax": {
+  "year": 2026,
+  "building_kind": "주택 외 건축물",
+  "standard_value": 300000000,
+  "fire_risk_value": 100000000,
+  "large_fire_risk_value": 50000000
+ },
  "foreign_exchange_reporting": {
   "event": "신설출자",
   "ownership_ratio_after": 1.0,
@@ -1202,6 +1209,12 @@
   "due": "2021-05-31",
   "until": "2021-06-01",
   "notice": false
+ },
+ "license_registration_tax": {
+  "year": 2026,
+  "license_class": "제3종",
+  "area": "인구 50만 이상 시",
+  "occasion": "신규·변경"
  },
  "liquidation_income": {
   "assets_realized": 510000000,
