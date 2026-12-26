@@ -903,9 +903,12 @@ def _unknown_arg_message(name, arguments, allowed):
         if k.lower() in low:
             tips.append(f"{k} → {low[k.lower()]}")
             continue
-        hit = difflib.get_close_matches(k, sorted(allowed), n=1, cutoff=0.8)   # 0.6은 amount → months처럼 뜻이 다른 이름을 권함
-        if hit:
-            near.append(f"{k} → {hit[0]}")
+        # 세법 MCP(#325)와 같은 꼴: 3개까지 'X → Y | Z', 철자 유사 + 앞부분이 같은 이름. 유사도는 0.8(0.6은 amount → months처럼 뜻이 다른 이름을 권함)
+        hits = difflib.get_close_matches(k, sorted(allowed), n=3, cutoff=0.8)
+        hits += [a for a in sorted(allowed) if a not in hits and len(k) >= 4
+                 and (a.startswith(k) or (len(a) >= 3 and k.startswith(a)))][:3 - len(hits)]
+        if hits:
+            near.append(f"{k} → {' | '.join(hits)}")
     return (f"{name}: 모르는 인자 {', '.join(unknown)} — 계산하지 않음."
             + (f" 이 이름을 쓰세요: {'; '.join(tips)}." if tips else "")
             + (f" 비슷한 인자: {'; '.join(near)}." if near else "")
