@@ -63,7 +63,8 @@ def test_untaxed_ratio_ten_percent():
 def test_missing_inputs_and_errors():
     r = hy(**{k: v for k, v in NEW.items() if k != "tax_difference"})
     assert r["결과"]["이자 상당액"] is None and "tax_difference" in dumps(r["확인할 것"])
-    assert "error" in hy(**(NEW | {"paid_on": "2018-12-31", "fiscal_start": "2018-01-01", "fiscal_end": "2018-12-31"}))
+    assert "error" in hy(**(NEW | {"paid_on": "2017-12-31", "fiscal_start": "2017-01-01", "fiscal_end": "2017-12-31"}))
+    assert "error" in hy(**(NEW | {"paid_on": "2018-03-01", "fiscal_start": "2017-04-01", "fiscal_end": "2018-03-31"}))  # 2018.1.1. 전 개시 사업연도(법률 제15221호 부칙 제2조)
     assert "error" in hy(**(NEW | {"paid_on": "2023-01-05"}))                                 # 사업연도 밖
     assert "error" in hy(**(NEW | {"period_end": "2022-12-31"}))                              # 적정기간 종료일이 사업연도 종료일 뒤가 아님
     assert "error" in hy(**(NEW | {"inclusion_fy_end": "2025-01-31"}))                        # 적정기간 종료일이 속하는 사업연도가 아님
@@ -73,13 +74,24 @@ def test_missing_inputs_and_errors():
     assert "2027.1.1. 시행본" in dumps(hy(**(NEW | dict(paid_on="2026-06-30", fiscal_start="2026-01-01", fiscal_end="2026-12-31", period_end="2027-12-31", inclusion_fy_end="2027-12-31")))["주의"])
 
 
-def test_period_before_2019_02_12_not_computed():
-    # 이자 상당액 기간이 2019.2.11. 이전부터면 이 분에 부칙 제23조 나눔을 쓸지 정하지 않아 칸은 비우고 참고 금액만
+def test_period_before_2019_02_12_split_by_decree_29525():
+    # 대통령령 제29525호 부칙 제7조: 2019.2.12. 이후 납부하면 2019.2.11.까지는 종전 1만분의 3
+    # 2019-02-01~02-11 11일 × 30/100,000 + 2019-02-12~2020-01-31 354일 × 25/100,000 → 1천만 × (330 + 8,850)/100,000 = 918,000
     r = hy(paid_on="2019-01-15", fiscal_start="2018-02-01", fiscal_end="2019-01-31", interest_paid=100_000_000, dividend_untaxed=100_000_000,
            already_deducted=True, period_end="2019-12-31", inclusion_fy_end="2020-01-31", tax_difference=10_000_000)
-    assert r["결과"]["이자 상당액"] is None and "1만분의 3" in dumps(r["확인할 것"])
-    # 참고 나눔(대통령령 제31448호 부칙 제23조식): 2019-02-01~02-11 11일 × 30/100,000 + 2019-02-12~2020-01-31 354일 × 25/100,000
-    assert '"금액": 918000' in dumps(r) and "참고_나눈_금액" in dumps(r["확인할 것"])
+    assert r["결과"]["이자 상당액"] == 918_000 and "제29525호 부칙 제7조" in dumps(r["결과"])
+    assert "참고_나눈_금액" not in dumps(r)
+
+
+def test_paid_2018_old_regime():
+    # 2018 개시 사업연도 지급 → 구 제15조의3(법률 제15221호 부칙 제2조): 지급 사업연도 손금불산입. 2018.2.13. 전 지급이면 시행령 신설일 주의
+    r = hy(paid_on="2018-01-31", fiscal_start="2018-01-01", fiscal_end="2018-12-31", interest_paid=100_000_000, dividend_untaxed=100_000_000)
+    assert (r["결과"]["처리"], r["결과"]["금액"]) == ("이자를 지급한 사업연도에 손금불산입", 100_000_000)
+    assert "제28643호" in dumps(r["주의"])
+    # 손금에 넣었다가 뒤에 안 경우: 이자 상당액 기간 2019-01-01~2019-12-31, 2020-03-31 납부 → 42일 × 30 + 323일 × 25 → 1천만 × 9,335/100,000 = 933,500
+    r = hy(paid_on="2018-06-30", fiscal_start="2018-01-01", fiscal_end="2018-12-31", interest_paid=100_000_000, dividend_untaxed=100_000_000,
+           already_deducted=True, period_end="2019-12-31", inclusion_fy_end="2019-12-31", tax_difference=10_000_000)
+    assert r["결과"]["이자 상당액"] == 933_500
 
 
 def test_find_tool():

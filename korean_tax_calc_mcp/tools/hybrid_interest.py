@@ -10,7 +10,7 @@ from .tax_accrual import _READ_ONLY, CalendarDate
 
 
 def hybrid_instrument_interest(
-    paid_on: Annotated[CalendarDate, Field(description="이자등을 지급한 날(YYYY-MM-DD), 2019-01-01~2027-12-31 — 2021.1.1. 전 지급분은 종전 제15조의3(법률 제17651호 부칙 제24조)")],
+    paid_on: Annotated[CalendarDate, Field(description="이자등을 지급한 날(YYYY-MM-DD), 2018-01-01~2027-12-31 — 2021.1.1. 전 지급분은 종전 제15조의3(법률 제17651호 부칙 제24조), 2018.1.1. 이후 개시 사업연도분만(법률 제15221호 부칙 제2조)")],
     fiscal_start: Annotated[CalendarDate, Field(description="이자를 지급한 내국법인 사업연도의 개시일")],
     fiscal_end: Annotated[CalendarDate, Field(description="이자를 지급한(손금에 산입한) 사업연도의 종료일")],
     interest_paid: Annotated[StrictInt, Field(gt=0, description="혼성금융상품 거래로 국외특수관계인에게 지급한 이자등(원)")],
