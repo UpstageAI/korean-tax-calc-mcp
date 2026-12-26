@@ -987,7 +987,27 @@ def owner_cells(prof):
     kind = ST.owner_kind(sent)
     m = re.match(r"^주주 표:\s*(.*?)\s*\d{1,3}(?:\.\d+)?%$", sent)
     name = (m.group(1) if m else sent)[:60] or None
+    if kind == "모름" and _OWNER_REP_REL.search(sent) and (why := _no_corp_owner(prof)):
+        kind, name = "개인", f"{(name or '')[:40]} ({why})"
     return (None if kind == "자기주식" else op["value"]), kind, name
+
+
+# '대표이사 및 특수관계자가 100% 소유'처럼 이름 없이 대표이사와 그 특수관계자가 가진 회사(2026-12-26) — 감사보고서 주석의 특수관계자 현황에
+# 회사를 지배하거나 지분을 가진 법인(지배기업·최대주주·주주 법인)이 없으면 그 특수관계자는 개인으로 추론. 현황 표가 없거나 잘렸으면 추론하지 않음.
+_OWNER_REP_REL = re.compile(r"대표이사\s*(?:및|와|과|외)\s*(?:그\s*)?(?:특수관계자|특수관계인|가족)")
+_REL_ROSTER = re.compile(r"특수관계자\s*현황|특수관계자의\s*(?:명칭|내역)|특수관계자명|특수관계\s*구분")
+_REL_OWNER_WORD = re.compile(r"지배기업|지배회사|최상위|모회사|최대주주|주주|유의적|관계기업의\s*투자자|투자자")
+
+
+def _no_corp_owner(prof):
+    note = (prof.get("related_note") or {}).get("value") or {}
+    text = str(note.get("text") or "") if isinstance(note, dict) else ""
+    if not text or (isinstance(note, dict) and note.get("truncated")) or not _REL_ROSTER.search(text):
+        return ""
+    for ln in text.split("\n"):
+        if _REL_OWNER_WORD.search(ln) and ST._OWNER_CORP.search(ln):
+            return ""
+    return "특수관계자 현황에 회사를 지배하거나 지분을 가진 법인이 없음 — 개인으로 추론, 사람 확인 가능"
 
 
 FUNCTION_MIX = (("share_product", "mix_product", "제조"), ("share_merchandise", "mix_merchandise", "유통"), ("share_service", "mix_service", "서비스"))
