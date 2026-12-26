@@ -426,6 +426,16 @@
   ],
   "other_base": 500000000
  },
+ "dominant_shareholder": {
+  "corp": "A법인",
+  "people": {
+   "갑을": {
+    "구분": "개인"
+   }
+  },
+  "family": [],
+  "stakes": []
+ },
  "donation_limit": {
   "base_income": 100000000,
   "general": 20000000,
@@ -654,6 +664,26 @@
     "청구액": 0,
     "국외근로_개월": 12
    }
+  ]
+ },
+ "export_workbook": {
+  "title": "법인세 계산 표본",
+  "filename": "v",
+  "calls": [
+   {
+    "label": "법인세",
+    "tool": "corporate_tax",
+    "args": {
+     "base": 860000000,
+     "year": 2025
+    }
+   }
+  ]
+ },
+ "extract_relations": {
+  "pdf_path": "text_pdf.pdf",
+  "_파일": [
+   "tests/fixtures/text_pdf.pdf"
   ]
  },
  "financial_income_aggregate": {
@@ -1019,6 +1049,23 @@
    }
   ]
  },
+ "kinship_check": {
+  "a": "갑을",
+  "b": "을을",
+  "on": "2024-01-01",
+  "family": []
+ },
+ "kr_comparable_candidates": {
+  "industry_codes": [
+   "46"
+  ],
+  "years": [
+   2024
+  ],
+  "listed": "둘 다",
+  "limit": 10,
+  "_mock": "dart_fake"
+ },
  "kr_comparable_profile_compare": {
   "tested": {
    "main_category": "merchandise",
@@ -1124,6 +1171,9 @@
     }
    }
   ]
+ },
+ "ksic_lookup": {
+  "query": "도매업"
  },
  "late_payment_penalty": {
   "unpaid_tax": 7654321,
@@ -1355,6 +1405,12 @@
   "standard_value": 100000000,
   "prior_tax_equivalent": 150000
  },
+ "official_property_price": {
+  "address": "서울 강남구 역삼동 737",
+  "kind": "토지",
+  "area_m2": 500,
+  "_mock": "vworld_fake"
+ },
  "other_income_aggregate": {
   "year": 2017,
   "items": [
@@ -1393,6 +1449,11 @@
   "year": 2027,
   "ownership_direct": 0.1,
   "equity_investment": 100000000
+ },
+ "ownership_ratio": {
+  "holder": "갑을",
+  "target": "A법인",
+  "stakes": []
  },
  "payment_withholding_rows": {
   "rows": [
@@ -1477,6 +1538,9 @@
   "prior_decided_tax": 12000000,
   "prior_all_business": true
  },
+ "precheck_schema": {
+  "tax": "법인"
+ },
  "provision_reserve_ledger": {
   "grants": [
    {
@@ -1521,6 +1585,19 @@
   ],
   "common_expenses": 3000000000
  },
+ "refund_claim_benefit": {
+  "tax": "소득세",
+  "refund_amount": 3650000,
+  "due_date": "2024-05-31",
+  "claim_date": "2026-06-01",
+  "end_date": "2026-07-31",
+  "payments": [
+   {
+    "paid_on": "2024-05-31",
+    "amount": 5000000
+   }
+  ]
+ },
  "refund_claim_deadline": {
   "tax": "부가가치세",
   "vat_type": "예정",
@@ -1530,6 +1607,21 @@
   "registration_type": "근저당권 설정",
   "as_of": "2026-12-03",
   "tax_base": 100000000
+ },
+ "related_judge": {
+  "a": "갑을",
+  "b": "을을",
+  "on": "2024-01-01",
+  "people": {
+   "갑을": {
+    "구분": "개인"
+   },
+   "을을": {
+    "구분": "개인"
+   }
+  },
+  "family": [],
+  "stakes": []
  },
  "religious_income": {
   "year": 2023,
@@ -1594,6 +1686,16 @@
   "income": 100000000,
   "years_of_service": 10,
   "retire_year": 2025
+ },
+ "return_precheck": {
+  "data": {},
+  "tax": "법인"
+ },
+ "return_precheck_pdf": {
+  "pdf_path": "text_pdf.pdf",
+  "_파일": [
+   "tests/fixtures/text_pdf.pdf"
+  ]
  },
  "rnd_tax_credit": {
   "year": 2024,
@@ -1748,6 +1850,11 @@
   "own_ratio": 0.005,
   "own_mcap": 6000000000
  },
+ "stock_price_lookup": {
+  "ticker": "005930",
+  "day": "2025-12-30",
+  "_mock": "stock_fake"
+ },
  "tax_accrual_date": {
   "tax": "소득세",
   "base_date": "2026-12-31"
@@ -1846,6 +1953,81 @@
   "basis": "결정·경정",
   "start_date": "2026-03-10",
   "counterparty": "주주"
+ },
+ "tp_comparable_screen": {
+  "tested_party": {
+   "name": "US Sub",
+   "is_resident": false,
+   "years": {
+    "2022": {
+     "revenue": 36000000.0,
+     "operating_profit": 864000.0,
+     "inventory": 10800000.0,
+     "receivables": 7200000.0,
+     "payables": 1800000.0
+    },
+    "2023": {
+     "revenue": 38000000.0,
+     "operating_profit": 722000.0,
+     "inventory": 11400000.0,
+     "receivables": 7600000.0,
+     "payables": 1900000.0
+    },
+    "2024": {
+     "revenue": 40000000.0,
+     "operating_profit": 720000.0,
+     "inventory": 12000000.0,
+     "receivables": 8000000.0,
+     "payables": 2000000.0
+    }
+   }
+  },
+  "analysis_years": [
+   2022,
+   2023,
+   2024
+  ],
+  "tested_year": 2025,
+  "file_path": "tp_screen_candidates_1114.csv",
+  "screens": {
+   "industry_codes": [
+    "424210"
+   ],
+   "size_min": 5000000.0,
+   "size_max": 1000000000.0
+  },
+  "_파일": [
+   "tests/data/tp_screen_candidates_1114.csv"
+  ]
+ },
+ "tunnelling_from_pdf": {
+  "pdf_path": "text_pdf.pdf",
+  "_파일": [
+   "tests/fixtures/text_pdf.pdf"
+  ]
+ },
+ "tunnelling_gift": {
+  "beneficiary": "갑을",
+  "size": "중소",
+  "sales_total": 100000000,
+  "sales_by_corp": {},
+  "after_tax_op_profit": 10000000,
+  "people": {
+   "갑을": {
+    "구분": "개인"
+   }
+  },
+  "family": [],
+  "stakes": []
+ },
+ "tunnelling_gift_nts": {
+  "size": "중소",
+  "op_income": 100000000,
+  "taxable_income": 80000000,
+  "tax": 10000000,
+  "sales_total": 100000000,
+  "sales_by_corp": {},
+  "relations": {}
  },
  "underreporting_penalty": {
   "additional_tax": 7654321,
@@ -2185,6 +2367,30 @@
   "paid_tax": 0,
   "truncate_unit": 10,
   "confirmed_basis": "예시에서 확정한 귀속기간과 본세 기준"
+ },
+ "verify_workbook": {
+  "path": "v.xlsx",
+  "auto": true,
+  "annotate": false,
+  "_먼저": [
+   {
+    "tool": "export_workbook",
+    "args": {
+     "title": "법인세 계산 표본",
+     "filename": "v",
+     "calls": [
+      {
+       "label": "법인세",
+       "tool": "corporate_tax",
+       "args": {
+        "base": 860000000,
+        "year": 2025
+       }
+      }
+     ]
+    }
+   }
+  ]
  },
  "wage_income_tax": {
   "gross_pay": 4000000,
