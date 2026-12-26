@@ -988,7 +988,7 @@ def owner_cells(prof):
     m = re.match(r"^주주 표:\s*(.*?)\s*\d{1,3}(?:\.\d+)?%$", sent)
     name = (m.group(1) if m else sent)[:60] or None
     if kind == "모름" and _OWNER_REP_REL.search(sent) and (why := _no_corp_owner(prof)):
-        kind, name = "개인", f"{(name or '')[:40]} ({why})"
+        kind, name = "개인", f"{_OWNER_REP_REL.search(sent).group(0)} ({why})"
     return (None if kind == "자기주식" else op["value"]), kind, name
 
 
