@@ -19,12 +19,17 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
     _bd_fs, _bd_fe0, _bd_fy_given = _DB.fiscal_year(year, fy_start, fy_end)
     _bd_fy = (_bd_fs, _bd_fe0)
     _extra = []
+    for field in ("opening", "offset", "provision", "closing", "reversal"):
+        if isinstance(book, dict) and isinstance(book.get(field), bool):
+            _extra.append(f"book.{field} — 원 단위 금액을 넣으세요")
     for i, w in enumerate(writeoffs or []):
         # 0.59.1: 대손 사유일(date)이 사업연도 뒤면 그 사업연도의 대손이 아닐 수 있음 — 계산은 하되 알림
         if isinstance(w, dict) and isinstance(w.get("date"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", w["date"][:10]) and w["date"][:10] > _bd_fe0.isoformat():
             화해_주의.append(f"항목 {i+1}: date {w['date'][:10]}이 사업연도({_bd_fs.isoformat()}~{_bd_fe0.isoformat()}) 뒤 — 입력대로 이 사업연도에 넣어 계산했음. "
                           "이 사업연도의 대손인지, 날짜·year를 잘못 넣지 않았는지 확인")
-        if isinstance(w, dict) and isinstance(w.get("amount"), (int, float)) and w["amount"] < 0:
+        if isinstance(w, dict) and isinstance(w.get("amount"), bool):
+            _extra.append(f"항목 {i+1}: amount — 대손금은 0 이상의 원 단위 금액")
+        if isinstance(w, dict) and _chk.is_number(w.get("amount")) and w["amount"] < 0:
             _extra.append(f"항목 {i+1}: amount {w['amount']:,}원 — 음수는 받지 않음(대손금은 0 이상)")
         if isinstance(w, dict) and w.get("booked") not in (None, "상계", "손비", "전기부인"):
             _extra.append(f"항목 {i+1}: booked='{w.get('booked')}' — '상계'|'손비'|'전기부인' 중 하나")

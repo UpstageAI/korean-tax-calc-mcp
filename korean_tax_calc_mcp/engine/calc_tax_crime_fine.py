@@ -13,6 +13,7 @@ import datetime
 from fractions import Fraction
 
 from .calc_deadline import period_last_day
+from .inputs import is_number
 from .rounding import num_text
 
 M = 10_000
@@ -221,9 +222,12 @@ def settlement(offenses, notice_date, act_date=None, table_basis="통고일", _a
             문제.append(f"offenses[{idx}].base — {BASE_LABEL.get(key, '기준 금액')}(원)"); continue
         liquor = o.get("liquor")
         if need == "liquor":
-            if not isinstance(liquor, dict) or liquor.get("kind") not in ("탁주", "위스키·브랜디", "그 밖") or not isinstance(liquor.get("liters"), (int, float)) \
-                    or liquor.get("act", "가") not in ("가", "나", "다"):
+            if (not isinstance(liquor, dict) or liquor.get("kind") not in ("탁주", "위스키·브랜디", "그 밖")
+                    or not is_number(liquor.get("liters")) or isinstance(liquor.get("liquor_tax"), bool)
+                    or liquor.get("act", "가") not in ("가", "나", "다")):
                 문제.append(f"offenses[{idx}].liquor — {{kind: 탁주|위스키·브랜디|그 밖, liters: 제조·판매량(ℓ), act: 가(무면허 제조 등)|나(면허 주류 무면허 도매·수출입·중개)|다(무면허 소매), liquor_tax: 주세상당액}}"); continue
+        if key in ("제7조제1항·제2항", "제7조제3항") and isinstance(o.get("property_value"), bool):
+            문제.append(f"offenses[{idx}].property_value — 재산가액(원)"); continue
         vat = Fraction(str(o.get("vat_rate", 0.1)))
         habitual, vol, aid, impaired = bool(o.get("habitual")), o.get("voluntary"), o.get("aiding_reduction"), bool(o.get("impaired"))
         if (habitual or vol) and key not in ("제3조제1항본문", "제3조제1항단서"):

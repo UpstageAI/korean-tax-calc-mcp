@@ -8,7 +8,7 @@ from datetime import date
 from fractions import Fraction
 
 from . import calc_deadline as DL
-from .inputs import need
+from .inputs import is_number, need
 
 _E = 100_000_000
 # (적용 시작 — 사업연도 개시일, {일반: [(구간 상한, 만분율)], 성실신고 소규모법인: [...]}) — 지방세법 제103조의20제1항
@@ -156,7 +156,7 @@ def resident_tax_site(year: int, owner: str, area: float, capital: int | None = 
     """주민세 사업소분 — 기본세율 + 연면적분, 지방교육세(지방세법 제80조~제83조, 제151조제1항제5호)."""
     need(type(year) is int and 2021 <= year <= 2027, "year는 2021~2027(사업소분은 2021년부터)")
     need(owner in ("개인", "법인"), "owner는 개인 | 법인")
-    need(isinstance(area, (int, float)) and area >= 0, "area(사업소 연면적, ㎡)는 0 이상")
+    need(is_number(area) and area >= 0, "area(사업소 연면적, ㎡)는 0 이상")
     need(owner == "개인" or capital is not None, "법인은 capital(자본금액 또는 출자금액, 원)이 필요 — 기본세율이 자본금 구간으로 정해짐(지방세법 제81조제1항제1호나목). 자본금·출자금이 없는 그 밖의 법인은 0")
     need(owner == "법인" or not capital, "capital은 owner='법인'일 때만")
     capital = capital or 0

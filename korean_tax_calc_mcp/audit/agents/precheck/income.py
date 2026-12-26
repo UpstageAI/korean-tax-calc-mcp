@@ -8,6 +8,7 @@ from . import rule, hit, ok, check, Missing  # noqa: F401
 from .. import calc_income as C
 from .... import vocab
 from ....engine.calc_deadline import add_months
+from ....engine.inputs import is_number
 
 SCHEMA = {
     "귀속연도": "귀속 과세연도(int, 2016~2027 — 2027은 일부 규칙만) — 세율·공제·비과세 한도·감면 요건을 이 연도 시행 규정으로 본다",
@@ -82,7 +83,8 @@ def _W(d):
 
 def _g(w, k, i):
     v = w.get(k)
-    if v is None: raise Missing(f"근로자[{i}].{k}")
+    if v is None or (k == "총급여" and isinstance(v, bool)):
+        raise Missing(f"근로자[{i}].{k}")
     return v
 
 
@@ -506,15 +508,25 @@ def _(d):
 
 
 # ── PR-18~23 신고서 대사·제출 ───────────────────────────────────
-def _nontax(w):
-    if w.get("비과세합계") is not None: return w["비과세합계"]
-    return sum(v for k, v in w.items() if k.startswith("비과세.") and isinstance(v, (int, float)))
+def _nontax(w, i=0):
+    if w.get("비과세합계") is not None:
+        if isinstance(w["비과세합계"], bool):
+            raise Missing(f"근로자[{i}].비과세합계")
+        return w["비과세합계"]
+    amounts = []
+    for k, v in w.items():
+        if k.startswith("비과세."):
+            if isinstance(v, bool):
+                raise Missing(f"근로자[{i}].{k}")
+            if is_number(v):
+                amounts.append(v)
+    return sum(amounts)
 
 
 @rule("I-PR18", S, "원천징수이행상황신고서", "근로소득 총지급액 ≠ 지급명세서 총급여+비과세", "소득세법 제164조",
       needs=["원천세신고.근로소득총지급액", "근로자"], source="14 PR-18")
 def _(d):
-    tot = sum(_g(w, "총급여", i) + _nontax(w) for i, w in enumerate(_W(d)))
+    tot = sum(_g(w, "총급여", i) + _nontax(w, i) for i, w in enumerate(_W(d)))
     return check(d["원천세신고.근로소득총지급액"], tot, "지급명세서 합계와 불일치 — 누락 인원 확인")
 
 

@@ -213,14 +213,26 @@ def _tunnel_fy(fiscal_year_end, fiscal_year_start):
 def _tunnel_sales_err(sales_total, sales_by_corp, excluded) -> dict | None:
     """매출액은 음수일 수 없고, 특수관계법인 매출 합계는 총 매출액을 넘을 수 없음(특수관계법인거래비율 = 특관매출 ÷ 총매출, 법 제45조의3①1호가목)."""
     sbc = sales_by_corp if isinstance(sales_by_corp, dict) else {}
+    if isinstance(sales_total, bool):
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"sales_total={sales_total!r} — 총 매출액(원)은 0 이상의 숫자"]}
+    err = _tunnel_amounts_err("sales_by_corp", sbc)
+    if err:
+        return err
     e = _neg_err(("sales_total", sales_total, "총 매출액"), (excluded[0], excluded[1], "과세제외매출액"),
                  *[(f"sales_by_corp[{k!r}]", v, "특수관계법인 매출액") for k, v in sbc.items()])
     if e:
         return e
-    tot = sum(v for v in sbc.values() if isinstance(v, (int, float)) and not isinstance(v, bool))
-    if isinstance(sales_total, (int, float)) and tot > sales_total:
+    tot = sum(v for v in sbc.values() if _chk.is_number(v))
+    if _chk.is_number(sales_total) and tot > sales_total:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"sales_by_corp 합계 {tot:,.0f}원이 sales_total {sales_total:,.0f}원보다 큼 — 특수관계법인 매출은 총 매출액의 일부입니다. 두 금액을 확인하세요"]}
+    return None
+
+
+def _tunnel_amounts_err(field, values):
+    for k, v in (values or {}).items():
+        if isinstance(v, bool):
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{field}[{k!r}]={v!r} — 숫자로 넣으세요"]}
     return None
 
 
@@ -398,6 +410,10 @@ def register(mcp, _guard):
         _e = _tunnel_sales_err(sales_total, sales_by_corp, ("base_excluded", base_excluded))
         if _e:
             return _e
+        for field, values in (("relations", relations), ("holdings_in_related", holdings_in_related), ("excluded_by_corp", excluded_by_corp)):
+            err = _tunnel_amounts_err(field, values)
+            if err:
+                return err
         r = _R.tunnelling_nts("수혜법인", size, op_income, taxable_income, tax, sales_total, sales_by_corp, relations,
                               base_excluded=base_excluded, holdings_in_related=holdings_in_related, indirect_corp_of=indirect_corp_of,
                               dividends=_tunnel_dividends(dividends),

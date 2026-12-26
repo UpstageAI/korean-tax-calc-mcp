@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from typing import Literal
 
 from .exact import floor_won, round_won
+from .inputs import is_number
 from .periods import same_day_months_later as _add_months, same_day_years_later as _add_years
 
 # ── helpers ──────────────────────────────────────────────────────────────
@@ -247,7 +248,7 @@ def inheritance_gift_valuation(
             continue
         for k in ("채권최고액", "채무액", "임대보증금", "전세금"):
             v = it.get(k)
-            if v is not None and (not isinstance(v, (int, float)) or v < 0):
+            if v is not None and (not is_number(v) or v < 0):
                 문제.append(f"secured_debt[{i}].{k}가 0 이상의 숫자가 아님")
     lease_보증금 = None
     lease_연임대료 = None
@@ -263,15 +264,15 @@ def inheritance_gift_valuation(
                 문제.append("lease에 연간임대료와 월임대료를 함께 넣음 — 하나만")
             else:
                 v = 연 if 연 is not None else 월
-                if not isinstance(v, (int, float)) or v < 0:
+                if not is_number(v) or v < 0:
                     문제.append("lease 임대료가 0 이상의 숫자가 아님")
                 else:
                     lease_연임대료 = int(연) if 연 is not None else int(월) * 12
-            b = lease.get("임대보증금", 0) or 0
-            if not isinstance(b, (int, float)) or b < 0:
+            b = lease.get("임대보증금", 0)
+            if isinstance(b, bool) or (b and (not is_number(b) or b < 0)):
                 문제.append("lease.임대보증금이 0 이상의 숫자가 아님")
             else:
-                lease_보증금 = int(b)
+                lease_보증금 = int(b or 0)
             if lease_보증금 and any(isinstance(it, dict) and (it.get("임대보증금") or it.get("전세금")) for it in 담보목록):
                 문제.append("임대보증금을 lease와 secured_debt에 함께 넣음 — 한 곳에만(lease에 넣으면 담보채권액에도 합산함)")
     if 문제:
@@ -312,7 +313,7 @@ def inheritance_gift_valuation(
     해당재산_가액들 = []  # [(종류, 가액, 날짜, 우선일자)]
     유사재산_가액들 = []
 
-    for mv in market_values:
+    for i, mv in enumerate(market_values):
         대상 = mv.get("대상")
         종류 = mv.get("종류")
         가액 = mv.get("가액")
@@ -322,6 +323,8 @@ def inheritance_gift_valuation(
             continue
         if 종류 not in ("매매", "감정", "수용", "경매", "공매"):
             continue
+        if isinstance(가액, bool):
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"market_values[{i}].가액이 0 이상의 숫자가 아님"]}
         if not isinstance(가액, (int, float)) or 가액 < 0:
             continue
 

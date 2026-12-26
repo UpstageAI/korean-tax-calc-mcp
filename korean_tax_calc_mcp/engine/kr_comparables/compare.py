@@ -23,6 +23,7 @@ rules 키(단위) — 없는 키의 기준은 끔
 """
 import re
 
+from ..inputs import is_number
 from .schema import STATUS_OK, STATUS_NONE
 
 # 법정 기준만 상수로 둔다(시행령 제2조② — 의결권 50%, 실질 지배의 거래 의존 50%). 나머지 기준은 rules로만.
@@ -94,14 +95,17 @@ NEAR, DIFF, UNK, NOCRIT = "가까움", "다름", "불명", "기준 없음"
 EPS = 1e-12
 
 
-def _num(cell, zero_if_none_status=True):
+def _num(cand, key, zero_if_none_status=True):
     """프로필 값 → 비교용 숫자. 불명-없음은 0, 불명-못찾음은 None."""
-    if not isinstance(cell, dict):
-        return cell
-    if cell.get("status") == STATUS_OK:
-        return cell.get("value")
+    cell = cand.get(key)
+    value = cell.get("value") if isinstance(cell, dict) else cell
+    used = not isinstance(cell, dict) or cell.get("status") == STATUS_OK
+    if isinstance(value, bool) and (used or (cell.get("status") == STATUS_NONE and zero_if_none_status)):
+        raise ValueError(f"candidates.{key}는 숫자")   # 값을 쓰는 칸에서만(불명-못찾음은 값을 읽지 않음)
+    if used:
+        return value
     if cell.get("status") == STATUS_NONE and zero_if_none_status:
-        return 0.0 if not isinstance(cell.get("value"), bool) else cell.get("value")
+        return 0.0
     return None
 
 
@@ -159,14 +163,14 @@ def compare_profile(tested, cand, rules=None):
     r = merged_rules(rules)
     items = {}
     # 1 매출 구성 — 숫자(후보 비중·차이·커버리지)는 늘 냄
-    cov = _num(cand.get("mix_coverage"), False)
-    share = _num(cand.get("mix_" + tested["main_category"]), False)
+    cov = _num(cand, "mix_coverage", False)
+    share = _num(cand, "mix_" + tested["main_category"], False)
     cov_ok = cov is not None and (r["coverage_min"] is None or cov >= r["coverage_min"] - EPS) and (r["coverage_max"] is None or cov <= r["coverage_max"] + EPS)
     bound = None
     if share is None or not cov_ok:
         v = UNK
         if share is None and cov_ok and _has(r, "mix_max_diff") and tested["main_category"] in ("product", "merchandise"):
-            vals = [_num(cand.get("mix_" + k), False) for k in ("service", "sw_license", "platform_fee", "other")]
+            vals = [_num(cand, "mix_" + k, False) for k in ("service", "sw_license", "platform_fee", "other")]
             if all(x is not None for x in vals):
                 bound = max(0.0, 1 - sum(vals))
                 if bound < tested["main_share"] - r["mix_max_diff"] - EPS:
@@ -188,7 +192,7 @@ def compare_profile(tested, cand, rules=None):
         c = _flag(cand.get("raw_material_inv")); t = bool(tested.get("raw_material_inv"))
         items["inventory"] = {"verdict": UNK if c is None else (NEAR if c == t else DIFF), "candidate": c, "tested": t, "rule": "원재료·재공품 재고 유무 같음"}
     else:
-        c = _num(cand.get("inv_to_sales")); t = tested.get("inv_to_sales")
+        c = _num(cand, "inv_to_sales"); t = tested.get("inv_to_sales")
         items["inventory"] = {"verdict": _ratio_near(c, t, r["ratio_low"], r["ratio_high"], 0.0) if asset_rule else (UNK if c is None else NOCRIT),
                               "candidate": c, "tested": t, "배수": _mult(c, t), "rule": f"재고/매출 {r['ratio_low']}~{r['ratio_high']}배" if asset_rule else "기준 없음"}
     # 3 유형자산, 4 연구개발, 5 광고, 6 판관비
@@ -200,7 +204,7 @@ def compare_profile(tested, cand, rules=None):
         t = tested.get(fld)
         if key == "sga" and t is None:
             continue                                   # 분석대상 판관비율을 주지 않으면 비교하지 않음
-        c = _num(cand.get(fld))
+        c = _num(cand, fld)
         if _has(r, *need):
             lo, hi = lohi()
             verdict = _ratio_near(c, t, lo, hi, r[tol] or 0.0) if t is not None else UNK
@@ -242,14 +246,14 @@ def compare_profile(tested, cand, rules=None):
         elif not pm["겹침"]:
             review.append(f"[P1] 품목 키워드({', '.join(map(str, pm['키워드'][:5]))}) 겹침 없음 — 원문 확인")
     # 독립성·실질 지배(법정 준용) + 관행(rules)
-    ms = _num(cand.get("max_shareholder_pct"), False)
+    ms = _num(cand, "max_shareholder_pct", False)
     legal = ms is not None and ms >= r["independence_legal_pct"] - EPS
     indep = []
     if legal:
         # 2026-12-25: 지분은 확인 신호 — 시행령 제2조제2항의 50%는 거래 당사자 사이의 기준이라 후보의 지분만으로 빼지 않는다
         indep.append(f"[I1] 최대주주 {ms}% ≥ {r['independence_legal_pct']:g}% — 지배주주 신호(국조법 시행령 제2조제2항의 50%는 거래 당사자 사이 기준), 지분만으로 제외하지 않음 — 그 주주·계열과의 거래를 사람 확인")
         review.append(indep[-1])
-    rs_, rp_ = _num(cand.get("related_sales_ratio"), False), _num(cand.get("related_purchase_ratio"), False)
+    rs_, rp_ = _num(cand, "related_sales_ratio", False), _num(cand, "related_purchase_ratio", False)
     for x, lab in ((rs_, "매출"), (rp_, "매입")):
         rk = "related_purchase_review" if lab == "매입" and _has(r, "related_purchase_review") else "related_review"
         if x is not None and _has(r, rk) and x >= r[rk] - EPS:
@@ -260,6 +264,10 @@ def compare_profile(tested, cand, rules=None):
             flags.append(f"[C2] 특수관계 {lab} 의존 {x:.0%} ≥ {r['control_dependence']:.0%} — 실질 지배 신호(국조법 시행령 제2조제2항제3호 다목을 빌린 표시), 판정에 쓰지 않음")
     ra = cand.get("related_amounts")
     ra = ra.get("value") if isinstance(ra, dict) and ra.get("status") == STATUS_OK else None
+    if isinstance(ra, dict):
+        for k in ("매출액", "특수관계 매출", "특수관계 매입"):
+            if isinstance(ra.get(k), bool):
+                raise ValueError(f"candidates.related_amounts.{k}는 숫자")
     rel_total, miss = None, []
     if isinstance(ra, dict) and ra.get("매출액") and (ra.get("특수관계 매출") is not None or ra.get("특수관계 매입") is not None):
         rel_total = ((ra.get("특수관계 매출") or 0) + (ra.get("특수관계 매입") or 0)) / ra["매출액"]
@@ -273,7 +281,7 @@ def compare_profile(tested, cand, rules=None):
             excl.append(f"[C3] {txt} ≥ {lim:.0%} — 기본 제외({REL_TOTAL_BASIS}), 사유와 함께 되살릴 수 있음(tp_comparable_screen manual_decisions accept)")
         else:
             flags.append(f"[C3] {txt} — 그 밖의 수익·비용(외주비·지급수수료·로열티·임차료 등)까지 더한 판정은 선별(tp_comparable_screen S9c)")
-    op = _num(cand.get("owner_pct"), False)
+    op = _num(cand, "owner_pct", False)
     if op is not None and op >= r["independence_legal_pct"] - EPS and not legal:
         f = lambda x: "불명" if x is None else f"{x:.0%}"
         indep.append(f"[I3] 최대주주·지배기업 지분 {op:g}%(감사보고서 주석) — 지분만으로 제외하지 않음, 특수관계 매출 {f(rs_)}·매입 {f(rp_)}로 거래의 독립성 확인(판단은 조문 MCP)")
@@ -284,7 +292,7 @@ def compare_profile(tested, cand, rules=None):
         kinds = sorted({x.get("kind", "") for x in sig})
         flags.append(f"[C1] 실질 지배 신호 문장({', '.join(kinds)}) — 참고(표시만), 법정 특수관계 판정 아님")
     lc = cand.get("loss_years")
-    loss = _num(lc, False)
+    loss = _num(cand, "loss_years", False)
     if loss is not None and _has(r, "loss_review_years") and loss >= r["loss_review_years"]:
         review.append(f"[L2] 지속 손실({lc.get('note') or f'{loss}개 연도'}) — 사람 확인(손실만으로 제외하지 않음)")
     elif loss:
@@ -319,6 +327,9 @@ def _unverified_mix(cand):
     rows = (mc or {}).get("evidence", {}).get("rows") if isinstance(mc, dict) else None
     if not rows:
         return None, []
+    for i, row in enumerate(rows):
+        if isinstance(row.get("amount"), bool):
+            raise ValueError(f"candidates.mix_coverage.evidence.rows[{i}].amount는 숫자")
     tot = sum(abs(x.get("amount") or 0) for x in rows)
     bad = [x for x in rows if not str(x.get("reason", "")).startswith(("원문", "회계 기준 배분"))]
     if not tot:
@@ -349,7 +360,7 @@ def _profiles_from(candidates):
 def _check_tested(t):
     if t.get("main_category") not in MAIN_CATS:
         raise ValueError(f"tested.main_category는 {MAIN_CATS} 중 하나")
-    if not isinstance(t.get("main_share"), (int, float)) or not 0 <= t["main_share"] <= 1:
+    if not is_number(t.get("main_share")) or not 0 <= t["main_share"] <= 1:
         raise ValueError("tested.main_share는 0~1 비율")
     if t.get("inventory_basis", "ratio") not in ("ratio", "raw_material"):
         raise ValueError("tested.inventory_basis는 ratio|raw_material")
@@ -365,7 +376,7 @@ def _check_tested(t):
             raise ValueError(f"tested.{k}는 true|false")
     for k in ("ppe_ratio", "rnd_ratio", "advert_ratio", "inv_to_sales", "sga_ratio"):
         v = t.get(k)
-        if v is not None and (not isinstance(v, (int, float)) or v < 0):
+        if v is not None and (not is_number(v) or v < 0):
             raise ValueError(f"tested.{k}는 0 이상 비율")
 
 

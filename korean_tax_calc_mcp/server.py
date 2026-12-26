@@ -23,8 +23,7 @@ from threading import Lock
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.utilities.func_metadata import ArgModelBase
-from pydantic import ConfigDict, Field, create_model
+from pydantic import ConfigDict, Field, create_model, field_validator
 
 from .engine import (
     calc_acquisition_house as AH,
@@ -723,28 +722,8 @@ def vat_exempt_use_deemed_supply(
 _corporate_income.register(mcp, _guard)
 
 
-# ── 모든 도구 공통 — 정의되지 않은 최상위 인자 거부 ─────────────
-# MCP SDK의 arg_model은 기본적으로 extra='ignore'라 모르는 키가 조용히 버려짐.
-# 각 도구의 arg_model을 extra='forbid'로 재창출해 밸리데이션 단계에서 거부한다.
-# (Tool.run은 validate_arguments → arg_model.model_validate → model_dump_one_level 순으로 args를 처리)
-
-for _tool_name, _tool in list(mcp._tool_manager._tools.items()):
-    _meta = _tool.fn_metadata
-    _old_model = _meta.arg_model
-    if _old_model is None:
-        continue
-    _new_fields = {}
-    for _fname, _f in _old_model.model_fields.items():
-        # FieldInfo를 그대로 재사용 — ge/le 등 유효성 제약 보존(필수 필드도 마찬가지)
-        _new_fields[_fname] = (_f.annotation, _f)
-    _new_model = create_model(
-        f"{_old_model.__name__}_NoExtra",
-        __base__=ArgModelBase,
-        __config__=ConfigDict(extra='forbid'),
-        **_new_fields,
-    )
-    _meta.arg_model = _new_model
-
+# 1.0.0에서 여기까지 등록한 도구의 검증 오류에는 모델 이름 끝에 _NoExtra가 붙었다.
+_LEGACY_NO_EXTRA_NAMES = frozenset(tool.name for tool in mcp._tool_manager.list_tools())
 
 _workbooks.register(mcp, _guard, call_record, call_records)
 
@@ -985,7 +964,35 @@ def _tool_catalog() -> dict[str, str]:
 # 기존 Python 호출자도 server.<도구 이름>으로 MCP와 같은 함수를 호출한다.
 globals().update((tool.name, tool.fn) for tool in mcp._tool_manager.list_tools())
 
+
+def _keep_bool_for_engine(value, handler):
+    """해당 숫자 칸은 엔진이 원래 참거짓 값으로 도구 고유의 오류를 돌려준다."""
+    return value if isinstance(value, bool) else handler(value)
+
+
+def _configure_tool_arguments():
+    """공개 스키마를 보존하면서 SDK 호출용 입력 모델에 검사를 붙인다."""
+    engine_checks = {
+        "provision_reserve_ledger": ("expected_usage_rate", "cost_ratio"),
+        "resident_tax_business": ("area",),
+        "tunnelling_gift": ("sales_total",),
+        "tunnelling_gift_nts": ("sales_total",),
+    }
+    for tool in mcp._tool_manager.list_tools():
+        model = tool.fn_metadata.arg_model
+        fields = engine_checks.get(tool.name)
+        if model.model_config.get("extra") == "forbid" and not fields:
+            continue
+        name = model.__name__
+        if tool.name in _LEGACY_NO_EXTRA_NAMES:
+            name += "_NoExtra"
+        validators = {"keep_bool": field_validator(*fields, mode="wrap")(_keep_bool_for_engine)} if fields else {}
+        tool.fn_metadata.arg_model = create_model(name, __base__=model, __config__=ConfigDict(extra="forbid"),
+                                                  __validators__=validators)
+
+
 _DISCOVERED_TOOLS = _register_tools(mcp)
+_configure_tool_arguments()
 _entry_catalog.configure(mcp._tool_manager.list_tools(), _DISCOVERED_TOOLS)
 
 

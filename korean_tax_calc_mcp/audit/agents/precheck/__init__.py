@@ -12,6 +12,8 @@
 """
 from dataclasses import dataclass, field
 
+from ....engine.inputs import is_number
+
 REGISTRY = []
 
 
@@ -45,19 +47,17 @@ def rule(id, 세목, 서식, 제목, 근거, needs=(), source="", kind="수식")
     return deco
 
 
-def _num(x): return isinstance(x, (int, float)) and not isinstance(x, bool)
-
-
 def hit(reported=None, recomputed=None, note="", tol=None):
     """오류 의심. 둘 다 숫자면 차이가 tol 이하일 때 이상 없음으로 되돌린다.
     tol 기본값: 둘 다 정수(원 단위 금액)면 1원, 비율·실수면 1e-9(사실상 일치), bool·문자열은 같을 때만."""
     if tol is None: tol = 1 if isinstance(reported, int) and isinstance(recomputed, int) else 1e-9
-    if _num(reported) and _num(recomputed) and abs(reported - recomputed) <= tol:
+    numeric = is_number(reported) and is_number(recomputed)
+    if numeric and abs(reported - recomputed) <= tol:
         return {"결과": "이상 없음"}
-    if not _num(reported) and reported is not None and reported == recomputed:
+    if not is_number(reported) and not is_number(recomputed) and reported is not None and reported == recomputed:
         return {"결과": "이상 없음"}
     return {"결과": "오류 의심", "신고": reported, "재계산": recomputed,
-            "차이": (recomputed - reported) if isinstance(reported, (int, float)) and isinstance(recomputed, (int, float)) else None, "내용": note}
+            "차이": (recomputed - reported) if numeric else None, "내용": note}
 
 
 def ok(note=""): return {"결과": "이상 없음", "내용": note}

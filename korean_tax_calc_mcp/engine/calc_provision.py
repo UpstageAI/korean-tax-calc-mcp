@@ -13,7 +13,7 @@
 from fractions import Fraction
 
 from .exact import fraction_from_text as _fr
-from .inputs import year_limit
+from .inputs import is_number, year_limit
 
 YEAR_MIN, YEAR_MAX = 2016, 2026
 BASIS = "법인세법 제40조①(손익은 확정된 날이 속하는 사업연도), 제33조~제35조(손금으로 인정하는 충당금은 따로 정한 것만)"
@@ -38,9 +38,9 @@ def provision_reserve_ledger(grants, valid_years, usage_pattern, expected_usage_
             문제.append(f"usage_pattern 합계 {float(sum(_fr(r) for r in usage_pattern)):.4f} — 1을 넘을 수 없음(적립액보다 많이 사용)")
         if isinstance(valid_years, int) and len(usage_pattern) > valid_years + 1:
             문제.append(f"usage_pattern 길이 {len(usage_pattern)} — 유효기간 {valid_years}년이면 경과 0~{valid_years}년, 최대 {valid_years + 1}개")
-    if expected_usage_rate is not None and not (isinstance(expected_usage_rate, (int, float)) and 0 <= expected_usage_rate <= 1):
+    if expected_usage_rate is not None and not (is_number(expected_usage_rate) and 0 <= expected_usage_rate <= 1):
         문제.append("expected_usage_rate — 회계가 충당부채를 설정할 때 본 사용률(0~1)")
-    if not (isinstance(cost_ratio, (int, float)) and 0 < cost_ratio <= 1):
+    if not (is_number(cost_ratio) and 0 < cost_ratio <= 1):
         문제.append("cost_ratio — 적립액 1원을 쓸 때 회사가 부담하는 금액의 비율(0 초과 1 이하)")
     if not isinstance(grants, list) or not grants:
         문제.append("grants — [{year, amount}] 연도별 적립액(1건 이상)")
