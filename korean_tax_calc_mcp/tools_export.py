@@ -3,7 +3,6 @@ import asyncio
 import json as _json
 import os
 from fractions import Fraction
-from datetime import date
 from typing import Any
 from . import kst
 

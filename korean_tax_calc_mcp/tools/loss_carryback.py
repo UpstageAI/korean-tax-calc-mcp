@@ -1,26 +1,12 @@
 """개인 결손금 소급공제 환급과 소급공제 뒤 경정의 MCP 입력과 도구 목록."""
 
-import re
-from datetime import date
 from typing import Annotated, Literal
 
-from mcp.types import ToolAnnotations
-from pydantic import BeforeValidator, Field, StrictBool, StrictInt
+from pydantic import Field, StrictBool, StrictInt
 
 from ..engine import calc_loss_carryback as _calc
 from . import Tool
-
-
-def _calendar_date(value: object) -> date:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise ValueError("YYYY-MM-DD 형식의 날짜를 입력하세요.")
-    return date.fromisoformat(value)
-
-
-CalendarDate = Annotated[date, BeforeValidator(_calendar_date)]
-Won = Annotated[StrictInt, Field(ge=0)]
-_READ_ONLY = {"annotations": ToolAnnotations(read_only_hint=True, destructive_hint=False,
-                                             idempotent_hint=True, open_world_hint=False)}
+from ._common import CalendarDate, Won, _READ_ONLY
 
 
 def _with_2027(r: dict, kind: str, year: int) -> dict:

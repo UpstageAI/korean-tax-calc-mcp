@@ -1,7 +1,7 @@
 """퇴직급여충당금·퇴직연금충당금 세무조정(retirement_allowance_adjustment) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
 from datetime import date
 from . import vocab
-from .engine import calc as K, calc_cit as C, calc_foreign as F, calc_vat as V, inputs as _chk, tp_era as TPE, verified2027 as _V27
+from .engine import calc as K, calc_cit as C, calc_foreign as F, inputs as _chk, tp_era as TPE, verified2027 as _V27
 from .engine.exact import exact as _exact, trunc_won as _trunc_won
 from .engine.calc_cit import min_tax_adjust
 from .engine import calc_cfc as CF

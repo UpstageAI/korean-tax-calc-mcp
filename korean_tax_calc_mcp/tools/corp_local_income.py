@@ -6,9 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from ..engine import calc_corp_local_income as _c
 from . import Tool
-from .tax_accrual import _READ_ONLY, CalendarDate
-
-Won = Annotated[StrictInt, Field(ge=0)]
+from ._common import CalendarDate, Won, _READ_ONLY
 
 
 class Site(BaseModel):

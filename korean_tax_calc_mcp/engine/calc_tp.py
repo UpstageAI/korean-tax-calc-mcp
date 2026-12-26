@@ -12,15 +12,11 @@
 from fractions import Fraction
 
 from . import tp_era as ERA
+from .exact import fraction_from_text as _fr
 
-BASIS = "국제조세조정에 관한 법률 시행령 제15조⑤⑥, 법 제6조·제7조"
 # 2027: 국조법 제6조·제7조·제8조와 시행령 제14조·제15조는 2026-12-26, 2027-01-01, 2027-12-31 기준 시행본의 본문이 모두 같음
 # (2026-12-26 조회 — server의 _TP_LAW_2027·_TP_DECREE_2027 대조 기록)
 YEAR_MIN, YEAR_MAX = 2016, 2027
-
-
-def _fr(x):
-    return Fraction(str(x))
 
 
 def _quantile(xs, q, method):

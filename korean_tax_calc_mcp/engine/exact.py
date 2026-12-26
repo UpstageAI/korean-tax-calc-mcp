@@ -18,6 +18,10 @@ _MAX_DEN = 10 ** 7
 _REL_TOL = Fraction(1, 10 ** 15)
 
 
+def fraction_from_text(x):
+    return Fraction(str(x))
+
+
 def exact(x) -> Fraction:
     """수를 분수로. float는 뜻한 간단한 분수로 읽는다(0.7 → 7/10, 0.00022 → 11/50000, 1/3로 나눈 값 → 1/3)."""
     if isinstance(x, Fraction):

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from .workbook_i18n import _HANGUL
+
 KEY_EN = {
     # 공통
     "결과": "result", "근거": "basis", "한계": "limits", "안내": "note", "주의": "caution", "문제": "problems",
@@ -75,7 +77,6 @@ VALUE_EN = {
         "The copy is rewritten with openpyxl, so charts, pictures and macros may differ from the original (cell values, formulas and formats are kept)",
 }
 
-_HANGUL = re.compile(r"[가-힣]")
 # '국문 안내. English sentence…' / '국문 안내 — English sentence…'에서 영어 문장이 시작하는 자리
 _EN_START = re.compile(r"(?:(?<=\. )|(?<=— )|(?<=\.\s))(?=[A-Z][A-Za-z'’,() -]{12,})")
 

@@ -15,6 +15,8 @@
 import calendar
 from datetime import date, timedelta
 
+ONE_DAY = timedelta(days=1)
+
 
 def _year_month(d: date, months: int) -> tuple[int, int]:
     m = d.month - 1 + months

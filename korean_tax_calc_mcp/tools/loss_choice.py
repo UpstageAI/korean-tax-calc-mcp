@@ -9,8 +9,7 @@ from ..engine import verified2027 as _V27
 from ..engine.calc_loss_carryback import verified_2027 as _verified_2027
 from ..engine.calc_loss_choice import carryback_vs_carryforward as _calc
 from . import Tool
-
-Won = Annotated[StrictInt, Field(ge=0)]
+from ._common import Won
 
 
 def loss_carryback_vs_carryforward(

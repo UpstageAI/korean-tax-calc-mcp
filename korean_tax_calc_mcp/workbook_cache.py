@@ -71,7 +71,7 @@ class _Blank:
 
 
 BLANK = _Blank()
-_DIV0, _VALUE, _NUM, _NAME, _REF, _NA = (XlError(c) for c in ("#DIV/0!", "#VALUE!", "#NUM!", "#NAME?", "#REF!", "#N/A"))
+_DIV0, _VALUE, _NUM, _NAME, _REF = (XlError(c) for c in ("#DIV/0!", "#VALUE!", "#NUM!", "#NAME?", "#REF!"))
 _MAX_DEPTH = 40          # 칸에서 칸으로 이어지는 재귀 깊이 한도 — 넘으면 깊은 칸부터 따로 계산
 _E48 = 1.0 / (16777216.0 * 16777216.0)
 _E40 = _E48 * 256.0

@@ -6,7 +6,7 @@ from pydantic import Field, StrictBool, StrictInt
 
 from ..engine import calc_hybrid_interest as _h
 from . import Tool
-from .tax_accrual import _READ_ONLY, CalendarDate
+from ._common import CalendarDate, _READ_ONLY
 
 
 def hybrid_instrument_interest(

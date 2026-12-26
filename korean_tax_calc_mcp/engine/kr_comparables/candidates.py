@@ -26,10 +26,9 @@ from . import subclass as SUB
 from . import solar_client as SOL
 from .dart import DartClient, DartStop, KEY_ENV, KEY_GUIDE, mask
 from .index import CorpIndex
-from .schema import STATUS_NONE, STATUS_UNKNOWN, empty_profile, value
+from .schema import REL_OTHER_COLS, STATUS_NONE, STATUS_UNKNOWN, empty_profile, value
 
 LIMIT_MAX = 100
-SOLAR_CALLS_DEFAULT, SOLAR_CALLS_MAX = SOL.CALLS_DEFAULT, SOL.CALLS_MAX   # Solar 호출 상한은 solar_client에서 셈
 LISTED_OPTS = ("상장", "비상장", "둘 다")
 UPSTAGE_GUIDE = "UPSTAGE_API_KEY가 없어 매출 행을 이름 규칙으로 분류했습니다(정확도 낮음). 키 발급: https://console.upstage.ai"
 CANDIDATE_COLS = ["company_id", "company_name", "country", "industry_code", "year", "currency", "revenue", "cogs", "opex", "operating_profit",
@@ -943,7 +942,6 @@ GAP_CELLS = (("related_party_revenue", "related_sales_ratio"), ("related_party_p
              ("rnd_expense", "rnd_ratio"), ("advertising_expense", "advert_ratio"), ("max_shareholder_pct", "owner_pct"))
 
 
-REL_OTHER_COLS = ("related_party_other_income", "related_party_other_expense", "related_party_other")
 REL_OTHER_UNREAD = "그 밖의 수익·비용(외주비·지급수수료·로열티·임차료 등)은 도구가 읽지 않음 — 주석 원문(related_note)을 실음"
 
 

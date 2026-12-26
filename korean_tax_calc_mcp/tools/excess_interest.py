@@ -6,9 +6,7 @@ from pydantic import Field, StrictBool, StrictInt
 
 from ..engine import calc_excess_interest as _e
 from . import Tool
-from .tax_accrual import _READ_ONLY
-
-Won = Annotated[StrictInt, Field(ge=0)]
+from ._common import Won, _READ_ONLY
 
 
 def excess_interest_limits(

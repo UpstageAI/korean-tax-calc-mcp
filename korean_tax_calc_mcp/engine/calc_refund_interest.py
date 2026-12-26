@@ -1,12 +1,12 @@
 """국세기본법 시행령 제43조의3제1항제1호 환급분의 기본이율 계산."""
-from datetime import date, timedelta
+from datetime import date
 
 from .date_basis import days_overlap
 from .inputs import need
+from .periods import ONE_DAY as _DAY
 from .rounding import LOCAL_ROUNDING_BASIS, pay_amount
 from . import verified2027 as V27
 
-_DAY = timedelta(days=1)
 # 시행규칙 제19조의3 시행본별 기본이율(연 천분율 정수)과 이율이 바뀐 시행일.
 # 각 개정 부칙(제467호·제543호 "시행 이후 기간분", 제611호~제1122호 "시행 전 기간은 종전 규정")에 따라 기간별로 나눠 적용한다.
 # 2015-03-06 전 시행본은 대조하지 않았다.

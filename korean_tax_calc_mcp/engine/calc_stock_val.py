@@ -2,14 +2,11 @@
 구간별 값은 조문 원문 대조(2026-10-30, law.go.kr 조문 연혁). 작성 Claude."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from .calc_capgains import add_years
-
-
-def _d(s: str) -> date:
-    return datetime.strptime(s, "%Y-%m-%d").date()
+from .inputs import parse_ymd as _d
 
 
 def _won(v) -> str:

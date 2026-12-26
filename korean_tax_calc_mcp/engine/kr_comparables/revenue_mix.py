@@ -12,7 +12,6 @@ from .statements import title_sections, txt, unit_of
 from .dart import mask
 
 CATS = ("product", "merchandise", "service", "sw_license", "platform_fee", "other")
-KO = {"제품": "product", "상품": "merchandise", "용역": "service", "SW·라이선스": "sw_license", "플랫폼·중개수수료": "platform_fee", "기타": "other"}
 METHOD_SOLAR = "Solar(solar-pro4, 행 이름 + 회사 맥락, 재화까지만)"
 
 TOTAL = re.compile(r"^(합\s*계|총\s*계|계|매출\s*합계|매출액\s*합계|합계\s*매출액|총\s*매출액?)$")

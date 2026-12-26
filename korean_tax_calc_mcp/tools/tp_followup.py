@@ -6,7 +6,7 @@ from pydantic import Field, StrictInt
 
 from ..engine import calc_tp_followup as _t
 from . import Tool
-from .tax_accrual import _READ_ONLY, CalendarDate
+from ._common import CalendarDate, _READ_ONLY
 
 
 def tp_adjustment_followup(

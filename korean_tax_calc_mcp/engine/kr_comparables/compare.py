@@ -90,7 +90,6 @@ def labeled_rules(r, given=None):
 
 
 ITEMS = {"revenue_mix": "매출 구성", "inventory": "재고", "ppe": "유형자산", "rnd": "연구개발", "advert": "광고판촉", "sga": "판관비율", "raw_material": "원재료 재고"}
-CORE = ("revenue_mix",)
 NEAR, DIFF, UNK, NOCRIT = "가까움", "다름", "불명", "기준 없음"
 EPS = 1e-12
 

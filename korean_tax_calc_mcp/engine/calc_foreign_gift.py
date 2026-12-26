@@ -19,14 +19,11 @@ from . import calc_inhgift as IG
 from . import calc_deadline as DL
 from . import rounding as RD
 from . import verified2027 as V27
+from .errors import input_error as _err
 
 _START = date(2021, 1, 1)          # 법률 제17651호(2020.12.22. 전부개정) 부칙 제1조: 2021.1.1. 시행 — 그 전 증여는 구 제21조(대조 전)
 _RYEONG72 = date(2021, 2, 17)      # 대조한 시행령 제72조 시행본 중 가장 이른 것 — 그 전 증여분의 외국납부세액공제는 확인 필요
 _LAST = date(2027, 12, 31)
-
-
-def _err(*msgs):
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": list(msgs)}
 
 
 def _floor(x) -> int:

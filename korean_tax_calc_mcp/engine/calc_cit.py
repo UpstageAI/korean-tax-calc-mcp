@@ -2975,17 +2975,6 @@ def _get_integrated_exclusion_rate(ratio):
         return 0.3
 
 
-def _get_general_rate_2019_2022(received_on_key):
-    """2019~2022 일반 익금불산입률 (받은 날 기준)."""
-    if received_on_key >= 20200101:
-        # 2020~2022: 30% 이상~100% 미만 50%, 30% 미만 30% / 상장 구분 없음
-        # 상장·비상장 구분: 100% 100%, 50% 이상~100% 미만 50%, 50% 미만 30%
-        return None  # 호출측에서 비율 기준으로 판정
-    else:
-        # 2019: 30% 초과~100% 미만 50%, 30% 이하 30% / 상장·비상장 구분
-        return None
-
-
 def _get_general_exclusion_rate_2019_2022(ratio, listed, received_on_key):
     """2019~2022 일반 익금불산입률."""
     if received_on_key >= 20200101:
@@ -3018,11 +3007,6 @@ def _get_general_exclusion_rate_2019_2022(ratio, listed, received_on_key):
                 return 0.5
             else:
                 return 0.3
-
-
-def _get_general_rate_2016_2018(received_on_key):
-    """2016~2018 일반(구 제18조의3) 익금불산입률."""
-    return None  # 호출측에서 비율 기준으로 판정
 
 
 def _get_general_exclusion_rate_2016_2018(ratio, listed):
@@ -3097,11 +3081,6 @@ def _get_holding_exclusion_rate_2019_2022(ratio, listed, received_on_key, is_sub
                 return 0.9
             else:
                 return 0.8
-
-
-def _get_holding_rate_2016_2018(received_on_key):
-    """2016~2018 지주회사(구 제18조의2) 익금불산입률."""
-    return None
 
 
 def _get_holding_exclusion_rate_2016_2018(ratio, listed, is_subsidiary):

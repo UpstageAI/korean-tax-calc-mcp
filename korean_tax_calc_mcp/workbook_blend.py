@@ -22,6 +22,8 @@ from typing import Any
 
 from openpyxl.utils import get_column_letter as _L
 
+from .engine.inputs import is_number as _is_num
+
 NAVY, BAND, BLUE, GREEN, GREY, YELLOW = "1F3864", "D9E1F2", "0000FF", "008000", "555555", "FFFF00"
 NUM = '#,##0;(#,##0);"-"'
 PCT = "0.0###%"
@@ -236,10 +238,6 @@ def _tool_args(tool: str, args: dict) -> dict:
         return {k: getattr(m, k, v) for k, v in args.items()}
     except Exception:
         return args
-
-
-def _is_num(v: Any) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 _STEP_FUNCS = frozenset({"MIN", "MAX", "IF", "ROUND", "ROUNDDOWN", "ROUNDUP", "INT", "ABS", "SUM", "AND", "OR", "NOT", "TRUNC", "TRUE", "FALSE"})

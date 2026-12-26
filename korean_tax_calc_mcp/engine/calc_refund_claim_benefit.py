@@ -11,6 +11,7 @@
 from datetime import date
 
 from . import calc_deadline as DL
+from .calc_deadline import rolled_skip_reasons as _skips
 from . import calc_local_procedure as LP
 from . import calc_refund_interest as RI
 from .inputs import need
@@ -20,10 +21,6 @@ LOCAL_NAME = {"소득세": "개인지방소득세", "법인세": "법인지방�
 FIRST_END = max(RI.NATIONAL_CLAIM_RULE_FROM, RI.LOCAL_CLAIM_RULE_FROM)   # 2022-01-01
 FIRST_EVENT = date(2016, 1, 1)
 UNKNOWN = "○○○"
-
-
-def _skips(rolled: dict) -> str:
-    return DL.skip_reasons(rolled["건너뜀"])
 
 
 def national_deadline(kind: str, due_date: date, event_date: date | None) -> dict:

@@ -131,7 +131,6 @@ def titles(s):
     return [(a, (ts[i + 1][0] if i + 1 < len(ts) else len(s)), t) for i, (a, t) in enumerate(ts)]
 def compact(t): return re.sub(r"\s", "", t)
 
-FS_CLASS = [(r"BS", "BS"), (r"IS|CIS", "IS"), (r"CF", "CF"), (r"EF|SCE", "EF")]
 def _fs_key(cls):
     c = cls.replace("{XBRL}", "")
     cons = None

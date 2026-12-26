@@ -2,13 +2,12 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StrictInt
+from pydantic import Field
 
 from ..engine import calc_overseas_reporting as _o
 from . import Tool
-from .tax_accrual import _READ_ONLY, CalendarDate
+from ._common import CalendarDate, Won, _READ_ONLY
 
-Won = Annotated[StrictInt, Field(ge=0)]
 Filing = Literal["해외금융계좌 신고", "해외직접투자명세등", "해외부동산등명세", "해외신탁명세"]
 
 

@@ -4,11 +4,12 @@ from datetime import date
 from typing import Annotated
 
 from mcp.types import ToolAnnotations
-from pydantic import Field, StrictBool, StrictInt
+from pydantic import Field, StrictBool
 
 from ..engine.calc_local_penalty import calculate
 from ..engine.calc_local_withholding_penalty import ROUNDING
 from . import Tool
+from ._common import Won
 
 
 # 지방세기본법 제7조. 지방소득세는 개인·법인 세목 표기도 받는다.
@@ -16,7 +17,6 @@ LOCAL_TAXES = {
     "취득세", "등록면허세", "레저세", "담배소비세", "지방소비세", "주민세", "지방소득세",
     "개인지방소득세", "법인지방소득세", "재산세", "자동차세", "지역자원시설세", "지방교육세",
 }
-Won = Annotated[StrictInt, Field(ge=0)]
 
 
 def local_tax_penalty(

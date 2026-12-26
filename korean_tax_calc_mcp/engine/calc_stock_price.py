@@ -3,16 +3,13 @@
 작성 Claude 2026-10-30."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any, Callable
 from .. import kst
+from .inputs import parse_ymd as _d
 from .periods import same_day_months_later as _add_months
 
 Fetcher = Callable[[str, str, str], list[tuple[str, int]]]   # (ticker, start YYYYMMDD, end YYYYMMDD) -> [(YYYY-MM-DD, close)]
-
-
-def _d(s: str) -> date:
-    return datetime.strptime(s, "%Y-%m-%d").date()
 
 
 def pykrx_fetcher(ticker: str, start: str, end: str) -> list[tuple[str, int]]:

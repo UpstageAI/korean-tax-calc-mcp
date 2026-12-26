@@ -11,6 +11,8 @@ STATUS_NONE = "불명-없음"
 STATUS_UNKNOWN = "불명-못찾음"
 STATUSES = (STATUS_OK, STATUS_NONE, STATUS_UNKNOWN)
 
+REL_OTHER_COLS = ("related_party_other_income", "related_party_other_expense", "related_party_other")
+
 # 매출 구성 6갈래(매출 행 분류 칸)
 MIX_CATEGORIES = {
     "product": "제품(직접·위탁 제조한 재화)",
