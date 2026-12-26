@@ -22,3 +22,15 @@ def test_every_listed_value_accepted():
     for name in CF._LISTED_INDUSTRY:
         r = CF.cfc_deemed_dividend(**base, listed_industry=name)
         assert "error" not in r, (name, r)
+
+
+def test_filing_year_hint_when_undecided():
+    """신고일 없이 기준이 갈릴 때 — 제31조 귀속 과세연도와 내국인 과세연도가 역년이면 신고 연도를 함께 알린다(기본 추론은 그대로)."""
+    base = dict(year=2025, pretax_incomes=[1_000_000_000], ownership_chains=[[1.0]], fy_end="2025-12-31")
+    r = CF.cfc_deemed_dividend(**base, taxes_paid=[160_000_000])
+    msg = r["문제"][0]
+    assert "2026-03-01이 속하는 내국인 과세연도(법 제31조)" in msg and "2026 과세연도분이라 신고가 2027년이어서 개정 기준" in msg
+    same = CF.cfc_deemed_dividend(**base, taxes_paid=[130_000_000])
+    assert "error" not in same and any("거주자는 늘 역년" in x for x in same["주의"])
+    assert CF.cfc_deemed_dividend(**base, taxes_paid=[160_000_000], filing_date="2027-03-31")["결과"]["특정외국법인_해당"] is False
+    assert CF.cfc_deemed_dividend(**base, taxes_paid=[160_000_000], filing_date="2026-09-30")["결과"]["특정외국법인_해당"] is True

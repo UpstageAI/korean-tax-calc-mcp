@@ -19,7 +19,7 @@ def _err(tool, args):
 def test_misspelled_arg_rejected_with_suggestion():
     msg = _err("cfc_deemed_dividend", {**CFC, "listed_industy": "도매업"})
     assert msg.startswith("cfc_deemed_dividend: 모르는 인자 listed_industy — 계산하지 않음.")
-    assert "비슷한 인자: listed_industy → listed_industry." in msg
+    assert "비슷한 인자: listed_industy → listed_industry " in msg or "비슷한 인자: listed_industy → listed_industry." in msg   # 가장 가까운 이름이 맨 앞
     assert "쓸 수 있는 인자:" in msg and "ownership_chains" in msg
 
 
@@ -62,3 +62,17 @@ def test_http_path_same_check():
         assert "모르는 인자" not in str(r)
     finally:
         HTTP_MODE.reset(tok)
+
+
+def test_similar_names_listed_like_tax_mcp():
+    """세법 MCP(#325)와 같은 꼴 — 여러 후보는 ' | '로, 앞부분이 같은 이름도 후보로."""
+    msg = _err("minimum_tax_adjustment", {"year": 2025, "sme": False, "net_income": 1, "income_add": 0, "income_deduct": 0, "income": 1})
+    assert "비슷한 인자: income → income_add | income_deduct | income_deduction." in msg, msg
+
+
+@pytest.mark.parametrize("tool,wrong", [("startup_tax_reduction", "year_end"), ("startup_tax_reduction", "tax_rate"),
+                                        ("deemed_interest", "rate")])
+def test_no_reverse_or_single_prefix_suggestion(tool, wrong):
+    """year_end → year·tax_rate → tax(넣은 이름이 실제 인자로 시작)나 rate → rate_mode(하나뿐인 앞부분 일치)는 권하지 않음."""
+    msg = _err(tool, {wrong: 1})
+    assert "비슷한 인자" not in msg, msg
