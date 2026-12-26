@@ -7864,13 +7864,16 @@ def calc_acquisition_house(
     rural_exempt: Annotated[bool | None, Field(description="농어촌특별세법 시행령 제4조제5항 서민주택 해당 여부. 생략하면 85㎡ 기준으로 계산")] = None,
     registration_date: Annotated[date | None, Field(description="기한 전 등기 시 신청서 접수일 YYYY-MM-DD")] = None,
     filing_start_date: Annotated[date | None, Field(description="취득일과 다른 신고 기산일 YYYY-MM-DD(토지거래허가 전 완납 시 허가일 등)")] = None,
+    contract_date: Annotated[date | None, Field(description="매매계약일(분양계약 포함) YYYY-MM-DD — 2019.12.31. 이전(법률 제16855호 부칙 제14조)·2020.7.10. 이전(법률 제17473호 부칙 제6조) 경과조치 판단에 씀")] = None,
+    presale: Annotated[bool | None, Field(description="공동주택 분양계약으로 취득하는지 — 2019.12.31. 이전 계약의 종전 세율 경과기간이 3개월이 아니라 3년(법률 제16855호 부칙 제14조)")] = None,
 ) -> dict:
     """Calculate Korean housing acquisition tax on an individual home purchase (주택 매매 취득세).
-    언제: 2025~2028년 개인 주택 매매 취득세·지방교육세·농어촌특별세와 신고기한을 계산할 때.
-    입력: 취득일 기준 가액·조정대상지역·취득 후 세대 주택 수·전용면적과 확인된 감면 요건을 넣는다. 지방교육세는 표준세율 기준. 법인·상속·증여·원시취득 제외."""
+    언제: 2020~2028년 개인 주택 매매 취득세·지방교육세·농어촌특별세와 신고기한을 계산할 때. 2020.8.11. 이전 취득은 다주택 중과 전 규정(1세대 4주택 이상 4%), 2020.8.12. 이후는 제13조의2 중과.
+    입력: 취득일 기준 가액·조정대상지역·취득 후 세대 주택 수·전용면적과 확인된 감면 요건을 넣는다. 감면은 2025년 이후 취득분만. 지방교육세는 표준세율 기준. 법인·상속·증여·원시취득 제외."""
     return AH.calculate(acquisition_type, acquisition_date, acquisition_price, adjusted_area, house_count,
                         over_85sqm, first_home_eligible, childbirth_eligible, surcharge_exception,
-                        first_home_special, rural_exempt, registration_date, filing_start_date)
+                        first_home_special, rural_exempt, registration_date, filing_start_date,
+                        contract_date, presale)
 
 
 # 계산 도구가 없는 흔한 질문 — 있는 척 엉뚱한 도구를 고르지 않도록 먼저 걸러 근거 조문만 안내(처음 쓰는 사람 점검 2026-10-30)

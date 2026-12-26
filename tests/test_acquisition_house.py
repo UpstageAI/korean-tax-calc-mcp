@@ -78,8 +78,10 @@ def test_find_tool_and_registration():
 
 
 def test_first_supported_acquisition_date():
-    before = calculate(acquisition_date="2024-12-31")
+    before = calculate(acquisition_date="2019-12-31")
     assert before["상태"] == "지원하지 않음"
     assert "납부_합계" not in before
+    assert calculate(acquisition_date="2024-12-31")["납부_합계"] == 5_500_000
+    assert calculate(acquisition_date="2024-12-31", first_home_eligible=True)["상태"] == "지원하지 않음"
     for day in ("2025-01-01", "2026-01-01"):
         assert calculate(acquisition_date=day)["납부_합계"] == 5_500_000
