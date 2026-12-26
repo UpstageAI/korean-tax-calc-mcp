@@ -1415,7 +1415,7 @@ def tp_comparable_screen(tested_party: Annotated[dict, Field(description="분석
                          manual_decisions: Annotated[list[dict] | None, Field(description="사람의 판단 [{company_id, decision: accept|reject, reason(필수), evidence, reviewer}] — accept는 탈락을 되살리고 미확인을 확인됨으로 바꿈")] = None,
                          search_log: Annotated[dict | None, Field(description="데이터베이스 이름·추출일·검색 단계별 조건과 남은 수 — 보고서 부록에 그대로 실음")] = None,
                          quartile_method: Annotated[Literal["nts", "nts_rule_8_15", "excel_inc", "inclusive", "exclusive", "us"], Field(description="사분위 계산법(arm_length_range와 같음) — nts(기본, nts_rule_8_15도 같음, 국조법 기본통칙 8-15…1)·excel_inc(엑셀 QUARTILE.INC, 0.60.x까지 기본)·exclusive·us(26 CFR §1.482-1(e)(2)(iii)(C))")] = "nts",
-                         wca: Annotated[dict | None, Field(description="운전자본 조정(단순형) {rate: 이자율 소수, rate_basis: 금리 근거(필수)}")] = None,
+                         wca: Annotated[dict | None, Field(description="운전자본 조정(단순형) {rate: 이자율 소수, rate_basis: 금리 근거(필수)} — 이자율은 사용자 입력(rate가 없으면 조정하지 않고 '이자율 입력 필요'). 결과에 회사별 조정 문서(이유·계산식·이자율과 출처·조정 전/후·조정 크기와 조정 전 대비 비율, OECD 3.54)를 싣고, 부호가 바뀐 회사는 사람 확인(3.51), 운전자본 자료 없는 회사는 빼지 않고 조정하지 않은 지표로 미확인. 조정 크기의 숫자 문턱은 두지 않음")] = None,
                          multi_year_reason: Annotated[dict | None, Field(description="다년도 자료 사유 {code: 1 경기 변동|2 사업전략|3 그 밖의 합리적 사유(시행규칙 제9조), text}")] = None,
                          op_source: Annotated[Literal["reported", "recalc"], Field(description="거래순이익 — reported(보고 영업이익, 기본)·recalc(매출−매출원가−판관비)")] = "reported",
                          fx: Annotated[dict | None, Field(description="통화별 환율 {'USD': 1, 'EUR': 1.08} — 통화가 섞였을 때 규모 기준용(size_min·size_max와 같은 통화로 환산, 기준 통화도 1로 넣음). 환율이 없는 통화의 회사는 규모 기준을 건너뜀")] = None,
