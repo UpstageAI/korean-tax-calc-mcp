@@ -110,7 +110,7 @@ def test_counts():
     a = compare_many(TESTED_RESELLER, list(PROFILES.values()))
     b = compare_many(TESTED_CONTRACT_MFG, list(PROFILES.values()))
     assert a["counts"] == {"포함 후보": 3, "사람 확인": 3, "제외 후보": 14}
-    assert b["counts"] == {"포함 후보": 3, "사람 확인": 2, "제외 후보": 15}      # 대주기공(특수관계 매출 42%)이 합산 25%로 빠짐(2026-12-26)
+    assert b["counts"] == {"포함 후보": 3, "사람 확인": 2, "제외 후보": 15}      # 특수관계 매출 42%인 한 곳이 합산 25%로 빠짐(2026-12-26)
     assert "rules로 받은 기준만" in a["note"] and all(a["rules_used"][k] == v for k, v in EX_RULES.items())
 
 
