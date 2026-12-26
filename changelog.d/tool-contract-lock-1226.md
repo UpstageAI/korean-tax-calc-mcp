@@ -1,0 +1,1 @@
+- 시험: 도구 183개의 입력 칸(이름·필수 여부·형·고를 수 있는 값·기본값, 묶음 입력의 칸)과 표본 호출 164건의 출력 키(맨 위·`결과` 안)를 `tests/data/tool_contract.json`에 고정 — 칸이 바뀌면 시험이 깨진다. 일부러 바꾼 것이면 `uv run python -m scripts.generate_tool_contract`로 다시 만든다. 도구 동작은 그대로.
