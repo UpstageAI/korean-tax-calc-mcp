@@ -13,8 +13,8 @@ from .. import kst
 
 from . import calc as K
 from . import calc_cit as C
-from .calc_deadline import add_months, after_months, effective_due, fmt, nonbusiness, outside_note_for
-from .calc_nofiling_penalty import late_relief_table, nofiling_penalty
+from .calc_deadline import add_months, after_months, effective_due, fmt, outside_note_for, span_end
+from .calc_nofiling_penalty import late_relief_raw, late_relief_table, nofiling_penalty
 from .calc_vat import late_payment
 
 RATE_22_FROM = date(2022, 2, 15)   # 시행령 제27조의4: 이날부터 1일 10만분의 22, 그 전 기간분은 10만분의 25
@@ -26,7 +26,8 @@ AMEND_RELIEF = ((1, 90, "가목"), (3, 75, "나목"), (6, 50, "다목"), (12, 30
 
 
 def amend_relief_table(due):
-    return [(after_months(due, months), rate, item) for months, rate, item in AMEND_RELIEF]
+    """수정신고 감면 구간 [(마지막 날, 감면율 %, 목)] — 말일이 토요일·공휴일이면 그 다음 날(국세기본법 제4조·민법 제161조)."""
+    return [(span_end(after_months(due, months))[0], rate, item) for months, rate, item in AMEND_RELIEF]
 
 
 def late_relief_bounds(due):
@@ -125,14 +126,20 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         row["첫_시점보다"] = row["가산세_합계"] - first
 
     table = amend_relief_table(due) if filing == "과소신고" else late_relief_bounds(due)
+    raws = ([after_months(due, m) for m, _, _ in AMEND_RELIEF] if filing == "과소신고"
+            else [r for f in (date(2026, 12, 31), date(2027, 1, 1)) for r, _, _ in late_relief_raw(due, f)])
+    넘긴_말일 = {}
+    for r in raws:
+        end, msg = span_end(r)
+        if msg:
+            넘긴_말일[end] = msg
     bounds, notes, upcoming = [], shifted, None
     for last_day, rate, item in table:
         bounds.append({"이_날까지": fmt(last_day), "감면율": f"{rate}%", "근거": f"제48조제2항제{'1' if filing == '과소신고' else '2'}호{item}"})
         if upcoming is None and last_day >= days[0]:
             upcoming = len(bounds) - 1
-        if last_day >= days[0] and nonbusiness(last_day):
-            notes.append(f"감면 구간의 마지막 날 {fmt(last_day)}은(는) {nonbusiness(last_day)} — 표는 달력 날짜 그대로 가름. "
-                         "기한 특례(국세기본법 제5조)가 이 기간에 적용되는지는 조문에서 확인")
+        if last_day >= days[0] and last_day in 넘긴_말일:
+            notes.append(f"감면 구간({item})의 마지막 날 {넘긴_말일[last_day]}")
     표_밖 = outside_note_for(*기한_표_밖, *(last_day for last_day, _, _ in table if last_day >= days[0]))
     if 표_밖:
         notes.append(표_밖)

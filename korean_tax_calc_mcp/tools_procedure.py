@@ -70,7 +70,7 @@ def _underreporting_core(additional_tax, fraud, reduction, due, amended_on, fore
     # 감면 적용
     if reduction and due and amended_on:
         from datetime import date
-        from .engine.calc_deadline import after_months, due_with_notes
+        from .engine.calc_deadline import after_months, due_with_notes, span_end, span_outside_note
 
         due_d, 기한_넘김, 표_밖 = due_with_notes(date.fromisoformat(due), "법정신고기한")
         amended_d = date.fromisoformat(amended_on)
@@ -78,34 +78,48 @@ def _underreporting_core(additional_tax, fraud, reduction, due, amended_on, fore
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"amended_on={amended_on} — 법정신고기한({due_d.isoformat()})까지 고친 신고라 수정신고 감면을 계산할 일이 아님. "
                                                              "법정신고기한 다음 날 이후 날짜를 입력하세요" + (f". {기한_넘김}" if 기한_넘김 else "") + (f". {표_밖}" if 표_밖 else "")]}
 
+        # 감면 구간의 마지막 날 — 말일이 토요일·공휴일이면 그 다음 날(국세기본법 제4조·민법 제161조)
+        _말일_주의 = []
+
+        def _upto(months):
+            raw = after_months(due_d, months)
+            end, msg = span_end(raw)
+            if msg and raw < amended_d <= end and not _말일_주의:
+                _말일_주의.append(f"감면 구간({months}개월)의 마지막 날 {msg}")
+            return end
+
         # foreknown=True면 감면 없음
         if not foreknown:
             # 수정신고일 기준: 2020-01-01 이후(2019.12.31 개정 부칙)
             if amended_d >= date(2020, 1, 1) and not 종전_재수정:
-                if amended_d <= after_months(due_d, 1):
+                if amended_d <= _upto(1):
                     감면율 = 0.9
-                elif amended_d <= after_months(due_d, 3):
+                elif amended_d <= _upto(3):
                     감면율 = 0.75
-                elif amended_d <= after_months(due_d, 6):
+                elif amended_d <= _upto(6):
                     감면율 = 0.5
-                elif amended_d <= after_months(due_d, 12):
+                elif amended_d <= _upto(12):
                     감면율 = 0.3
-                elif amended_d <= after_months(due_d, 18):
+                elif amended_d <= _upto(18):
                     감면율 = 0.2
-                elif amended_d <= after_months(due_d, 24):
+                elif amended_d <= _upto(24):
                     감면율 = 0.1
                 else:
                     감면율 = 0.0
             else:
                 # 수정신고일 2019-12-31 이전, 또는 2020 전 수정신고분의 재수정신고(법률 제16841호 부칙 제22조 후단)
-                if amended_d <= after_months(due_d, 6):
+                if amended_d <= _upto(6):
                     감면율 = 0.5
-                elif amended_d <= after_months(due_d, 12):
+                elif amended_d <= _upto(12):
                     감면율 = 0.2
-                elif amended_d <= after_months(due_d, 24):
+                elif amended_d <= _upto(24):
                     감면율 = 0.1
                 else:
                     감면율 = 0.0
+
+            _밖 = span_outside_note([after_months(due_d, m) for m in (1, 3, 6, 12, 18, 24)], amended_d)
+            if _밖:
+                _말일_주의.append(_밖)
 
             # 예정신고_확정수정(제48조②3호다목): 위 1호 비율과 50% 중 큰 값
             if reduction == "예정신고_확정수정":
@@ -140,6 +154,8 @@ def _underreporting_core(additional_tax, fraud, reduction, due, amended_on, fore
         out["주의"] = out.get("주의", []) + [기한_넘김]
     if 표_밖:
         out["주의"] = out.get("주의", []) + [표_밖]
+    if reduction and due and amended_on and _말일_주의:
+        out["주의"] = out.get("주의", []) + _말일_주의
     if 종전_재수정 and not foreknown:
         out["판단"] = [{"항목": "감면율", "결론": f"{prior_amended_on}(2020.1.1. 전)에 수정신고한 분을 {amended_on}에 다시 수정신고 — 종전 제48조제2항제1호 비율(6개월 50%·1년 20%·2년 10%)",
                        "근거": "법률 제16841호 부칙 제22조 후단, 구 국세기본법 제48조제2항제1호"}]
