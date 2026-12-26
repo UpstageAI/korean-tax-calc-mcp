@@ -57,3 +57,15 @@ def test_accept_clears_new_wca_states_and_tested_without_wc():
     r = run(_set(), tested_party=tp0, wca=RATE)
     assert all("분석대상 운전자본 자료 없음" in d["상태"] for d in r["결과"]["운전자본_조정_문서"]["회사"])
     assert len(r["결과"]["운전자본_조정_문서"]["자료_없는_회사"]) == len(r["결과"]["운전자본_조정_문서"]["회사"])
+
+
+def test_tested_without_wc_is_not_asked_of_candidates_and_rate_must_be_finite():
+    tp0 = {**TP, "years": {y: {"revenue": 100, "operating_profit": 3} for y in YEARS}}
+    r = run(_set(), tested_party=tp0, wca=RATE)["결과"]
+    blk = next(c for c in r["미확인_회사"] if c["이름"] == "가")["막는_사유"]
+    b = next(b for b in blk if b["사유"] == "분석대상 운전자본 자료")
+    assert b["상태"] == "분석대상 입력에 없음" and "tested_party" in b["받으면_풀리는_것"]
+    asked = [a["사유"] for c in (r.get("회사별_확인_질문지") or {}).get("회사", []) for a in c["요청_자료"]]
+    assert "분석대상 운전자본 자료" not in asked
+    for bad in (float("nan"), float("inf"), -0.01, 1.5):
+        assert "error" in run(_set(), tested_party=TP, wca={"rate": bad, "rate_basis": "x"}), bad

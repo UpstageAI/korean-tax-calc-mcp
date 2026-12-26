@@ -29,6 +29,7 @@
   사용자가 넣으면 그 값으로 따로 뺀다(기본은 끔).
 """
 import json
+import math
 import re
 import csv
 from datetime import date
@@ -259,6 +260,10 @@ def _blockers(meta, res):
                 if isinstance(x, dict) and x.get("사유"):
                     out.append({"기준": k, "사유": str(x["사유"])[:60], "상태": str(x.get("상태") or STATE_JUDGE)[:80], "까닭": str(x.get("까닭") or why)[:300],
                                 "받으면_풀리는_것": str(x.get("받으면_풀리는_것") or x.get("받으면 풀리는 것") or need)[:200]})
+            continue
+        if k == "S8" and WCA_TESTED_NO in why:            # 분석대상 쪽 자료가 빠짐 — 후보 회사에 물을 것이 아님(질문지에 싣지 않음)
+            out.append({"기준": k, "사유": "분석대상 운전자본 자료", "상태": "분석대상 입력에 없음", "까닭": why[:300],
+                        "받으면_풀리는_것": "분석대상(tested_party)의 재고·매출채권·매입채무(분석 연도 전부)"})
             continue
         if k == "S8" and WCA_FLIP in why:
             name, need = "운전자본 조정이 결과를 뒤집음", "조정 전·후 지표의 부호가 바뀌어도 이 회사를 비교대상으로 쓸 수 있는지에 대한 판단(OECD 3.51 — 큰 조정이 필요하면 비교가능성이 충분하지 않을 수 있음)"
@@ -831,12 +836,13 @@ def _run(companies, tested, years, tested_years, pli, averaging, sc, decisions, 
             okd = d and str(d.get("decision", "")).lower() == "accept"        # 사람이 사유를 달아 채택한 회사는 새 S8 상태도 확인한 것으로 봄
             mark = lambda st, why: ("통과(수동 확인)", why + f" → 사람 확인: {d['reason']}") if okd else (st, why)
             if wc is None or tested.get("_wc") is None:     # 조정 때문에 빼지 않음(2026-12-26) — 조정하지 않은 지표로 남기고 미확인
-                rows[cid]["S8"] = mark("미확인", WCA_NO_DATA + (" — 분석대상 운전자본 자료 없음" if tested.get("_wc") is None else ""))
+                rows[cid]["S8"] = mark("미확인", WCA_NO_DATA + (f" — {WCA_TESTED_NO}" if tested.get("_wc") is None else ""))
             else:
                 v0 = v
                 v = v - Fraction(str(wca["rate"])) * (wc - tested["_wc"])     # 운전자본 조정(단순형)
                 if v0 * v < 0:                                                 # 조정이 이익·손실 부호를 바꿈(0은 부호 변화로 보지 않음) — 사람 확인, 숫자 문턱은 두지 않음
-                    rows[cid]["S8"] = mark("검토 필요", f"{WCA_FLIP}: 조정 전 {_pct(v0)}% → 조정 후 {_pct(v)}%")
+                    prev = rows[cid]["S8"][1] if rows[cid].get("S8", ("", ""))[0] == "표시" else ""
+                    rows[cid]["S8"] = mark("검토 필요", f"{WCA_FLIP}: 조정 전 {_pct(v0)}% → 조정 후 {_pct(v)}%" + (f" · {prev}" if prev else ""))
         vals[cid] = v
     split = [c for c in final if c in vals and any(s == SPLIT for s, _ in rows[c].values())]      # 값은 계산해 두되 범위에는 넣지 않음
     final = [c for c in final if c in vals and c not in split]
@@ -914,8 +920,9 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     wca_need_rate = isinstance(wca, dict) and wca.get("rate") is None      # 이자율을 넣지 않았으면 조정하지 않고 '이자율 입력 필요'(2026-12-26)
     if wca_need_rate:
         wca = None
-    if wca is not None and (not isinstance(wca, dict) or isinstance(wca.get("rate"), bool) or not isinstance(wca.get("rate"), (int, float)) or not str(wca.get("rate_basis", "")).strip()):
-        문제.append("wca — {rate: 이자율(소수), rate_basis: 금리 근거(예: 'USD 1년 SOFR + 스프레드')} — 근거 없는 금리로는 조정하지 않음")
+    if wca is not None and (not isinstance(wca, dict) or isinstance(wca.get("rate"), bool) or not isinstance(wca.get("rate"), (int, float))
+                            or not math.isfinite(wca["rate"]) or not 0 <= wca["rate"] < 1 or not str(wca.get("rate_basis", "")).strip()):
+        문제.append("wca — {rate: 이자율(0 이상 1 미만 소수), rate_basis: 금리 근거(예: 'USD 1년 SOFR + 스프레드')} — 근거 없는 금리로는 조정하지 않음")
     decisions = {}
     for i, d in enumerate(manual_decisions or []):
         if not isinstance(d, dict) or str(d.get("decision", "")).lower() not in ("accept", "reject") or not d.get("company_id"):
@@ -1254,6 +1261,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
 
 
 WCA_NO_DATA = "운전자본 자료 없음, 조정 못 함 — 조정하지 않은 지표로 범위에 남김(다른 회사는 조정 후 지표라 같은 잣대가 아님)"
+WCA_TESTED_NO = "분석대상 운전자본 자료 없음"
 WCA_FLIP = "조정이 결과를 뒤집음 — 비교가능성 재검토(OECD 3.51)"            # 조정 전·후 지표의 부호가 서로 반대일 때(0은 부호 변화로 보지 않음)
 WCA_NEED_RATE = "이자율 입력 필요 — 운전자본 조정은 사용자가 이자율과 그 출처(wca의 rate·rate_basis)를 넣을 때만 함. 넣지 않아 조정하지 않음"
 WCA_BASIS = ("OECD 이전가격지침(2022) 3.49·3.50(정확성·신뢰성을 높일 때만 조정, 늘 하는 조정이 아님)·3.51(큰 조정이 필요하면 비교가능성이 충분하지 않을 수 있음)·"
@@ -1271,7 +1279,7 @@ def _wca_doc(companies, final, vals, tested, years, sc, pli, averaging, wca):
         row = {"company_id": cid, "이름": companies[cid]["meta"].get("company_name"), "조정_전%": _pct(pre) if pre is not None else None,
                "이자율": float(wca["rate"]), "이자율_출처": wca["rate_basis"]}
         if wc is None or tested.get("_wc") is None or pre is None:
-            out.append({**row, "상태": WCA_NO_DATA + (" — 분석대상 운전자본 자료 없음" if tested.get("_wc") is None else ""), "조정_후%": row["조정_전%"]})
+            out.append({**row, "상태": WCA_NO_DATA + (f" — {WCA_TESTED_NO}" if tested.get("_wc") is None else ""), "조정_후%": row["조정_전%"]})
             continue
         adj = vals[cid] - pre
         out.append({**row, "조정_이유": f"운전자본/매출 차이 — 비교대상 {_pct(wc, 1)}% vs 분석대상 {_pct(tested['_wc'], 1)}%(차이 {_pct(wc - tested['_wc'], 1)}%p): 재고·매출채권·매입채무 수준 차이가 이익률에 주는 영향을 맞춤",
