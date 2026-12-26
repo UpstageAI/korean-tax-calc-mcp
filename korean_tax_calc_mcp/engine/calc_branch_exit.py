@@ -277,6 +277,9 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
     if d >= _PROG_START and manager_reported:
         filing["과세표준 신고·납부"] += (f" / 납세관리인을 신고했으면 제110조제1항의 양도소득과세표준 확정신고 기간 내 — {d.year + 1}.5.1.~5.31."
                                     f"(말일이 공휴일·토요일·일요일이면 {roll(date(d.year + 1, 5, 31))['날짜'].isoformat()}, 2019.1.1. 이후 출국분)")
+    _out = outside_note_for(due, date(d.year + 1, 5, 31) if (d >= _PROG_START and manager_reported) else due)
+    if _out:
+        filing["확인"] = _out
     result = {"납세의무": "있음", "양도가액 합계": price, "필요경비 합계": cost, "양도소득금액": gain, "기본공제": min(BASIC_DED, max(0, gain)),
               "과세표준": base, "산출세액": tax, "보유현황 미신고 가산": penalty, "납부할 세액(감면·공제 전)": tax + penalty,
               "납부할 금액(10원 미만 버림)": pay_amount(tax + penalty), "세율 구간": regime}
@@ -337,7 +340,9 @@ def _interest(amount: int, due: date, applied_on: date, paid_on: date) -> dict:
     from .calc_refund_interest import _RATE_PERIODS, RATE_RANGE
     rate = next((rt for s, e, rt in _RATE_PERIODS if s <= applied_on <= e), None)
     if rate is None:
-        raise ValueError(f"deferral_applied_on={applied_on.isoformat()} — 이자율 표({RATE_RANGE}) 밖이라 계산하지 않음(확인 필요)")
+        raise ValueError(f"deferral_applied_on={applied_on.isoformat()} — 이자율 표({RATE_RANGE}) 밖이라 계산하지 않음(확인 필요). "
+                         "신청일 현재 이율(국세기본법 시행규칙 제19조의3)은 그날 시행 중인 판으로 정하는데, 2028년 이후 시행본은 아직 대조하지 않음 — "
+                         "2027년 출국분은 신청일(과세표준 신고 때)이 보통 2028년이라 여기에 걸림")
     days = (paid_on - due).days      # 신고기한 다음 날부터 납부일까지
     if days < 0:
         raise ValueError("paid_on은 출국 신고기한 이후여야 함")
@@ -447,7 +452,8 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
         pay_due = month_end_plus(first_sale, 3)
         full = tax + penalty
         result["납부유예"] = {
-            "출국분 신고기한": f"{exit_due.isoformat()} — 납세관리인을 신고했으므로 제110조제1항 확정신고 기간 말일(제118조의15제2항 괄호, 국세기본법 제5조 이월)",
+            "출국분 신고기한": f"{exit_due.isoformat()} — 납세관리인을 신고했으므로 제110조제1항 확정신고 기간 말일(제118조의15제2항 괄호, 국세기본법 제5조 이월)"
+                         + (f". {outside_note_for(date(d.year + 1, 5, 31))}" if outside_note_for(date(d.year + 1, 5, 31)) else ""),
             "실제 양도 때 납부기한": f"양도일이 속하는 달의 말일부터 3개월 — {pay_due.isoformat()}(제118조의16제3항, 가장 이른 양도일 기준)",
             "이자상당액(제118조의15제3항 금액 — 출국 때 낼 세액 기준)": _interest(full, exit_due, ap, pd),
             "이자상당액(공제 뒤 세액 기준, 낮은 세율)": _interest(lo["공제 뒤 세액(미신고 가산 포함)"], exit_due, ap, pd),
@@ -457,8 +463,12 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
         판단["이자상당액"] = ("제118조의15제3항에 따른 금액(산출세액 − 감면·세액공제, 미신고 가산 포함) × 신고기한 다음 날부터 납부일까지 일수 × 납부유예 신청일 현재 "
                          "국세기본법 시행령 제43조의3제2항 본문 이자율(시행령 제178조의12제3항, 1년 365일). 실제 양도 뒤 공제(조정공제 등)도 '세액공제액'으로 보아 줄어든 금액에 곱하는지 "
                          "문언으로 갈리지 않아 두 기준을 함께 적음(확인 필요)")
+        if ap > exit_due:
+            result["납부유예"]["신청일 주의"] = (f"납부유예 신청일 {ap.isoformat()}이 신고기한 {exit_due.isoformat()} 뒤 — 신청서는 과세표준신고서를 낼 때 함께 냄"
+                                         "(시행령 제178조의12제4항). 기한 뒤 신청이 받아들여지는지는 이 도구가 판단하지 않음(확인 필요)")
         if len(sold) < sum(1 for x in r["종목"] if x.get("대상") != "제외"):
-            result["납부유예"]["주의"] = "일부 종목만 양도함 — 위 이자상당액은 유예세액 전부 기준. 양도분에 해당하는 유예세액만 이때 내는데 나누는 방법은 계산하지 않음(확인 필요)"
+            result["납부유예"]["주의"] = ("일부 종목만 양도함 — 위 이자상당액은 유예세액 전부 기준. 일부 양도 때 낼 유예세액을 나누는 방법은 "
+                                       "소득세법 제118조의16·시행령 제178조의10·제178조의12에 없어 계산하지 않음(확인 필요 — 서면질의)")
         if pd.year >= 2027 or ap.year >= 2027:
             판단["이자율"] = "2027년 이율은 대조일 현재 시행 중인 시행규칙 제19조의3 이율(개정 공포 없음) — 시행규칙 개정 시행일부터 달라질 수 있음"
     return {"결과": result, "판단": 판단, "출국 때 계산": r["결과"],

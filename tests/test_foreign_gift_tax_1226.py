@@ -45,8 +45,9 @@ def test_exempt_and_input_errors():
 def test_marriage_birth_deduction_not_applied_and_2023_wording():
     r24 = F(gift_date="2024-03-10", gift_value=200 * M, relation="직계비속")
     assert r24["결과"]["증여재산공제_적용"]["증여재산공제"] == 50 * M       # 제53조만 — 제53조의2(혼인·출산 1억) 없음
-    assert "2023년까지는" not in r24["판단"]["혼인출산공제"]["결론"]
-    assert "2023년까지는" in F(gift_date="2023-03-10", gift_value=200 * M)["판단"]["혼인출산공제"]["결론"]
+    assert "<개정 2023.12.31>" in r24["판단"]["혼인출산공제"]["결론"]
+    t23 = F(gift_date="2023-03-10", gift_value=200 * M)["판단"]["혼인출산공제"]["결론"]
+    assert "'제53조부터 제58조까지'" in t23 and "2024.1.1. 이후 증여분부터" in t23 and "<개정 2023.12.31>" not in t23
 
 
 def test_2027_gift_cites_checked_amendments_and_holiday_table():
