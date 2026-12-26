@@ -7625,7 +7625,7 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "해외부동산등명세": ["overseas_reporting_obligations"], "해외부동산 명세": ["overseas_reporting_obligations"], "해외신탁명세": ["overseas_reporting_obligations"],
     "해외신탁 명세": ["overseas_reporting_obligations"], "해외 자산 신고": ["overseas_reporting_obligations"],
     "임시유보": ["tp_adjustment_followup"], "이전소득금액": ["tp_adjustment_followup"], "대응조정": ["tp_adjustment_followup"],
-    "과다이자": ["excess_interest_limits"], "과다 지급이자": ["excess_interest_limits"], "혼성금융상품": ["excess_interest_limits"],
+    "과다이자": ["excess_interest_limits"], "과다 지급이자": ["excess_interest_limits"], "혼성금융상품": ["hybrid_instrument_interest", "excess_interest_limits"], "혼성금융상품 이자": ["hybrid_instrument_interest"],
     "법인지방소득세": ["corporate_local_income_tax"], "주민세": ["resident_tax_business"], "사업소분": ["resident_tax_business"], "종업원분": ["resident_tax_business"],
     "취득세": ["acquisition_tax"], "부동산 취득세": ["acquisition_tax"], "토지 취득세": ["acquisition_tax"], "상가 취득세": ["acquisition_tax"],
     "과점주주": ["deemed_acquisition_majority_shareholder"], "간주취득": ["deemed_acquisition_majority_shareholder"],
