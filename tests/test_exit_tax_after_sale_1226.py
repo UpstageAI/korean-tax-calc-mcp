@@ -75,3 +75,18 @@ def test_withholding_and_foreign_tax_together_is_explained():
     r = F(departure_date="2025-06-30", residence_years_in_10=8, major_shareholder=True,
           holdings=_h(foreign_tax=50 * M, nonresident_withholding=10 * M))["결과"]["낮은_세율"]["종목별"][0]
     assert "제118조의14" in r["외국납부 주의"]
+
+
+def test_followups_holiday_table_late_application_and_2028_rate():
+    r = S.emigration_exit_tax(departure_date="2027-11-30", residence_years_in_10=8, major_shareholder=True, manager_reported=True,
+                              holdings=[{"market_value": 1000 * M, "acquisition_cost": 200 * M}])
+    assert "공휴일표" in r["신고·납부"]["확인"]
+    late = F(departure_date="2025-06-30", residence_years_in_10=8, major_shareholder=True, holdings=_h(), deferred=True,
+             deferral_applied_on="2026-07-10", paid_on="2026-09-30")["결과"]["납부유예"]
+    assert "신고기한 2026-06-01 뒤" in late["신청일 주의"]
+    e = F(departure_date="2027-03-31", residence_years_in_10=8, major_shareholder=True, holdings=_h(sale_date="2028-03-10"), deferred=True,
+          deferral_applied_on="2028-05-20", paid_on="2028-06-30")
+    assert "2028년 이후 시행본" in str(e)
+    d27 = F(departure_date="2027-03-31", residence_years_in_10=8, major_shareholder=True, holdings=_h(sale_date="2027-12-10"), deferred=True,
+            deferral_applied_on="2027-12-01", paid_on="2028-06-30")["결과"]["납부유예"]
+    assert "공휴일표" in d27["출국분 신고기한"]
