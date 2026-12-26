@@ -55,3 +55,21 @@ def test_outside_table_year_note():
     assert r["결과"]["감면율"] == 0.75 and any(n.startswith("감면 구간의 마지막 날:") and "2028년" in n for n in r["주의"])
     # 말일에서 7일 넘게 지난 날이면 알리지 않음
     assert not any(n.startswith("감면 구간의 마지막 날:") for n in _under("2027-12-31", "2028-02-20").get("주의", []))
+
+
+def test_civil_code_text_checked_from_2009_only():
+    # 2009.8.9. 시행본 전 말일은 늘리지 않음 — 기한 2008-07-31, 6개월 말일 2009-01-31(토)이지만 달력대로 → 2.2. 신고는 1년 구간(종전 20%)
+    old = _under("2008-07-31", "2009-02-02")
+    assert old["결과"]["감면율"] == 0.2 and any("2009.8.9." in n and "민법 제161조" in n for n in old["주의"])
+    # 그 뒤 말일은 늘림 — 기한 2009-07-31, 6개월 말일 2010-01-31(일) → 2.1.(월)까지 50%
+    assert _under("2009-07-31", "2010-02-01")["결과"]["감면율"] == 0.5
+
+
+def test_overseas_account_reduction_span_uses_civil_code():
+    # 해외금융계좌 수정신고 감경(국조법 시행령 제147조④1호): 2024년분 신고기한 2025-06-30 → 6개월 끝 12.31.(전에는 12.30.)
+    from _helpers import call as cc
+    args = {"year": 2024, "month_end_totals_krw": [3_000_000_000] * 12}
+    assert cc("overseas_account_reporting", {**args, "corrected_on": "2025-12-31"})["결과"]["감경비율"] == 90
+    # 2022년분: 6개월 끝 2023-12-31(일) → 2024-01-02 — 늘어난 날을 주의에 적음
+    r = cc("overseas_account_reporting", {**args, "year": 2022, "corrected_on": "2024-01-02"})
+    assert r["결과"]["감경비율"] == 90 and "민법 제161조" in str(r)

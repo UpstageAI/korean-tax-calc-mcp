@@ -114,22 +114,31 @@ def roll(d: date, labor_day: bool = True) -> dict:
     return {"날짜": cur, "건너뜀": skipped, "표_밖_연도": sorted(set(outside))}
 
 
-def span_end(raw: date) -> tuple[date, str | None]:
-    """기간의 마지막 날 — 말일이 토요일·공휴일이면 그 다음 날로 만료(국세기본법 제4조·민법 제161조).
-    국세기본법 제5조제1항은 신고·납부 등의 '기한'에 붙는 특례라 감면 구간 같은 '기간'에는 제4조로 민법을 따른다.
-    (만료일, 넘겼으면 알림 문장)."""
-    end = roll(raw, labor_day=False)["날짜"]
-    if end == raw:
-        return raw, None
-    return end, f"{fmt(raw)}은(는) {nonbusiness(raw, labor_day=False)} — 기간의 말일이라 토요일·공휴일이 아닌 다음 날인 {fmt(end)}까지(국세기본법 제4조·민법 제161조)"
+CIVIL_161_FROM = date(2009, 8, 9)   # 대조한 민법 제161조(토요일 또는 공휴일) 시행본의 가장 이른 날 — 그 전 말일은 늘리지 않음
 
 
 def span_outside_note(raws, day: date) -> str | None:
     """day 바로 앞의 구간 말일(달력)이 공휴일표 밖 연도이고 day가 그 뒤 7일 안이면 — 휴일로 늘어났는지 다 확인하지 못했다는 알림."""
     passed = [r for r in raws if r < day]
     if passed and not in_table(max(passed)) and (day - max(passed)).days <= 7:
-        return "감면 구간의 마지막 날: " + outside_note([max(passed).year])
+        last = max(passed)
+        if last < CIVIL_161_FROM:
+            return (f"감면 구간의 마지막 날 {fmt(last)}: 2009.8.9. 시행본 전의 민법 제161조는 대조하지 않아 말일을 늘리지 않고 달력 날짜로 가름. " + outside_note([last.year]))
+        return "감면 구간의 마지막 날: " + outside_note([last.year])
     return None
+
+
+def span_end(raw: date) -> tuple[date, str | None]:
+    """기간의 마지막 날 — 말일이 토요일·공휴일이면 그 다음 날로 만료(국세기본법 제4조·민법 제161조).
+    국세기본법 제5조제1항은 신고·납부 등의 '기한'에 붙는 특례라 감면 구간 같은 '기간'에는 제4조로 민법을 따른다
+    (이 해석을 뒷받침하는 판례·결정례는 조문 MCP의 해석·판례 검색으로 확인).
+    2009.8.9. 전 말일은 그때 민법 문언을 대조하지 않아 늘리지 않는다. (만료일, 넘겼으면 알림 문장)."""
+    if raw < CIVIL_161_FROM:
+        return raw, None
+    end = roll(raw, labor_day=False)["날짜"]
+    if end == raw:
+        return raw, None
+    return end, f"{fmt(raw)}은(는) {nonbusiness(raw, labor_day=False)} — 기간의 말일이라 토요일·공휴일이 아닌 다음 날인 {fmt(end)}까지(국세기본법 제4조·민법 제161조)"
 
 
 def effective_due(d: date, 이름: str = "법정신고기한") -> tuple[date, str | None]:

@@ -8,7 +8,7 @@ https://www.law.go.kr/LSW/lsLinkCommonInfo.do?lsJoLnkSeq=1033461733
 from datetime import date, timedelta
 from fractions import Fraction
 
-from .calc_deadline import add_months, nonbusiness, roll
+from .calc_deadline import CIVIL_161_FROM, add_months, nonbusiness, roll
 from .calc_income import _civil_months_elapsed
 from .calc_local_withholding_penalty import NEW_LAW_DATE, daily_rate_segments
 from .exact import exact, floor_won
@@ -75,6 +75,8 @@ def _relief_band(filing_due, relief_date, table):
         if relief_date <= expires:
             return percent, letter, False
         # 기간의 말일이 토요일·공휴일이면 그 다음 날 만료(제23조 — 민법 제161조). 제24조 기한 특례는 신고·납부 '기한'에 붙는 것이라 여기 쓰지 않음.
+        if expires < CIVIL_161_FROM:                  # 그 전 민법 제161조 문언은 대조하지 않아 늘리지 않음(국세와 같음)
+            continue
         adjusted = roll(expires, labor_day=False)
         if adjusted["표_밖_연도"] and relief_date <= expires + 7 * DAY:     # 표 밖 연도는 설·추석 등을 몰라 말일 뒤 7일 안의 신고만 정하지 않음
             raise ValueError(f"감면기간 말일 {expires.isoformat()}이 공휴일표 밖 연도라 휴일로 늘어나는지 확인하지 못함(제23조·민법 제161조) — 감면율을 정하지 않음")
