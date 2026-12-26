@@ -5589,6 +5589,110 @@
    ]
   }
  },
+ "fire_facility_resource_tax": {
+  "입력": {
+   "properties": {
+    "building_kind": {
+     "type": "string",
+     "enum": [
+      "주택 외 건축물",
+      "주택(건축물 부분)"
+     ]
+    },
+    "fair_market_ratio": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fire_risk": {
+     "type": "string",
+     "enum": [
+      "일반",
+      "화재위험",
+      "대형 화재위험"
+     ],
+     "default": "일반"
+    },
+    "fire_risk_value": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "large_fire_risk_value": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "official_price": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "one_household_one_home": {
+     "type": "boolean",
+     "default": false
+    },
+    "standard_value": {
+     "type": "integer"
+    },
+    "year": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "building_kind",
+    "standard_value",
+    "year"
+   ],
+   "$defs": {}
+  },
+  "출력": {
+   "맨위": [
+    "결과",
+    "근거",
+    "끝수",
+    "단계별_계산",
+    "주의"
+   ],
+   "결과": [
+    "건축물 구분",
+    "공정시장가액비율",
+    "공정시장가액비율 출처",
+    "과세연도",
+    "과세표준",
+    "기본 세액(X)",
+    "납부할 금액(10원 미만 버림)",
+    "대형 화재위험 가산(Z)",
+    "산출세액",
+    "시가표준액",
+    "화재위험 가산(Y)"
+   ]
+  }
+ },
  "foreign_exchange_reporting": {
   "입력": {
    "properties": {
@@ -8548,6 +8652,82 @@
     "0.025%일수",
     "가산세",
     "일수"
+   ]
+  }
+ },
+ "license_registration_tax": {
+  "입력": {
+   "properties": {
+    "area": {
+     "type": "string",
+     "enum": [
+      "인구 50만 이상 시",
+      "그 밖의 시",
+      "군"
+     ]
+    },
+    "count": {
+     "type": "integer",
+     "default": 1
+    },
+    "license_class": {
+     "type": "string",
+     "enum": [
+      "제1종",
+      "제2종",
+      "제3종",
+      "제4종",
+      "제5종"
+     ]
+    },
+    "occasion": {
+     "type": "string",
+     "enum": [
+      "정기분",
+      "신규·변경"
+     ],
+     "default": "정기분"
+    },
+    "one_time": {
+     "type": "boolean",
+     "default": false
+    },
+    "validity": {
+     "type": "string",
+     "enum": [
+      "1년 초과 또는 정함 없음",
+      "1년 이하"
+     ],
+     "default": "1년 초과 또는 정함 없음"
+    },
+    "year": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "area",
+    "license_class",
+    "year"
+   ],
+   "$defs": {}
+  },
+  "출력": {
+   "맨위": [
+    "결과",
+    "근거",
+    "주의"
+   ],
+   "결과": [
+    "건당 세액",
+    "건수",
+    "과세연도",
+    "구분",
+    "납부할 금액(10원 미만 버림)",
+    "납세지 구분",
+    "등록면허세",
+    "면허의 종",
+    "신고납부·부과",
+    "지방교육세"
    ]
   }
  },

@@ -68,6 +68,9 @@ def _cfc():
      ("해외지주회사(배제)", dict(holding_main_business=True, subsidiaries_held_6_months=True, subsidiary_requirements_met=True, holding_income_ratio=0.95)),
      ("2020 개시(구 조문, 확인 필요)", dict(year=2020, filing_date="2021-03-31")),
      ("부담률 미입력(확인 필요)", dict(burden_ratio=None)),
+     ("2026-12-31 신고 부담률 16%(개정 전 기준)", dict(filing_date="2026-12-31", burden_ratio=0.16)),
+     ("2027-01-01 신고 부담률 16%(15% 미만 기준)", dict(filing_date="2027-01-01", burden_ratio=0.16)),
+     ("2021 개시(제27조 첫 해)", dict(year=2021, filing_date="2022-03-31")),
     ]
     return "cfc_requirements_guide", C.guide, [(n, {k: v for k, v in {**B, **kw}.items() if v is not None}) for n, kw in cases]
 
@@ -95,6 +98,10 @@ def _foreign_gift():
      ("사인증여", dict(effective_on_death=True)),
      ("금액 미입력", dict(gift_value=None)),
      ("거주 여부 미입력(확인 필요)", dict(donor_resident=None)),
+     ("2022-12-31 증여", dict(gift_date="2022-12-31")),
+     ("2023-01-01 증여", dict(gift_date="2023-01-01")),
+     ("2021-02-17 증여·외국 납부세액", dict(gift_date="2021-02-17", foreign_tax_paid=1_000_000, foreign_tax_base=100_000_000)),
+     ("특수관계 있음·외국 증여세 부과(면제 아님)", dict(foreign_gift_tax_imposed=True)),
     ]
     return "foreign_gift_requirements_guide", G.guide, [(n, {k: v for k, v in {**B, **kw}.items() if v is not None}) for n, kw in cases]
 

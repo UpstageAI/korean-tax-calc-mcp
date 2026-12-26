@@ -530,6 +530,129 @@
    "인자": {},
    "채울 인자": [],
    "도구": null
+  },
+  {
+   "이름": "2022-12-31 증여",
+   "입력": {
+    "gift_date": "2022-12-31",
+    "donor_resident": true,
+    "recipient_resident": false,
+    "property_abroad": true,
+    "effective_on_death": false,
+    "related_party": true,
+    "foreign_gift_tax_imposed": false,
+    "relation": "직계비속",
+    "gift_value": 500000000
+   },
+   "결론": "증여자에게 증여세 납부의무 있음(국제조세조정에 관한 법률 제35조제2항) — 면제 요건 미충족, 세액은 그해 시행본으로 따로(계산 MCP는 2023년 증여분부터)",
+   "판정": {
+    "적용 조문": "해당",
+    "증여자가 거주자": "충족",
+    "수증자가 비거주자": "충족",
+    "국외에 있는 재산": "충족",
+    "사인증여 아님": "충족",
+    "면제 ① 특수관계인 아님": "미충족",
+    "면제 ② 외국 증여세 부과": "미충족"
+   },
+   "인자": {},
+   "채울 인자": [],
+   "도구": null
+  },
+  {
+   "이름": "2023-01-01 증여",
+   "입력": {
+    "gift_date": "2023-01-01",
+    "donor_resident": true,
+    "recipient_resident": false,
+    "property_abroad": true,
+    "effective_on_death": false,
+    "related_party": true,
+    "foreign_gift_tax_imposed": false,
+    "relation": "직계비속",
+    "gift_value": 500000000
+   },
+   "결론": "증여자에게 증여세 납부의무 있음(국제조세조정에 관한 법률 제35조제2항) — 면제 요건 미충족, 계산 MCP foreign_gift_tax로 세액",
+   "판정": {
+    "적용 조문": "해당",
+    "증여자가 거주자": "충족",
+    "수증자가 비거주자": "충족",
+    "국외에 있는 재산": "충족",
+    "사인증여 아님": "충족",
+    "면제 ① 특수관계인 아님": "미충족",
+    "면제 ② 외국 증여세 부과": "미충족"
+   },
+   "인자": {
+    "gift_date": "2023-01-01",
+    "exempt": false,
+    "relation": "직계비속",
+    "gift_value": 500000000
+   },
+   "채울 인자": [],
+   "도구": "계산 MCP foreign_gift_tax"
+  },
+  {
+   "이름": "2021-02-17 증여·외국 납부세액",
+   "입력": {
+    "gift_date": "2021-02-17",
+    "donor_resident": true,
+    "recipient_resident": false,
+    "property_abroad": true,
+    "effective_on_death": false,
+    "related_party": true,
+    "foreign_gift_tax_imposed": false,
+    "relation": "직계비속",
+    "gift_value": 500000000,
+    "foreign_tax_paid": 1000000,
+    "foreign_tax_base": 100000000
+   },
+   "결론": "증여자에게 증여세 납부의무 있음(국제조세조정에 관한 법률 제35조제2항) — 면제 요건 미충족, 세액은 그해 시행본으로 따로(계산 MCP는 2023년 증여분부터)",
+   "판정": {
+    "적용 조문": "해당",
+    "증여자가 거주자": "충족",
+    "수증자가 비거주자": "충족",
+    "국외에 있는 재산": "충족",
+    "사인증여 아님": "충족",
+    "면제 ① 특수관계인 아님": "미충족",
+    "면제 ② 외국 증여세 부과": "미충족"
+   },
+   "인자": {},
+   "채울 인자": [],
+   "도구": null
+  },
+  {
+   "이름": "특수관계 있음·외국 증여세 부과(면제 아님)",
+   "입력": {
+    "gift_date": "2025-06-10",
+    "donor_resident": true,
+    "recipient_resident": false,
+    "property_abroad": true,
+    "effective_on_death": false,
+    "related_party": true,
+    "foreign_gift_tax_imposed": true,
+    "relation": "직계비속",
+    "gift_value": 500000000
+   },
+   "결론": "증여자에게 증여세 납부의무 있음(국제조세조정에 관한 법률 제35조제2항) — 면제 요건 미충족, 계산 MCP foreign_gift_tax로 세액",
+   "판정": {
+    "적용 조문": "해당",
+    "증여자가 거주자": "충족",
+    "수증자가 비거주자": "충족",
+    "국외에 있는 재산": "충족",
+    "사인증여 아님": "충족",
+    "면제 ① 특수관계인 아님": "미충족",
+    "면제 ② 외국 증여세 부과": "충족"
+   },
+   "인자": {
+    "gift_date": "2025-06-10",
+    "exempt": false,
+    "relation": "직계비속",
+    "gift_value": 500000000
+   },
+   "채울 인자": [
+    "foreign_tax_paid(외국에 실제 낸 증여세, 원화·가산세 제외)",
+    "foreign_tax_base(외국 법령에 따른 과세표준, 원화)"
+   ],
+   "도구": "계산 MCP foreign_gift_tax"
   }
  ]
 }

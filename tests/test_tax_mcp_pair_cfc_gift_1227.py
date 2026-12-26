@@ -72,7 +72,8 @@ def test_cfc_calc_reaches_same_conclusion(case):
 def test_cfc_low_tax_left_to_calc():
     """2022~2026 신고분의 '최고세율 70% 이하'는 세법 MCP가 숫자로 판정하지 않고 넘김 — 계산 MCP가 그해 최고세율로 판정."""
     by = {c["이름"]: c for c in CFC}
-    for name, rate in (("2026 신고 부담률 16%(최고세율 70% 기준 — 계산 MCP가 판정)", 1680), ("2022 개시 부담률 16%(최고세율 70% 기준)", 1750)):
+    for name, rate in (("2026 신고 부담률 16%(최고세율 70% 기준 — 계산 MCP가 판정)", 1680), ("2022 개시 부담률 16%(최고세율 70% 기준)", 1750),
+                       ("2026-12-31 신고 부담률 16%(개정 전 기준)", 1680)):
         c = by[name]
         assert c["판정"]["저세율"] == "확인 필요" and _cfc_law(c) == "?"
         r = _cfc_call(c)["결과"]
@@ -173,3 +174,9 @@ def test_every_judgement_name_has_a_rule():
         P.read(c, CFC_RULES)
     for c in GIFT:
         P.read(c, GIFT_RULES)
+
+
+def test_cfc_filing_date_edge_2027():
+    by = {c["이름"]: c for c in CFC}
+    assert _cfc_law(by["2027-01-01 신고 부담률 16%(15% 미만 기준)"]) == "아님"
+    assert _cfc_call(by["2027-01-01 신고 부담률 16%(15% 미만 기준)"])["결과"]["기준세율_만분율"] == 1500

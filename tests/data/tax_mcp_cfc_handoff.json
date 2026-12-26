@@ -699,6 +699,124 @@
     "ownership_chains"
    ],
    "도구": "계산 MCP cfc_deemed_dividend"
+  },
+  {
+   "이름": "2026-12-31 신고 부담률 16%(개정 전 기준)",
+   "입력": {
+    "year": 2025,
+    "filing_date": "2026-12-31",
+    "burden_ratio": 0.16,
+    "related_party": true,
+    "ownership_with_related_ratio": 0.5,
+    "actual_income": 5000000000,
+    "has_fixed_facility": false,
+    "self_managed": false,
+    "mainly_local_business": false,
+    "holding_main_business": false,
+    "passive_main_business": false
+   },
+   "결론": "확인 필요 — 아래 사항을 채우면 다시 판정",
+   "판정": {
+    "저세율": "확인 필요",
+    "특수관계": "해당",
+    "10% 보유": "해당",
+    "소액 배제": "해당 없음",
+    "고정시설·실제 사업": "해당 없음",
+    "해외지주회사": "해당 없음"
+   },
+   "인자": {
+    "year": 2025,
+    "filing_date": "2026-12-31",
+    "related_party": true,
+    "ownership_with_related_ratio": 0.5,
+    "fixed_facility_active_business": false,
+    "holding_company_exemption": false
+   },
+   "채울 인자": [
+    "pretax_incomes",
+    "taxes_paid",
+    "ownership_chains"
+   ],
+   "도구": "계산 MCP cfc_deemed_dividend"
+  },
+  {
+   "이름": "2027-01-01 신고 부담률 16%(15% 미만 기준)",
+   "입력": {
+    "year": 2025,
+    "filing_date": "2027-01-01",
+    "burden_ratio": 0.16,
+    "related_party": true,
+    "ownership_with_related_ratio": 0.5,
+    "actual_income": 5000000000,
+    "has_fixed_facility": false,
+    "self_managed": false,
+    "mainly_local_business": false,
+    "holding_main_business": false,
+    "passive_main_business": false
+   },
+   "결론": "배당간주 대상 아님(입력 사실 기준) — 특정외국법인 요건 중 없는 것이 있음",
+   "판정": {
+    "저세율": "해당 없음",
+    "특수관계": "해당",
+    "10% 보유": "해당",
+    "소액 배제": "해당 없음",
+    "고정시설·실제 사업": "해당 없음",
+    "해외지주회사": "해당 없음"
+   },
+   "인자": {
+    "year": 2025,
+    "filing_date": "2027-01-01",
+    "related_party": true,
+    "ownership_with_related_ratio": 0.5,
+    "fixed_facility_active_business": false,
+    "holding_company_exemption": false
+   },
+   "채울 인자": [
+    "pretax_incomes",
+    "taxes_paid",
+    "ownership_chains"
+   ],
+   "도구": "계산 MCP cfc_deemed_dividend"
+  },
+  {
+   "이름": "2021 개시(제27조 첫 해)",
+   "입력": {
+    "year": 2021,
+    "filing_date": "2022-03-31",
+    "burden_ratio": 0.1,
+    "related_party": true,
+    "ownership_with_related_ratio": 0.5,
+    "actual_income": 5000000000,
+    "has_fixed_facility": false,
+    "self_managed": false,
+    "mainly_local_business": false,
+    "holding_main_business": false,
+    "passive_main_business": false
+   },
+   "결론": "배당간주 대상(입력 사실 기준) — 계산 MCP cfc_deemed_dividend로 배당간주금액",
+   "판정": {
+    "저세율": "해당",
+    "특수관계": "해당",
+    "10% 보유": "해당",
+    "소액 배제": "해당 없음",
+    "고정시설·실제 사업": "해당 없음",
+    "해외지주회사": "해당 없음"
+   },
+   "인자": {
+    "year": 2021,
+    "filing_date": "2022-03-31",
+    "related_party": true,
+    "ownership_with_related_ratio": 0.5,
+    "current_year_income": 5000000000,
+    "fixed_facility_active_business": false,
+    "holding_company_exemption": false
+   },
+   "채울 인자": [
+    "pretax_incomes",
+    "taxes_paid",
+    "ownership_chains"
+   ],
+   "도구": "계산 MCP cfc_deemed_dividend"
   }
  ]
 }

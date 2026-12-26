@@ -466,7 +466,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Local taxes</b> (18)</summary>
+<summary><b>Local taxes</b> (20)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -478,7 +478,9 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `acquisition_tax` | Real-estate acquisition tax at standard rates by cause, with local education tax, rural special tax and due date |
 | `corporate_local_income_tax` | Corporate local income tax by fiscal-year rate table, apportionment among municipalities and due date |
 | `deemed_acquisition_majority_shareholder` | Deemed acquisition tax for majority shareholders: deemed share, tax base, 2% tax, rural special tax and due date |
+| `fire_facility_resource_tax` | Local resource and facility tax for fire services on buildings (2016–2027): progressive rates, fire-risk 200%/300% and mixed-use split |
 | `housing_holding_tax` | Housing comprehensive real estate holding tax and rural surtax for individuals (2023–2026, KRW) |
+| `license_registration_tax` | Registration and license tax on licenses (2016–2027): rate by license class and municipality type, annual vs. new licenses |
 | `local_assessment_limitation` | Local tax assessment limitation period (5, 7 or 10 years) with start date and expiry date |
 | `local_comprehensive_income_tax` | Individual local income tax on comprehensive income, including local relief, prepayments and refunds (2021–2027, KRW). For final returns filed on or after January 1, 2023, set `request` to `분납` or `분할납부` to see each installment when the amount payable exceeds KRW 1,000,000. At or below that amount, the tool returns the full final return calculation with `분납 대상 아님` (ineligible for installments). |
 | `local_refund_claim_deadline` | Local tax refund claim deadline: 5 years, 90 days after assessment notice, 90-day subsequent claim |
