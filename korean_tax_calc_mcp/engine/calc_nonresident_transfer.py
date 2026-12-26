@@ -204,6 +204,7 @@ def inheritance_gift(kind, event_date, value, **kw):
         r = IG.inheritance_tax(year=d.year, estate_value=value, resident=False, **kw)
         if "error" in r:
             return r
+        r["결과"].pop("외국납부세액공제", None)   # 외국 재산 공제(제29조·제59조)는 비거주자 국내 재산 과세에 해당 없음
         months = 9 if foreign else 6
         last, due, skipped = _deadline(d, months)
         r["판단"]["신고기한"] = {"결론": f"상속개시일이 속하는 달의 말일부터 {months}개월 — {last.isoformat()}"
@@ -224,6 +225,7 @@ def inheritance_gift(kind, event_date, value, **kw):
         r = IG.gift_tax(gift_date=d.isoformat(), gift_value=value, recipient_resident=False, **kw)
         if "error" in r:
             return r
+        r["결과"].pop("외국납부세액공제", None)   # 외국 재산 공제(제29조·제59조)는 비거주자 국내 재산 과세에 해당 없음
         last, due, skipped = _deadline(d, 3)
         판단 = r["판단"]
         판단["비거주자_수증자"] = {"결론": "비거주자 수증자 — 증여재산공제(제53조)·혼인·출산 증여재산공제(제53조의2) 없음: 두 조문 모두 '거주자가' 증여받는 경우(2016~2026 같음)",

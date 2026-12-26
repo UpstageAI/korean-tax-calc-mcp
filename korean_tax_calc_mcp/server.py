@@ -2843,9 +2843,7 @@ def foreign_gift_tax(
     """Gift tax on a resident's gift of foreign property to a nonresident (국외 증여 증여세, 국조법 제35조).
     언제: 거주자가 비거주자에게 국외 재산을 증여해 증여자가 내는 증여세와 외국납부세액공제를 구할 때.
     입력: 증여일(2023~2027)·원화 환산 시가·관계와 외국 납부세액·외국 과세표준을 넣는다. 증여재산공제 준용이 문언으로 갈리지 않아 공제 적용·미적용 두 결과를 함께 준다. 면제 요건은 판정하지 않는다."""
-    from .engine import calc_foreign_gift as FG
-    _e = _range_err(("gift_date", gift_date), max_year=2027)
-    if _e: return _e
+    from .engine import calc_foreign_gift as FG   # 증여일 범위(2023~2027)는 엔진이 확인
     r = FG.foreign_gift_tax(gift_date, gift_value, relation=relation, exempt=exempt, recipient_minor=recipient_minor, generation_skip=generation_skip,
                             prior_gifts_same_donor=prior_gifts_same_donor, prior_gift_tax_paid=prior_gift_tax_paid,
                             prior_tax_base_same_donor=prior_tax_base_same_donor, prior_deduction_same_donor=prior_deduction_same_donor,
@@ -5589,6 +5587,8 @@ def inheritance_tax(
     late_filed_on: Annotated[str | None, Field(description="기한후신고일(YYYY-MM-DD, filed=false일 때만). 2020.1.1. 이후 기한후신고면 인적공제 합계와 일괄공제 5억원 중 큰 금액(법률 제16846호 부칙 제5조), 비우면 무신고로 보고 5억원")] = None,
     death_date: Annotated[str | None, Field(description="상속개시일(YYYY-MM-DD, 선택) — 넣으면 year와 맞는지 확인하고 납세의무 성립일과 신고기한(상속개시일이 속하는 달의 말일부터 6개월, 토·일·공휴일이면 다음 날)을 함께 냄")] = None,
     abroad: Annotated[bool, Field(description="피상속인이나 상속인이 외국에 주소 — 신고기한 9개월(death_date를 넣었을 때만 씀)")] = False,
+    foreign_tax_imposed: Annotated[int, Field(ge=0, description="외국에 있는 상속재산에 외국 법령으로 부과된 상속세(원화) — 외국납부세액공제(상증법 제29조). 넣으면 foreign_tax_base 필수")] = 0,
+    foreign_tax_base: Annotated[int | None, Field(ge=0, description="그 외국 법령에 따른 상속세 과세표준(원화) — 공제액 = 산출세액 × 이 값 ÷ 과세표준, 외국 부과세액까지(시행령 제21조제1항)")] = None,
 ) -> dict:
     """Inheritance tax: taxable value, deductions, tax base, calculated tax and tax payable (상속세).
     언제: 거주자 피상속인의 상속공제와 납부할 상속세를 계산할 때.
@@ -5610,6 +5610,7 @@ def inheritance_tax(
         share_appraisal_fee=share_appraisal_fee, share_appraisal_count=share_appraisal_count,
         generation_skip_surcharge=generation_skip_surcharge, gift_tax_credit=gift_tax_credit,
         other_credits=other_credits, filed=filed, late_filed_on=late_filed_on,
+        foreign_tax_imposed=foreign_tax_imposed, foreign_tax_base=foreign_tax_base,
     )
     if _dd is not None and isinstance(out, dict) and "error" not in out:
         _m = 9 if abroad else 6
@@ -5651,11 +5652,13 @@ def gift_tax(
     kin_degree: Annotated[int | None, Field(ge=1, description="기타친족 촌수 — 2025.3.14. 이후 증여는 4촌 이내 혈족·3촌 이내 인척, 그 전은 6촌 이내 혈족·4촌 이내 인척만 공제(법률 제20777호 부칙 제4조)")] = None,
     prior_gifts_before_2016: Annotated[int | None, Field(ge=0, description="prior_gifts_same_donor 가운데 2016.1.1. 전에 받은 증여재산가액(원) — 세대생략 40% 할증 때 상증령 부칙(2016.2.5.) 제9조 계산식, 2025년 증여까지")] = None,
     prior_surcharge_before_2016: Annotated[int, Field(ge=0, description="그 2016.1.1. 전 증여에 대해 종전에 납부한 할증과세액(원)")] = 0,
+    foreign_tax_imposed: Annotated[int, Field(ge=0, description="외국에 있는 증여재산에 외국 법령으로 부과된 증여세(원화) — 외국납부세액공제(상증법 제59조). 넣으면 foreign_tax_base 필수")] = 0,
+    foreign_tax_base: Annotated[int | None, Field(ge=0, description="그 외국 법령에 따른 증여세 과세표준(원화) — 공제액 = 산출세액 × 이 값 ÷ 과세표준, 외국 부과세액까지(시행령 제48조)")] = None,
 ) -> dict:
     """Gift tax: taxable value, gift deduction, tax base, calculated tax and tax payable (증여세).
     언제: 거주자 수증자의 증여재산공제·세대생략 할증과 납부할 증여세를 구할 때.
     입력: 증여일(2016~2027) 기준 10년 내 동일 증여자(직계존속의 배우자 포함)의 합산분과 다른 증여자의 기사용 공제를 구분한다. 친족 범위는 2025.3.14. 전후가 다르며 세대생략 할증 시 2016년 전 증여분을 나눈다. 제척기간 만료로 부과되지 않은 사전증여세는 공제액 0."""
-    return _gift_tax_impl(gift_date, gift_value, relation, recipient_minor, prior_gifts_same_donor, nontaxable, excluded, assumed_debt, prior_deduction_used, marriage_birth, marriage_birth_used, appraisal_fee, share_appraisal_fee, share_appraisal_count, generation_skip, prior_gift_tax_paid, other_credits, filed, prior_deduction_same_donor, prior_tax_base_same_donor, kin_type, kin_degree, prior_gifts_before_2016, prior_surcharge_before_2016)
+    return _gift_tax_impl(gift_date, gift_value, relation, recipient_minor, prior_gifts_same_donor, nontaxable, excluded, assumed_debt, prior_deduction_used, marriage_birth, marriage_birth_used, appraisal_fee, share_appraisal_fee, share_appraisal_count, generation_skip, prior_gift_tax_paid, other_credits, filed, prior_deduction_same_donor, prior_tax_base_same_donor, kin_type, kin_degree, prior_gifts_before_2016, prior_surcharge_before_2016, foreign_tax_imposed, foreign_tax_base)
 
 
 # 증여자 관계 평소 말 → 상증법 제53조 구분(처음 쓰는 사람 점검 2026-10-30). 장인·장모·시부모는 배우자의 직계존속이라 기타친족

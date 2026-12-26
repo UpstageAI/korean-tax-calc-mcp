@@ -16,7 +16,7 @@ M = 1_000_000
 # 2027.7.1. 시행분(제18조의2 가업상속공제·제72조의2·제87조·별표)과 2028.1.1. 시행분(제67조~제69조 등)은 부칙 적용례가 따로 있다.
 _2027_상속 = {
     "결론": "; ".join([
-        V27.same("상속세 및 증여세법", "제13조~제15조·제18조·제19조~제24조·제25조~제27조·제67조·제69조"),
+        V27.same("상속세 및 증여세법", "제13조~제15조·제18조·제19조~제24조·제25조~제27조·제29조·제67조·제69조"),
         V27.no_pending("상속세 및 증여세법 시행령"),
         "가업상속공제(제18조의2)는 2027.7.1. 이후 상속개시분부터 개정 규정 적용(법률 제22150호 부칙 제1조제1호·제2조제2항) — "
         "가업·영농상속공제는 입력값이므로 그 규정으로 계산한 금액을 넣는다",
@@ -24,7 +24,7 @@ _2027_상속 = {
     "근거": f"법제처 국가법령정보 시행본 대조(대조일 {V27.VERIFIED_ON_TEXT})"}
 _2027_증여 = {
     "결론": "; ".join([
-        V27.same("상속세 및 증여세법", "제47조·제53조·제53조의2·제55조~제58조·제68조·제69조"),
+        V27.same("상속세 및 증여세법", "제47조·제53조·제53조의2·제55조~제59조·제68조·제69조"),
         V27.no_pending("상속세 및 증여세법 시행령"),
         "제68조(신고)·제69조(신고세액공제) 개정은 2028.1.1. 이후 증여분부터(법률 제22150호 부칙 제11조·제12조)",
     ]) + ". " + V27.LIMIT,
@@ -224,6 +224,18 @@ def _추정상속재산(year, presumed_items):
     return total, details
 
 
+def _foreign_credit(kind, imposed, base, 산출세액, 과세표준, room):
+    """외국납부세액공제(상증법 제29조·제59조, 시행령 제21조제1항·제48조) — (계산식 금액, 공제액, 판단 문구).
+    계산식 = 산출세액 × 외국 법령에 따른 과세표준 ÷ 국내 과세표준, 외국에서 부과된 세액을 넘으면 그 세액까지(제21조제1항 단서).
+    산출세액은 세율을 곱한 세액(제26조·제56조) — 세대생략 할증은 넣지 않음(납부세액공제 한도와 같은 읽기). 공제도 산출세액(앞선 공제 뺀 것)까지:
+    제69조가 '산출세액(제27조·제57조에 따라 산출세액에 가산하는 금액을 포함한다)'으로 할증을 산출세액과 따로 부르기 때문."""
+    식 = _floor(산출세액, base, div=과세표준) if 과세표준 else 0
+    공제 = max(0, min(식, imposed, room))
+    문구 = (f"min(계산식 {식:,}, 외국 부과 {kind}세 {imposed:,}) = {min(식, imposed):,}원 — 계산식 = 산출세액 {산출세액:,} × 외국 과세표준 {base:,} ÷ 과세표준 {과세표준:,}"
+           + (f", 산출세액에서 공제하므로 {공제:,}원까지" if 공제 < min(식, imposed) else ""))
+    return 식, 공제, 문구
+
+
 def inheritance_tax(
     year: int,
     estate_value: int,
@@ -258,6 +270,8 @@ def inheritance_tax(
     filed: bool = True,
     late_filed_on: str | None = None,
     resident: bool = True,
+    foreign_tax_imposed: int = 0,
+    foreign_tax_base: int | None = None,
 ):
     """상속세 과세가액·공제·과세표준·산출세액·납부할세액 계산.
     resident=False(비거주자 피상속인): 기초공제 2억원만(제18조 '거주자나 비거주자'), 제19조~제23조의2·가업·영농상속공제는 '거주자의 사망'
@@ -265,7 +279,17 @@ def inheritance_tax(
     입력 금액은 국내 소재 재산 기준이어야 한다(제3조제2호·제13조제2항) — 호출하는 쪽이 국내분만 넣는다.
     filed = 법정신고기한(제67조) 안 신고. late_filed_on = 기한후신고일(국세기본법 제45조의3, filed=False일 때만).
     제21조제1항 단서(신고가 없으면 일괄공제 5억원)의 '신고'는 2019.12.31. 개정으로 기한후신고를 포함 — 법률 제16846호 부칙 제5조:
-    2020.1.1. 이후 기한후신고하는 분부터(상속개시일이 아니라 기한후신고일 기준). 신고세액공제(제69조)는 기한내 신고만."""
+    2020.1.1. 이후 기한후신고하는 분부터(상속개시일이 아니라 기한후신고일 기준). 신고세액공제(제69조)는 기한내 신고만.
+    foreign_tax_imposed·foreign_tax_base = 외국에 있는 상속재산에 외국 법령으로 부과된 상속세와 그 외국 과세표준(원화) — 제29조 외국납부세액공제."""
+    if foreign_tax_imposed:
+        _f = []
+        if not resident:
+            _f.append("외국납부세액공제(제29조)는 거주자의 사망으로 상속세를 부과하는 경우만 — 비거주자 피상속인은 국내 재산만 과세")
+        if not foreign_tax_base:
+            _f.append("foreign_tax_imposed를 넣으면 foreign_tax_base(외국 법령에 따른 상속세 과세표준, 원화, 0보다 큰 값)도 넣어야 함 — "
+                      "공제액 = 산출세액 × 외국 과세표준 ÷ 과세표준(외국 부과세액 한도, 시행령 제21조제1항)")
+        if _f:
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": _f}
     if not resident:
         _비거주_불가 = [n for n, v in (("spouse", spouse), ("sole_spouse_heir", sole_spouse_heir), ("children", children), ("minors", minors),
                                       ("seniors", seniors), ("disabled", disabled), ("net_financial_assets", net_financial_assets),
@@ -386,15 +410,21 @@ def inheritance_tax(
     else:
         산출세액 = _calc_tax(과세표준, year)
 
+    # 15의2. 외국납부세액공제(제29조)
+    외국공제 = 0
+    if foreign_tax_imposed:
+        외국_식, 외국공제, 외국_문구 = _foreign_credit("상속", foreign_tax_imposed, foreign_tax_base, 산출세액, 과세표준,
+                                                   max(0, 산출세액 - gift_tax_credit))   # 할증(제27조)은 산출세액과 따로 — 상한도 산출세액
+
     # 16. 신고세액공제
     신고율 = vocab.rule_on("상증_신고세액공제율", year * 10000 + 101 if year >= 2016 else 20160101)["율"]
     if filed:
-        신고공제 = _floor(max(0, 산출세액 + generation_skip_surcharge - gift_tax_credit - other_credits), 신고율)
+        신고공제 = _floor(max(0, 산출세액 + generation_skip_surcharge - gift_tax_credit - 외국공제 - other_credits), 신고율)
     else:
         신고공제 = 0
 
     # 17. 납부할세액
-    납부할세액 = max(0, 산출세액 + generation_skip_surcharge - gift_tax_credit - other_credits - 신고공제)
+    납부할세액 = max(0, 산출세액 + generation_skip_surcharge - gift_tax_credit - 외국공제 - other_credits - 신고공제)
 
     근거 = [
         ["상속세 및 증여세법", "제13조", "①", "과세가액"],
@@ -505,9 +535,16 @@ def inheritance_tax(
         "산출세액": 산출세액,
         "세대생략할증": generation_skip_surcharge,
         "증여세액공제": gift_tax_credit,
+        "외국납부세액공제": 외국공제,
         "신고세액공제": 신고공제,
         "납부할세액": 납부할세액,
     }
+    if foreign_tax_imposed:
+        계산.update({"외국_부과세액": foreign_tax_imposed, "외국_과세표준": foreign_tax_base, "외국납부세액공제_계산식": 외국_식})
+        판단["외국납부세액공제"] = {"결론": 외국_문구 + (". 세대생략 할증은 계산식의 산출세액에 넣지 않음 — 넣는 읽기면 공제가 늘 수 있음(확인 필요)"
+                                                    if generation_skip_surcharge else ""),
+                             "근거": "상속세 및 증여세법 제29조, 시행령 제21조제1항(2012.2.2. 개정 뒤 같음)"}
+        근거.insert(-1, ["상속세 및 증여세법", "제29조", "", "외국 납부세액 공제(시행령 제21조제1항)"])
 
     if year == 2027:
         판단["2027년_적용_규정"] = dict(_2027_상속)   # 복사 — 호출한 쪽이 문구를 덧붙여도 원본이 바뀌지 않게
@@ -545,6 +582,8 @@ def gift_tax(
     prior_gifts_before_2016: int | None = None,
     prior_surcharge_before_2016: int = 0,
     recipient_resident: bool = True,
+    foreign_tax_imposed: int = 0,
+    foreign_tax_base: int | None = None,
 ):
     """증여세 과세가액·증여재산공제·과세표준·산출세액·납부할세액 계산.
     공제 입력 계약(상증법 제47조②·제53조): prior_deduction_used = 10년 안에 '이번에 합산하지 않는' 증여(다른 증여자, 예: 조부모)에서 받은 증여재산공제.
@@ -571,6 +610,13 @@ def gift_tax(
     if marriage_birth and gift_date < "2024-01-01":
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["혼인·출산 증여재산공제는 2024.1.1 이후 증여분부터(법 제53조의2, 부칙 제19932호 제3조)"]}
+    if foreign_tax_imposed and not recipient_resident:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["외국납부세액공제(제59조)는 외국에 있는 증여재산에 대한 것 — 비거주자 수증자는 국내에 있는 증여재산만 과세(제4조의2)라 이 계산에서 받지 않음"]}
+    if foreign_tax_imposed and not foreign_tax_base:
+        return {"error": "입력 확인 필요 — 계산하지 않음",
+                "문제": ["foreign_tax_imposed를 넣으면 foreign_tax_base(외국 법령에 따른 증여세 과세표준, 원화, 0보다 큰 값)도 넣어야 함 — "
+                       "공제액 = 산출세액 × 외국 과세표준 ÷ 과세표준(외국 부과세액 한도, 시행령 제48조 → 제21조제1항)"]}
     if marriage_birth and not recipient_resident:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["비거주자 수증자는 혼인·출산 증여재산공제 없음 — 제53조의2제1항·제2항은 '거주자가 직계존속으로부터' 받는 증여"]}
@@ -701,15 +747,21 @@ def gift_tax(
         납부세액공제_한도 = _floor(산출세액, 가산분_과세표준, div=과세표준) if 과세표준 else 0
         납부세액공제 = min(prior_gift_tax_paid, 납부세액공제_한도, 산출세액 + 할증세액)   # 산출세액에서 공제 — 넘는 부분은 없음
 
+    # 8의3. 외국납부세액공제(제59조)
+    외국공제 = 0
+    if foreign_tax_imposed:
+        외국_식, 외국공제, 외국_문구 = _foreign_credit("증여", foreign_tax_imposed, foreign_tax_base, 산출세액, 과세표준,
+                                                   max(0, 산출세액 - 납부세액공제))   # 할증(제57조)은 산출세액과 따로 — 상한도 산출세액
+
     # 9. 신고세액공제
     신고율 = vocab.rule_on("상증_신고세액공제율", 연도_int)["율"]
     if filed:
-        신고공제 = _floor(max(0, 산출세액 + 할증세액 - 납부세액공제 - other_credits), 신고율)
+        신고공제 = _floor(max(0, 산출세액 + 할증세액 - 납부세액공제 - 외국공제 - other_credits), 신고율)
     else:
         신고공제 = 0
 
     # 10. 납부할세액
-    납부할세액 = max(0, 산출세액 + 할증세액 - 납부세액공제 - other_credits - 신고공제)
+    납부할세액 = max(0, 산출세액 + 할증세액 - 납부세액공제 - 외국공제 - other_credits - 신고공제)
 
     # 남은 공제한도
     남은한도 = 한도 - 기사용 - 증여공제
@@ -753,6 +805,7 @@ def gift_tax(
         "산출세액": 산출세액,
         "할증세액": 할증세액,
         "기납부세액공제": 납부세액공제,
+        "외국납부세액공제": 외국공제,
         "신고세액공제": 신고공제,
         "납부할세액": 납부할세액,
     }
@@ -794,6 +847,13 @@ def gift_tax(
                     f"({출처}) ÷ 과세표준 {과세표준:,}" + (" — 한도 적용" if 납부세액공제_한도 < prior_gift_tax_paid else "")
                     + (f", 산출세액에서 공제하므로 {납부세액공제:,}원까지" if 납부세액공제 < min(prior_gift_tax_paid, 납부세액공제_한도) else ""),
             "근거": "상속세 및 증여세법 제58조①(공제)·제58조②(한도 — 산출세액은 제56조, 세대생략 할증 제외)"}
+
+    if foreign_tax_imposed:
+        계산.update({"외국_부과세액": foreign_tax_imposed, "외국_과세표준": foreign_tax_base, "외국납부세액공제_계산식": 외국_식})
+        판단["외국납부세액공제"] = {"결론": 외국_문구 + (". 세대생략 할증은 계산식의 산출세액에 넣지 않음 — 넣는 읽기면 공제가 늘 수 있음(확인 필요)"
+                                                    if 할증세액 else ""),
+                             "근거": "상속세 및 증여세법 제59조, 시행령 제48조(제21조제1항 준용)"}
+        근거.insert(-1, ["상속세 및 증여세법", "제59조", "", "외국 납부세액 공제(시행령 제48조 → 제21조제1항)"])
 
     if 연도 == 2027:
         판단["2027년_적용_규정"] = dict(_2027_증여)   # 복사 — 호출한 쪽이 문구를 덧붙여도 원본이 바뀌지 않게
