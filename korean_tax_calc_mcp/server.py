@@ -898,13 +898,17 @@ def _unknown_arg_message(name, arguments, allowed):
     if not unknown:
         return None
     low = {a.lower(): a for a in allowed}
-    tips = []
+    tips, near = [], []          # 대소문자만 다름 → '이 이름을 쓰세요', 철자가 아주 비슷함 → '비슷한 인자'(세법 MCP와 같은 두 칸)
     for k in unknown:
-        near = [low[k.lower()]] if k.lower() in low else difflib.get_close_matches(k, sorted(allowed), n=1, cutoff=0.8)   # 0.6은 amount → months처럼 뜻이 다른 이름을 권함
-        if near:
-            tips.append(f"{k} → {near[0]}")
+        if k.lower() in low:
+            tips.append(f"{k} → {low[k.lower()]}")
+            continue
+        hit = difflib.get_close_matches(k, sorted(allowed), n=1, cutoff=0.8)   # 0.6은 amount → months처럼 뜻이 다른 이름을 권함
+        if hit:
+            near.append(f"{k} → {hit[0]}")
     return (f"{name}: 모르는 인자 {', '.join(unknown)} — 계산하지 않음."
             + (f" 이 이름을 쓰세요: {'; '.join(tips)}." if tips else "")
+            + (f" 비슷한 인자: {'; '.join(near)}." if near else "")
             + f" 쓸 수 있는 인자: {', '.join(sorted(allowed))}")
 
 

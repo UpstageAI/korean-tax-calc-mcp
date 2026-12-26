@@ -19,18 +19,18 @@ def _err(tool, args):
 def test_misspelled_arg_rejected_with_suggestion():
     msg = _err("cfc_deemed_dividend", {**CFC, "listed_industy": "도매업"})
     assert msg.startswith("cfc_deemed_dividend: 모르는 인자 listed_industy — 계산하지 않음.")
-    assert "listed_industy → listed_industry" in msg
+    assert "비슷한 인자: listed_industy → listed_industry." in msg
     assert "쓸 수 있는 인자:" in msg and "ownership_chains" in msg
 
 
 def test_case_only_difference_suggested():
     msg = _err("cfc_deemed_dividend", {**CFC, "Year": 2024})
-    assert "Year → year" in msg
+    assert "이 이름을 쓰세요: Year → year." in msg
 
 
 def test_unrelated_arg_lists_allowed_without_tip():
     msg = _err("cfc_deemed_dividend", {**CFC, "zzz": 1})
-    assert "모르는 인자 zzz" in msg and "이 이름을 쓰세요" not in msg and "쓸 수 있는 인자:" in msg
+    assert "모르는 인자 zzz" in msg and "이 이름을 쓰세요" not in msg and "비슷한 인자" not in msg and "쓸 수 있는 인자:" in msg
 
 
 def test_known_args_still_work():
@@ -49,7 +49,7 @@ def test_every_tool_rejects_unknown():
 def test_no_misleading_suggestion_for_meaning_words(wrong):
     """흔한 다른 뜻 이름에 엉뚱한 인자를 권하지 않음(권하면 값이 다른 칸에 들어가 오류 없이 틀린 계산)."""
     msg = _err("cfc_deemed_dividend", {**CFC, wrong: 1})
-    assert "이 이름을 쓰세요" not in msg, msg
+    assert "이 이름을 쓰세요" not in msg and "비슷한 인자" not in msg, msg
 
 
 def test_http_path_same_check():
