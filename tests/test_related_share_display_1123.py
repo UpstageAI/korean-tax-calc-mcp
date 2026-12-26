@@ -157,14 +157,16 @@ def test_old_handoff_keys_still_accepted():
     assert row["종합"] == "사람 확인" and any("[I2]" in x and "입력한 검토선" in x for x in row["사유"])
 
 
-
 def test_india_case_named_and_unknown_side_not_zero():
     # 인도 판례 대표 사건(재판소·연도)을 결과 문구에 — 실무자가 근거를 바로 찾게
-    assert "U.L. India" in T.REL_TOTAL_BASIS and "ITAT" in T.REL_TOTAL_BASIS and "2022" in T.REL_TOTAL_BASIS
+    for txt in (T.REL_TOTAL_BASIS, P.REL_TOTAL_BASIS):          # 사건은 15%/25% 문턱의 예 — 판례 요약으로만 확인, 합산은 2차 요약뿐
+        assert "U.L. India" in txt and "ITAT" in txt and "96 ITR 191 수록" in txt and "결정문 원문은 보지 못함" in txt and "2차 요약에서만" in txt and "합산 15%" not in txt
     # 특수관계 매출을 모르는데 매출 쪽에 더한 것이 0이면 '매출 쪽 0.0%'가 아니라 모름
     yd = {2024: {"revenue": 1000, "operating_profit": 10, "related_party_purchase": 300, "related_party_other_expense": 10, "related_party_other_income": 0}}
     t = T._rel_total(yd, [2024])
     assert t["매출쪽"] is None and "특수관계 매출" in t["빠진"] and abs(t["합산"] - 0.31) < 1e-9 and abs(t["비용쪽"] - 0.31) < 1e-9
     assert "매출 쪽 모름" in T._rel_total_txt(t) and "0.0%" not in T._rel_total_txt(t)
+    sh = T._related_shares(yd, [2024])                           # 탈락_매트릭스에 실리는 값도 null
+    assert sh["특수관계_매출쪽%"] is None and sh["특수관계_비용쪽%"] == 31.0 and sh["특수관계_합산%"] == 31.0
     yd[2024]["related_party_other_income"] = 20
     assert abs(T._rel_total(yd, [2024])["매출쪽"] - 0.02) < 1e-9
