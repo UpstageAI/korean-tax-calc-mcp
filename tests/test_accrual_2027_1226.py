@@ -23,3 +23,11 @@ def test_daily_late_payment_before_2027_unchanged():
 def test_due_2026_12_31_straddles():
     r = A.accrual("납부지연가산세(일수분)", date(2026, 12, 31))
     assert r["성립일"] == "2027-01-02" and "확인 필요" in dumps(r["판단"]) and "2027-01-01" in dumps(r["판단"])
+
+
+def test_due_before_2026_12_31_has_no_straddle_note():
+    # 기한 12.30.이면 경과하는 때(12.31. 0시)가 시행 전 — 종전·새 문언 모두 첫날분은 2027.1.1. 0시라 알림 없음
+    for d, want in ((date(2026, 12, 30), "2027-01-01"), (date(2026, 12, 29), "2026-12-31")):
+        r = A.accrual("납부지연가산세(일수분)", d)
+        assert r["성립일"] == want and "확인 필요" not in dumps(r["판단"])
+    assert "2026-12-31(목) 0시" not in dumps(A.accrual("납부지연가산세(일수분)", date(2026, 12, 30)))
