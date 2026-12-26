@@ -61,3 +61,23 @@ def test_contract_before_2020_old_two_percent():
 
 def test_contract_after_acquisition_rejected():
     assert calc(contract_date="2021-06-02")["상태"] == "입력 확인"
+
+
+def test_presale_unknown_with_old_contract_asks():
+    # 계약 2019.12.20., 8억, 2021 취득, presale 모름 → 판정 필요, 분양이면 1,600만
+    p = calc(acquisition_price=800_000_000, contract_date="2019-12-20")
+    assert p["상태"] == "판정 필요" and p["조건부_계산"]["취득세"] == 18_640_000
+    assert p["다른_조건의_계산"]["2019.12.31. 이전 계약(종전 1천분의 20)인 경우"]["취득세"] == 16_000_000
+    # 2020.3.31.까지는 분양 여부와 무관하게 종전
+    assert calc(acquisition_date="2020-02-03", acquisition_price=800_000_000, contract_date="2019-12-20")["상태"] == "계산"
+
+
+def test_four_homes_with_old_contract_both_amounts():
+    p = calc(acquisition_date="2020-03-02", acquisition_price=800_000_000, house_count=4, contract_date="2019-12-20")
+    assert p["상태"] == "판정 필요" and p["조건부_계산"]["취득세"] == 32_000_000 and p["계산_가정"] == "제11조제4항제2호(1천분의 40) 적용"
+    assert p["다른_조건의_계산"]["부칙 제14조로 종전 제8호(1천분의 20)를 적용하는 경우"]["취득세"] == 16_000_000
+
+
+def test_old_6_advice_mentions_proof():
+    r = calc(house_count=2, adjusted_area=True, surcharge_exception=False, contract_date="2020-07-10")
+    assert "증빙서류" in str(r["안내"]) and "계약 당시" in str(r["안내"])
