@@ -1005,14 +1005,18 @@ def _no_corp_owner(prof):
     if not text or (isinstance(note, dict) and note.get("truncated")) or not _REL_ROSTER.search(text):
         return ""
     i = _REL_ROSTER.search(text).start()                  # 현황 제목 뒤에 '이름 | 구분' 표 행이 실제로 있어야 함(문장만 있고 표가 비었으면 추론하지 않음)
-    rows = []
-    for ln in text[i:].split("\n")[1:40]:                # 현황 표 — 제목 뒤 이어진 '|' 행만(다음 문단의 거래 표까지 넘어가지 않음)
-        if "|" not in ln or "단위" in ln:
-            if rows:
-                break
+    rows, started = [], False
+    for ln in text[i:].split("\n")[1:40]:                # 현황 표 — 제목 바로 뒤에서 시작해 이어진 '|' 행만(뒤 문단의 거래 표는 현황이 아님)
+        t = ln.strip()
+        if not t or (not started and "단위" in t):         # 빈 줄·제목 바로 뒤 단위 줄은 건너뜀
             continue
-        if not _REL_ROSTER.search(ln):
-            rows.append(ln)
+        if "|" not in t:
+            if not started or re.match(r"^\(?\s*\d{1,2}\s*[).]|^[①-⑳]|^[가-하]\s*[.)]", t) or "거래" in t:
+                break                                     # 표가 시작하지 않았거나 다음 문단(번호 소제목·거래) — 멈춤
+            continue                                      # 표 안의 묶음 소제목('[지배기업]' 같은)은 건너뜀
+        started = True
+        if not _REL_ROSTER.search(t):
+            rows.append(t)
     if not rows:
         return ""
     for ln in text.split("\n"):

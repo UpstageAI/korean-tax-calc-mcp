@@ -183,13 +183,13 @@ def _zero_txt(meta):
         return ""
     by = {}
     for k, v in z.items():
-        n, w = _REL_COL_NAME.get(k, str(k)), str(v or "")
+        n, w = _REL_COL_NAME.get(k, str(k)), str(v or "")[:160]
         by[n] = w if n not in by or w in by[n] else f"{by[n]} / {w}"      # 표시 이름이 같은 열(그 밖의 수익·비용)은 까닭을 이어 붙임
     whys = set(by.values())
     if len(whys) == 1:                                    # 까닭이 하나면 한 번만
         w = next(iter(whys))
-        return f" · 0으로 본 갈래: {'·'.join(by)}" + (f"({w[:160]})" if w else "")
-    return " · 0으로 본 갈래: " + " / ".join(f"{n}({w[:120]})" if w else n for n, w in by.items())
+        return f" · 0으로 본 갈래: {'·'.join(by)}" + (f"({w})" if w else "")
+    return " · 0으로 본 갈래: " + " / ".join(f"{n}({w})" if w else n for n, w in by.items())
 
 
 # 회사별 확인 질문지 — 막는 사유마다 '왜 필요한지' 한 줄. 이름이 없는 사유는 그 사유의 까닭을 그대로 쓴다.

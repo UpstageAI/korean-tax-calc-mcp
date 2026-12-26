@@ -129,6 +129,10 @@ def test_owner_cells_pass_unlisted_share_and_skip_treasury_1225():
     after = roster + "\n(2) 거래 내역은 다음과 같습니다.\n| (단위: 원)\n특수관계자 | 임대료 수입\n(주)가상판넬 | 60,000,000"
     p["related_note"] = value({"text": after, "truncated": False})
     assert C.owner_cells(p)[1] == "개인"                                       # 현황 표 뒤 거래 표의 법인 행은 현황으로 보지 않음
+    p["related_note"] = value({"text": "(1) 당기말 현재 특수관계자 현황은 다음과 같습니다.\n특수관계자는 종속회사와 대표이사입니다.\n(2) 거래 내역\n| (단위: 원)\n특수관계자 | 임대료 수입\n(주)가상판넬(종속회사) | 60,000,000", "truncated": False})
+    assert C.owner_cells(p)[1] == "모름"                                       # 현황 제목 뒤가 문장이고 거래 표만 있으면 추론하지 않음
+    p["related_note"] = value({"text": roster + "\n[기타 특수관계자]\n(주)가상상사 | 기타특수관계자 | -", "truncated": False})
+    assert C.owner_cells(p)[1] == "모름"                                       # 표 안 묶음 소제목 뒤의 법인 행도 봄
     for line in ("가상지주 | 지주회사 | -", "(주)가상 | 모기업 | -", "가상그룹(주) | 그룹사 | -", "(주)가상 | 최종지배기업 | -", "(주)가상 | 기타특수관계자 | 지분율 30%"):
         p["related_note"] = value({"text": roster + "\n" + line, "truncated": False})
         assert C.owner_cells(p)[1] == "모름", line                               # 지주·모기업·그룹 법인이 있으면 추론하지 않음
