@@ -7,7 +7,8 @@
 - 2021.1.1. 이후 개시 사업연도에 지급한 이자: 국제조세조정에 관한 법률 제25조제2항, 시행령 제58조·제59조
   — 적정기간 종료일이 속하는 사업연도에 익금산입, 이자 상당액을 그 사업연도 법인세에 더해 납부.
 이자 상당액 율(1일): 1만분의 3(2019.2.11.까지) → 10만분의 25(2019.2.12.~) → 10만분의 22(2022.2.15.~, 대통령령 제32423호 부칙 제8조 — 그 뒤 납부분은 날짜로 나눔).
-2019.2.11.까지 기간의 나눔은 대통령령 제31448호 부칙 제23조가 시행령 제59조 쪽에서 정함 — 이 도구는 그 기간이 들어가면 이자 상당액 칸을 비우고 그 나눔에 따른 금액을 참고로 보인다.
+2019.2.11.까지 기간의 나눔: 구 제15조의3 분은 대통령령 제29525호 부칙 제7조(2019.2.12. 이후 납부·부과하면 그 전일까지는 종전 1만분의 3).
+제15조의3은 법률 제15221호로 신설(2018.1.1. 시행, 부칙 제2조: 2018.1.1. 이후 개시 과세연도분부터), 시행령 제28조의4는 대통령령 제28643호로 신설(2018.2.13. 공포·시행, 이 조의 적용례 없음).
 혼성금융상품·국외특수관계인 해당 여부, 상대국에서 과세되지 않은 금액은 조문 MCP(korean-tax-mcp)에서 확인한 값을 받는다.
 """
 from datetime import date, timedelta
@@ -18,7 +19,9 @@ from .inputs import need
 NEW_FROM = date(2021, 1, 1)          # 법률 제17651호 시행
 RATE_25_FROM = date(2019, 2, 12)     # 1일 10만분의 25(대통령령 제29525호)
 RATE_22_FROM = date(2022, 2, 15)     # 1일 10만분의 22(대통령령 제32423호)
-_FIRST, _LAST = date(2019, 1, 1), date(2027, 12, 31)
+_FIRST, _LAST = date(2018, 1, 1), date(2027, 12, 31)
+OLD_FROM = date(2018, 1, 1)         # 구 제15조의3 신설(법률 제15221호 부칙 제1조·제2조)
+DECREE_FROM = date(2018, 2, 13)      # 구 시행령 제28조의4 신설(대통령령 제28643호)
 OLD = "구 제15조의3(2021.1.1. 전 지급분 — 법률 제17651호 부칙 제24조)"
 NEW = "제25조제2항(2021.1.1. 이후 개시 사업연도 지급분)"
 
@@ -45,20 +48,21 @@ def _interest_charge(regime, tax_difference, fiscal_end, inclusion_fy_end, payme
     """이자 상당액. → (금액 | None, 계산 dict, 확인할 것 list). 구 제도에서 2022.2.15. 이후 기간이 있으면 두 율을 함께 보인다."""
     start, end = fiscal_end + timedelta(days=1), inclusion_fy_end
     if start < RATE_25_FROM:
-        # 원문(2026-12-26 대조): 구 시행령 제28조의4제7항제2호(2019.1.1. 시행본)는 1일 1만분의 3.
-        # 대통령령 제31448호 부칙 제23조: 2019.2.12. 이후 납부·부과한 경우 제59조제3항제2호 이자상당액 기간 중 2019.2.11.까지는 제29525호 개정 전 제28조의4제7항제2호(1만분의 3).
-        # 대통령령 제29525호(2019.2.12.) 자체의 부칙은 조회되지 않았다 — 구 제15조의3 분에 같은 나눔을 쓸지 정하지 않고 나눈 금액을 참고로만 보인다.
+        # 원문(2026-12-26 대조): 구 시행령 제28조의4제7항제2호(2018.2.13.·2019.1.1. 시행본)는 1일 1만분의 3.
+        # 대통령령 제29525호 부칙 제7조: 이 영 시행(2019.2.12.) 이후 납부 또는 부과하는 경우 제28조의4제7항 이자상당액 기간 중 시행일 전일까지는
+        # 같은 항 제2호의 개정규정에도 불구하고 종전 규정(1만분의 3). 그 전에 납부했으면 개정 전이라 전 기간 1만분의 3.
         cut = min(end, RATE_25_FROM - timedelta(days=1))
-        segs = [(start, cut, 30)] + ([(RATE_25_FROM, end, 25)] if end >= RATE_25_FROM and payment_date >= RATE_25_FROM else [])
         if payment_date < RATE_25_FROM:
             segs = [(start, end, 30)]
-        ref = sum(Fraction(tax_difference * ((b - a).days + 1) * r, 100_000) for a, b, r in segs)
-        return None, {"기간": f"{start.isoformat()}~{end.isoformat()}",
-                      "참고_나눈_금액": {"금액": int(ref), "가정": ("납부일이 2019.2.12. 전이라 전 기간 1일 10만분의 30(1만분의 3, 구 시행령 제28조의4제7항제2호)" if payment_date < RATE_25_FROM
-                                                                else "2019.2.11.까지 1일 10만분의 30(1만분의 3), 2019.2.12.부터 10만분의 25 — 대통령령 제31448호 부칙 제23조의 나눔"),
-                                     "구간": [{"기간": f"{a.isoformat()}~{b.isoformat()}", "일수": (b - a).days + 1, "율": f"1일 10만분의 {r}"} for a, b, r in segs]}}, [
-            "확인 필요 — 기간에 2019.2.11. 이전이 들어 있음. 그 날까지의 율은 1일 1만분의 3(구 시행령 제28조의4제7항제2호). 대통령령 제31448호 부칙 제23조는 2019.2.12. 이후 납부 또는 부과한 경우 제59조제3항제2호 이자상당액 기간 중 2019.2.11.까지의 이자율을 제29525호로 개정되기 전 제28조의4제7항제2호(1만분의 3)에 따르게 하지만, "
-            f"이 분({regime} 제도)에 그 나눔을 그대로 쓸지는 정하지 않아 이자 상당액 칸은 비우고 그 나눔에 따른 금액을 '참고_나눈_금액'에 적음"]
+        else:
+            segs = [(start, cut, 30)] + ([(RATE_25_FROM, end, 25)] if end >= RATE_25_FROM else [])
+        total = sum(Fraction(tax_difference * ((b - a).days + 1) * r, 100_000) for a, b, r in segs)
+        return int(total), {"기간": f"{start.isoformat()}~{end.isoformat()}(손금에 산입한 사업연도의 다음 사업연도 개시일 ~ 익금에 산입한 사업연도 종료일)",
+                            "구간": [{"기간": f"{a.isoformat()}~{b.isoformat()}", "일수": (b - a).days + 1, "율": f"1일 10만분의 {r}",
+                                     "금액": f"{tax_difference:,} × {(b - a).days + 1} × {r}/100,000"} for a, b, r in segs],
+                            "납부일": payment_date.isoformat(),
+                            "근거": ("납부일이 2019.2.12. 전 — 대통령령 제29525호 개정 전이라 전 기간 1일 1만분의 3(구 시행령 제28조의4제7항제2호)" if payment_date < RATE_25_FROM
+                                   else "2019.2.11.까지 1일 1만분의 3, 2019.2.12.부터 10만분의 25 — 대통령령 제29525호 부칙 제7조")}, []
     segs = []
     if regime == "신" and payment_date >= RATE_22_FROM and end >= RATE_22_FROM:
         if start < RATE_22_FROM:
@@ -78,8 +82,9 @@ def _interest_charge(regime, tax_difference, fiscal_end, inclusion_fy_end, payme
 def hybrid_instrument_interest(paid_on: date, fiscal_start: date, fiscal_end: date, interest_paid: int, dividend_untaxed: int,
                                dividend_received: int | None = None, period_end: date | None = None, inclusion_fy_end: date | None = None,
                                already_deducted: bool = False, tax_difference: int | None = None, payment_date: date | None = None) -> dict:
-    need(_FIRST <= paid_on <= _LAST, f"paid_on은 {_FIRST.isoformat()}~{_LAST.isoformat()} — 2018년 이전 지급분은 구 제15조의3 적용례를 대조하지 않아 받지 않음")
+    need(_FIRST <= paid_on <= _LAST, f"paid_on은 {_FIRST.isoformat()}~{_LAST.isoformat()} — 구 제15조의3은 2018.1.1. 시행(법률 제15221호)이라 그 전 지급분은 대상 아님")
     need(fiscal_start <= paid_on <= fiscal_end, "paid_on은 fiscal_start~fiscal_end(이자를 지급한 사업연도) 안")
+    need(fiscal_start >= OLD_FROM, "fiscal_start가 2018.1.1. 전 — 구 제15조의3은 2018.1.1. 이후 개시하는 과세연도분부터 적용(법률 제15221호 부칙 제2조)이라 그 전 개시 사업연도의 지급이자는 대상 아님")
     need((fiscal_end - fiscal_start).days <= 365, "fiscal_start~fiscal_end는 1년 이하")
     need(type(interest_paid) is int and interest_paid > 0, "interest_paid(지급한 이자등, 원)는 양의 정수")
     dividend = interest_paid if dividend_received is None else dividend_received
@@ -128,6 +133,8 @@ def hybrid_instrument_interest(paid_on: date, fiscal_start: date, fiscal_end: da
         확 += c
         return r, 주, 확
 
+    if paid_on < DECREE_FROM:
+        주의.append("구 시행령 제28조의4는 2018.2.13. 공포·시행(대통령령 제28643호, 이 조의 적용례 없음) — 그 전 지급분도 지급 사업연도 소득금액을 그 영으로 계산함(해석). 조문 MCP에서 확인")
     if paid_on < NEW_FROM:
         regimes = ["구"]
         판단.append({"항목": "적용 조문", "결론": f"지급일 {paid_on.isoformat()} — 2021.1.1. 전에 지급한 이자분이라 종전 법률 제15조의3", "근거": "법률 제17651호 부칙 제24조"})
