@@ -1261,6 +1261,32 @@ def emigration_exit_tax(
     return _ok(r.pop("결과"), r.pop("근거"), **r)
 
 
+@mcp.tool(annotations=CALC)
+@_guard
+def emigration_exit_tax_after_sale(
+    departure_date: Annotated[str, Field(description="출국일 YYYY-MM-DD(2019-01-01~2027-12-31). 2018년 출국분은 계산하지 않음")],
+    residence_years_in_10: Annotated[float, Field(description="출국일 10년 전부터 출국일까지 국내에 주소·거소를 둔 기간 합계(년) — emigration_exit_tax와 같은 값", ge=0, le=10)],
+    major_shareholder: Annotated[bool, Field(description="출국일이 속하는 연도의 직전 연도 종료일 현재 대주주이면 true — emigration_exit_tax와 같은 값")],
+    holdings: Annotated[list, Field(description="emigration_exit_tax의 holdings에 실제 양도한 종목만 더 넣음: [{name?, market_value, acquisition_cost, sme?, foreign?, "
+                                                "sale_price?(출국 뒤 실제 양도가액, 원), sale_date?(실제 양도일 YYYY-MM-DD), foreign_tax?(그 양도로 외국에 낸 세액, 원), "
+                                                "nonresident_withholding?(그 양도가 비거주자 국내원천소득으로 원천징수된 세액, 원 — 넣으면 외국납부세액공제 대신)}]")],
+    holdings_reported: Annotated[bool, Field(description="출국일 전날까지 보유현황을 빠짐없이 신고했으면 true(기본)")] = True,
+    unreported_face_value: Annotated[int, Field(description="보유현황 미신고·누락분의 액면금액 또는 출자가액(원)", ge=0)] = 0,
+    manager_reported: Annotated[bool, Field(description="납세관리인을 출국일 전날까지 신고했으면 true")] = False,
+    foreign_worker_exempt: Annotated[bool, Field(description="2027.1.1. 이후 출국분 국외주식등이 외국인근로자 등 소유분이면 true")] = False,
+    deferred: Annotated[bool, Field(description="출국 때 납부유예(제118조의16)를 받았으면 true — 실제 양도 때 납부기한·이자상당액을 계산. false면 이미 낸 세액의 경정청구 기한")] = False,
+    deferral_applied_on: Annotated[str | None, Field(description="납부유예 신청일 YYYY-MM-DD(deferred=true일 때) — 이자율은 이날 현재 국세기본법 시행령 제43조의3제2항 이율")] = None,
+    paid_on: Annotated[str | None, Field(description="유예세액을 낸 날 YYYY-MM-DD(deferred=true일 때)")] = None,
+) -> dict:
+    """Exit tax adjustments after the actual sale of shares (국외전출세 출국 뒤 실제 양도 — 조정공제·외국납부세액공제·비거주자 세액공제·납부유예 이자상당액).
+    언제: 국외전출세를 낸(또는 납부유예한) 뒤 그 주식을 실제로 팔았을 때 돌려받거나 줄어드는 세액과 경정청구 기한, 유예세액의 이자상당액을 구할 때.
+    입력: emigration_exit_tax와 같은 입력에 종목별 실제 양도가액·양도일·외국 납부세액(또는 비거주자 원천징수세액), 납부유예면 신청일·납부일.
+    결과: 조정공제(제118조의12)·외국납부세액공제(제118조의13)·비거주자 세액공제(제118조의14)와 공제 뒤 세액. 조정공제 세율이 20%·25% 중 하나로 갈리지 않으면 두 결과. 요건 판정은 하지 않는다."""
+    r = BX.emigration_exit_tax_after_sale(departure_date, residence_years_in_10, major_shareholder, holdings, holdings_reported, unreported_face_value,
+                                          manager_reported, foreign_worker_exempt, deferred, deferral_applied_on, paid_on)
+    return _ok(r.pop("결과"), r.pop("근거"), **r)
+
+
 # ── 기업업무추진비 기준일(지출분·신고분) ─────────────────────────────────────────────
 # 전통시장등 추가한도는 신고일(법률 19936 부칙§35·21223 부칙§31), 온누리상품권은 2026.5.12.이 속하는 사업연도 지출분(21612 부칙§4),
 # 2020 수입금액 특례는 2020년 지출분(조특법 제136조④⑤ — 2020년이 두 사업연도에 걸치면 일할), 적격증빙 1만→3만 원은 2021.1.1. 이후 지출분(영 31443 부칙§9).
