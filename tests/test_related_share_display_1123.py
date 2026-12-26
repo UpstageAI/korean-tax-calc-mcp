@@ -155,3 +155,16 @@ def test_old_handoff_keys_still_accepted():
     out = P.run_tool(TESTED, [_prof("가", 0.2)], {**NEW_LAW_RULES, "related_sales_review": 0.15, "related_purchase_review": 0.25})
     row = out["결과"]["비교표"][0]
     assert row["종합"] == "사람 확인" and any("[I2]" in x and "입력한 검토선" in x for x in row["사유"])
+
+
+
+def test_india_case_named_and_unknown_side_not_zero():
+    # 인도 판례 대표 사건(재판소·연도)을 결과 문구에 — 실무자가 근거를 바로 찾게
+    assert "U.L. India" in T.REL_TOTAL_BASIS and "ITAT" in T.REL_TOTAL_BASIS and "2022" in T.REL_TOTAL_BASIS
+    # 특수관계 매출을 모르는데 매출 쪽에 더한 것이 0이면 '매출 쪽 0.0%'가 아니라 모름
+    yd = {2024: {"revenue": 1000, "operating_profit": 10, "related_party_purchase": 300, "related_party_other_expense": 10, "related_party_other_income": 0}}
+    t = T._rel_total(yd, [2024])
+    assert t["매출쪽"] is None and "특수관계 매출" in t["빠진"] and abs(t["합산"] - 0.31) < 1e-9 and abs(t["비용쪽"] - 0.31) < 1e-9
+    assert "매출 쪽 모름" in T._rel_total_txt(t) and "0.0%" not in T._rel_total_txt(t)
+    yd[2024]["related_party_other_income"] = 20
+    assert abs(T._rel_total(yd, [2024])["매출쪽"] - 0.02) < 1e-9
