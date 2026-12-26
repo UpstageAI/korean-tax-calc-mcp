@@ -2851,7 +2851,7 @@ def nonresident_inheritance_gift(
 @mcp.tool(annotations=CALC)
 @_guard
 def foreign_gift_tax(
-        gift_date: Annotated[str, Field(description="증여일(YYYY-MM-DD, 2023~2027)")],
+        gift_date: Annotated[str, Field(description="증여일(YYYY-MM-DD, 2021~2027)")],
         gift_value: Annotated[int, Field(ge=0, description="국외 증여재산가액(원) — 재산이 있는 나라의 증여 당시 시가를 원화로 환산한 값(국조령 제71조, 평가·환산은 호출자)")],
         relation: Annotated[Literal["배우자", "직계존속", "직계비속", "기타친족", "기타"], Field(description="수증자 기준 증여자 관계(증여재산공제 갈래·세대생략 할증)")] = "기타",
         exempt: Annotated[bool, Field(description="납부의무 면제 요건을 모두 갖춤(수증자가 특수관계인이 아니고 외국 증여세가 부과됨 — 국조법 제35조제3항, 판정은 호출자)")] = False,
@@ -2868,8 +2868,8 @@ def foreign_gift_tax(
         filed: Annotated[bool, Field(description="법정신고기한 안 신고(신고세액공제)")] = True) -> dict:
     """Gift tax on a resident's gift of foreign property to a nonresident (국외 증여 증여세, 국조법 제35조).
     언제: 거주자가 비거주자에게 국외 재산을 증여해 증여자가 내는 증여세와 외국납부세액공제를 구할 때.
-    입력: 증여일(2023~2027)·원화 환산 시가·관계와 외국 납부세액·외국 과세표준을 넣는다. 증여재산공제 준용이 문언으로 갈리지 않아 공제 적용·미적용 두 결과를 함께 준다. 면제 요건은 판정하지 않는다."""
-    from .engine import calc_foreign_gift as FG   # 증여일 범위(2023~2027)는 엔진이 확인
+    입력: 증여일(2021~2027)·원화 환산 시가·관계와 외국 납부세액·외국 과세표준을 넣는다. 증여재산공제 준용이 문언으로 갈리지 않아 공제 적용·미적용 두 결과를 함께 준다. 면제 요건은 판정하지 않는다."""
+    from .engine import calc_foreign_gift as FG   # 증여일 범위(2021~2027)는 엔진이 확인
     r = FG.foreign_gift_tax(gift_date, gift_value, relation=relation, exempt=exempt, recipient_minor=recipient_minor, generation_skip=generation_skip,
                             prior_gifts_same_donor=prior_gifts_same_donor, prior_gift_tax_paid=prior_gift_tax_paid,
                             prior_tax_base_same_donor=prior_tax_base_same_donor, prior_deduction_same_donor=prior_deduction_same_donor,

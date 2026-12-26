@@ -38,7 +38,7 @@ def test_no_deduction_relation_gives_one_answer():
 
 def test_exempt_and_input_errors():
     assert F(gift_date="2025-06-10", gift_value=100 * M, exempt=True)["결과"]["납세의무"] == "면제"
-    assert "확인 필요" in F(gift_date="2022-12-31", gift_value=100 * M)["문제"][0]
+    assert "확인 필요" in F(gift_date="2020-12-31", gift_value=100 * M)["문제"][0]
     assert "foreign_tax_base" in F(gift_date="2025-06-10", gift_value=100 * M, foreign_tax_paid=1)["문제"][0]
 
 
@@ -59,3 +59,14 @@ def test_generation_skip_limit_caveat():
     r = F(gift_date="2025-06-10", gift_value=500 * M, relation="직계비속", generation_skip=True, foreign_tax_paid=10 * M, foreign_tax_base=500 * M)
     assert r["결과"]["증여재산공제_미적용"]["할증세액"] == 27 * M                  # 9천만 × 30%
     assert "확인 필요" in r["판단"]["외국납부세액공제"]["결론"]
+
+
+def test_2021_2022_gifts_use_same_article():
+    # 제35조 본문은 2021.1.1.·2022.1.1.·2023.1.1. 시행본이 같음 — 2022년 증여도 같은 계산
+    r22 = F(gift_date="2022-06-10", gift_value=500 * M, relation="직계비속", foreign_tax_paid=30 * M, foreign_tax_base=400 * M)["결과"]
+    r25 = F(gift_date="2025-06-10", gift_value=500 * M, relation="직계비속", foreign_tax_paid=30 * M, foreign_tax_base=400 * M)["결과"]
+    assert r22["증여재산공제_적용"]["납부할세액"] == r25["증여재산공제_적용"]["납부할세액"] == 48_500_000
+    assert F(gift_date="2021-02-17", gift_value=100 * M, foreign_tax_paid=1 * M, foreign_tax_base=100 * M)["결과"]["증여재산공제_미적용"]["외국납부세액공제"] == 1 * M
+    # 2021.1.1.~2.16.: 공제 전 세액은 계산, 외국납부세액공제는 확인 필요
+    assert "확인 필요" in F(gift_date="2021-02-16", gift_value=100 * M, foreign_tax_paid=1 * M, foreign_tax_base=100 * M)["문제"][0]
+    assert F(gift_date="2021-02-16", gift_value=100 * M)["결과"]["증여재산공제_미적용"]["납부할세액"] == 9_700_000
