@@ -114,7 +114,7 @@ def roll(d: date, labor_day: bool = True) -> dict:
     return {"날짜": cur, "건너뜀": skipped, "표_밖_연도": sorted(set(outside))}
 
 
-CIVIL_161_FROM = date(2009, 8, 9)   # 대조한 민법 제161조(토요일 또는 공휴일) 시행본의 가장 이른 날 — 그 전 말일은 늘리지 않음
+CIVIL_161_FROM = date(2009, 8, 9)   # 민법 제161조 '토요일 또는 공휴일'을 확인한 가장 이른 시행본(2009.1.1. 기준 시행본은 '공휴일'만) — 그 전 말일은 늘리지 않음
 
 
 def span_outside_note(raws, day: date) -> str | None:
@@ -123,7 +123,7 @@ def span_outside_note(raws, day: date) -> str | None:
     if passed and not in_table(max(passed)) and (day - max(passed)).days <= 7:
         last = max(passed)
         if last < CIVIL_161_FROM:
-            return (f"감면 구간의 마지막 날 {fmt(last)}: 2009.8.9. 시행본 전의 민법 제161조는 대조하지 않아 말일을 늘리지 않고 달력 날짜로 가름. " + outside_note([last.year]))
+            return (f"감면 구간의 마지막 날 {fmt(last)}: 민법 제161조는 2009.1.1. 기준 시행본(2008.1.1. 시행)까지 '공휴일'만, 2009.8.9. 시행본부터 '토요일 또는 공휴일'이고 그 사이 바뀐 날을 확인하지 못해 2009.8.9. 전 말일은 늘리지 않고 달력 날짜로 가름(일요일·공휴일 말일이면 실제로는 다음 날까지일 수 있음). " + outside_note([last.year]))
         return "감면 구간의 마지막 날: " + outside_note([last.year])
     return None
 
