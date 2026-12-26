@@ -44,7 +44,7 @@ def test_no_signal():
     assert ST.goods_signals([R("매출원가", 10)], [R("재고자산", 5)])["merch_ratio"] is None
 
 
-def test_heyin_shape_merchandise_only():
+def test_dealer_shape_merchandise_only():
     """상품 재고·상품매출원가만 있는 형태 → 재화 매출은 전부 상품."""
     sig = ST.goods_signals([R("상품매출원가", 800)], [R("상품", 120)], cogs_total=800)
     rows = [("장비/엔진 / 장비, 엔진, 산업장비", 900, 0, 1, None), ("정비 용역", 100, 0, 2, None)]
@@ -137,9 +137,9 @@ def test_solar_prompt_goods_only(monkeypatch, tmp_path):
 
 # ---------- 회사 맥락: '1. 사업의 개요' 절(문장 + 표 행) 4,000자까지, 넘으면 회사 블록·회사 주어 문장·사업부문표 먼저 ----------
 FX = os.path.join(os.path.dirname(__file__), "data", "kr_comparables_fixtures")
-OV = {"혜인": "20250320001279", "제이씨현시스템": "20250312000813", "정원엔시스": "20250317000308", "카스": "20250321001962",
-      "케이사인": "20250317000254", "데이타솔루션": "20250312000588", "웹케시": "20250314001644",
-      "한글과컴퓨터": "20250319000886", "세중": "20250321001670"}
+OV = {"예시기계": "20250320966660", "예시정보시스템": "20250312991191", "예시인프라": "20250317982850", "예시저울": "20250321912982",
+      "예시보안": "20250317910591", "예시데이터": "20250312970158", "예시핀테크": "20250314901923",
+      "예시오피스": "20250319989332", "예시여행": "20250321974954"}
 
 
 def _ov(name):
@@ -151,15 +151,15 @@ def _ctx(name):
 
 
 @pytest.mark.parametrize("name,phrases", [
-    ("혜인", ["공식 딜러쉽 계약", "공급하고 있습니다"]),
-    ("제이씨현시스템", ["IT제품 등을 판매, 리스", "IT제품 판매 | 제이씨현시스템㈜ | 컴퓨터기기, 통합배선솔루션, 드론, VR기기 판매 및 리스사업 | 216,364 | 92.04%"]),
-    ("정원엔시스", ["제조사로부터 IT 관련 H/W 및 S/W 물품을 공급받아", "유통", "총판사"]),       # '총판사'는 뒤쪽 단락
-    ("웹케시", ["B2B 핀테크 서비스 제공 기업"]),                                             # 서비스 회사
-    ("한글과컴퓨터", ["SW | 제품/상품/기타", "171,209", "제조 | 제품/상품 | 소방용호흡기", "103,702"]),   # 제조 부문 행
-    ("세중", ["PLM사업부는 Siemens PLM Software의 총판"]),                                    # 업계 현황뿐인 절에서 회사 설명 문장
-    ("카스", ["카스는 각국의 인증"]),
-    ("케이사인", ["당사는 아래의 사업을 영위"]),
-    ("데이타솔루션", ["당사는 통계분석 S/W 사업, 스토리지 사업, SI 사업을 영위"]),
+    ("예시기계", ["공식 딜러쉽 계약", "공급하고 있습니다"]),
+    ("예시정보시스템", ["IT제품 등을 판매, 리스", "IT제품 판매 | 예시정보시스템㈜ | 컴퓨터기기, 네트워크장비, 영상기기 판매 및 리스사업 | 235,837 | 92.04%"]),
+    ("예시인프라", ["제조사로부터 IT 관련 H/W 및 S/W 물품을 공급받아", "유통", "총판사"]),       # '총판사'는 뒤쪽 단락
+    ("예시핀테크", ["B2B 핀테크 서비스 제공 기업"]),                                             # 서비스 회사
+    ("예시오피스", ["SW | 제품/상품/기타", "191,754", "제조 | 제품/상품 | 산업용 보호장비", "116,146"]),   # 제조 부문 행
+    ("예시여행", ["PLM사업부는 Orbit PLM Software의 총판"]),                                    # 업계 현황뿐인 절에서 회사 설명 문장
+    ("예시저울", ["예시저울은 각국의 인증"]),
+    ("예시보안", ["당사는 아래의 사업을 영위"]),
+    ("예시데이터", ["당사는 데이터분석 S/W 사업, 스토리지 사업, SI 사업을 영위"]),
 ])
 def test_context_keeps_company_and_segment_info(name, phrases):
     ov = _ov(name)
@@ -171,9 +171,9 @@ def test_context_keeps_company_and_segment_info(name, phrases):
 
 
 def test_long_section_puts_company_first_and_never_cuts_sentence():
-    ov = _ov("데이타솔루션")                       # 앞 3,800자가 IT 시장 연혁인 절
+    ov = _ov("예시데이터")                       # 앞 3,800자가 IT 시장 연혁인 절
     c = ov["ctx"]
-    assert ov["truncated"] and c.startswith("당사는 통계분석") and len(c) <= C.CTX_MAX
+    assert ov["truncated"] and c.startswith("당사는 데이터분석") and len(c) <= C.CTX_MAX
     assert re.search(r"(다|음|함)\.$", c.split("\n")[-1]) or " | " in c.split("\n")[-1]
     assert "물적분할" in c                          # '나. 회사의 현황' 블록의 회사 설명
 
@@ -190,13 +190,13 @@ def test_table_rows_kept_only_numeric_rows_dropped():
 
 def test_checks_catch_old_defects():
     """고친 검사가 예전 규칙의 결함을 잡는지 — 사업부문표 손실·회사 설명 빠짐·문장 중간 잘림."""
-    jc = _ov("제이씨현시스템")
-    old_ctx = jc["ctx"].replace("IT제품 판매 | 제이씨현시스템㈜ | 컴퓨터기기, 통합배선솔루션, 드론, VR기기 판매 및 리스사업 | 216,364 | 92.04% | -\n", "")
-    seg = [("IT제품 판매", "216,364")]
-    assert any("사업부문표 손실" in x for x in C.overview_problems(old_ctx, jc["raw"], "제이씨현시스템", seg))
-    sj = _ov("세중")
+    jc = _ov("예시정보시스템")
+    old_ctx = jc["ctx"].replace("IT제품 판매 | 예시정보시스템㈜ | 컴퓨터기기, 네트워크장비, 영상기기 판매 및 리스사업 | 235,837 | 92.04% | -\n", "")
+    seg = [("IT제품 판매", "235,837")]
+    assert any("사업부문표 손실" in x for x in C.overview_problems(old_ctx, jc["raw"], "예시정보시스템", seg))
+    sj = _ov("예시여행")
     head_only = sj["raw"][:1500]
-    probs = C.overview_problems(head_only, sj["raw"], "세중", [], True)
+    probs = C.overview_problems(head_only, sj["raw"], "예시여행", [], True)
     assert any("회사 설명 빠짐" in x for x in probs) and any("문장 중간" in x for x in probs)
 
 
@@ -207,7 +207,7 @@ def test_context_sent_to_model(monkeypatch, tmp_path):
     def fake(body, key):
         seen["c"] = body["messages"][0]["content"]
         return {"choices": [{"message": {"content": json.dumps({"rows": [{"id": 0, "category": "재화"}]}, ensure_ascii=False)}}]}
-    ctx = _ctx("정원엔시스")
+    ctx = _ctx("예시인프라")
     RM.classify_solar(["IT 인프라"], ctx, "k" * 10, http=fake)
     assert ctx in seen["c"] and "총판사" in seen["c"]
 

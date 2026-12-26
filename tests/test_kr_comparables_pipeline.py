@@ -54,10 +54,10 @@ def test_candidates_to_compare(pipeline):
     name = {cc: g["corp_name"] for cc, g in GOLD.items()}
     got = {name[k]: v["종합"] for k, v in by.items()}
     # 1단계 손 판정과 같음 — 포함 후보 중 한 곳은 매출 행이 원문 유형 칸 없이 '재화'로 분류됐지만 매출원가가 상품매출원가뿐이라 회계 기준으로 상품
-    assert got == {"(주)유니트론텍": "포함 후보", "(주)휴맥스": "제외 후보", "상신코퍼레이션": "포함 후보",
-                   "애보트메디칼코리아": "포함 후보", "케이엘페트로": "사람 확인"}      # 0.61.0: 사람 확인 회사는 재고만 다름(K1)
-    assert [x["company_name"] for x in r["사람_확인_목록"]] == ["주식회사 케이엘페트로"]   # 재고만 다름(K1)
-    u = next(p for p in cand["결과"]["후보_프로필"] if p["company_name"] == "(주)유니트론텍")
+    assert got == {"(주)예시반도체유통": "포함 후보", "(주)예시셋톱": "제외 후보", "예시상사": "포함 후보",
+                   "예시메디칼": "포함 후보", "예시석유": "사람 확인"}      # 0.61.0: 사람 확인 회사는 재고만 다름(K1)
+    assert [x["company_name"] for x in r["사람_확인_목록"]] == ["주식회사 예시석유"]   # 재고만 다름(K1)
+    u = next(p for p in cand["결과"]["후보_프로필"] if p["company_name"] == "(주)예시반도체유통")
     assert u["mix_coverage"]["evidence"]["accounting"]["source"] == "매출원가 상품:제품"
     assert all(x["reason"].startswith("회계 기준 배분") for x in u["mix_coverage"]["evidence"]["rows"] if x["category"] == "goods")
     assert {d["company_id"] for d in r["manual_decisions_초안"]} == {k for k, v in by.items() if v["종합"] == "제외 후보"}
@@ -76,10 +76,10 @@ def test_end_to_end_quartiles(pipeline):
                                  search_log={"db": "OpenDART", "steps": ["업종 46", "프로필 비교"]})
     assert "error" not in scr, scr
     res = scr["결과"]
-    expected_ids = {cc for cc, g in GOLD.items() if g["corp_name"] in ("(주)유니트론텍", "상신코퍼레이션", "애보트메디칼코리아", "케이엘페트로")}
+    expected_ids = {cc for cc, g in GOLD.items() if g["corp_name"] in ("(주)예시반도체유통", "예시상사", "예시메디칼", "예시석유")}
     assert res["후보_수"] == 5 and res["최종_수"] == 4
     assert {x["company_id"] for x in scr["최종_비교대상"]} == expected_ids
-    # 영업이익률(원문 대조 정답 값) 사분위 — 기본 국세청 통칙 8-15…1, n=4: 위치 1.5·3.5 → 1·2번째 평균, 3·4번째 평균
+    # 영업이익률(정답 파일 값) 사분위 — 기본 국세청 통칙 8-15…1, n=4: 위치 1.5·3.5 → 1·2번째 평균, 3·4번째 평균
     oms = sorted(_om(cc) for cc in expected_ids)
     rng = res["범위"]
     assert rng["계산법"] == "nts"

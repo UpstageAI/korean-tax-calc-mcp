@@ -1,5 +1,5 @@
-"""kr_comparable_candidates — 네트워크 없이 고정본(tests/data/kr_comparables_fixtures: 상장 2·비상장 3건의 API 응답·원문 일부)으로. Claude 작성(2026-11-16).
-재무·매출 구성 값은 tests/data/kr_comparables_gold.json(원문 대조 정답)과 같아야 한다. 실제 API 호출은 금지(transport 모킹)."""
+"""kr_comparable_candidates — 네트워크 없이 고정본(tests/data/kr_comparables_fixtures: 가상 회사 상장 2·비상장 3건의 API 응답·원문 일부 — 공시 서식만 본뜬 가상본)으로. Claude 작성(2026-11-16).
+재무·매출 구성 값은 tests/data/kr_comparables_gold.json(가상 원문에 맞춘 정답)과 같아야 한다. 실제 API 호출은 금지(transport 모킹)."""
 import datetime
 import io
 import json
@@ -141,9 +141,9 @@ def test_revenue_mix_and_profile_match_gold(env):
     listed = [p for p in r["후보_프로필"] if p["listed"]]
     assert len(listed) == 2 and all(p["max_shareholder_pct"]["status"] == "확보" for p in listed)
     by = {p["company_name"]: p for p in listed}
-    u = by["(주)유니트론텍"]          # 매출원가에 상품만(상품매출원가) — 원문 숫자로 상품
+    u = by["(주)예시반도체유통"]          # 매출원가에 상품만(상품매출원가) — 원문 숫자로 상품
     assert u["mix_coverage"]["evidence"]["accounting"]["source"] == "매출원가 상품:제품" and u["mix_merchandise"]["value"] == pytest.approx(0.998, abs=1e-3)
-    h = by["(주)휴맥스"]              # 재고 상품 26억 : 제품·원재료 171억 → 제품 위주
+    h = by["(주)예시셋톱"]              # 재고 상품 23억 : 제품·원재료 153억 → 제품 위주
     assert h["mix_coverage"]["evidence"]["accounting"]["source"].startswith("재고") and h["mix_product"]["value"] > 0.8
     assert all(p["max_shareholder_pct"]["status"] == "불명-못찾음" for p in r["후보_프로필"] if not p["listed"])
 
@@ -284,7 +284,7 @@ def test_retry_then_success(env):
     waits = []
     tr = Flaky(2, lambda url: TimeoutError("timed out " + url))
     dc = DartClient(key=FAKE_KEY, transport=tr, interval=0, sleep=waits.append)
-    d = dc.get("company.json", {"corp_code": "00879020"})
+    d = dc.get("company.json", {"corp_code": "80000101"})
     assert d["status"] == "000" and dc.calls == 3 and dc.retries == 2 and waits == [1.0, 2.0]
     assert dc._day_count() == 3                       # 재시도도 하루 상한에 셈
 
@@ -293,7 +293,7 @@ def test_retry_exhausted(env):
     waits = []
     tr = Flaky(99, lambda url: ConnectionResetError("reset " + url))
     dc = DartClient(key=FAKE_KEY, transport=tr, interval=0, sleep=waits.append)
-    d = dc.get("company.json", {"corp_code": "00879020"})
+    d = dc.get("company.json", {"corp_code": "80000101"})
     assert d["status"] == "NET" and dc.calls == 4 and waits == [1.0, 2.0, 4.0]
     assert "재시도 후 실패" in d["message"] and FAKE_KEY not in d["message"] and dc._consec == 1
 
@@ -302,7 +302,7 @@ def test_retry_exhausted(env):
 def test_retry_only_transient_http(env, code, calls):
     tr = Flaky(99, _http_error(code))
     dc = DartClient(key=FAKE_KEY, transport=tr, interval=0, sleep=lambda s: None)
-    assert dc.get("company.json", {"corp_code": "00879020"})["status"] == "NET"
+    assert dc.get("company.json", {"corp_code": "80000101"})["status"] == "NET"
     assert dc.calls == calls
 
 
@@ -324,7 +324,7 @@ def test_retry_counts_toward_run_cap(env):
     tr = Flaky(99, lambda url: TimeoutError("t"))
     dc = DartClient(key=FAKE_KEY, transport=tr, interval=0, sleep=lambda s: None, max_calls=2)
     with pytest.raises(DartStop, match="호출 상한"):
-        dc.get("company.json", {"corp_code": "00879020"})
+        dc.get("company.json", {"corp_code": "80000101"})
     assert dc.calls == 2
 
 
@@ -377,11 +377,11 @@ def test_resume_after_cap(env):
 def test_daily_cap(env, monkeypatch):
     monkeypatch.setenv("KR_COMPARABLES_DAILY_CAP", "2")
     dc = _client(Transport())
-    dc.get("company.json", {"corp_code": "00879020"})
-    dc.get("company.json", {"corp_code": "00297934"})
+    dc.get("company.json", {"corp_code": "80000101"})
+    dc.get("company.json", {"corp_code": "80000198"})
     with pytest.raises(DartStop, match="오늘 호출 상한"):
-        dc.get("company.json", {"corp_code": "00110884"})
-    assert dc.get("company.json", {"corp_code": "00879020"})["status"] == "000"   # 캐시는 상한과 무관
+        dc.get("company.json", {"corp_code": "80000199"})
+    assert dc.get("company.json", {"corp_code": "80000101"})["status"] == "000"   # 캐시는 상한과 무관
 
 
 def test_input_guards(env):
@@ -414,7 +414,7 @@ def test_short_code_without_keywords_kept_and_noted(env):
     """입력 '4652'에 등록 '465'(설명에 셋톱박스가 있는 회사)는 짧은 코드 — 세분류 판정을 끄면(short_code_subclass='끔') 종전처럼 넣고 표시·안내만."""
     out = run(Transport(), industry_codes=["4652"], listed="상장", short_code_subclass="끔")
     r = out["결과"]
-    assert r["후보_수"] == 2 and [x["company_name"] for x in r["업종_짧은코드_포함"]] == ["(주)휴맥스"]
+    assert r["후보_수"] == 2 and [x["company_name"] for x in r["업종_짧은코드_포함"]] == ["(주)예시셋톱"]
     assert r["업종_짧은코드_설명불일치"] == [] and any("short_code_keywords" in n for n in out["주의"])
     assert r["업종_짧은코드_다른세분류"] == [] and r["업종_짧은코드_확인필요"] == [] and "판정" not in r["업종_짧은코드_포함"][0]
 
@@ -422,8 +422,8 @@ def test_short_code_without_keywords_kept_and_noted(env):
 def test_short_code_keywords_drop_unmatched_only(env):
     out = run(Transport(), industry_codes=["4652"], listed="상장", short_code_keywords=["반도체"])
     r = out["결과"]
-    assert [p["company_name"] for p in r["후보_프로필"]] == ["(주)유니트론텍"]          # 정확 일치는 낱말과 무관하게 남음
-    assert {x["company_name"] for x in r["업종_짧은코드_설명불일치"]} == {"(주)휴맥스"}   # 설명에 '반도체' 없음
+    assert [p["company_name"] for p in r["후보_프로필"]] == ["(주)예시반도체유통"]          # 정확 일치는 낱말과 무관하게 남음
+    assert {x["company_name"] for x in r["업종_짧은코드_설명불일치"]} == {"(주)예시셋톱"}   # 설명에 '반도체' 없음
     assert r["업종_짧은코드_포함"] == [] and r["입력"]["short_code_keywords"] == ["반도체"]
     assert any("설명불일치" in n for n in out["주의"])
 
@@ -431,7 +431,7 @@ def test_short_code_keywords_drop_unmatched_only(env):
 def test_short_code_keywords_keep_matched_with_hits(env):
     r = run(Transport(), industry_codes=["4652"], listed="상장", short_code_keywords=["반도체", "셋톱박스"])["결과"]
     assert r["후보_수"] == 2 and r["업종_짧은코드_설명불일치"] == []
-    assert r["업종_짧은코드_포함"] == [{"company_id": "00787057", "company_name": "(주)휴맥스", "industry_code": "465", "등록코드_이름": "기계장비 및 관련 물품 도매업", "설명_일치어": ["셋톱박스"]}]
+    assert r["업종_짧은코드_포함"] == [{"company_id": "80000102", "company_name": "(주)예시셋톱", "industry_code": "465", "등록코드_이름": "기계장비 및 관련 물품 도매업", "설명_일치어": ["셋톱박스"]}]
 
 
 def test_short_code_drops_do_not_use_limit(env):
