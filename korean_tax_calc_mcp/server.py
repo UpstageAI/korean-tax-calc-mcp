@@ -23,7 +23,6 @@ from threading import Lock
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.utilities.func_metadata import ArgModelBase
 from pydantic import ConfigDict, Field, create_model
 
 from .engine import (
@@ -723,28 +722,8 @@ def vat_exempt_use_deemed_supply(
 _corporate_income.register(mcp, _guard)
 
 
-# ── 모든 도구 공통 — 정의되지 않은 최상위 인자 거부 ─────────────
-# MCP SDK의 arg_model은 기본적으로 extra='ignore'라 모르는 키가 조용히 버려짐.
-# 각 도구의 arg_model을 extra='forbid'로 재창출해 밸리데이션 단계에서 거부한다.
-# (Tool.run은 validate_arguments → arg_model.model_validate → model_dump_one_level 순으로 args를 처리)
-
-for _tool_name, _tool in list(mcp._tool_manager._tools.items()):
-    _meta = _tool.fn_metadata
-    _old_model = _meta.arg_model
-    if _old_model is None:
-        continue
-    _new_fields = {}
-    for _fname, _f in _old_model.model_fields.items():
-        # FieldInfo를 그대로 재사용 — ge/le 등 유효성 제약 보존(필수 필드도 마찬가지)
-        _new_fields[_fname] = (_f.annotation, _f)
-    _new_model = create_model(
-        f"{_old_model.__name__}_NoExtra",
-        __base__=ArgModelBase,
-        __config__=ConfigDict(extra='forbid'),
-        **_new_fields,
-    )
-    _meta.arg_model = _new_model
-
+# 1.0.0에서 여기까지 등록한 도구의 검증 오류에는 모델 이름 끝에 _NoExtra가 붙었다.
+_LEGACY_NO_EXTRA_NAMES = frozenset(tool.name for tool in mcp._tool_manager.list_tools())
 
 _workbooks.register(mcp, _guard, call_record, call_records)
 
@@ -985,7 +964,21 @@ def _tool_catalog() -> dict[str, str]:
 # 기존 Python 호출자도 server.<도구 이름>으로 MCP와 같은 함수를 호출한다.
 globals().update((tool.name, tool.fn) for tool in mcp._tool_manager.list_tools())
 
+
+def _forbid_extra_tool_arguments():
+    """SDK 직접 호출도 모르는 맨 위 인자를 거부한다. 등록 때 만든 공개 스키마는 보존한다."""
+    for tool in mcp._tool_manager.list_tools():
+        model = tool.fn_metadata.arg_model
+        if model.model_config.get("extra") == "forbid":
+            continue
+        name = model.__name__
+        if tool.name in _LEGACY_NO_EXTRA_NAMES:
+            name += "_NoExtra"
+        tool.fn_metadata.arg_model = create_model(name, __base__=model, __config__=ConfigDict(extra="forbid"))
+
+
 _DISCOVERED_TOOLS = _register_tools(mcp)
+_forbid_extra_tool_arguments()
 _entry_catalog.configure(mcp._tool_manager.list_tools(), _DISCOVERED_TOOLS)
 
 

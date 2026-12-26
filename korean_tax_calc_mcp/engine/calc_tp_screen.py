@@ -36,6 +36,7 @@ from fractions import Fraction
 from .. import kst
 
 from .calc_tp import _quantile, quartile_sensitivity, QM_ALL, norm_qm, median_of, method_info
+from .inputs import is_number
 from .kr_comparables.schema import REL_OTHER_COLS
 
 SCREEN_NAMES = {
@@ -904,8 +905,12 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
             문제.append(f"screens.{k} — 알 수 없는 기준(가능: {', '.join(DEFAULT_SCREENS)})")
         else:
             sc[k] = v
-    if sc["independence_pct"] is not None and (not isinstance(sc["independence_pct"], (int, float)) or sc["independence_pct"] > 50):
+    if sc["independence_pct"] is not None and (not is_number(sc["independence_pct"]) or sc["independence_pct"] > 50):
         문제.append(f"screens.independence_pct={sc['independence_pct']} — 50 이하(50% 이상 소유는 법정 특수관계, 법 제2조①3호·영 제2조②: 이보다 느슨하게 둘 수 없음)")
+    for k in ("size_min", "size_max", "rnd_max", "adv_max", "wc_band", "segment_min",
+              "outlier_k", "sample_min", "spread_ratio", "op_tolerance"):
+        if isinstance(sc[k], bool):
+            문제.append(f"screens.{k}={sc[k]!r} — 숫자가 아님")
     if sc["loss_years"] is not None and (not isinstance(sc["loss_years"], int) or isinstance(sc["loss_years"], bool) or sc["loss_years"] < 1):
         문제.append(f"screens.loss_years={sc['loss_years']!r} — 1 이상의 정수(손실 연도 수), 끄려면 비워 두세요(null)")
     if sc.get("practice_action") not in ("flag", "exclude"):
