@@ -63,6 +63,7 @@ foreign_expert_income_reduction
 foreign_subsidiary_dividend
 foreign_subsidiary_liquidation
 foreign_tax_credit
+foreign_gift_tax
 foreign_worker_flat_tax
 gift_tax
 housing_deemed_rent_income

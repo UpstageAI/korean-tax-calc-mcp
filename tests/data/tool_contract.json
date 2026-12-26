@@ -5756,6 +5756,118 @@
    ]
   }
  },
+ "foreign_gift_tax": {
+  "입력": {
+   "properties": {
+    "appraisal_fee": {
+     "type": "integer",
+     "default": 0
+    },
+    "assumed_debt": {
+     "type": "integer",
+     "default": 0
+    },
+    "exempt": {
+     "type": "boolean",
+     "default": false
+    },
+    "filed": {
+     "type": "boolean",
+     "default": true
+    },
+    "foreign_tax_base": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "foreign_tax_paid": {
+     "type": "integer",
+     "default": 0
+    },
+    "generation_skip": {
+     "type": "boolean",
+     "default": false
+    },
+    "gift_date": {
+     "type": "string"
+    },
+    "gift_value": {
+     "type": "integer"
+    },
+    "prior_deduction_same_donor": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "prior_gift_tax_paid": {
+     "type": "integer",
+     "default": 0
+    },
+    "prior_gifts_same_donor": {
+     "type": "integer",
+     "default": 0
+    },
+    "prior_tax_base_same_donor": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "recipient_minor": {
+     "type": "boolean",
+     "default": false
+    },
+    "relation": {
+     "type": "string",
+     "enum": [
+      "배우자",
+      "직계존속",
+      "직계비속",
+      "기타친족",
+      "기타"
+     ],
+     "default": "기타"
+    }
+   },
+   "required": [
+    "gift_date",
+    "gift_value"
+   ],
+   "$defs": {}
+  },
+  "출력": {
+   "맨위": [
+    "결과",
+    "근거",
+    "판단",
+    "한계"
+   ],
+   "결과": [
+    "납세의무",
+    "두_결과",
+    "신고기한",
+    "증여재산공제_미적용",
+    "증여재산공제_적용"
+   ]
+  }
+ },
  "foreign_subsidiary_dividend": {
   "입력": {
    "properties": {
