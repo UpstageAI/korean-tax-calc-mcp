@@ -90,3 +90,10 @@ def test_tools_via_server():
     assert r["결과"]["등록면허세"] == 40_500
     r = call_raw("fire_facility_resource_tax", {"year": 2026, "building_kind": "주택 외 건축물", "standard_value": 300 * M})
     assert r["결과"]["산출세액"] == 224_300
+
+
+def test_fire_ratio_source_notes():
+    one = dict(building_kind="주택(건축물 부분)", standard_value=50 * M, one_household_one_home=True, official_price=500 * M)
+    assert "해석" in F(year=2025, **one)["결과"]["공정시장가액비율 출처"]
+    assert "특례 비율이 없어 일반 비율" in F(year=2027, **one)["결과"]["공정시장가액비율 출처"]
+    assert "각 구별" in " ".join(F(year=2026, building_kind="주택 외 건축물", standard_value=M)["주의"])

@@ -35,7 +35,7 @@ def _tax(base: int) -> tuple[int, str]:
 
 
 def fire_facility_resource_tax(
-    year: Annotated[StrictInt, Field(description="과세연도(2016~2027, 6월 1일 현재 보유분)")],
+    year: Annotated[StrictInt, Field(description="과세연도(2016~2027)")],
     building_kind: Annotated[Literal["주택 외 건축물", "주택(건축물 부분)"], Field(
         description="주택 외 건축물(상가·사무실·공장 등) 또는 주택의 건축물 부분(부속토지는 과세하지 않음)")],
     standard_value: Annotated[StrictInt, Field(gt=0, description="건축물 시가표준액(원). 주택은 지방자치단체장이 제4조제2항을 준용해 산정한 건축물 부분 가액")],
@@ -73,7 +73,10 @@ def fire_facility_resource_tax(
         else:
             tiers = _MARKET_RATES[year]
             ratio = tiers[sum(official_price > t for t in _PRICE_BREAKS)] if one_household_one_home and tiers and official_price else "0.60"
-            ratio_src = "residential_property_tax와 같은 시행령 제109조제1항제2호 비율" + (" — 1세대 1주택 특례" if one_household_one_home and tiers else "")
+            ratio_src = "residential_property_tax와 같은 시행령 제109조제1항제2호 비율" + (
+                " — 1세대 1주택 특례(해석: 제146조제4항 단서의 '제110조제1항제2호에 따른 공정시장가액비율'에 같은 호 단서의 1세대 1주택 비율이 들어간다고 읽음)"
+                if one_household_one_home and tiers else
+                f" — {year}년분은 1세대 1주택 특례 비율이 없어 일반 비율" if one_household_one_home else "")
     elif year in _NONHOUSE_RATIO:
         ratio, ratio_src = _NONHOUSE_RATIO[year], "시행령 제109조제1항제1호(토지·건축물 100분의 70)"
     else:
@@ -102,13 +105,15 @@ def fire_facility_resource_tax(
     근거 = list(_BASIS)
     판단 = []
     if year == 2027:
-        판단 = [_V27.judgement(["지방세법 제146조제3항·제4항 — 2027.1.1.·2027.9.9. 시행본이 2026.7.1. 시행본과 같음(대조일 2026-12-26)",
+        판단 = [_V27.judgement(["지방세법 제146조제3항·제4항 — 2027.9.9. 시행본(2027.1.1. 시행 개정 반영 뒤)이 2026.7.1. 시행본과 같음(대조일 2026-12-26)",
                                _V27.no_pending("지방세법 시행령", "제109조·제138조")])]
     주의 = [
         "화재위험·대형 화재위험 건축물 해당 여부(시행령 제138조 — 용도·층수·바닥면적)는 호출자가 판정해 넣는다",
         "조례로 표준세율의 100분의 50 범위에서 가감할 수 있음(제146조제5항) — 이 도구는 표준세율로 계산",
-        "부과·징수(재산세와 함께 고지하는 납기, 제147조)와 소액 징수면제는 이 도구가 대조하지 않음",
+        "소액 징수면제는 이 도구가 대조하지 않음",
         "여러 사람이 함께 가진 건축물의 지분 나누기와 선박은 계산하지 않음",
+        "구분 사용 건축물은 1구 기준으로 계산(시행규칙 제75조제3항 '각 구별') — 1동이 여러 구면 구마다 따로 부른다(1동이 둘 이상의 구로 된 경우의 부분 판정은 같은 조 제2항 단서)",
+        "과세기준일·납기(재산세와 함께 고지, 제147조)는 대조하지 않음 — 과세연도의 보유 여부는 호출자가 정함",
         "지방교육세는 붙지 않음(제150조 납세의무자에 지역자원시설세가 없음)",
     ]
     if house:
