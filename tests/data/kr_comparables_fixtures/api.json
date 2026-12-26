@@ -5,7 +5,7 @@
    "message": "정상",
    "corp_code": "80000101",
    "corp_name": "(주)예시반도체유통",
-   "stock_code": "900101",
+   "stock_code": "999101",
    "corp_cls": "K",
    "induty_code": "46522"
   },
@@ -14,7 +14,7 @@
    "message": "정상",
    "corp_code": "80000102",
    "corp_name": "(주)예시셋톱",
-   "stock_code": "900102",
+   "stock_code": "999102",
    "corp_cls": "K",
    "induty_code": "465"
   },
@@ -23,7 +23,7 @@
    "message": "정상",
    "corp_code": "80000103",
    "corp_name": "(주)예시소프트",
-   "stock_code": "900103",
+   "stock_code": "999103",
    "corp_cls": "K",
    "induty_code": "582"
   },
@@ -2502,17 +2502,17 @@
   {
    "corp_code": "80000101",
    "corp_name": "(주)예시반도체유통",
-   "stock_code": "900101"
+   "stock_code": "999101"
   },
   {
    "corp_code": "80000102",
    "corp_name": "(주)예시셋톱",
-   "stock_code": "900102"
+   "stock_code": "999102"
   },
   {
    "corp_code": "80000103",
    "corp_name": "(주)예시소프트",
-   "stock_code": "900103"
+   "stock_code": "999103"
   },
   {
    "corp_code": "80000104",
