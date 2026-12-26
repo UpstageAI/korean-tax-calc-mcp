@@ -227,7 +227,8 @@ def _추정상속재산(year, presumed_items):
 def _foreign_credit(kind, imposed, base, 산출세액, 과세표준, room):
     """외국납부세액공제(상증법 제29조·제59조, 시행령 제21조제1항·제48조) — (계산식 금액, 공제액, 판단 문구).
     계산식 = 산출세액 × 외국 법령에 따른 과세표준 ÷ 국내 과세표준, 외국에서 부과된 세액을 넘으면 그 세액까지(제21조제1항 단서).
-    산출세액은 세율을 곱한 세액(제26조·제56조) — 세대생략 할증은 넣지 않음(납부세액공제 한도와 같은 읽기)."""
+    산출세액은 세율을 곱한 세액(제26조·제56조) — 세대생략 할증은 넣지 않음(납부세액공제 한도와 같은 읽기). 공제도 산출세액(앞선 공제 뺀 것)까지:
+    제69조가 '산출세액(제27조·제57조에 따라 산출세액에 가산하는 금액을 포함한다)'으로 할증을 산출세액과 따로 부르기 때문."""
     식 = _floor(산출세액, base, div=과세표준) if 과세표준 else 0
     공제 = max(0, min(식, imposed, room))
     문구 = (f"min(계산식 {식:,}, 외국 부과 {kind}세 {imposed:,}) = {min(식, imposed):,}원 — 계산식 = 산출세액 {산출세액:,} × 외국 과세표준 {base:,} ÷ 과세표준 {과세표준:,}"
@@ -413,7 +414,7 @@ def inheritance_tax(
     외국공제 = 0
     if foreign_tax_imposed:
         외국_식, 외국공제, 외국_문구 = _foreign_credit("상속", foreign_tax_imposed, foreign_tax_base, 산출세액, 과세표준,
-                                                   산출세액 + generation_skip_surcharge - gift_tax_credit)
+                                                   max(0, 산출세액 - gift_tax_credit))   # 할증(제27조)은 산출세액과 따로 — 상한도 산출세액
 
     # 16. 신고세액공제
     신고율 = vocab.rule_on("상증_신고세액공제율", year * 10000 + 101 if year >= 2016 else 20160101)["율"]
@@ -611,7 +612,7 @@ def gift_tax(
                 "문제": ["혼인·출산 증여재산공제는 2024.1.1 이후 증여분부터(법 제53조의2, 부칙 제19932호 제3조)"]}
     if foreign_tax_imposed and not recipient_resident:
         return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["외국납부세액공제(제59조)는 외국에 있는 증여재산에 대한 것 — 비거주자 수증자는 국내 재산만 과세(제4조의2제1항제2호)라 이 계산에서 받지 않음"]}
+                "문제": ["외국납부세액공제(제59조)는 외국에 있는 증여재산에 대한 것 — 비거주자 수증자는 국내에 있는 증여재산만 과세(제4조의2)라 이 계산에서 받지 않음"]}
     if foreign_tax_imposed and not foreign_tax_base:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["foreign_tax_imposed를 넣으면 foreign_tax_base(외국 법령에 따른 증여세 과세표준, 원화, 0보다 큰 값)도 넣어야 함 — "
@@ -750,7 +751,7 @@ def gift_tax(
     외국공제 = 0
     if foreign_tax_imposed:
         외국_식, 외국공제, 외국_문구 = _foreign_credit("증여", foreign_tax_imposed, foreign_tax_base, 산출세액, 과세표준,
-                                                   산출세액 + 할증세액 - 납부세액공제)
+                                                   max(0, 산출세액 - 납부세액공제))   # 할증(제57조)은 산출세액과 따로 — 상한도 산출세액
 
     # 9. 신고세액공제
     신고율 = vocab.rule_on("상증_신고세액공제율", 연도_int)["율"]

@@ -53,7 +53,7 @@ def test_zero_foreign_base_is_an_input_error():
 def test_foreign_gift_2027_text_has_one_limit_and_no_53_2_conflict():
     from korean_tax_calc_mcp.engine import verified2027 as V27
     t = S.foreign_gift_tax(gift_date="2027-03-10", gift_value=100 * M)["판단"]["2027년_적용_규정"]["결론"]
-    assert t.count(V27.LIMIT) == 1 and "제53조의2를 준용하지 않음" in t
+    assert t.count(V27.LIMIT) == 1 and t.endswith(V27.LIMIT) and "제53조의2는 이 특례에 준용하지 않음" in t
     assert "2024.1.1." not in S.foreign_gift_tax(gift_date="2025-03-10", gift_value=100 * M)["판단"]["혼인출산공제"]["결론"]
 
 
@@ -61,3 +61,14 @@ def test_inheritance_credit_rejected_for_nonresident_engine_path():
     from korean_tax_calc_mcp.engine import calc_inhgift as IG
     r = IG.inheritance_tax(year=2025, estate_value=100 * M, resident=False, foreign_tax_imposed=1, foreign_tax_base=1)
     assert "거주자의 사망" in r["문제"][0]
+
+
+def test_credit_never_exceeds_computed_tax_with_surcharge():
+    g = S.gift_tax(gift_date="2025-06-10", gift_value=1500 * M, relation="직계비속", recipient_minor=True, generation_skip=True,
+                   foreign_tax_imposed=900 * M, foreign_tax_base=3000 * M)
+    r = g["결과"]
+    assert r["외국납부세액공제"] == r["산출세액"] and r["할증세액"] > 0
+    assert r["납부할세액"] == r["할증세액"] - r["신고세액공제"] and "확인 필요" in g["판단"]["외국납부세액공제"]["결론"]
+    i = S.inheritance_tax(year=2025, estate_value=3000 * M, children=2, generation_skip_surcharge=40 * M,
+                          foreign_tax_imposed=2000 * M, foreign_tax_base=5000 * M)["결과"]
+    assert i["외국납부세액공제"] == i["산출세액"] == 838 * M
