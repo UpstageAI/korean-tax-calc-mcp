@@ -109,6 +109,33 @@ def test_owner_cells_pass_unlisted_share_and_skip_treasury_1225():
     p["owner_pct"] = value(87.35, sentence="대표이사 가나다가 87.35%, 기타 개인주주가 12.65%의 지분을 소유하고 있습니다")
     assert C.owner_cells(p)[1] == "개인"
     assert ST.owner_kind("주주 표: 가나다외 특수관계자 100%") == "개인" and ST.owner_kind("주주 표: 기타 12%") == "모름" and ST.owner_kind("") == "모름"
+    # '대표이사 및 특수관계자가 100%' — 특수관계자 현황에 회사를 지배하거나 지분을 가진 법인이 없으면 개인으로 추론(2026-12-26)
+    p["owner_pct"] = value(100.0, sentence="회사의 주식은 대표이사 및 특수관계자가 100%의 지분을 소유하고 있습니다")
+    assert C.owner_cells(p)[1] == "모름"                                       # 현황 표가 없으면 추론하지 않음
+    roster = "(1) 당기말 현재 특수관계자 현황은 다음과 같습니다.\n특수관계자의 명칭 | 구 분 | 비 고\n(주)가상판넬 | 종속회사 | 지분율 85%\n대표이사 | 대표이사 | 가나다"
+    p["related_note"] = value({"text": roster, "truncated": False})
+    k = C.owner_cells(p)
+    assert k[1] == "개인" and "개인으로 추론" in k[2]
+    p["related_note"] = value({"text": roster + "\n가상홀딩스(주) | 최대주주 | 지분율 60%", "truncated": False})
+    assert C.owner_cells(p)[1] == "모름"                                       # 주주 법인이 있으면 추론하지 않음
+    p["related_note"] = value({"text": roster, "truncated": True})
+    assert C.owner_cells(p)[1] == "모름"                                       # 잘린 주석으로는 추론하지 않음
+    p["owner_pct"] = value(100.0, sentence="회사의 주식은 특수관계자가 100%의 지분을 소유하고 있습니다")
+    p["related_note"] = value({"text": roster, "truncated": False})
+    assert C.owner_cells(p)[1] == "모름"                                       # 대표이사가 함께 적히지 않으면 추론하지 않음
+    p["owner_pct"] = value(100.0, sentence="회사의 주식은 대표이사 및 특수관계자가 100%의 지분을 소유하고 있습니다")
+    p["related_note"] = value({"text": "(1) 당기말 현재 특수관계자 현황은 다음과 같습니다.\n(2) 거래 내역은 없습니다.", "truncated": False})
+    assert C.owner_cells(p)[1] == "모름"                                       # 현황 문장만 있고 표 행이 없으면 추론하지 않음
+    after = roster + "\n(2) 거래 내역은 다음과 같습니다.\n| (단위: 원)\n특수관계자 | 임대료 수입\n(주)가상판넬 | 60,000,000"
+    p["related_note"] = value({"text": after, "truncated": False})
+    assert C.owner_cells(p)[1] == "개인"                                       # 현황 표 뒤 거래 표의 법인 행은 현황으로 보지 않음
+    p["related_note"] = value({"text": "(1) 당기말 현재 특수관계자 현황은 다음과 같습니다.\n특수관계자는 종속회사와 대표이사입니다.\n(2) 거래 내역\n| (단위: 원)\n특수관계자 | 임대료 수입\n(주)가상판넬(종속회사) | 60,000,000", "truncated": False})
+    assert C.owner_cells(p)[1] == "모름"                                       # 현황 제목 뒤가 문장이고 거래 표만 있으면 추론하지 않음
+    p["related_note"] = value({"text": roster + "\n[기타 특수관계자]\n(주)가상상사 | 기타특수관계자 | -", "truncated": False})
+    assert C.owner_cells(p)[1] == "모름"                                       # 표 안 묶음 소제목 뒤의 법인 행도 봄
+    for line in ("가상지주 | 지주회사 | -", "(주)가상 | 모기업 | -", "가상그룹(주) | 그룹사 | -", "(주)가상 | 최종지배기업 | -", "(주)가상 | 기타특수관계자 | 지분율 30%"):
+        p["related_note"] = value({"text": roster + "\n" + line, "truncated": False})
+        assert C.owner_cells(p)[1] == "모름", line                               # 지주·모기업·그룹 법인이 있으면 추론하지 않음
     tbl = ("<TABLE><TR><TH>주주명</TH><TH>주식수</TH><TH>지분율</TH></TR><TR><TD>자기주식</TD><TD>445</TD><TD>44.55%</TD></TR>"
            "<TR><TD>가나다</TD><TD>300</TD><TD>30.00%</TD></TR><TR><TD>합계</TD><TD>1000</TD><TD>100%</TD></TR></TABLE>")
     pct, ev = ST.owner_share("<DOCUMENT>주석 1. 일반사항 당기말 현재 주주 현황은 다음과 같습니다." + tbl + "</DOCUMENT>")
