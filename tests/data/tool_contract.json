@@ -4470,6 +4470,91 @@
    ]
   }
  },
+ "emigration_exit_tax_after_sale": {
+  "입력": {
+   "properties": {
+    "deferral_applied_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "deferred": {
+     "type": "boolean",
+     "default": false
+    },
+    "departure_date": {
+     "type": "string"
+    },
+    "foreign_worker_exempt": {
+     "type": "boolean",
+     "default": false
+    },
+    "holdings": {
+     "type": "array",
+     "items": {}
+    },
+    "holdings_reported": {
+     "type": "boolean",
+     "default": true
+    },
+    "major_shareholder": {
+     "type": "boolean"
+    },
+    "manager_reported": {
+     "type": "boolean",
+     "default": false
+    },
+    "paid_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "residence_years_in_10": {
+     "type": "number"
+    },
+    "unreported_face_value": {
+     "type": "integer",
+     "default": 0
+    }
+   },
+   "required": [
+    "departure_date",
+    "holdings",
+    "major_shareholder",
+    "residence_years_in_10"
+   ],
+   "$defs": {}
+  },
+  "출력": {
+   "맨위": [
+    "결과",
+    "근거",
+    "출국 때 계산",
+    "판단",
+    "한계"
+   ],
+   "결과": [
+    "경정청구",
+    "낮은_세율",
+    "높은_세율",
+    "두_결과",
+    "보유현황 미신고 가산",
+    "출국 때 산출세액"
+   ]
+  }
+ },
  "employment_increase_credit": {
   "입력": {
    "properties": {

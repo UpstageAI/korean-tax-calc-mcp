@@ -105,6 +105,10 @@ LEGACY_GROUPS = {
                 "ko": "국외전출세(소득세법 제118조의9~18) — 출국일 시가 의제 양도, 연도별 세율, 신고·납부유예 안내",
                 "en": "departure tax on a resident major shareholder's Korean shares (ITA Arts. 118-9 to 118-18)",
             },
+            "emigration_exit_tax_after_sale": {
+                "ko": "국외전출세 출국 뒤 실제 양도 — 조정공제·외국납부세액공제·비거주자 세액공제, 경정청구 기한, 납부유예 이자상당액(소득세법 제118조의12~제118조의16)",
+                "en": "exit tax adjustments after the actual sale — adjustment, foreign tax and nonresident credits, refund claim deadline, deferral interest",
+            },
             "thin_capitalization": {
                 "ko": "과소자본",
                 "en": "thin capitalization",

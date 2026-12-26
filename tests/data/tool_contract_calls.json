@@ -513,6 +513,21 @@
    }
   ]
  },
+ "emigration_exit_tax_after_sale": {
+  "departure_date": "2025-06-30",
+  "residence_years_in_10": 8,
+  "major_shareholder": true,
+  "holdings": [
+   {
+    "name": "A",
+    "market_value": 1000000000,
+    "acquisition_cost": 200000000,
+    "sale_price": 800000000,
+    "sale_date": "2026-03-10",
+    "foreign_tax": 50000000
+   }
+  ]
+ },
  "employment_increase_credit": {
   "year": 2021,
   "size": "중소기업",

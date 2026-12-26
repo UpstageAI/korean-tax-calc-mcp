@@ -47,6 +47,7 @@ dominant_shareholder
 donation_limit
 earned_income_gross_pay
 emigration_exit_tax
+emigration_exit_tax_after_sale
 employment_increase_credit
 entertainment_adjustment
 entertainment_limit

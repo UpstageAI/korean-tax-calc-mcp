@@ -288,13 +288,14 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>International tax and cross-border</b> (25)</summary>
+<summary><b>International tax and cross-border</b> (26)</summary>
 
 | Tool | What it does |
 |---|---|
 | `foreign_tax_credit` | foreign tax credit |
 | `branch_profits_tax` | branch profits tax on a foreign corporation's Korean PE (CITA Art. 96) |
 | `emigration_exit_tax` | departure tax on a resident major shareholder's Korean shares (ITA Arts. 118-9 to 118-18) |
+| `emigration_exit_tax_after_sale` | exit tax adjustments after the actual sale — adjustment, foreign tax and nonresident credits, refund claim deadline, deferral interest |
 | `thin_capitalization` | thin capitalization |
 | `arm_length_range` | Arm's length range and adjustment — interquartile/full range, median, whether the tested value is inside, adjustment amount and direction (ITA Decree art.15(5)(6)). Whether the tested party is domestic or foreign is required. Quartile method: Korean NTS basic ruling 8-15…1 by default (positions (n+2)/4 and (3n+2)/4), with Excel QUARTILE.INC, EXC or the US definition (26 CFR §1.482-1(e)(2)(iii)(C)) as options and a three-method sensitivity in the output |
 | `tp_comparable_screen` | Comparable company screening — applies independence, data, industry, size, loss, R&D, advertising, related-party revenue, segment and special-situation screens plus human decisions (reason required) to a candidate list exported from a paid database (CSV/Excel); returns a per-company rejection matrix, final set, multi-year weighted PLI, interquartile range, sensitivity to screen choices and report annex tables. Statutory (50% related-party) vs. practice thresholds are labelled. Persistent losses go to human review by default (auto-exclusion optional), comparables may differ by year (all-years requirement optional), year-by-year quartile ranges alongside the multi-year range, and before/after ranges when the optional working-capital adjustment is on. Practice screens (independence %, R&D/advertising caps, loss years, outlier multiple) apply only when passed in `screens`; otherwise only the statutory 50% and two-or-more tests |
