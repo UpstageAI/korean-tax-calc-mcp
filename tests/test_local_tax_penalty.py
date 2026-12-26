@@ -225,6 +225,15 @@ def test_holiday_at_relief_boundary_extends_to_next_day():
     assert after["합계"] == 140_000 and "민법" not in after["가산세별"]["무신고가산세"]["근거"]
 
 
+def test_relief_band_outside_table_only_near_boundary():
+    # 기한 2027-11-30 → 3개월 말일 2028-02-29(표 밖 연도). 그 뒤 7일 안 신고만 판정 필요, 넉 달 뒤면 계산
+    base = dict(filing_due="2027-11-30", payment_due="2027-11-30", paid_on="2027-11-30", foreknown=False)
+    near = calculate(**base, filed_on="2028-03-02", as_of="2028-03-02")
+    assert near["합계"] is None and any("공휴일표 밖" in n for n in near["판정 필요"])
+    far = calculate(**base, filed_on="2028-04-03", as_of="2028-04-03")
+    assert far["가산세별"]["무신고가산세"]["산식"].endswith("(1 − 20%)")
+
+
 def test_holiday_on_notice_is_not_an_effective_deadline():
     args = dict(tax="취득세", principal=1_000_000, reported_tax=1_000_000, paid_tax=1_000_000,
                 payment_due="2026-04-30", filing_due="2026-04-30", filed_on="2026-04-30",

@@ -76,7 +76,7 @@ def _relief_band(filing_due, relief_date, table):
             return percent, letter, False
         # 기간의 말일이 토요일·공휴일이면 그 다음 날 만료(제23조 — 민법 제161조). 제24조 기한 특례는 신고·납부 '기한'에 붙는 것이라 여기 쓰지 않음.
         adjusted = roll(expires, labor_day=False)
-        if adjusted["표_밖_연도"]:
+        if adjusted["표_밖_연도"] and relief_date <= expires + 7 * DAY:     # 표 밖 연도는 설·추석 등을 몰라 말일 뒤 7일 안의 신고만 정하지 않음
             raise ValueError(f"감면기간 말일 {expires.isoformat()}이 공휴일표 밖 연도라 휴일로 늘어나는지 확인하지 못함(제23조·민법 제161조) — 감면율을 정하지 않음")
         if relief_date <= adjusted["날짜"]:
             return percent, letter, True
