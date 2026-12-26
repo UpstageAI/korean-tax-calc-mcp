@@ -1,7 +1,8 @@
 """국세기본법 제47조의2(무신고가산세)·제48조제2항제2호(기한 후 신고 감면).
 2026-12-24에 2017-01-01·2020-01-01·2026-10-02 시행본(제47조의2)과 2019-01-01·2020-01-01·2026-10-02 시행본(제48조) 원문을 대조했다.
 2026-12-26에 2016.7.1.·2018.1.1. 시행본(제47조의2)과 2016.7.1.·2017.1.1.·2018.1.1. 시행본(제48조), 법률 제14382호(2016.12.20.) 부칙을 더 대조해
-법정신고기한 2017-01-01 이후분을 계산한다.
+법정신고기한 2017-01-01 이후분을 계산하고, 같은 날 2014.7.2.(2014.12.31. 기준)·2015.1.1.·2016.1.1. 시행본과 법률 제12848호 부칙 제8조·제10조를 대조해
+2015-01-01~2016-12-31분은 세목별 기준일로 신·구 규정을 골라 계산한다(TAX_TYPES).
 - 제47조의2: 2016.7.1. 시행본부터 비율(20%·40%·60%, 수입금액 1만분의 7·14, 영세율과세표준 1천분의 5)이 같다.
   법률 제14382호(2017.1.1. 시행)는 제1항·제2항을 호로 나누고 '교육세법 제9조에 따른 신고 중 금융·보험업자의 신고'를 대상에 넣었다(전에는 교육세 신고 전부 제외).
   부칙 제3조: 제47조의2제1항 개정규정은 시행 이후 시작되는 과세기간에 대하여 신고하는 분부터 — 그 전에 시작한 과세기간분은 금액은 같고 교육세만 다르다.
@@ -39,6 +40,13 @@ TAX_TYPES = {
     "증권거래세": (date(2015, 7, 1), "주권 등 양도일", "제6항"),
     "수입_부가가치세등": (date(2015, 7, 1), "수입신고일(수입 재화의 부가가치세·교통·에너지·환경세·개별소비세·주세)", "제9항"),
 }
+EXCLUSIONS_2015 = (   # 2015.1.1.·2016.1.1.·2016.7.1. 시행본(호 없음)
+    "부가가치세법 제69조에 따라 납부의무가 면제되면 적용하지 않음(제47조의2제3항제2호)",
+    "부가가치세법 제45조제3항 단서의 대손세액 상당 부분은 제외(제4항)",
+    "예정신고·중간신고와 관련해 이미 가산세가 부과된 부분은 확정신고분에서 제외(제5항)",
+    "소득세법 제81조제8항·제13항·제115조, 법인세법 제76조제1항 가산세와 겹치면 큰 금액 하나만(제6항, 2015.1.1. 시행본)",
+    "교육세법·농어촌특별세법·종합부동산세법 신고는 대상이 아님(제1항 — 2016.12.31.까지의 시행본은 교육세 신고 전부 제외)",
+)
 OLD_EXCLUSIONS = (
     "소득세법 제114조 또는 상속세 및 증여세법 제76조에 따라 결정·경정하는 경우로서 추가로 납부할 세액(가산세 제외)이 없으면 적용하지 않음(구 제47조의2제3항제1호)",
     "부가가치세법 제69조에 따라 납부의무가 면제되면 적용하지 않음(구 제3항제2호)",
@@ -93,6 +101,8 @@ def _overlap_note(due):
 def _limits(due, rule="2017"):
     if rule == "old":
         return list(OLD_EXCLUSIONS)
+    if rule == "2015":
+        return list(EXCLUSIONS_2015)
     out = list(EXCLUSIONS)
     if isinstance(due, date):
         out[3] = _overlap_note(due)
@@ -132,7 +142,7 @@ def _rule(due, tax_type, event_on, problems):
         return None, None
     new_rule = event_on >= start
     j = {"항목": "적용 규정(법정신고기한 2015~2016년분)",
-         "결론": (f"{tax_type} — {what} {event_on.isoformat()}이 {start.isoformat()} 이후라 2015.1.1. 시행 개정규정(무신고납부세액 기준, 국제거래 부정행위 60%)"
+         "결론": (f"{tax_type} — {what} {event_on.isoformat()}이 {start.isoformat()} 이후라 2015.1.1. 시행 개정규정(무신고납부세액 기준)"
                 if new_rule else
                 f"{tax_type} — {what} {event_on.isoformat()}이 {start.isoformat()} 전이라 구 제47조의2(2014.7.2. 시행본: 산출세액등에서 기납부세액을 뺀 금액 기준, 부정행위 40%, 60% 없음)"),
          "근거": f"법률 제12848호 부칙 제10조{para}"}
@@ -169,7 +179,7 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
         return _nofiling(kind=kind, **args)
     rate, judgment = OS.penalty_offshore(offshore_kind, traded_on, due)
     if rule == "2015":                                  # 2016.12.31.까지의 시행본은 호가 없어 60%가 제2항 본문 괄호에 있음
-        judgment = {**judgment, "근거": judgment["근거"] + " — 법정신고기한 2015~2016년분은 국세기본법 제47조의2제2항 본문 괄호(2015.1.1. 시행본)"}
+        judgment = {**judgment, "근거": "국세기본법 제47조의2제2항 본문 괄호(2015.1.1. 시행본: 국제거래에서 발생한 부정행위는 100분의 60), 법률 제12848호 부칙 제10조, 법률 제16841호 부칙 제7조"}
     if rate is None:
         a, b = _nofiling(kind="역외_부정행위", **args), _nofiling(kind="부정행위", **args)
         if "error" in a or "error" in b:
@@ -206,7 +216,8 @@ def _old_rule(*, kind, rule_j, old_computed_tax, old_prepaid_tax, old_prepaid_re
     if args.get("late_filed_on") is not None:
         js.append({"항목": "기한 후 신고 감면", "결론": "2015.1.1. 이후 기한 후 신고분이라 개정 제48조제2항제2호(1개월 50%·6개월 20%)",
                    "근거": "법률 제12848호 부칙 제8조"})
-    note_tax = "unfiled_tax는 쓰지 않음 — 구 규정은 산출세액등(old_computed_tax)에서 기납부세액(old_prepaid_tax)을 뺀 금액 기준"
+    note_tax = (f"넣은 unfiled_tax {unfiled_tax:,}원은 쓰지 않음" if isinstance(unfiled_tax, int) and unfiled_tax else "unfiled_tax는 쓰지 않음") + \
+               " — 구 규정은 산출세액등(old_computed_tax)에서 기납부세액(old_prepaid_tax)을 뺀 금액 기준"
 
     def run(deduct):
         base = computed - (prepaid if deduct else 0)

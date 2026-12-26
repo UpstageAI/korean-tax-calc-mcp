@@ -8,6 +8,8 @@ from korean_tax_calc_mcp.engine.calc_nofiling_penalty import nofiling_penalty as
 def test_new_rule_by_period_start():
     r = f(unfiled_tax=3_000_000, due=date(2016, 5, 31), tax_type="종합소득세", event_on=date(2015, 1, 1), late_filed_on=date(2016, 6, 30))
     assert r["결과"]["가산세"] == 300_000 and "2015.1.1. 시행본" in r["근거"] and "제10조제1항" in str(r["판단"])
+    lim = str(r["한계"])
+    assert "제6항, 2015.1.1. 시행본" in lim and "금융·보험업자가 아닌 자" not in lim and "60%" not in str(r["판단"][0])
 
 
 def test_old_rule_transfer_before_2015_07_01():
@@ -15,6 +17,8 @@ def test_old_rule_transfer_before_2015_07_01():
     r = f(unfiled_tax=0, due=date(2016, 5, 31), tax_type="양도소득세", event_on=date(2015, 3, 10), old_computed_tax=5_000_000, old_prepaid_tax=1_000_000)
     assert r["결과"]["가산세"] == 800_000 and r["근거"].startswith("구 국세기본법 제47조의2제1항 본문") and "제5항" in r["근거"]
     assert any("unfiled_tax는 쓰지 않음" in x for x in r["주의"]) and "소득세법 제114조" in str(r["한계"])
+    r2 = f(unfiled_tax=9_999_999, due=date(2016, 5, 31), tax_type="양도소득세", event_on=date(2015, 3, 10), old_computed_tax=5_000_000, old_prepaid_tax=1_000_000)
+    assert r2["결과"]["가산세"] == 800_000 and any("9,999,999원은 쓰지 않음" in x for x in r2["주의"])
     # 양도일 2015-07-01 → 개정규정
     r = f(unfiled_tax=4_000_000, due=date(2016, 5, 31), tax_type="양도소득세", event_on=date(2015, 7, 1))
     assert r["결과"]["가산세"] == 800_000 and "2015.1.1. 시행본" in r["근거"]
@@ -39,7 +43,7 @@ def test_old_rule_no_60_percent_and_books():
 def test_new_rule_offshore_60_cites_2015_text():
     r = f(unfiled_tax=10_000_000, due=date(2016, 3, 31), tax_type="법인세", event_on=date(2015, 1, 1), kind="역외_부정행위",
           offshore_kind="국제거래", traded_on=date(2015, 5, 1))
-    assert r["결과"]["가산세"] == 6_000_000 and "제2항 본문 괄호" in str(r["판단"])
+    assert r["결과"]["가산세"] == 6_000_000 and "제2항 본문 괄호" in str(r["판단"]) and "제1항제1호" not in str(r["판단"][0]["근거"])
 
 
 def test_inputs_required_and_scoped():
