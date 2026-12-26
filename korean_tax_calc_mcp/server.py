@@ -5971,7 +5971,7 @@ def capital_gains_tax(base: Annotated[int, Field(description="양도소득 과�
                       non_business_land: Annotated[bool, Field(description="토지만: 비사업용 토지(기본세율+10%p)")] = False,
                       designated_area: Annotated[bool, Field(description="비사업용 토지가 지정지역(제104조의2제2항)에 있으면 True — 2018.1.1. 이후 양도분 기본세율+20%p(제104조제4항제3호)")] = False,
                       heavy_multi_home: Annotated[bool | None, Field(description="주택만: 조정대상지역 다주택 중과(제104조제7항) 대상 여부(이전 입력). True만 주면 2018.4.1. 전 양도·한시 배제(2022.5.10.~2026.5.9. 양도·보유 2년 이상)만 계산하고, 중과 기간은 houses_count·adjusted_area를 요구")] = None,
-                      houses_count: Annotated[int | None, Field(description="주택만: 양도일 현재 1세대 주택 수(조합원입주권·분양권 포함, 분양권은 2021.1.1. 이후 취득분부터). 영 제167조의3제1항·제167조의10제1항 괄호로 주택 수에서 빼는 주택은 사용자가 판단해 뺀 수", ge=1)] = None,
+                      houses_count: Annotated[int | None, Field(description="주택만: 양도일 현재 1세대 주택 수(조합원입주권·분양권 포함, 분양권은 2021.1.1. 이후 취득분부터 — 법률 제17477호 부칙 제4조). 영 제167조의3제1항·제167조의10제1항 괄호로 주택 수에서 빼는 주택은 사용자가 판단해 뺀 수", ge=1)] = None,
                       adjusted_area: Annotated[bool | None, Field(description="양도일 현재 조정대상지역 소재 여부(주택, 2018~2020년 양도 분양권)")] = None,
                       exclusion_reason: Annotated[str | None, Field(description="중과 배제 사유(사용자 주장) — capital_gains_income의 exclusion_reason과 같은 값. 한시 배제는 도구가 날짜로 판정")] = None,
                       exclusion_basis: Annotated[str | None, Field(description="exclusion_reason='기타'일 때 근거 조문·호와 요건 충족 사실")] = None,

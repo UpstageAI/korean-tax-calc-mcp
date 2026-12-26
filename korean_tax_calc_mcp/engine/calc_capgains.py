@@ -284,7 +284,7 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
             if heavy_multi_home is None and not 중과사실:
                 문제목록.append("주택·1세대1주택 아님: 다주택 중과(제104조⑦) 판정 사실 입력 필요 — houses_count·adjusted_area(또는 중과 대상 아님이 확실하면 heavy_multi_home=False)")
                 필요입력["heavy_multi_home"] = "true 또는 false(주택 1주택 아님, 다주택 중과 대상 여부) — 또는 houses_count·adjusted_area"
-                필요입력["houses_count"] = "1 이상의 정수(양도일 현재 1세대 주택 수, 조합원입주권·분양권 포함)"
+                필요입력["houses_count"] = "1 이상의 정수(양도일 현재 1세대 주택 수, 조합원입주권·분양권 포함 — 분양권은 2021.1.1. 이후 취득분만, 법률 제17477호 부칙 제4조)"
                 필요입력["adjusted_area"] = "true 또는 false(양도일 현재 조정대상지역 소재 여부)"
             else:
                 중과 = 다주택_중과_판정(args["acquisition_date"], args["transfer_date"], houses_count=houses_count,
@@ -818,7 +818,7 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
     보유년 = held_years(acq, tr)   # 법 제95조④ 보유기간(취득일~양도일)
     사실 = houses_count is not None or adjusted_area is not None or exclusion_reason is not None
     없음 = {"적용": False, "가산세율": 0.0, "구분": None, "판단": [], "근거": None, "사실입력": 사실}
-    필요 = {"houses_count": "1 이상의 정수(양도일 현재 1세대 주택 수 — 조합원입주권·분양권 포함, 영 제167조의3①·제167조의10① 각 호 괄호의 주택 수 제외분은 빼고)",
+    필요 = {"houses_count": "1 이상의 정수(양도일 현재 1세대 주택 수 — 조합원입주권·분양권 포함(분양권은 2021.1.1. 이후 취득분만, 법률 제17477호 부칙 제4조), 영 제167조의3①·제167조의10① 각 호 괄호의 주택 수 제외분은 빼고)",
             "adjusted_area": "true 또는 false(양도일 현재 양도 주택이 조정대상지역에 있는지)"}
 
     if not 사실:

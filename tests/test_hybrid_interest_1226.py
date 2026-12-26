@@ -74,10 +74,12 @@ def test_missing_inputs_and_errors():
 
 
 def test_period_before_2019_02_12_not_computed():
-    # 이자 상당액 기간이 2019.2.11. 이전부터면 율(1만분의 3 → 10만분의 25) 나눔의 부칙을 대조하지 않아 내지 않음
+    # 이자 상당액 기간이 2019.2.11. 이전부터면 이 분에 부칙 제23조 나눔을 쓸지 정하지 않아 칸은 비우고 참고 금액만
     r = hy(paid_on="2019-01-15", fiscal_start="2018-02-01", fiscal_end="2019-01-31", interest_paid=100_000_000, dividend_untaxed=100_000_000,
            already_deducted=True, period_end="2019-12-31", inclusion_fy_end="2020-01-31", tax_difference=10_000_000)
     assert r["결과"]["이자 상당액"] is None and "1만분의 3" in dumps(r["확인할 것"])
+    # 참고 나눔(대통령령 제31448호 부칙 제23조식): 2019-02-01~02-11 11일 × 30/100,000 + 2019-02-12~2020-01-31 354일 × 25/100,000
+    assert '"금액": 918000' in dumps(r) and "참고_나눈_금액" in dumps(r["확인할 것"])
 
 
 def test_find_tool():
