@@ -7380,7 +7380,7 @@ def cfc_deemed_dividend(
     distributable: Annotated[dict | None, Field(description="dict: unappropriated_retained_earnings(처분 전 이익잉여금)·dividends·bonuses_and_outflows·mandatory_reserves·previously_taxed_undistributed·pre_cfc_earnings_undistributed·unrealized_stock_gains(각 원, 0 이상, 없으면 0)")] = None,
     fixed_facility_active_business: Annotated[bool, Field(description="고정 시설을 두고 스스로 관리·운영하며 그 나라에서 주로 사업(법 제28조2호), 기본 False")] = False,
     holding_company_exemption: Annotated[bool, Field(description="해외지주회사 요건(법 제28조3호) — 호출자 판정, 기본 False")] = False,
-    listed_industry: Annotated[str | None, Field(description="허용 업종명: 도매업·금융 및 보험업·부동산업·전문,과학·기술 서비스업·사업시설관리,사업지원,임대서비스업(선택)")] = None,
+    listed_industry: Annotated[str | None, Field(description="허용 업종명 — 다음 중 하나를 글자 그대로(선택): 도매업 / 금융 및 보험업 / 부동산업 / 전문·과학·기술 서비스업 / 사업시설관리·사업지원·임대서비스업")] = None,
     listed_industry_share: Annotated[float | None, Field(description="그 업종 수입금액 비중(0~1, 선택)")] = None,
     listed_industry_related_share: Annotated[float | None, Field(description="그 업종 거래 중 특수관계자 비중(0~1, 선택)")] = None,
     same_country_unrelated_sales_share: Annotated[float | None, Field(description="도매업의 같은 국가등 비특수관계자 판매 비중(0~1, 선택 — 영 제65조)")] = None,
