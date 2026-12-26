@@ -30,8 +30,8 @@ _BASIS = ["지방세법 제146조제3항·제4항(2020.1.1. 전에는 제146조�
 
 def _tax(base: int) -> tuple[int, str]:
     lower, fixed, rate = next(r for r in _BRACKETS if base > r[0] or r[0] == 0)
-    return fixed + floor_won(base - lower, rate), (f"{fixed:,}원 + {lower:,}원 초과금액 × {exact(rate) * 10000:g}/10,000" if lower
-                                                   else f"과세표준 × {exact(rate) * 10000:g}/10,000")
+    return fixed + floor_won(base - lower, rate), (f"{fixed:,}원 + {lower:,}원 초과금액 × {int(exact(rate) * 10000)}/10,000" if lower
+                                                   else f"과세표준 × {int(exact(rate) * 10000)}/10,000")
 
 
 def fire_facility_resource_tax(
