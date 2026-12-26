@@ -46,6 +46,8 @@ def test_sdk_call_rejects_extra_before_running_tool(name, monkeypatch):
 def test_mcp_validation_keeps_model_name_and_message(name, args, expected):
     with pytest.raises(ToolError) as error:
         asyncio.run(mcp.call_tool(name, args))
-    assert str(error.value).splitlines()[:3] == (
-        f"Error executing tool {name}: 1 validation error for {expected}"
-    ).splitlines()
+    # 모델 이름(첫 줄)과 칸·오류 종류는 이 서버가 정한다. 그 뒤 꾸밈(입력값 표시 등)은 pydantic 판마다 다를 수 있어 앞부분만 본다.
+    got, want = str(error.value).splitlines(), f"Error executing tool {name}: 1 validation error for {expected}".splitlines()
+    assert got[:2] == want[:2]
+    assert got[2].split(" [")[0] == want[2].split(" [")[0]
+    assert want[2].split("[type=")[1].split(",")[0] in got[2]
