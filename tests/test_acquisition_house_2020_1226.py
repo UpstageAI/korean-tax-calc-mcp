@@ -81,3 +81,15 @@ def test_four_homes_with_old_contract_both_amounts():
 def test_old_6_advice_mentions_proof():
     r = calc(house_count=2, adjusted_area=True, surcharge_exception=False, contract_date="2020-07-10")
     assert "증빙서류" in str(r["안내"]) and "계약 당시" in str(r["안내"])
+
+
+def test_four_homes_unknown_contract_has_two_percent_amount():
+    p = calc(acquisition_date="2020-03-02", acquisition_price=800_000_000, house_count=4)
+    assert p["상태"] == "판정 필요" and p["조건부_계산"]["취득세"] == 32_000_000
+    assert p["다른_조건의_계산"]["부칙 제14조로 종전 제8호(1천분의 20)를 적용하는 경우"]["취득세"] == 16_000_000
+
+
+def test_surcharge_case_does_not_ask_2019_contract():
+    # 2021 조정 2주택 8억, 계약일 모름: 부칙 제6조 질문만 남고 부칙 제14조(2% — 중과면 금액 영향 없음) 질문은 없음
+    p = calc(acquisition_price=800_000_000, house_count=2, adjusted_area=True, surcharge_exception=False)
+    assert p["조건부_계산"]["취득세"] == 64_000_000 and "부칙 제6조" in str(p["판정 필요"]) and "부칙 제14조" not in str(p["판정 필요"])
