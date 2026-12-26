@@ -26,9 +26,20 @@ def test_versioned_limits():
     assert any("법률 제14382호 부칙 제3조" in x for x in lim17)
     lim18 = c("nofiling_penalty", {"unfiled_tax": M, "due": "2018-05-31"})["한계"]
     assert any("제81조제8항·제115조, 법인세법 제76조제1항" in x for x in lim18)
+    lim19 = c("nofiling_penalty", {"unfiled_tax": M, "due": "2019-05-31"})["한계"]
+    assert any("제81조제8항·제115조, 법인세법 제75조의3" in x and "2019.1.1. 시행본" in x for x in lim19)
     lim20 = c("nofiling_penalty", {"unfiled_tax": M, "due": "2020-05-31"})["한계"]
     assert any("제75조의3" in x for x in lim20) and not any("14382" in x for x in lim20)
 
 
 def test_before_2017_stops():
     assert "error" in c("nofiling_penalty", {"unfiled_tax": M, "due": "2016-12-31"})
+
+
+def test_item3_ra_note_only_from_2018():
+    early = c("nofiling_penalty", {"unfiled_tax": 3 * M, "due": "2017-05-31", "late_filed_on": "2017-06-30"})
+    assert not any("제3호라목" in n for n in early["주의"])
+    late = c("nofiling_penalty", {"unfiled_tax": 3 * M, "due": "2017-09-30", "late_filed_on": "2018-01-15"})
+    assert any("제3호라목" in n and "대조하지 않음" in n for n in late["주의"])
+    new = c("nofiling_penalty", {"unfiled_tax": 3 * M, "due": "2020-05-31", "late_filed_on": "2020-06-15"})
+    assert any("제3호라목" in n and "대조하지 않음" not in n for n in new["주의"])

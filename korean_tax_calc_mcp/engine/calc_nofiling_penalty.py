@@ -55,11 +55,13 @@ EXCLUSIONS = (
 
 
 def _overlap_note(due):
-    """제6항 — 겹치면 큰 가산세 하나만. 상대 조문은 법정신고기한이 지날 때의 시행본으로(2017.1.1.·2018.1.1.·2019.1.1. 시행본 대조)."""
+    """제6항 — 겹치면 큰 가산세 하나만. 상대 조문은 법정신고기한이 지날 때의 시행본으로(2017.1.1.·2018.1.1.·2019.1.1. 시행본 대조, 2020년부터는 EXCLUSIONS)."""
     if due < date(2018, 1, 1):
         return "소득세법 제81조제8항·제13항·제115조, 법인세법 제76조제1항 가산세와 겹치면 큰 금액 하나만(제6항, 2017.1.1. 시행본)"
     if due < date(2019, 1, 1):
         return "소득세법 제81조제8항·제115조, 법인세법 제76조제1항 가산세와 겹치면 큰 금액 하나만(제6항, 2018.1.1. 시행본)"
+    if due < date(2020, 1, 1):
+        return "소득세법 제81조제8항·제115조, 법인세법 제75조의3 가산세와 겹치면 큰 금액 하나만(제6항, 2019.1.1. 시행본)"
     return EXCLUSIONS[3]
 
 
@@ -193,7 +195,9 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
             _밖 = span_outside_note([r for r, _, _ in late_relief_raw(적용기한, late_filed_on)], late_filed_on)
             if _밖:
                 notes.append(_밖)
-            notes.append("예정·중간신고 무신고분을 확정신고기한까지 기한 후 신고한 경우의 50% 감면(제48조제2항제3호라목)은 따로 계산하지 않음")
+            if late_filed_on >= date(2018, 1, 1):    # 제3호라목은 2018.1.1. 시행본에서 생김(2017.1.1. 시행본에는 없음)
+                notes.append("예정·중간신고 무신고분을 확정신고기한까지 기한 후 신고한 경우의 50% 감면(제48조제2항제3호라목)은 따로 계산하지 않음"
+                             + ("(이 목은 2018.1.1. 시행본에서 생겼고, 그 전 법정신고기한분에 적용되는지는 대조하지 않음)" if due < date(2018, 1, 1) else ""))
     if not books_or_corporation and due < E_SERVICE_EXCLUSION_UNTIL:
         notes.append("부가가치세 무신고라면: 2020.12.22. 전에는 부가가치세법 제53조의2에 따라 전자적 용역을 공급하는 자의 부가가치세에 무신고가산세를 적용하지 않았음(당시 제47조의2제3항제1호)")
     if isinstance(due, date) and max(due, late_filed_on or due) > VERIFIED_ON:
