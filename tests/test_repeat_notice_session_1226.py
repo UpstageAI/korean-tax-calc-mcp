@@ -31,6 +31,8 @@ def test_repeat_notice_stays_inside_one_http_session(monkeypatch):
     assert a2["안내"].startswith("같은 입력으로 2번째")          # 같은 세션의 두 번째 호출
     assert "안내" not in b1 and b1["결과"] == a1["결과"]         # 다른 세션은 처음 부른 것으로 본다
     assert b1["호출_id"] == "c1"                                 # 호출 기록 번호도 세션마다 따로
+    assert a1["엑셀"] == b1["엑셀"] and "export_workbook" in a1["엑셀"]
+    assert a2["엑셀"] == 'verify_workbook 대조: {cell: "시트!칸", call: "c1"}'
 
 
 def _text(r):
@@ -71,6 +73,17 @@ def test_no_repeat_notice_in_http_mode_without_context():
             security.HTTP_MODE.reset(reset)
 
     assert not any("안내" in r for r in asyncio.run(three_times()))
+
+
+def test_http_excel_guidance_on_each_request_without_a_connection():
+    import asyncio
+    from types import SimpleNamespace
+
+    ctx = SimpleNamespace(request_context=SimpleNamespace(request=object()), session=SimpleNamespace())
+    for _ in range(2):
+        result = _text(asyncio.run(server.mcp.call_tool("corporate_tax", ARGS, ctx)))
+        assert result["호출_id"] == "c1" and 'call: "c1"' in result["엑셀"]
+        assert "verify_workbook" in result["엑셀"] and "export_workbook" in result["엑셀"]
 
 
 def test_no_repeat_notice_when_http_call_bypasses_the_session_wrapper():

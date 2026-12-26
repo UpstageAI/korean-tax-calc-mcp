@@ -380,13 +380,16 @@ def test_instructions_tell_to_build_then_verify_for_workings():
     ins = S.mcp.instructions
     assert "엑셀·스프레드시트·계산 근거·workings를 원하면" in ins and "verify_workbook" in ins and "extra_sheets" not in ins
     assert "저장한 뒤 verify_workbook으로 금액 칸을 대조한다" in ins and "then run verify_workbook" in ins      # 0.57.0: 직접 짜고 대조가 기본 길
+    assert "각 결과의 엑셀 칸에 그 호출의 호출_id가 call로 표시된다" in ins
     for gone in ("직접 만들지", "do not write your own", "instead of writing"):      # 0.56.0: 금지 문구는 지움 — 직접 짜도 되고 대조로 받침
         assert gone not in ins, gone
 
 
 def test_calc_results_carry_excel_tail_but_not_export_or_find():
+    S._reset_call_log()
     r = S.corporate_tax(base=123_000_000, year=2024)
-    assert list(r)[-2:] == ["호출_id", "엑셀"] and f'call: "{r["호출_id"]}"' in r["엑셀"] and "법정서식(별지 서식) 엑셀이 필요할 때만 export_workbook" in r["엑셀"]
+    assert list(r)[-2:] == ["호출_id", "엑셀"] and f'call: "{r["호출_id"]}"' in r["엑셀"]
+    assert "법정서식에만 export_workbook" in r["엑셀"]
     assert "엑셀" not in S.find_tool(query="법인세") and "엑셀" not in S.corporate_tax(base=1, year=1990)
 
 

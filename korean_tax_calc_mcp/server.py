@@ -23,7 +23,9 @@ from threading import Lock
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
 from pydantic import ConfigDict, Field, create_model, field_validator
+from pydantic_core import to_json
 
 from .engine import (
     calc_acquisition_house as AH,
@@ -218,6 +220,24 @@ try:  # initialize 응답 serverInfo.version — 넘기지 않으면 빈 문자�
 except PackageNotFoundError:
     _SERVER_VERSION = ""
 
+class _CompactToolOutput(FuncMetadata):
+    def convert_result(self, result):
+        def compact(value):
+            if isinstance(value, dict):
+                return to_json(value, fallback=str).decode()
+            if isinstance(value, (list, tuple)):
+                return [compact(item) for item in value]
+            return value
+
+        if self.output_schema is None:
+            return super().convert_result(compact(result))
+        # 구조화 출력은 SDK가 원래 값으로 검증한다. text에만 같은 공백 규칙을 쓴다.
+        response = super().convert_result(result)
+        if isinstance(result, (dict, list, tuple)):
+            response.content = FuncMetadata(arg_model=self.arg_model).convert_result(compact(result)).content
+        return response
+
+
 class _TaxCalculatorServer(MCPServer):
     def add_tool(self, fn, *args, **options):
         # 인자 오류와 직렬화한 Python 함수 참조에는 기존 server.<도구 이름>을 쓴다.
@@ -230,7 +250,11 @@ class _TaxCalculatorServer(MCPServer):
         # 모듈로 선언한 계산에도 이 서버의 날짜 정규화와 호출 기록을 적용한다.
         if fn.__module__.startswith(f"{__package__}.tools.") and options.get("annotations") == CALC:
             fn = _guard(fn)
-        return super().add_tool(fn, *args, **options)
+        super().add_tool(fn, *args, **options)
+        # 응답 text는 공백 없는 JSON으로(SDK 기본은 들여쓰기 2칸) — 바꾸는 곳은 _CompactToolOutput 한 곳
+        tool = self._tool_manager.get_tool(options.get("name") or (args[0] if args else None) or fn.__name__)
+        if tool is not None:
+            tool.fn_metadata = _CompactToolOutput.model_validate(tool.fn_metadata, from_attributes=True)
 
 
 mcp = _TaxCalculatorServer(
@@ -247,7 +271,7 @@ mcp = _TaxCalculatorServer(
                  "같은 항목에 값이 둘 나오면(안분 전후, 전체와 과세분 등) 질문이 묻는 금액 하나만 최종 답으로 쓰고 다른 값은 과정에만 둔다. "
                  "연도표가 없는 해는 오류로 멈추므로 추정하지 않는다. 계산 근거 원문·해석은 korean-tax-mcp로 확인한다. "
                  "사용자가 엑셀·스프레드시트·계산 근거·workings를 원하면: 계산 근거·보고용 Excel은 직접 짠다(구성·시트·이름은 자유 — 읽는 사람의 질문 단위로, 필요한 줄만). "
-                 "금액은 계산 도구를 호출해 얻고(시나리오마다 한 번씩 — 결과마다 호출_id가 붙는다), 저장한 뒤 verify_workbook으로 금액 칸을 대조한다(checks에 {cell, call: 호출_id}만 적으면 되고, auto=true면 금액 칸 전체를 보관된 호출 결과와 맞춰 본다). "
+                 "금액은 계산 도구를 호출해 얻고(시나리오마다 한 번씩 — 각 결과의 엑셀 칸에 그 호출의 호출_id가 call로 표시된다), 저장한 뒤 verify_workbook으로 금액 칸을 대조한다(checks에 {cell, call: 호출_id}만 적으면 되고, auto=true면 금액 칸 전체를 보관된 호출 결과와 맞춰 본다). "
                  "대조하지 않은 금액은 사용자에게 밝힌다. 자료 불일치·가정·확인할 서류·판단이 갈리는 쟁점도 그 통합 문서에 직접 적는다. "
                  "export_workbook은 한국 법정서식(별지 서식) 엑셀을 만든다 — 칸 번호·문구가 정해진 신고 서식. 일반 계산 근거 통합 문서에는 쓰지 않아도 된다. "
                  "When the user wants Excel workings or a report: build the workbook yourself (layout, sheets and names are yours — organise it around the reader's questions and keep only the lines that matter). "
@@ -271,6 +295,7 @@ class _CallHistory:
         self.log = OrderedDict()
         self.keys = {}
         self.sequence = 0
+        self.long_tail_shown = False
         self.lock = Lock()
 
     def repeat_count(self, key):
@@ -352,7 +377,15 @@ async def _call_tool_strict(name, arguments, context=None):
         if msg:
             from mcp.server.mcpserver.exceptions import ToolError
             raise ToolError(msg)
-    return await _call_tool_lenient(name, arguments, context)
+    token = _CALL_DEPTH.set(_CALL_DEPTH.get() + 1)
+    try:
+        return await _call_tool_lenient(name, arguments, context)
+    finally:
+        _CALL_DEPTH.reset(token)
+
+
+# 도구 호출이 겹친 깊이 — 도구가 안에서 mcp.call_tool로 다시 부르면 2 이상
+_CALL_DEPTH = ContextVar("call_depth", default=0)
 
 
 mcp.call_tool = _call_tool_strict
@@ -368,6 +401,7 @@ def _reset_call_log() -> None:
         _LOCAL_HISTORY.log.clear()
         _LOCAL_HISTORY.keys.clear()
         _LOCAL_HISTORY.sequence = 0
+        _LOCAL_HISTORY.long_tail_shown = False
 
 
 def _call_key(fn_name: str, args: tuple, kwargs: dict) -> str:
@@ -392,6 +426,20 @@ def _record_call(tool: str, key: tuple, args: dict, data: dict) -> str:
         return cid
 
 
+
+
+def _claim_long_tail() -> bool:
+    """이 기록에서 호출자에게 긴 엑셀 안내를 처음 보일 차례면 참(한 번만)."""
+    if _CALL_DEPTH.get() > 1:      # 도구 안에서 다시 부른 계산(export_workbook 등)은 호출자에게 보이지 않는다
+        return False
+    history = _CALL_HISTORY.get()
+    with history.lock:
+        if history.long_tail_shown:
+            return False
+        history.long_tail_shown = True
+        return True
+
+
 def call_record(call_id) -> dict | None:
     """호출_id('c7'·'C7'·7) → {tool, args, data}. 기록이 없으면 None."""
     text = str(call_id).strip().lower()
@@ -409,11 +457,17 @@ def call_records() -> list[tuple[str, dict]]:
         return list(history.log.items())
 
 
-# 계산 도구 결과의 공통 꼬리 — 계산 근거·보고용 Excel은 직접 짜고, 금액 칸은 verify_workbook으로 대조(법정서식만 export_workbook)
-_EXCEL_TAIL = ("계산 근거·보고용 Excel은 직접 짠다(구성은 자유 — 필요한 줄만). 이 결과의 값을 칸에 썼으면 저장한 뒤 verify_workbook의 checks에 "
-               "{{cell: \"시트!칸\", call: \"{id}\"}}를 넣어 대조하고(key 생략 가능), 대조하지 않은 금액은 사용자에게 밝힌다. 법정서식(별지 서식) 엑셀이 필요할 때만 export_workbook. "
-               "For Excel, build the workbook yourself, save it and run verify_workbook with checks [{{cell: \"Sheet!B9\", call: \"{id}\"}}]; "
-               "tell the user which amounts were not checked. Use export_workbook only for Korean statutory return forms.")
+def _excel_tail(cid: str, first: bool) -> str:
+    # 계산 도구에는 언어 인자가 없다 — 처음 한 번은 국문·영문 한 줄씩 붙인 한 줄, 그다음은 호출 번호만 담은 짧은 꼴
+    check = f'{{cell: "시트!칸", call: "{cid}"}}'
+    if first:
+        return (f"엑셀은 직접 만들어 저장한 뒤 verify_workbook의 checks에 {check}를 넣어 대조한다. "
+                "대조하지 않은 금액은 밝힌다. 법정서식에만 export_workbook을 쓴다. "
+                "Excel: save your own workbook, run verify_workbook with these checks, report unchecked amounts; "
+                "export_workbook only for Korean statutory forms.")
+    return f"verify_workbook 대조: {check}"
+
+
 _NO_EXCEL_TAIL = frozenset({"export_workbook", "verify_workbook", "find_tool", "kr_comparable_candidates"})
 
 
@@ -524,7 +578,7 @@ def _guard(fn):
                 except TypeError:
                     pass
             cid = _record_call(fn.__name__, key, args, r)
-            r = {**r, "호출_id": cid, "엑셀": _EXCEL_TAIL.format(id=cid)}
+            r = {**r, "호출_id": cid, "엑셀": _excel_tail(cid, _claim_long_tail())}
         if repeat:
             r = {"안내": f"같은 입력으로 {count}번째 계산입니다. 결과는 처음과 같습니다 — 빠진 사실이나 잘못 넣은 값이 없다면 이 결과를 그대로 쓰세요", **r}
         return r

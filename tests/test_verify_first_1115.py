@@ -3,7 +3,9 @@
 값은 모두 지어낸 것(배당 40,000,000원, 프랑스 법인). 통합 문서는 tests/test_verify_workbook_1115.py의 _book(입력·배당·요약 세 시트)을 쓴다.
 세액 계산은 건드리지 않았으므로 여기서는 계산 값을 다시 검증하지 않고, 도구가 돌려준 값과 통합 문서 칸의 대조만 본다.
 """
+import json
 import re
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -42,15 +44,46 @@ def test_every_calc_result_carries_a_call_id_and_the_tail_names_it():
     S._reset_call_log()
     a, b = c(NW, DIV), c(PEN, PEN_ARGS)
     assert (a["호출_id"], b["호출_id"]) == ("c1", "c2")
-    assert list(a)[-2:] == ["호출_id", "엑셀"]
-    assert '{cell: "시트!칸", call: "c1"}' in a["엑셀"] and '[{cell: "Sheet!B9", call: "c2"}]' in b["엑셀"]
-    assert "계산 근거·보고용 Excel은 직접 짠다(구성은 자유 — 필요한 줄만)" in a["엑셀"] and len(a["엑셀"]) < 440      # 결과마다 붙으므로 0.56.1(436자)보다 길지 않게
-    assert "build the workbook yourself" in a["엑셀"] and "Use export_workbook only for Korean statutory return forms" in a["엑셀"]
-    assert c(NW, DIV)["호출_id"] == "c1"                                        # 같은 도구 + 같은 입력은 같은 번호
+    assert list(a)[-2:] == list(b)[-2:] == ["호출_id", "엑셀"]
+    assert '{cell: "시트!칸", call: "c1"}' in a["엑셀"] and len(a["엑셀"]) <= 280
+    assert b["엑셀"] == 'verify_workbook 대조: {cell: "시트!칸", call: "c2"}'
+    repeated = c(NW, DIV)
+    assert repeated["호출_id"] == "c1"                                          # 번호를 다시 써도 첫 안내는 한 번만
+    assert repeated["엑셀"] == 'verify_workbook 대조: {cell: "시트!칸", call: "c1"}'
     assert c(NW, dict(reversed(list(DIV.items()))))["호출_id"] == "c1"          # 입력 순서가 달라도
     rec = S.call_record("c1")
     assert rec["tool"] == NW and {k: rec["args"][k] for k in DIV} == DIV and rec["data"]["결과"]["원천징수세액"] == a["결과"]["원천징수세액"]
     assert S.call_record("C1") is rec and S.call_record(1) is rec and S.call_record("c99") is None
+
+
+def test_excel_tail_is_one_line_and_long_only_once():
+    @S._guard
+    def calc(n):
+        return {"결과": {"금액": n}}
+
+    S._reset_call_log()
+    tails = [(r["호출_id"], r["엑셀"]) for r in (calc(1), calc(2), calc(1), calc(3))]
+    assert [cid for cid, _ in tails] == ["c1", "c2", "c1", "c3"]
+    for cid, tail in tails:
+        assert len(tail.splitlines()) == 1 and f'{{cell: "시트!칸", call: "{cid}"}}' in tail
+    first, *rest = (tail for _, tail in tails)
+    assert len(first) <= 280
+    for phrase in ("직접 만들어 저장", "대조하지 않은 금액은 밝힌다", "법정서식에만",
+                   "save your own workbook", "report unchecked amounts", "only for Korean statutory forms"):
+        assert phrase in first
+    assert all(len(t) <= 55 and t.startswith("verify_workbook 대조") for t in rest)
+    S._reset_call_log()
+    assert calc(5)["엑셀"].startswith("엑셀은")                     # 기록을 비우면 다시 한 번 길게
+
+
+def test_inner_export_calls_do_not_use_up_the_long_tail(tmp_path, monkeypatch):
+    monkeypatch.setenv("KTCM_WORK_DIR", str(tmp_path))
+    S._reset_call_log()
+    out = c("export_workbook", {"title": "t", "output_dir": str(tmp_path), "calls": [{"tool": NW, "args": DIV}]})
+    assert "결과" in out
+    first_seen = c(NW, DIV)
+    assert first_seen["엑셀"].startswith("엑셀은") and "export_workbook" in first_seen["엑셀"]
+    assert c(NW, FILED)["엑셀"].startswith("verify_workbook 대조")
 
 
 def test_no_call_id_on_errors_or_on_the_workbook_and_finder_tools(tmp_path):
@@ -336,8 +369,27 @@ def test_wording_puts_build_then_verify_first_everywhere():
     assert ins.index(basic) < ins.index("export_workbook은 한국 법정서식(별지 서식) 엑셀을 만든다")              # 순서: 직접 짠다 → 대조 → 법정서식
     hint = S.find_tool(query="엑셀로 계산 근거")["결과"]["엑셀 문서"]
     files = {n: (root / n).read_text(encoding="utf-8") for n in ("README.md", "README-EN.md", "llms.txt")}
-    for name, text in {"instructions": ins, "export": exp, "verify": ver, "hint": hint, "tail": S._EXCEL_TAIL, **files}.items():
+    tails = {f"tail_{first}": S._excel_tail("c1", first) for first in (True, False)}
+    for name, text in {"instructions": ins, "export": exp, "verify": ver, "hint": hint, **tails, **files}.items():
         for gone in ("길은 둘", "두 길", "two ways", "Two ways", "either pass this call", "one of two ways"):
             assert gone not in text, (name, gone)
         assert name == "verify" or "verify_workbook" in text, name
     assert "직접 짭니다" in files["README.md"] and "built by the AI itself" in files["README-EN.md"] and "`호출_id`" in files["llms.txt"]
+
+
+def test_tools_that_call_other_tools_do_not_use_up_the_long_tail():
+    """도구가 안에서 다시 부른 계산(호출자에게 보이지 않음)은 첫 안내를 가져가지 않는다."""
+    samples = json.loads((Path(__file__).parent / "data" / "tool_contract_calls.json").read_text("utf-8"))
+    S._reset_call_log()
+    outer = c("payment_withholding_rows", samples["payment_withholding_rows"])
+    assert outer["엑셀"].startswith("엑셀은")
+    assert c(NW, DIV)["엑셀"].startswith("verify_workbook 대조")
+
+
+def test_stdio_first_calc_gets_the_long_tail():
+    from tests.test_entry_tool_catalog import stdio_peer
+
+    with stdio_peer() as peer:
+        first = peer.call("corporate_tax", year=2025, base=100)
+        second = peer.call("corporate_tax", year=2025, base=200)
+    assert first["엑셀"].startswith("엑셀은") and second["엑셀"].startswith("verify_workbook 대조")
