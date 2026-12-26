@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.105.0 (2026-12-26)
+
+1.0 준비 판입니다. 모르는 인자를 오류로 바꾸고, 오류 문구에 받는 값과 비슷한 인자 이름을 싣고, 도구 입력·출력 칸을 시험으로 고정했습니다. 금액 계산은 0.104.1과 같습니다. 전과 다르게 동작하는 입력:
+- 모든 도구: 맨 위에 모르는 인자를 넣으면 계산하지 않고 오류로 알립니다(예: `listed_industy` → `비슷한 인자: listed_industy → listed_industry | …`). 전에는 그 값을 버리고 기본값으로 계산했습니다.
+- `dividend_received_deduction`: `investees[].exclusion`에 받는 6개 밖의 값(예: `감면`)을 넣으면 오류로 알립니다. 전에는 '제외 대상 아님'으로 보고 익금불산입을 계산했습니다. `false`·`0`·빈 글자는 전처럼 제외 대상 아님.
+
+- 모든 도구: 맨 위에 모르는 인자를 넣으면 조용히 버리지 않고 오류로 알림(전과 다르게 동작) — 전에는 틀린 이름(예: `listed_industy`)으로 넣은 값이 버려지고 기본값으로 계산한 결과가 맞는 것처럼 나왔다. 오류 문구는 세법 MCP(korean-tax-mcp)와 같은 꼴 `도구: 모르는 인자 X — 계산하지 않음. [이 이름을 쓰세요: X → Y.] [비슷한 인자: X → Y.] 쓸 수 있는 인자: …`이다. 대소문자만 다른 이름은 '이 이름을 쓰세요'에, 철자가 아주 비슷한 이름은 '비슷한 인자'에 싣는다(뜻만 비슷한 이름은 권하지 않음, 후보 수는 다음 줄). 저장한 호출을 다시 부르는 경로(`verify_workbook`·`export_workbook`의 다시 계산, 묶음 호출)도 같은 검사를 지나 모르는 인자가 있으면 그 호출이 오류가 된다. 아는 인자만 넣은 호출은 그대로.
+- 모르는 인자 오류의 '비슷한 인자'를 세법 MCP와 같은 꼴로 — 후보를 3개까지 `X → Y | Z`로 싣고, 넣은 이름으로 시작하는 인자가 둘 이상이면 그 계열도 후보에 넣는다(예: `income → income_add | income_deduct | income_deduction`). 반대 방향(`year_end → year`)이나 하나뿐인 것(`rate → rate_mode`)은 뜻이 다른 칸이라 권하지 않는다. 철자 유사도 기준은 0.8 그대로(뜻이 다른 이름을 권하지 않게).
+- `cfc_deemed_dividend`: 신고일(`filing_date`) 없이 저세율 기준(종전·2027.1.1. 이후 신고분 15% 미만)이 갈려 멈출 때, 익금 귀속 과세연도(국제조세조정에 관한 법률 제31조 — 사업연도 종료일 다음 날부터 60일이 되는 날이 속하는 내국인 과세연도)와 '내국인 과세연도가 역년이면 신고가 이듬해라 개정 기준, 역년이 아닌 내국법인은 신고일로 가름'을 함께 알린다. 두 기준이 같아 계산한 경우의 주의에도 같은 안내. 신고일이 없을 때 기준을 고르는 방법과 금액은 그대로.
+- 허용값 밖 입력의 오류 문구에 받는 값 목록을 함께 실음 — 오류를 받은 쪽이 설명을 다시 찾지 않고 한 번에 고쳐 부를 수 있게. `cfc_deemed_dividend`의 `listed_industry`(업종 5개)·`distributable` 모르는 키(키 7개), `depreciation_adjustment`의 `method_change` 상각방법·`useful_life_change.reason`(사유 6개), `overseas_subsidiary_statement`의 `financials` 모르는 코드(서식 코드), `international_transaction_statement`의 `parties[]` 모르는 키, `local_comprehensive_income_tax`의 `request`, `local_tax_penalty`의 `tax`(지방세 세목명), 항목 목록의 `kind`(`financial_income_aggregate`·`bad_debt_adjustment`·`earned_income_gross_pay`·`other_income_aggregate`, 감자 의제배당 `acquisitions[].kind`, 특별세액공제 `expenses[].kind`). `minimum_tax_adjustment`는 코드표에 없는 감면·공제 코드를 받으면 그 사업연도의 감면·공제 코드표를 오류의 `허용값`에 싣는다(2027 사업연도에 계산하지 않는 14S·14X·18J는 빼고).
+- `dividend_received_deduction`: `investees[].exclusion`에 모르는 값(예: `감면`)을 넣으면 오류 없이 '제외 대상 아님'으로 보고 익금불산입을 계산하던 것을 멈추고, 받는 값 6개(소득공제법인·감면법인·신탁재산·재평가적립금감액·자본준비금감액·감자등의제배당)를 오류에 싣는다. 입력 설명에도 6개를 적었다. `false`·`0`·빈 글자는 전처럼 '제외 대상 아님'. 받는 값을 넣은 계산은 그대로.
+- `cfc_deemed_dividend`: `listed_industry` 설명의 업종명을 실제로 받는 글자(가운뎃점)로 맞춤 — 전에는 설명에 `전문,과학·기술 서비스업`·`사업시설관리,사업지원,임대서비스업`처럼 쉼표로 적혀 있어 그 글자 그대로 넣으면 '허용값 밖' 오류가 났다. 받는 값(`전문·과학·기술 서비스업`·`사업시설관리·사업지원·임대서비스업` 등 5개)과 계산은 그대로.
+- 시험: 도구 183개의 입력 칸(이름·필수 여부·형·고를 수 있는 값·기본값, 묶음 입력의 칸)과 표본 호출 164건의 출력 키(맨 위·`결과` 안)를 `tests/data/tool_contract.json`에 고정 — 칸이 바뀌면 시험이 깨진다. 일부러 바꾼 것이면 `uv run python -m scripts.generate_tool_contract`로 다시 만든다. 도구 동작은 그대로.
+
 ## 0.104.1 (2026-12-26)
 
 배포 묶음(sdist)에서 `tests/`를 빼고, 국내 비교기업 시험 자료를 가상 회사 자료로 바꾼 판입니다. 도구 계산·출력은 0.104.0과 같고, 전과 다르게 동작하는 입력은 없습니다. 설치본(wheel)의 파일 구성도 같습니다.
