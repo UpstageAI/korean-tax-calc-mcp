@@ -44,6 +44,16 @@ def is_number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def numeric_bool_issue(data, fields, path: str) -> str | None:
+    """int() 변환이나 기본값 적용 전에 숫자 칸을 확인한다. 문자열 등의 검증은 호출자가 맡는다."""
+    if isinstance(data, dict):
+        for field in fields:
+            value = data.get(field)
+            if isinstance(value, int) and not is_number(value):
+                return f"{path}.{field} — 숫자 칸에 참거짓을 넣을 수 없습니다"
+    return None
+
+
 def parse_ymd(s: str) -> date:
     return datetime.strptime(s, "%Y-%m-%d").date()
 

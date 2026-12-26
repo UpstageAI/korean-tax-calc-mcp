@@ -16,6 +16,7 @@ from fractions import Fraction
 from itertools import permutations
 
 from .calc_deadline import month_end_plus, outside_note_for, roll
+from .inputs import numeric_bool_issue
 
 # 끝수 규칙·근거는 engine/rounding.py 한 곳에 둔다(국고금 관리법 제47조, 시행령 제109조의2제1항).
 from .rounding import ROUNDING_BASIS, ROUNDING_NOTE, pay_amount  # noqa: E402,F401
@@ -196,6 +197,9 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
     notes, limits = [], []
     foreign_mv = 0
     for i, h in enumerate(holdings):
+        issue = numeric_bool_issue(h, ("market_value", "acquisition_cost"), f"holdings[{i}]")
+        if issue:
+            raise ValueError(issue)
         if h.get("foreign"):
             try:
                 foreign_mv += int(h["market_value"])
@@ -364,6 +368,9 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
     tax, penalty = r["결과"]["산출세액"], r["결과"]["보유현황 미신고 가산"]
     sold = []
     for i, (h, row) in enumerate(zip(holdings, r["종목"])):
+        issue = numeric_bool_issue(h, ("sale_price", "foreign_tax"), f"holdings[{i}]")
+        if issue:
+            raise ValueError(issue)
         if h.get("sale_price") is None:
             continue
         if row.get("대상") == "제외":

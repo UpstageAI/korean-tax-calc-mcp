@@ -2,6 +2,7 @@
 
 from ..errors import input_error
 from ..exact import floor_won as _floor
+from ..inputs import numeric_bool_issue
 
 
 # 연금소득금액 2027 귀속: 제20조의3·제14조제3항제9호·제47조의2·제64조의4·제40조와 시행령 제40조가 2027.1.1. 시행본에서 그대로
@@ -32,6 +33,10 @@ def pension_income(year, public_pension=0, private_pension=0,
     if public_pension_detail is not None:
         if public_pension != 0:
             return input_error("public_pension과 public_pension_detail을 함께 입력할 수 없음 — 둘 중 하나만 사용")
+        issue = numeric_bool_issue(public_pension_detail, ("수령액", "환산소득_2002이후", "환산소득_전체", "과세제외기여금"),
+                                   "public_pension_detail")
+        if issue:
+            return input_error(issue)
         수령액 = int(public_pension_detail["수령액"])
         환산소득_2002이후 = int(public_pension_detail["환산소득_2002이후"])
         환산소득_전체 = int(public_pension_detail["환산소득_전체"])

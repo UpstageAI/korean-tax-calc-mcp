@@ -970,6 +970,26 @@ def _keep_bool_for_engine(value, handler):
     return value if isinstance(value, bool) else handler(value)
 
 
+def _reject_numeric_bool(value):
+    if isinstance(value, bool):
+        raise ValueError("숫자 칸에 참거짓을 넣을 수 없습니다")
+    return value
+
+
+def _schema_types(schema):
+    kind = schema.get("type")
+    types = set(kind if isinstance(kind, list) else [kind] if kind else [])
+    for part in schema.get("anyOf", ()):
+        types |= _schema_types(part)
+    return types
+
+
+def _numeric_schema(schema):
+    """숫자를 받는 칸(문자열·객체·배열 겸용 포함). 참거짓을 정상 값으로 받는 칸은 뺀다."""
+    types = _schema_types(schema)
+    return bool(types & {"integer", "number"}) and "boolean" not in types
+
+
 def _configure_tool_arguments():
     """공개 스키마를 보존하면서 SDK 호출용 입력 모델에 검사를 붙인다."""
     engine_checks = {
@@ -977,16 +997,25 @@ def _configure_tool_arguments():
         "resident_tax_business": ("area",),
         "tunnelling_gift": ("sales_total",),
         "tunnelling_gift_nts": ("sales_total",),
+        # 확정되지 않은 버림 단위는 두 도구 모두 '미확인'과 필요한 입력을 돌려준다.
+        "vehicle_tax_proration": ("truncate_unit",),
+        "vehicle_tax_prepaid_refund": ("truncate_unit",),
     }
     for tool in mcp._tool_manager.list_tools():
         model = tool.fn_metadata.arg_model
-        fields = engine_checks.get(tool.name)
-        if model.model_config.get("extra") == "forbid" and not fields:
+        fields = engine_checks.get(tool.name, ())
+        numeric_fields = [key for key, schema in tool.parameters.get("properties", {}).items()
+                          if key not in fields and _numeric_schema(schema)]
+        validators = {}
+        if numeric_fields:
+            validators["reject_bool"] = field_validator(*numeric_fields, mode="before")(_reject_numeric_bool)
+        if fields:
+            validators["keep_bool"] = field_validator(*fields, mode="wrap")(_keep_bool_for_engine)
+        if model.model_config.get("extra") == "forbid" and not validators:
             continue
         name = model.__name__
         if tool.name in _LEGACY_NO_EXTRA_NAMES:
             name += "_NoExtra"
-        validators = {"keep_bool": field_validator(*fields, mode="wrap")(_keep_bool_for_engine)} if fields else {}
         tool.fn_metadata.arg_model = create_model(name, __base__=model, __config__=ConfigDict(extra="forbid"),
                                                   __validators__=validators)
 

@@ -5,6 +5,7 @@ import json as _json
 import os
 
 from ..forms_workbook import export_form_inputs, form_cell_inputs
+from .reserves import check_reserve_inputs
 
 
 def prepare_request(calls, output_dir, extra_sheets, actions, key_figures, scenarios, sources, issues, detail, labels, lang):
@@ -78,7 +79,7 @@ def execute_calls(mcp, calls):
     결과들: list[dict] = []  # 각 call의 (label, tool, result_or_error, basis)
 
     # ── 각 call 실행 ──
-    for call in calls:
+    for i, call in enumerate(calls):
         label = call.get("label", "")
         tool = call.get("tool", "")
         args = call.get("args", {})
@@ -104,6 +105,7 @@ def execute_calls(mcp, calls):
             return {"error": "입력 확인 필요 — 도구 이름 없음 또는 export_workbook 재귀 호출 금지",
                     "안내": "calls에서 tool 이름을 확인하세요"}
 
+        check_reserve_inputs(tool, args, i)
         try:
             r = asyncio.run(mcp.call_tool(tool, args))
             raw = r.content[0].text if hasattr(r, "content") else r[0][0].text

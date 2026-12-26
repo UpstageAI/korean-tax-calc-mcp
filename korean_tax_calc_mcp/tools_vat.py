@@ -1819,6 +1819,9 @@ def input_tax_recalculation_impl(asset_type, acquired, ratios, input_tax, bundle
 def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_value, book_value, other_assets, appraisal_date, supply_date, building_taxable_ratio) -> dict:
     """server.bundled_supply_split의 본문(서명·설명은 그쪽 참조)."""
     from .server import _bundled_supply_general, _neg_err, _range_err, _rows   # 순환 import 회피 — 호출 시점에 가져옴
+    issue = _chk.numeric_bool_issue(standard_value, ("building", "land"), "standard_value")
+    if issue:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [issue]}
     _e = _neg_err(*[(f"{_n}.{_k}", _v.get(_k), "감정가액·기준시가·장부가액") for _n, _v in (("appraisal", appraisal), ("standard_value", standard_value), ("book_value", book_value))
                     if isinstance(_v, dict) for _k in ("building", "land")],
                   *[(f"other_assets[{_i}].{_k}", _x.get(_k), "다른 자산의 가액") for _i, _x in _rows(other_assets) for _k in ("book_value", "standard_value", "appraisal")])
