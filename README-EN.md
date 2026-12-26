@@ -347,7 +347,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Income, withholding, transfer, inheritance</b> (37)</summary>
+<summary><b>Income, withholding, transfer, inheritance</b> (38)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -355,6 +355,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `withholding_tax` | withholding |
 | `nonresident_withholding` | non-resident withholding |
 | `nonresident_capital_gains_withholding` | withholding on Korean real estate/securities gains of nonresidents and foreign corporations |
+| `foreign_gift_tax` | gift tax on a resident's gift of foreign property to a nonresident (LCITA Art. 35) |
 | `nonresident_inheritance_gift` | inheritance tax for nonresident decedents, gift tax for nonresident donees |
 | `withholding_return` | monthly withholding tax return (Form 21, page 1) — subtotals by income code, grand total, refund offset and tax payable (2016–2026 attribution years, using the form in force on the filing date) |
 | `retirement_income_tax` | retirement income |

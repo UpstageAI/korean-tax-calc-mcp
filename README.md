@@ -347,7 +347,7 @@ flowchart LR
 
 </details>
 <details>
-<summary><b>소득세·원천·양도·상속증여</b> (37)</summary>
+<summary><b>소득세·원천·양도·상속증여</b> (38)</summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -355,6 +355,7 @@ flowchart LR
 | `withholding_tax` | 원천징수 |
 | `nonresident_withholding` | 비거주자 원천징수 |
 | `nonresident_capital_gains_withholding` | 비거주자·외국법인 국내 부동산·주식 양도소득 원천징수(10%·양도차익 20% 중 적은 금액, 상장주식 25% 미만·조약 면제 제외) |
+| `foreign_gift_tax` | 국외 증여 증여세(거주자가 비거주자에게 국외 재산 증여 — 증여자 납부, 외국납부세액공제 한도, 국조법 제35조) |
 | `nonresident_inheritance_gift` | 비거주자 상속세(기초공제 2억원만, 신고기한 9개월)·비거주자 수증자 증여세(증여재산공제 없음, 연대납부) |
 | `withholding_return` | 원천징수이행상황신고서(별지 제21호서식 제1쪽) 집계 — 코드별 가감계·총합계·조정환급·납부세액(2016~2026년 귀속, 신고일에 시행 중인 서식) |
 | `retirement_income_tax` | 퇴직소득세 |

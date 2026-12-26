@@ -712,6 +712,13 @@
   "category": "연구원",
   "category_requirements_met": true
  },
+ "foreign_gift_tax": {
+  "gift_date": "2025-06-10",
+  "gift_value": 500000000,
+  "relation": "직계비속",
+  "foreign_tax_paid": 30000000,
+  "foreign_tax_base": 400000000
+ },
  "foreign_subsidiary_dividend": {
   "received_on": "2025-06-30",
   "ownership_ratio": 1.0,

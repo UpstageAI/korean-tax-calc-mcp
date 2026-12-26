@@ -260,6 +260,10 @@ LEGACY_GROUPS = {
                 "ko": "비거주자·외국법인 국내 부동산·주식 양도소득 원천징수(10%·양도차익 20% 중 적은 금액, 상장주식 25% 미만·조약 면제 제외)",
                 "en": "withholding on Korean real estate/securities gains of nonresidents and foreign corporations",
             },
+            "foreign_gift_tax": {
+                "ko": "국외 증여 증여세(거주자가 비거주자에게 국외 재산 증여 — 증여자 납부, 외국납부세액공제 한도, 국조법 제35조)",
+                "en": "gift tax on a resident's gift of foreign property to a nonresident (LCITA Art. 35)",
+            },
             "nonresident_inheritance_gift": {
                 "ko": "비거주자 상속세(기초공제 2억원만, 신고기한 9개월)·비거주자 수증자 증여세(증여재산공제 없음, 연대납부)",
                 "en": "inheritance tax for nonresident decedents, gift tax for nonresident donees",

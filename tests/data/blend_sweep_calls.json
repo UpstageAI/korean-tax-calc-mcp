@@ -43,6 +43,7 @@
  "financial_income_aggregate": {"year": 2025, "items": [{"kind": "예금이자", "amount": 3000000}]},
  "find_tool": {"query": "원천징수 납부지연가산세"},
  "foreign_exchange_reporting": {"event": "신설출자", "ownership_ratio_after": 1.0, "amount_usd": 150000, "event_date": "2024-03-01", "main_bank_type": "여신최다은행"},
+ "foreign_gift_tax": {"gift_date": "2025-06-10", "gift_value": 500000000, "relation": "직계비속", "foreign_tax_paid": 30000000, "foreign_tax_base": 400000000},
  "foreign_expert_income_reduction": {"year": 2020, "first_work_date": "2018-06-15", "gross_pay": 60000000, "category": "연구원", "category_requirements_met": true},
  "foreign_subsidiary_dividend": {"received_on": "2025-06-30", "ownership_ratio": 1.0, "held_months": 16, "dividend": 200000000, "foreign_withholding": 10000000},
  "foreign_subsidiary_liquidation": {"tax_basis": 390000000, "distribution": 26000000, "completed_on": "2024-09-30"},
