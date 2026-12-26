@@ -97,7 +97,7 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
             for k, v in financials.items():
                 kk = str(k).zfill(2) if str(k).isdigit() else str(k)
                 if kk not in CODES:
-                    문제.append(f"financials['{k}'] — 별지 제48호서식에 없는 코드")
+                    문제.append(f"financials['{k}'] — 별지 제48호서식에 없는 코드(쓸 수 있는 코드: {', '.join(CODES)})")
                 elif not num(v):
                     문제.append(f"financials['{k}']={v} — 숫자(원, 손실은 음수)")
                 else:

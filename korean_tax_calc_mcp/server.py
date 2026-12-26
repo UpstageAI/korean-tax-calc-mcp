@@ -613,7 +613,7 @@ def _validate_items(items, field, specs, extra=None):
     for i, it in enumerate(items or []):
         k = (it or {}).get(field)
         if k not in specs:
-            problems.append(f"항목 {i+1}: {field}='{k}' 은(는) 지원하지 않음")
+            problems.append(f"항목 {i+1}: {field}='{k}' 은(는) 지원하지 않음 — 다음 중 하나: {', '.join(specs)}")
             continue
         sp = specs[k]
         for need in sp.get("필요", []):
@@ -2448,7 +2448,7 @@ def _claim_due(tax, due_date, year, fiscal_year_end, period, tax_base_date, sinc
             raise ValueError("종합부동산세는 year(과세기준일이 속한 연도)가 필요")
         return (date(year, 12, 15), f"{year}년 — 납부기간 12월 1일~12월 15일", "국세기본법 제45조의2제6항(납부기한 기준), 종합부동산세법 제16조",
                 ("종합부동산세", date(year, 6, 1)))
-    raise ValueError(f"tax={tax!r} — 지원하지 않는 세목")
+    raise ValueError(f"tax={tax!r} — 지원하지 않는 세목. 다음 중 하나: 법인세, 소득세, 양도소득세, 부가가치세, 상속세, 증여세, 원천징수, 종합부동산세")
 
 
 class NationalTaxRefundPayment(BaseModel):
@@ -5685,7 +5685,7 @@ def inheritance_gift_valuation(
 @_open_2027("제18조의2(내국법인 수입배당금액 익금불산입)", "제17조의2")
 def dividend_received_deduction(
     year: YEAR_TO_2027,
-    investees: Annotated[list, Field(description="[{name, listed?, ratio|shares|lots, dividend, book_value_jeoksu?, exclusion?}]")],
+    investees: Annotated[list, Field(description="[{name, listed?, ratio|shares|lots, dividend, book_value_jeoksu?, exclusion?}] — exclusion(법인세법 제18조의2제2항 제외 대상일 때만): 소득공제법인 | 감면법인 | 신탁재산 | 재평가적립금감액 | 자본준비금감액 | 감자등의제배당")],
     interest_paid: WON = 0,
     interest_excluded: WON = 0,
     total_assets_jeoksu: Annotated[int, Field(description="자산총계 적수(원·일)")] = 0,

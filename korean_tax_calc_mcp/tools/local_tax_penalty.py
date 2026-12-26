@@ -51,7 +51,7 @@ def local_tax_penalty(
     if special_case:
         return {"판정 필요": ["개별 특례·별도 판정 대상입니다. 일반 가산세 합계를 산출하지 않습니다."]}
     if tax not in LOCAL_TAXES:
-        return {"error": "지방세기본법 제7조의 지방세 세목명을 넣으세요. 예: 취득세, 지방소득세, 재산세."}
+        return {"error": f"tax={tax!r} — 지방세기본법 제7조의 지방세 세목명을 넣으세요. 다음 중 하나: {', '.join(sorted(LOCAL_TAXES))}"}
     if tax == "취득세" and filing_due is None:
         return {"error": "취득세의 법정신고기한(filing_due)이 필요합니다."}
     if tax == "재산세" and (filing_due or not notice):
