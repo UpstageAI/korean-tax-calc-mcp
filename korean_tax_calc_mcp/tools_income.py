@@ -1630,7 +1630,7 @@ def capital_gains_income_impl(asset_type, acquisition_date, transfer_date, trans
                키_설명=_자본이득_기간키_설명(계산))
 
 
-def gift_tax_impl(gift_date, gift_value, relation, recipient_minor, prior_gifts_same_donor, nontaxable, excluded, assumed_debt, prior_deduction_used, marriage_birth, marriage_birth_used, appraisal_fee, share_appraisal_fee, share_appraisal_count, generation_skip, prior_gift_tax_paid, other_credits, filed, prior_deduction_same_donor, prior_tax_base_same_donor, kin_type, kin_degree, prior_gifts_before_2016, prior_surcharge_before_2016) -> dict:
+def gift_tax_impl(gift_date, gift_value, relation, recipient_minor, prior_gifts_same_donor, nontaxable, excluded, assumed_debt, prior_deduction_used, marriage_birth, marriage_birth_used, appraisal_fee, share_appraisal_fee, share_appraisal_count, generation_skip, prior_gift_tax_paid, other_credits, filed, prior_deduction_same_donor, prior_tax_base_same_donor, kin_type, kin_degree, prior_gifts_before_2016, prior_surcharge_before_2016, foreign_tax_imposed=0, foreign_tax_base=None) -> dict:
     """server.gift_tax의 본문(서명·설명은 그쪽 참조)."""
     from .server import _GIFT_KIN_DEGREE, _GIFT_RELATION_ALIAS   # 순환 import 회피 — 호출 시점에 가져옴
     rel_in = relation
@@ -1662,6 +1662,7 @@ def gift_tax_impl(gift_date, gift_value, relation, recipient_minor, prior_gifts_
         other_credits=other_credits, filed=filed, prior_deduction_same_donor=prior_deduction_same_donor,
         prior_tax_base_same_donor=prior_tax_base_same_donor, kin_type=kin_type, kin_degree=kin_degree,
         prior_gifts_before_2016=prior_gifts_before_2016, prior_surcharge_before_2016=prior_surcharge_before_2016,
+        foreign_tax_imposed=foreign_tax_imposed, foreign_tax_base=foreign_tax_base,
     )
     if isinstance(r, dict) and relation != rel_in:
         r["입력 해석"] = f"relation '{rel_in}' → '{relation}'(상증법 제53조 증여재산공제 구분)" + (f", {촌수_자동[0]} {촌수_자동[1]}촌" if 촌수_자동 else "")

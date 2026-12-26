@@ -6239,6 +6239,21 @@
      "type": "boolean",
      "default": true
     },
+    "foreign_tax_base": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "foreign_tax_imposed": {
+     "type": "integer",
+     "default": 0
+    },
     "generation_skip": {
      "type": "boolean",
      "default": false
@@ -6378,6 +6393,7 @@
     "납부할세액",
     "산출세액",
     "신고세액공제",
+    "외국납부세액공제",
     "증여재산공제",
     "할증세액",
     "혼인출산_증여재산공제"
@@ -7383,6 +7399,21 @@
      "type": "boolean",
      "default": true
     },
+    "foreign_tax_base": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "foreign_tax_imposed": {
+     "type": "integer",
+     "default": 0
+    },
     "funeral_cost": {
      "type": "integer",
      "default": 0
@@ -7505,6 +7536,7 @@
     "상속재산가액",
     "세대생략할증",
     "신고세액공제",
+    "외국납부세액공제",
     "증여세액공제",
     "추정상속재산"
    ]
