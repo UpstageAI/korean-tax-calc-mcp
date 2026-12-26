@@ -1,0 +1,2 @@
+- 배포 묶음(sdist)에서 `tests/` 폴더를 뺀다(`[tool.hatch.build.targets.sdist] exclude`). 설치본(wheel)은 전에도 `korean_tax_calc_mcp`만 담았으므로 설치·동작은 같다.
+- 국내 비교기업 시험의 고정본(`tests/data/kr_comparables_fixtures`의 원문 XML 15개·`api.json`)과 정답 파일(`tests/data/kr_comparables_gold.json`)을 가상 회사 자료로 바꿨다. 표 머리·문단 꼴·계정 이름·숫자 자릿수는 그대로 두고, 회사 이름·고유번호·접수번호·사람 이름·문장은 새로 지었으며, 금액은 회사마다 다른 배율로 바꿨다(판정에 쓰는 비율은 유지). 도구 동작은 바뀌지 않는다.

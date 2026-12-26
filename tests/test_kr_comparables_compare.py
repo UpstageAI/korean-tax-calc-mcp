@@ -1,4 +1,4 @@
-"""국내 비교기업 프로필 비교 — 정답 20개(tests/data/kr_comparables_gold.json, 원문 공시 대조 값) × 분석대상 2개. Claude 작성(2026-11-16).
+"""국내 비교기업 프로필 비교 — 정답 20개(tests/data/kr_comparables_gold.json, 가상 회사 값) × 분석대상 2개. Claude 작성(2026-11-16).
 분석대상 2개는 테스트 입력용 비율 묶음(특정 회사 아님). 예상 종합 판정은 규칙(engine/kr_comparables/compare.py 머리말)을 손으로 적용해 고정.
 네트워크·키 없이 돈다."""
 import json
@@ -59,19 +59,19 @@ PROFILES = {g["corp_name"]: profile_from_gold(g) for g in GOLD}
 
 # 손으로 적용한 예상 종합 판정
 EXPECT_RESELLER = {
-    "(주)휴맥스": "제외 후보", "모바일어플라이언스 주식회사": "제외 후보", "(주)유니트론텍": "포함 후보", "(주)누리플렉스": "사람 확인",   # 0.61.0: 원재료 재고 유무만 다름(K5)
-    "오브젠 주식회사": "제외 후보", "(주)엠로": "제외 후보", "(주)한컴": "제외 후보", "(주)밸로프": "제외 후보",
-    "명성엘엔텍": "제외 후보", "북두엔지니어링": "제외 후보", "남양씨피엠": "제외 후보", "대주기공": "제외 후보",
-    "상신코퍼레이션": "포함 후보", "애보트메디칼코리아": "포함 후보", "케이엘페트로": "사람 확인", "천하자동차": "사람 확인",     # 0.61.0: 재고만(K1)·유형자산만(K2) 다름
-    "디티씨": "제외 후보", "세창": "제외 후보", "행담도개발": "제외 후보", "참트레이딩": "제외 후보",     # 특수관계 거래 50% 이상 — 기본 제외(2026-12-25)
+    "(주)예시셋톱": "제외 후보", "예시모바일 주식회사": "제외 후보", "(주)예시반도체유통": "포함 후보", "(주)예시플렉스": "사람 확인",   # 0.61.0: 원재료 재고 유무만 다름(K5)
+    "예시젠 주식회사": "제외 후보", "(주)예시소프트": "제외 후보", "(주)예시오피스": "제외 후보", "(주)예시게임": "제외 후보",
+    "예시엘엔텍": "제외 후보", "예시엔지니어링": "제외 후보", "예시씨피엠": "제외 후보", "예시기공": "제외 후보",
+    "예시상사": "포함 후보", "예시메디칼": "포함 후보", "예시석유": "사람 확인", "예시자동차": "사람 확인",     # 0.61.0: 재고만(K1)·유형자산만(K2) 다름
+    "예시물류": "제외 후보", "예시물산": "제외 후보", "예시개발": "제외 후보", "예시트레이딩": "제외 후보",     # 특수관계 거래 50% 이상 — 기본 제외(2026-12-25)
 }
 EXPECT_CONTRACT_MFG = {
-    "(주)휴맥스": "사람 확인", "모바일어플라이언스 주식회사": "사람 확인",       # 0.61.0: 유형자산만 다름(K2)
-    "(주)유니트론텍": "제외 후보", "(주)누리플렉스": "제외 후보",
-    "오브젠 주식회사": "제외 후보", "(주)엠로": "제외 후보", "(주)한컴": "제외 후보", "(주)밸로프": "제외 후보",
-    "명성엘엔텍": "포함 후보", "북두엔지니어링": "포함 후보", "남양씨피엠": "포함 후보", "대주기공": "제외 후보",   # 특수관계 매출 42% — 합산 하한 25% 이상([C3], 2026-12-26)
-    "상신코퍼레이션": "제외 후보", "애보트메디칼코리아": "제외 후보", "케이엘페트로": "제외 후보", "천하자동차": "제외 후보",
-    "디티씨": "제외 후보", "세창": "제외 후보", "행담도개발": "제외 후보", "참트레이딩": "제외 후보",     # 매출 구성 불명(M0) + 특수관계 거래 50% 이상(기본 제외, 2026-12-25)
+    "(주)예시셋톱": "사람 확인", "예시모바일 주식회사": "사람 확인",       # 0.61.0: 유형자산만 다름(K2)
+    "(주)예시반도체유통": "제외 후보", "(주)예시플렉스": "제외 후보",
+    "예시젠 주식회사": "제외 후보", "(주)예시소프트": "제외 후보", "(주)예시오피스": "제외 후보", "(주)예시게임": "제외 후보",
+    "예시엘엔텍": "포함 후보", "예시엔지니어링": "포함 후보", "예시씨피엠": "포함 후보", "예시기공": "제외 후보",   # 특수관계 매출 42% — 합산 하한 25% 이상([C3], 2026-12-26)
+    "예시상사": "제외 후보", "예시메디칼": "제외 후보", "예시석유": "제외 후보", "예시자동차": "제외 후보",
+    "예시물류": "제외 후보", "예시물산": "제외 후보", "예시개발": "제외 후보", "예시트레이딩": "제외 후보",     # 매출 구성 불명(M0) + 특수관계 거래 50% 이상(기본 제외, 2026-12-25)
 }
 
 
@@ -115,16 +115,16 @@ def test_counts():
 
 
 def test_item_detail_examples():
-    r = compare_profile(TESTED_RESELLER, PROFILES["(주)누리플렉스"])
+    r = compare_profile(TESTED_RESELLER, PROFILES["(주)예시플렉스"])
     assert r["items"]["revenue_mix"]["verdict"] == "가까움"          # 상품 0.712, 차이 0.188
     assert r["items"]["raw_material"]["verdict"] == "다름" and r["reasons"][0].startswith("[K5]")   # 원재료 재고 유무만 다름 → 사람 확인
-    r = compare_profile(TESTED_RESELLER, PROFILES["케이엘페트로"])
+    r = compare_profile(TESTED_RESELLER, PROFILES["예시석유"])
     assert r["items"]["inventory"]["verdict"] == "다름" and r["overall"] == "사람 확인" and r["reasons"][0].startswith("[K1]")
-    r = compare_profile(TESTED_CONTRACT_MFG, PROFILES["대주기공"])
+    r = compare_profile(TESTED_CONTRACT_MFG, PROFILES["예시기공"])
     assert r["items"]["ppe"]["verdict"] == "다름" and any(x.startswith("[K2]") for x in r["reasons"])
     assert r["overall"] == "제외 후보" and r["reasons"][0].startswith("[C3]") and "42.4%" in r["reasons"][0] and not any(x.startswith("[I2]") for x in r["reasons"])   # 합산 하한 42% ≥ 25%
-    assert any(x.startswith("[I2]") for x in compare_profile(TESTED_CONTRACT_MFG, PROFILES["대주기공"], {"related_review": 0.20})["reasons"])   # 사용자가 준 검토선
-    r = compare_profile(TESTED_RESELLER, PROFILES["참트레이딩"])
+    assert any(x.startswith("[I2]") for x in compare_profile(TESTED_CONTRACT_MFG, PROFILES["예시기공"], {"related_review": 0.20})["reasons"])   # 사용자가 준 검토선
+    r = compare_profile(TESTED_RESELLER, PROFILES["예시트레이딩"])
     assert r["items"]["revenue_mix"]["verdict"] == "불명" and r["related_shares"]["매출"] == 0.6011
     assert any(x.startswith("[C2]") and "특수관계 매출" in x and "실질 지배 신호" in x for x in r["warnings"])   # 한쪽 의존 50% 이상 — 표시만
     assert any(x.startswith("[C3]") and "60.1%" in x for x in r["reasons"])                                    # 판정은 합산 하한(매출 60%)

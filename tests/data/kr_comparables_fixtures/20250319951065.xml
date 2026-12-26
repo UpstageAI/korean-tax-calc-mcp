@@ -1,0 +1,802 @@
+<DOCUMENT>
+<TITLE>1. 사업의 개요</TITLE>
+
+<P>
+<SPAN>당사는 2003년 설립되어 YESI Memory, YESI MCU, YESI Display 등 해외 공급사의 반도체 및 디스플레이 상품을 국내외 고객사에 유통하는 사업을 영위하고 있습니다. 종속회사로는 당사와 같이 반도체 및 디스플레이 유통을 맡는 (주)예시칩과 차량용 SW 및 HW를 개발/제조하는 (주)예시드라이브를 두고 있습니다.</SPAN>
+<SPAN></SPAN>
+<SPAN>당사는 제29기 연결 기준 </SPAN>
+<SPAN>804,887</SPAN>
+<SPAN>백만원의 매출을 올렸으며, 주요 품목별 실적은 다음과 같습니다.</SPAN>
+</P>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<TBODY>
+
+<TR>
+<TD>(기준일: 2024년 12월 31일)</TD>
+<TD>(단위: 백만원, %)</TD>
+</TR>
+</TBODY>
+</TABLE>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<THEAD>
+
+<TR>
+<TH ROWSPAN="2">품 목</TH>
+<TH ROWSPAN="2">주요 상품(품목군)</TH>
+<TH COLSPAN="2">2024년(제29기)</TH>
+</TR>
+
+<TR>
+<TH>매출액</TH>
+<TH>비율</TH>
+</TR>
+</THEAD>
+
+<TBODY>
+
+<TR>
+<TD>반도체</TD>
+<TD>DRAM, SSD, MCU, Analog IC 등</TD>
+<TD>545,228</TD>
+<TD>67.74</TD>
+</TR>
+
+<TR>
+<TD>디스플레이외</TD>
+<TD>TFT-LCD 등</TD>
+<TD>258,231</TD>
+<TD>32.08</TD>
+</TR>
+
+<TR>
+<TD COLSPAN="2">기타</TD>
+<TD>1,427</TD>
+<TD>0.18</TD>
+</TR>
+
+<TR>
+<TD COLSPAN="2">합  계</TD>
+<TD>804,887</TD>
+<TD>100.00</TD>
+</TR>
+</TBODY>
+</TABLE>
+<P></P>
+<P>신규사업으로 차량용 소프트웨어, 물류 로봇 분야의 개발 및 상용화를 준비하고 있으며,  정부 지원과제 참여, 자체 연구 및 (주)예시드라이브를 통하여 추진하고 있습니다.상기 사업의 개요에 요약된 세부 내용 및 빠진 사항은 'II. 사업의 내용'의 '2. 주요 제품 및 서비스' 부터'7. 기타 참고사항' 까지의 항목을 참고하여 주시기 바랍니다.</P>
+<P></P>
+</SECTION-2>
+
+<SECTION-2 ACLASS="MANDATORY">
+
+<TITLE>2. 주요 제품 및 서비스</TITLE>
+<P>가. 주요 제품의 기능, 용도, 특징</P>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<THEAD>
+
+<TR>
+<TH>구분</TH>
+<TH>품목</TH>
+<TH>설명</TH>
+<TH>비고</TH>
+</TR>
+</THEAD>
+
+<TBODY>
+
+<TR>
+<TD ROWSPAN="5">메모리 반도체</TD>
+<TD>DRAM</TD>
+<TD>DRAM은 데이터를 임시로 담아 두는 메모리의 한 갈래로, 전원이 들어와 있는 동안에만 내용을 지키는 휘발성 메모리입니다. 셀 구조가 단순해 고집적에 유리하고 소비전력이 낮아 대용량 주기억장치로 널리 쓰이며, 저장한 값을 지키려면 주기적으로 다시 써 주는 동작이 필요한 메모리입니다. 지금은 차량, 휴대기기, 통신장비, PC, 생활가전 등 거의 모든 전자기기에 DRAM이 들어가고 있습니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>NAND Flash</TD>
+
+<TD>
+<P>NAND Flash는 전원을 꺼도 기록한 내용이 남는 플래시메모리로, 전원이 끊기면 내용이 지워지는 DRAM이나 SRAM과 쓰임이 다른 저장장치를 말합니다. 이 성질 때문에 비휘발성 메모리로 분류되며, 요즘은 스마트폰과 PC의 주저장장치로 쓰이는 한편 사물인터넷(IoT), 빅데이터, 인공지능(AI) 기기가 늘면서 여러 분야로 쓰임이 넓어져 수요가 함께 커지고 있습니다.</P>
+</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>NOR Flash</TD>
+
+<TD>
+<P>NOR Flash도 NAND Flash처럼 비휘발성 메모리이지만, 셀을 직렬로 잇는 NAND Flash와 달리 셀을 병렬로 이은 구조의 플래시메모리입니다. 그래서 원하는 셀에 순서와 상관없이 곧바로 접근할 수 있어 읽기 속도가  NAND Flash보다 빠르고, 저장한 값이 안정적으로 유지됩니다.</P>
+</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>SSD</TD>
+<TD>SSD는 메모리 반도체로 만든 저장장치로 하드디스크(이하 HDD)를 대신하는 빠른 보조기억 장치라 할 수 있으며, 컨트롤러와 DRAM, NAND를 묶어 HDD보다 가볍고 조용하며 열이 적고 성능을 높인 제품을 말합니다. 개인용 PC, 서버, 산업용 저장장치, 차량 등 여러 분야에 쓰이고 있습니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>FRAM</TD>
+<TD>강유전체를 저장소자로 쓰는 비휘발성 메모리로 FeRAM이라고도 부릅니다. 강유전체는 전압을 걸면 물질 안의 분극(分極:물질 안에서 양전하와 음전하가 한쪽으로 치우친 상태) 방향이 바뀌고, 전압을 거두어도 그 방향을 그대로 유지하는 성질을 가진 물질입니다. 강유전체메모리는 구조가 DRAM(디램)과 비슷하면서도 플래시메모리보다 훨씬 빠르게 읽고 쓸 수 있습니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="9">비메모리 반도체</TD>
+<TD>MCU</TD>
+<TD>MCU(Micro Controller Unit)는  연산장치와 입출력 회로를 칩 하나에 담아 정해진 제어 기능을 수행하는 작은 컴퓨터를 말합니다. MCU를 넣어 만든 장치를 '임베디드 시스템'이라 부르며, 승강기 호출장치, 차량 계기판, 의료용 측정기, 생활가전 등에 들어가 대량으로 생산되고 있습니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>Analog IC</TD>
+
+<TD>
+<P>Analog IC는 소리, 빛, 온도처럼 끊김 없이 변하는 아날로그 신호를 전기 신호로 바꾸거나 그 크기를 키우고 조절하는 시스템 반도체 입니다. 대표 제품군으로는 전원관리 IC, 신호변환 IC, 인터페이스 IC 등이 있습니다. 임베디드 기기의 전원 회로, USB/Ethernet 연결부 등에 쓰이고 있습니다.</P>
+</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>AP(ApplicationProcessor)</TD>
+
+<TD>
+<P>스마트폰, 태블릿PC 같은 휴대기기에서 각종 앱 실행과 화면 처리 등을 맡는 핵심 시스템반도체로 PC의 CPU에 해당합니다. 다만, CPU와 달리 GPU, 통신칩, 센서 처리, 디스플레이 구동, 멀티미디어 등 여러 기능을 칩 하나에 모은 SoC(System on Chip)로 만들어집니다. 대개 널리 공개된 기본설계를 바탕으로 여러 반도체 회사가 AP를 설계하고 제조합니다. 시장에는 회사마다 저마다 이름을 붙인 여러 갈래의 AP 제품군이 나와 있습니다.</P>
+</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>GNSS</TD>
+<TD>위성 신호를 받아 물체의 위치ㆍ높이ㆍ속도 같은 정보를 알려 주는 위치 측정 반도체 및 모듈로, 차량용 길안내 장치는 물론 스마트폰, 운동 기록기, 골프 거리 측정기, 자전거 속도계 같은 휴대 및 여가용 기기에 쓰이고 있습니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>Short Range Module(Wi-Fi & Bluetooth) </TD>
+<TD>널리 쓰이는 단거리 무선통신 기술인 Wi-Fi는 2.4GHz 및 5GHz 대역에서 동작하며, 원격 감시, 설비 연결, 데이터 수집과 실시간 제어 장치 등에 알맞습니다. 사물인터넷(IoT)이 퍼지면서 쓰임이 꾸준히 늘고 있으며, 들고 다니는 기기를 쓰는 여러 응용 분야에서 요긴하게 쓰이고 있습니다. Bluetooth는 2.4GHz 대역에서 동작하는 근거리 무선통신 기술로, 전력 소모와 가격이 낮아야 하는 기기에 알맞습니다. 산업용, 가정용, 차량용, 의료용 기기를 무선으로 잇는 대표 방식으로 자리 잡았습니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>Inductor</TD>
+<TD>Inductor는 전류가 흐를 때 생기는 자기장에 에너지를 담아 두는 전자 부품입니다. 대개 전류가 갑자기 바뀌는 것을 막거나 잡음을 걸러 내는 데 쓰입니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>Transformer</TD>
+<TD>Transformer는 한 회로의 전기 에너지를 다른 회로로 넘기면서 전압을 높이거나 낮추는 장치입니다. 두 개 이상의 코일이 자기장으로 서로 이어져 있습니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>SMPS(Switched-Mode PowerSupply)</TD>
+<TD>SMPS는 전자 기기에 전원을 대는 장치로, 효율이 높고 크기가 작은 전력 변환 소자입니다. SMPS는 전력을 바꾸는 과정에서 스위칭 소자를 써서 전압과 전류를 알맞게 맞춥니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>ISP(Image Signal Processor)</TD>
+
+<TD>
+<P>ISP는 스마트폰, 화상카메라, 디지털 카메라 같은 기기가 받아들인 RAW 이미지와 영상 신호를 다듬어 선명한 화질로 바꾸는 데 특화된 반도체입니다. 차량, 의료, 보안, 방송 등 여러 분야에 쓸 수 있으며, 요즘은 AI 기능과 결합해 쓰임이 넓어지고 있습니다.</P>
+</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="2">디스플레이</TD>
+<TD>TFT-LCD</TD>
+<TD>TFT-LCD는 TV, 모니터, 노트북, 휴대전화, 차량용 표시장치, DID, 의료기, 게임기, 산업용 기기 등 여러 분야에 두루 쓰이고 있으며, 당사는 이 가운데 차량용 표시장치, DID, 의료기, 산업용 기기 등에 들어가는 중소형 디스플레이를 전문으로 다루고 거래하고 있습니다.</TD>
+<TD></TD>
+</TR>
+
+<TR>
+<TD>Min-LED</TD>
+<TD>LED 백라이트를 쓰는 기존 LCD 제품보다 훨씬 작은 수백 마이크로미터급 LED를 백라이트에 촘촘히 넣은 제품입니다. 명암비와 밝기가 좋아지고 색을 더 정확히 표현하며 두께를 얇게 만들 수 있어, 고급 디스플레이 장치에 점점 더 많이 쓰이고 있습니다.</TD>
+<TD></TD>
+</TR>
+</TBODY>
+</TABLE>
+
+<P>
+<SPAN>나. 주요 제품 및 생산, 판매방식</SPAN>당사는 IT부품 기술영업 및 공급 사업을 영위하고 있으며, 주요 매출상품은 반도체와 디스플레이입니다. 고객사의 주문과 수요 예측에 맞춰 공급사에 발주를 넣어 적정 재고를 갖춘 뒤, 고객사의 입고 요청이 오면 그에 맞춰 납품을 진행합니다. 주요 매출 상품의 판매방식은 다음과 같습니다.① 반도체
+</P>
+<P>당사의 주요 공급사인 예시메모리 반도체와는 제품 종류별로 월, 분기, 연 단위 반도체 시세를 반영하여 매입단가를 협의하며, 정해진 매입단가는 짧게는 한 달, 길게는 한 해 동안 유지하고 있습니다. 매입단가는 소량 거래처에 납품하는 단가를 기준으로 정하며, 재고를 살 때 매입대금을 먼저 치르고 있습니다. 팔린 재고는 매달 판매 내역을 예시메모리 반도체에 보내고, 거래처 유형에 따라 매입단가를 다시 계산하게 됩니다. 단가가 바뀌어 생긴 이미 치른 대금과의 차액은 다음 재고를 살 때 정산하게 됩니다. 완성차 업체와 부품사는 보통 연초에 반도체 시세를 보고 납품단가를 정하며, 그 단가를 한 해 동안 유지하는 방식을 따르고 있습니다.</P>
+<P>② 디스플레이</P>
+<P>디스플레이용 LCD  및 터치 모듈을 공급하는 YESI Display와의 거래는 고객사의 주문과 수요 예측에 맞춰 당사가 발주하여 당사 창고에 들어온 제품을 최종 고객사에 납품하는 방식과, 당사가 대리인으로서 고객사에 발주 진행 상황 안내와 기술 지원은 하되 발주와 납품은 YESI Display와 최종 수요처가 직접 주고받는 방식 등이 있습니다. 두 방식 모두 매입단가는 한 해 단위로 정하지만 상황에 따라 서너 달마다 바뀌기도 합니다.</P>
+<P></P>
+<P>다. 주요 상품 등의 현황</P>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+</COLGROUP>
+
+<TBODY>
+
+<TR>
+<TD>(단위 : 백만원, %)</TD>
+</TR>
+</TBODY>
+</TABLE>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<THEAD>
+
+<TR>
+<TH ROWSPAN="2">품 목</TH>
+<TH ROWSPAN="2">주요 상품(품목군)</TH>
+<TH COLSPAN="2">2024년(제29기)</TH>
+<TH COLSPAN="2">2023년(제28기)</TH>
+<TH COLSPAN="2">2022년(제27기)</TH>
+</TR>
+
+<TR>
+<TH>매출액</TH>
+<TH>비율</TH>
+<TH>매출액</TH>
+<TH>비율</TH>
+<TH>매출액</TH>
+<TH>비율</TH>
+</TR>
+</THEAD>
+
+<TBODY>
+
+<TR>
+<TD>반도체</TD>
+<TD>DRAM, SSD 등</TD>
+<TD>545,228</TD>
+<TD>67.74</TD>
+<TD>417,552</TD>
+<TD>61.78</TD>
+<TD>380,175</TD>
+<TD>64.08</TD>
+</TR>
+
+<TR>
+<TD>디스플레이외</TD>
+<TD>TFT-LCD 등</TD>
+<TD>258,231</TD>
+<TD>32.08</TD>
+<TD>255,174</TD>
+<TD>37.76</TD>
+<TD>208,186</TD>
+<TD>35.09</TD>
+</TR>
+
+<TR>
+<TD COLSPAN="2">기타</TD>
+<TD>1,427</TD>
+<TD>0.18</TD>
+<TD>3,120</TD>
+<TD>0.46</TD>
+<TD>4,945</TD>
+<TD>0.83</TD>
+</TR>
+
+<TR>
+<TD COLSPAN="2">합  계</TD>
+<TD>804,887</TD>
+<TD>100.00</TD>
+<TD>675,846</TD>
+<TD>100.00</TD>
+<TD>593,305</TD>
+<TD>100.00</TD>
+</TR>
+</TBODY>
+</TABLE>
+
+<P>
+<SPAN></SPAN>
+<SPAN>라. 주요 상품 등의 가격변동추이</SPAN>
+<SPAN>당사의 상품은 고객사 주문을 받아 공급사에 발주하는 구조라 쓰임새, 고객 요구사항, 반도체 종류 등에 따라 가격 차이가 크고, 고객이 원하는 반도체의 종류와 용량도 주문마다 달라 품목 하나의 가격을 일률적으로 정하기는 어렵습니다.</SPAN>
+</P>
+<P></P>
+</SECTION-2>
+
+<SECTION-2 ACLASS="MANDATORY">
+
+<TITLE>4. 매출 및 수주상황</TITLE>
+<P></P>
+<P>가. 매출실적</P>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+</COLGROUP>
+
+<TBODY>
+
+<TR>
+<TD> (단위: 백만원)</TD>
+</TR>
+</TBODY>
+</TABLE>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<THEAD>
+
+<TR>
+<TH>매출유형</TH>
+<TH COLSPAN="2">품 목</TH>
+<TH>2024년(제29기)</TH>
+<TH>2023년(제28기)</TH>
+<TH>2022년(제27기)</TH>
+</TR>
+</THEAD>
+
+<TBODY>
+
+<TR>
+<TD ROWSPAN="9">상 품</TD>
+<TD ROWSPAN="3">반도체</TD>
+<TD>수 출</TD>
+<TD>41,785</TD>
+<TD>44,774</TD>
+<TD>39,161</TD>
+</TR>
+
+<TR>
+<TD>내 수</TD>
+<TD>503,444</TD>
+<TD>372,779</TD>
+<TD>341,015</TD>
+</TR>
+
+<TR>
+<TD>소 계</TD>
+<TD>545,230</TD>
+<TD>417,553</TD>
+<TD>380,176</TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="3">디스플레이</TD>
+<TD>수 출</TD>
+<TD>8,101</TD>
+<TD>11,983</TD>
+<TD>22,580</TD>
+</TR>
+
+<TR>
+<TD>내 수</TD>
+<TD>250,129</TD>
+<TD>243,191</TD>
+<TD>185,606</TD>
+</TR>
+
+<TR>
+<TD>소 계</TD>
+<TD>258,230</TD>
+<TD>255,173</TD>
+<TD>208,186</TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="3">기타</TD>
+<TD>수 출</TD>
+<TD>-</TD>
+<TD>-</TD>
+<TD>-</TD>
+</TR>
+
+<TR>
+<TD>내 수</TD>
+<TD>1,353</TD>
+<TD>3,110</TD>
+<TD>3,732</TD>
+</TR>
+
+<TR>
+<TD>소 계</TD>
+<TD>1,353</TD>
+<TD>3,110</TD>
+<TD>3,732</TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="6">기타</TD>
+<TD ROWSPAN="3">용역</TD>
+<TD>수 출</TD>
+<TD>-</TD>
+<TD>-</TD>
+<TD>558</TD>
+</TR>
+
+<TR>
+<TD>내 수</TD>
+<TD>66</TD>
+<TD>-</TD>
+<TD>404</TD>
+</TR>
+
+<TR>
+<TD>소 계</TD>
+<TD>66</TD>
+<TD>-</TD>
+<TD>962</TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="3">수수료</TD>
+<TD>수 출</TD>
+<TD>-</TD>
+<TD>-</TD>
+<TD>110</TD>
+</TR>
+
+<TR>
+<TD>내 수</TD>
+<TD>-</TD>
+<TD>9</TD>
+<TD>-</TD>
+</TR>
+
+<TR>
+<TD>소 계</TD>
+<TD>-</TD>
+<TD>9</TD>
+<TD>110</TD>
+</TR>
+
+<TR>
+<TD COLSPAN="2" ROWSPAN="3">합 계</TD>
+<TD>수 출</TD>
+<TD>49,886</TD>
+<TD>56,757</TD>
+<TD>62,496</TD>
+</TR>
+
+<TR>
+<TD>내 수</TD>
+<TD>755,000</TD>
+<TD>619,090</TD>
+<TD>530,810</TD>
+</TR>
+
+<TR>
+<TD>합 계</TD>
+<TD>804,887</TD>
+<TD>675,846</TD>
+<TD>593,305</TD>
+</TR>
+</TBODY>
+</TABLE>
+
+<P>
+<SPAN>나. 주요 국가별 매출 현황</SPAN>
+</P>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+</COLGROUP>
+
+<TBODY>
+
+<TR>
+<TD> (단위: 백만원)</TD>
+</TR>
+</TBODY>
+</TABLE>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<THEAD>
+
+<TR>
+<TH ROWSPAN="2">매출 유형</TH>
+<TH ROWSPAN="2">품  목</TH>
+<TH COLSPAN="2">2024년(제29기)</TH>
+<TH COLSPAN="2">2023년(제28기)</TH>
+<TH COLSPAN="2">2022년(제27기)</TH>
+</TR>
+
+<TR>
+<TH>수출국</TH>
+<TH>금액</TH>
+<TH>수출국</TH>
+<TH>금액</TH>
+<TH>수출국</TH>
+<TH>금액</TH>
+</TR>
+</THEAD>
+
+<TBODY>
+
+<TR>
+<TD ROWSPAN="4">상품</TD>
+<TD ROWSPAN="2">반도체</TD>
+<TD>중국</TD>
+<TD>21,522</TD>
+<TD>중국</TD>
+<TD>22,632</TD>
+<TD>중국</TD>
+<TD>22,956</TD>
+</TR>
+
+<TR>
+<TD>기타</TD>
+<TD>20,263</TD>
+<TD>기타</TD>
+<TD>22,142</TD>
+<TD>기타</TD>
+<TD>16,200</TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="2">디스플레이</TD>
+<TD>중국</TD>
+<TD>178</TD>
+<TD>중국</TD>
+<TD>75</TD>
+<TD>중국</TD>
+<TD>8,370</TD>
+</TR>
+
+<TR>
+<TD>기타</TD>
+<TD>7,900</TD>
+<TD>기타</TD>
+<TD>11,898</TD>
+<TD>기타</TD>
+<TD>14,207</TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="4">기타</TD>
+<TD ROWSPAN="2">용역</TD>
+<TD>중국</TD>
+<TD>-</TD>
+<TD>중국</TD>
+<TD>-</TD>
+<TD>중국</TD>
+<TD>-</TD>
+</TR>
+
+<TR>
+<TD>기타</TD>
+<TD>-</TD>
+<TD>기타</TD>
+<TD>-</TD>
+<TD>기타</TD>
+<TD>558</TD>
+</TR>
+
+<TR>
+<TD ROWSPAN="2">수수료</TD>
+<TD>중국</TD>
+<TD>-</TD>
+<TD>중국</TD>
+<TD>-</TD>
+<TD>중국</TD>
+<TD>-</TD>
+</TR>
+
+<TR>
+<TD>기타</TD>
+<TD>-</TD>
+<TD>기타</TD>
+<TD>-</TD>
+<TD>기타</TD>
+<TD>110</TD>
+</TR>
+
+<TR>
+<TD COLSPAN="2">합 계</TD>
+<TD>-</TD>
+<TD>49,886</TD>
+<TD>-</TD>
+<TD>56,757</TD>
+<TD>-</TD>
+<TD>62,496</TD>
+</TR>
+</TBODY>
+</TABLE>
+<P></P>
+<P>다. 판매전략</P>
+<P>당사는 IT부품 및 서비스를 공급할 때 고객사가 요청한 것만 전달하는 데 그치지 않고, 시장 흐름과 고객사의 필요를 꾸준히 살피고 분석하며 당사가 쌓아 온 해외 거래 경험과 정보를 바탕으로 고객사에 알맞은 해법을 제안하고 적용하여 함께 성장하는 것을 기본으로 삼습니다.</P>
+<P>라. 수주현황</P>
+<P>당사를 포함한 종속기업들은 고객사 주문이 들어올 때마다 상품을 납품하고 있으며, 국내외 경기 변화와 고객사 내부 사정 등에 따른 수요 변동을 미리 가늠하기 어려워 수주 현황을 따로 관리하지 않고 있습니다.</P>
+
+<P></P>
+</SECTION-2>
+
+<SECTION-2 ACLASS="MANDATORY">
+
+<TITLE>5. 재무제표 주석</TITLE>
+<P>6. 재고자산</P>
+<P>(1) 당기말과 전기말 현재 재고자산의 내역은 다음과 같습니다.</P>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<THEAD>
+
+<TR>
+<TH COLSPAN="3">(단위: 천원)</TH>
+</TR>
+
+<TR>
+<TH>구  분</TH>
+<TH>당기말</TH>
+<TH>전기말</TH>
+</TR>
+</THEAD>
+
+<TBODY>
+
+<TR>
+<TD>상품(*)</TD>
+<TD>101,253,800</TD>
+<TD>71,907,506</TD>
+</TR>
+
+<TR>
+<TD>평가손실충당금</TD>
+<TD>(3,469,346)</TD>
+<TD>(1,990,251)</TD>
+</TR>
+
+<TR>
+<TD>미착품 등</TD>
+<TD>7,288,688</TD>
+<TD>7,602,400</TD>
+</TR>
+
+<TR>
+<TD>합  계</TD>
+<TD>105,073,104</TD>
+<TD>77,519,655</TD>
+</TR>
+</TBODY>
+</TABLE>
+<P>(*) 당기말 현재 가나손해보험 주식회사의 재고자산보험(부보금액: 187억원)에 가입되어 있습니다.(2) 당기와 전기 중 재고자산과 관련하여 비용으로 인식한 평가손실(환입)액은 다음과 같습니다.</P>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<THEAD>
+
+<TR>
+<TH COLSPAN="3">(단위: 천원)</TH>
+</TR>
+
+<TR>
+<TH>구  분</TH>
+<TH>당  기</TH>
+<TH>전  기</TH>
+</TR>
+</THEAD>
+
+<TBODY>
+
+<TR>
+<TD>재고자산평가손실(환입)</TD>
+<TD>1,479,095</TD>
+<TD>(76,700)</TD>
+</TR>
+</TBODY>
+</TABLE>
+<P></P>
+<P>25. 매출원가</P>
+<P>당기와 전기 중 매출원가의 내역은 다음과 같습니다.</P>
+
+<TABLE ACLASS="NORMAL">
+
+<COLGROUP>
+<COL></COL>
+<COL></COL>
+<COL></COL>
+</COLGROUP>
+
+<THEAD>
+
+<TR>
+<TH COLSPAN="3">(단위: 천원)</TH>
+</TR>
+
+<TR>
+<TH>구  분</TH>
+<TH>당  기</TH>
+<TH>전  기</TH>
+</TR>
+</THEAD>
+
+<TBODY>
+
+<TR>
+<TD>상품매출원가</TD>
+<TD>611,511,089</TD>
+<TD>528,304,421</TD>
+</TR>
+
+<TR>
+<TD>기타매출원가</TD>
+<TD>84,145</TD>
+<TD>126,509</TD>
+</TR>
+
+<TR>
+<TD>합  계</TD>
+<TD>611,595,235</TD>
+<TD>528,430,930</TD>
+</TR>
+</TBODY>
+</TABLE>
+<P></P>
+<PGBRK></PGBRK>
+<P>

@@ -1,21 +1,21 @@
 {
- "description": "국내 비교기업 프로필 비교 테스트용 정답 20개(상장 8·비상장 12). values·revenue_mix는 OpenDART 원문 공시와 직접 대조한 값. 금액 단위 원.",
- "source": "OpenDART(사업보고서·감사보고서 원문, 2024 사업연도)",
+ "description": "국내 비교기업 프로필 비교 테스트용 정답 20개(상장 8·비상장 12) — 가상 회사. 회사 이름·코드·접수번호·금액은 지어낸 값이고, 고정본이 있는 5곳(예시셋톱·예시반도체유통·예시상사·예시메디칼·예시석유)의 values·revenue_mix는 tests/data/kr_comparables_fixtures의 가상 원문·API 응답과 같게 맞춘 값. 금액 단위 원.",
+ "source": "가상 자료(공시 서식만 본뜸, 실제 공시 내용 아님)",
  "companies": [
   {
-   "corp_code": "00787057",
-   "corp_name": "(주)휴맥스",
+   "corp_code": "80000102",
+   "corp_name": "(주)예시셋톱",
    "listed": true,
    "fiscal_year": 2024,
-   "rcept_no": "20250319001071",
-   "rcept_no_financials": "20250325000222",
+   "rcept_no": "20250319905833",
+   "rcept_no_financials": "20250325925025",
    "fs_basis": "별도",
    "values": {
-    "revenue": 277195408580,
-    "operating_profit": -15251065973,
-    "total_assets": 597241242419,
-    "inventory": 16297205681,
-    "ppe": 2938018956
+    "revenue": 246703913640,
+    "operating_profit": -13573448716,
+    "total_assets": 531544705753,
+    "inventory": 14504513056,
+    "ppe": 2614836871
    },
    "value_status": {
     "inventory": "확보"
@@ -33,23 +33,23 @@
     "rows": [
      {
       "label": "게이트웨이부문 / 제조, 상품, 기타 / 셋톱박스,비디오 게이트웨이,브로드밴드 게이트웨이",
-      "amount": 339046000000,
+      "amount": 301751000000,
       "category": "product"
      },
      {
       "label": "차량용 안테나부분 / 제조, 상품, 기타 / 통합샤크안테나,마이크로안테나,센서 안테나 등",
-      "amount": 196513000000,
+      "amount": 174897000000,
       "category": "product"
      },
      {
-      "label": "디지털솔루션 개발 및 판매 / 기타 / 미디어,SW Quality Insight 등",
-      "amount": 6230000000,
+      "label": "디지털솔루션 개발 및 판매 / 기타 / 미디어,SW 품질분석 등",
+      "amount": 5540000000,
       "category": "sw_license"
      }
     ]
    },
    "verification": {
-    "method": "사업보고서 원문 XML의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "사업보고서 가상 원문 XML(tests/data/kr_comparables_fixtures)의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
     "result": {
      "revenue": "일치",
      "operating_profit": "일치",
@@ -89,19 +89,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00556615",
-   "corp_name": "모바일어플라이언스 주식회사",
+   "corp_code": "80000107",
+   "corp_name": "예시모바일 주식회사",
    "listed": true,
    "fiscal_year": 2024,
-   "rcept_no": "20250321001174",
-   "rcept_no_financials": "20250321001174",
+   "rcept_no": "20250321969934",
+   "rcept_no_financials": "20250321969934",
    "fs_basis": "별도",
    "values": {
-    "revenue": 38418631229,
-    "operating_profit": 1698974614,
-    "total_assets": 78793578144,
-    "inventory": 5258566156,
-    "ppe": 4522523080
+    "revenue": 36601429972,
+    "operating_profit": 1618613115,
+    "total_assets": 75066641898,
+    "inventory": 5009835977,
+    "ppe": 4308607740
    },
    "value_status": {
     "inventory": "확보"
@@ -120,30 +120,30 @@
     "rows": [
      {
       "label": "영상기록장치HUDADAS내비게이션 외 / 제품",
-      "amount": 36246259000,
+      "amount": 34531811000,
       "category": "product"
      },
      {
       "label": "상품",
-      "amount": 3117638000,
+      "amount": 2970174000,
       "category": "merchandise"
      },
      {
       "label": "기타",
-      "amount": 1116895000,
+      "amount": 1064066000,
       "category": "other"
      }
     ]
    },
    "verification": {
-    "method": "사업보고서 원문 XML의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -176,19 +176,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00879020",
-   "corp_name": "(주)유니트론텍",
+   "corp_code": "80000101",
+   "corp_name": "(주)예시반도체유통",
    "listed": true,
    "fiscal_year": 2024,
-   "rcept_no": "20250319000602",
-   "rcept_no_financials": "20250319000602",
+   "rcept_no": "20250319951065",
+   "rcept_no_financials": "20250319951065",
    "fs_basis": "별도",
    "values": {
-    "revenue": 597268238500,
-    "operating_profit": 35538553246,
-    "total_assets": 268394737025,
-    "inventory": 92985048289,
-    "ppe": 795091609
+    "revenue": 674913109500,
+    "operating_profit": 40158565168,
+    "total_assets": 303286052838,
+    "inventory": 105073104567,
+    "ppe": 898453518
    },
    "value_status": {
     "inventory": "확보"
@@ -206,23 +206,23 @@
     "rows": [
      {
       "label": "반도체 / DRAM, SSD 등",
-      "amount": 482503000000,
+      "amount": 545228000000,
       "category": "merchandise"
      },
      {
       "label": "디스플레이외 / TFT-LCD 등",
-      "amount": 228523000000,
+      "amount": 258231000000,
       "category": "merchandise"
      },
      {
       "label": "기타",
-      "amount": 1263000000,
+      "amount": 1427000000,
       "category": "other"
      }
     ]
    },
    "verification": {
-    "method": "사업보고서 원문 XML의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "사업보고서 가상 원문 XML(tests/data/kr_comparables_fixtures)의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
     "result": {
      "revenue": "일치",
      "operating_profit": "일치",
@@ -262,19 +262,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00269889",
-   "corp_name": "(주)누리플렉스",
+   "corp_code": "80000108",
+   "corp_name": "(주)예시플렉스",
    "listed": true,
    "fiscal_year": 2024,
-   "rcept_no": "20250327000145",
-   "rcept_no_financials": "20250327000145",
+   "rcept_no": "20250327955965",
+   "rcept_no_financials": "20250327955965",
    "fs_basis": "별도",
    "values": {
-    "revenue": 81796035117,
-    "operating_profit": -8431681552,
-    "total_assets": 140798895914,
-    "inventory": 7432249785,
-    "ppe": 13693589923
+    "revenue": 85943094097,
+    "operating_profit": -8859167807,
+    "total_assets": 147937399937,
+    "inventory": 7809064849,
+    "ppe": 14387854932
    },
    "value_status": {
     "inventory": "확보"
@@ -293,91 +293,91 @@
     "coverage_basis": "별도",
     "rows": [
      {
-      "label": "전력IoT 사업-스마트미터링솔루션(주1) / 제품 / AMI / 내수 / 지능형검침인프라,전력량계 / AiMiR(아이미르)",
-      "amount": 19551618000,
+      "label": "전력IoT 사업-스마트미터링솔루션(주1) / 제품 / AMI / 내수 / 지능형검침인프라,전력량계 / SMeter(에스미터)",
+      "amount": 20542885000,
       "category": "product"
      },
      {
-      "label": "AMI / 수출 / 지능형검침인프라 / AiMiR(아이미르)",
-      "amount": 1312690000,
+      "label": "AMI / 수출 / 지능형검침인프라 / SMeter(에스미터)",
+      "amount": 1379240000,
       "category": "product"
      },
      {
-      "label": "상품 / AMI / 내수 / 지능형검침인프라 / AiMiR(아이미르)",
-      "amount": 4616984000,
+      "label": "상품 / AMI / 내수 / 지능형검침인프라 / SMeter(에스미터)",
+      "amount": 4851065000,
       "category": "merchandise"
      },
      {
-      "label": "AMI / 수출 / 지능형검침인프라 / AiMiR(아이미르)",
-      "amount": 42967796000,
+      "label": "AMI / 수출 / 지능형검침인프라 / SMeter(에스미터)",
+      "amount": 45146263000,
       "category": "merchandise"
      },
      {
-      "label": "기타 / 기타 / 내수 / 지능형검침인프라 / AiMiR(아이미르)",
-      "amount": 857739000,
+      "label": "기타 / 기타 / 내수 / 지능형검침인프라 / SMeter(에스미터)",
+      "amount": 901226000,
       "category": "other"
      },
      {
-      "label": "기타 / 수출 / 지능형검침인프라 / AiMiR(아이미르)",
-      "amount": 34943000,
+      "label": "기타 / 수출 / 지능형검침인프라 / SMeter(에스미터)",
+      "amount": 36715000,
       "category": "other"
      },
      {
-      "label": "스마트에너지사업-마이크로그리드솔루션(주2) / 제품 / AMI,EMS,ESS,영상보안 등 / 내수 / 마이크로그리드 솔루션 / AiMiR(아이미르)",
+      "label": "스마트에너지사업-마이크로그리드솔루션(주2) / 제품 / AMI,EMS,ESS,영상보안 등 / 내수 / 마이크로그리드 솔루션 / SMeter(에스미터)",
       "amount": 0,
       "category": "product"
      },
      {
-      "label": "수출 / 마이크로그리드 솔루션 / AiMiR(아이미르)",
+      "label": "수출 / 마이크로그리드 솔루션 / SMeter(에스미터)",
       "amount": 0,
       "category": "product"
      },
      {
-      "label": "상품 / AMI,EMS,ESS,영상보안 등 / 내수 / AMI,EMS,ESS,영상보안 등 / AiMiR(아이미르)",
-      "amount": 6178397000,
+      "label": "상품 / AMI,EMS,ESS,영상보안 등 / 내수 / AMI,EMS,ESS,영상보안 등 / SMeter(에스미터)",
+      "amount": 6491642000,
       "category": "merchandise"
      },
      {
-      "label": "수출 / AMI,EMS,ESS,영상보안 등 / AiMiR(아이미르)",
+      "label": "수출 / AMI,EMS,ESS,영상보안 등 / SMeter(에스미터)",
       "amount": 0,
       "category": "merchandise"
      },
      {
       "label": "기타 / 기타 / 내수/수출 / 렌탈 및 기술용역 등",
-      "amount": 46132000,
+      "amount": 48471000,
       "category": "service"
      },
      {
-      "label": "산업IoT 사업-자동인식 솔루션 / 상품 / 바코드/RFID / 내수 / 자동인식 솔루션 / Symbol 등",
-      "amount": 4358959000,
+      "label": "산업IoT 사업-자동인식 솔루션 / 상품 / 바코드/RFID / 내수 / 자동인식 솔루션 / Sigma 등",
+      "amount": 4579958000,
       "category": "merchandise"
      },
      {
-      "label": "수출 / 자동인식 솔루션 / Symbol 등",
-      "amount": 134741000,
+      "label": "수출 / 자동인식 솔루션 / Sigma 등",
+      "amount": 141572000,
       "category": "merchandise"
      },
      {
       "label": "기타 / 기타 / 내수/수출 / 기술용역 , 기타 등",
-      "amount": 195542000,
+      "amount": 205456000,
       "category": "service"
      },
      {
       "label": "기타(주3) / 기타 / 기타 / 내수/수출 / 임대수입 등",
-      "amount": 1540494000,
+      "amount": 1618597000,
       "category": "service"
      }
     ]
    },
    "verification": {
-    "method": "사업보고서 원문 XML의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "수정: 원문 매출유형이 '제품'인 AMI·마이크로그리드 행 4개를 sw_license → product로 고침(주된 갈래 merchandise 비중 0.712는 변화 없음)"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -410,19 +410,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "01472930",
-   "corp_name": "오브젠 주식회사",
+   "corp_code": "80000109",
+   "corp_name": "예시젠 주식회사",
    "listed": true,
    "fiscal_year": 2024,
-   "rcept_no": "20250320001164",
-   "rcept_no_financials": "20250320001164",
+   "rcept_no": "20250320962599",
+   "rcept_no_financials": "20250320962599",
    "fs_basis": "별도",
    "values": {
-    "revenue": 15201656072,
-    "operating_profit": -4149694322,
-    "total_assets": 29481813288,
+    "revenue": 16086392455,
+    "operating_profit": -4391206532,
+    "total_assets": 31197654821,
     "inventory": null,
-    "ppe": 271972655
+    "ppe": 287801464
    },
    "value_status": {
     "inventory": "불명-없음"
@@ -430,45 +430,45 @@
    "revenue_mix": {
     "status": "확보",
     "main_category": "service",
-    "main_share": 0.6896,
+    "main_share": 0.6898,
     "shares": {
-     "service": 0.6896,
-     "sw_license": 0.3104
+     "service": 0.6898,
+     "sw_license": 0.3102
     },
     "coverage": 1.0,
     "coverage_basis": "별도",
     "rows": [
      {
       "label": "제품 라이선스비",
-      "amount": 2929000000,
+      "amount": 3099000000,
       "category": "sw_license"
      },
      {
       "label": "프로페셔널 서비스",
-      "amount": 8550000000,
+      "amount": 9050000000,
       "category": "service"
      },
      {
       "label": "제품 기술비",
-      "amount": 1790000000,
+      "amount": 1890000000,
       "category": "sw_license"
      },
      {
       "label": "제품 운영비",
-      "amount": 1932000000,
+      "amount": 2044000000,
       "category": "service"
      }
     ]
    },
    "verification": {
-    "method": "사업보고서 원문 XML의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "없음 확인(재무상태표에 계정 없음)",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -501,19 +501,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00396925",
-   "corp_name": "(주)엠로",
+   "corp_code": "80000103",
+   "corp_name": "(주)예시소프트",
    "listed": true,
    "fiscal_year": 2024,
-   "rcept_no": "20250311000862",
-   "rcept_no_financials": "20250311001210",
+   "rcept_no": "20250311919323",
+   "rcept_no_financials": "20250311960326",
    "fs_basis": "별도",
    "values": {
-    "revenue": 75038782159,
-    "operating_profit": 8752460250,
-    "total_assets": 99442024308,
+    "revenue": 81657202745,
+    "operating_profit": 9524427240,
+    "total_assets": 108212810852,
     "inventory": null,
-    "ppe": 14079250330
+    "ppe": 15321040210
    },
    "value_status": {
     "inventory": "불명-없음"
@@ -531,35 +531,35 @@
     "rows": [
      {
       "label": "시스템구축 및전문용역 (주1) / 국 내",
-      "amount": 50997000000,
+      "amount": 55495000000,
       "category": "service"
      },
      {
       "label": "라이선스(주2) / 국 내",
-      "amount": 7959000000,
+      "amount": 8661000000,
       "category": "sw_license"
      },
      {
       "label": "기술지원(주3) / 국 내",
-      "amount": 12325000000,
+      "amount": 13412000000,
       "category": "service"
      },
      {
       "label": "클라우드사용료(주4) / 국 내",
-      "amount": 5191000000,
+      "amount": 5649000000,
       "category": "sw_license"
      }
     ]
    },
    "verification": {
-    "method": "사업보고서 원문 XML의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "없음 확인(재무상태표에 계정 없음)",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -592,19 +592,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00204262",
-   "corp_name": "(주)한컴",
+   "corp_code": "80000110",
+   "corp_name": "(주)예시오피스",
    "listed": true,
    "fiscal_year": 2024,
-   "rcept_no": "20250319000886",
-   "rcept_no_financials": "20250319000886",
+   "rcept_no": "20250319989332",
+   "rcept_no_financials": "20250319989332",
    "fs_basis": "별도",
    "values": {
-    "revenue": 159095632453,
-    "operating_profit": 49703933009,
-    "total_assets": 413460189892,
-    "inventory": 296964835,
-    "ppe": 20871590764
+    "revenue": 174177898410,
+    "operating_profit": 54415865858,
+    "total_assets": 452656215894,
+    "inventory": 325117101,
+    "ppe": 22850217568
    },
    "value_status": {
     "inventory": "확보"
@@ -623,36 +623,36 @@
     "coverage_basis": "연결",
     "rows": [
      {
-      "label": "SW 부문 / 제품/상품매출/기타매출 / 문서기반 서비스 및 SW (설치형, 클라우드 SaaS, SDK, 서비스) / 문서 생성, 공유, 편집 등전자문서 SaaS, AI, SDK 및 클라우드플랫폼 / 한컴오피스, 한컴독스, 한컴타자, 웹오피스,웹기안기 등",
-      "amount": 171209000000,
+      "label": "SW 부문 / 제품/상품매출/기타매출 / 문서기반 서비스 및 SW (설치형, 클라우드 SaaS, SDK, 서비스) / 문서 생성, 공유, 편집 등전자문서 SaaS, AI, SDK 및 클라우드플랫폼 / 예시문서, 예시뷰어, 웹오피스,웹기안기 등",
+      "amount": 187440000000,
       "category": "sw_license"
      },
      {
-      "label": "제조부문 / 제품/상품매출 / 소방용호흡기, 보호의방산관련 제품 / 소방 개인안전장비 등",
-      "amount": 103702000000,
+      "label": "제조부문 / 제품/상품매출 / 산업용 보호장비, 방산관련 제품 / 산업 개인안전장비 등",
+      "amount": 113533000000,
       "category": "product"
      },
      {
-      "label": "기타부문 / 유통/서비스 매출 / 마케팅 대행, 브랜드 관리검진설계 및 건강관리 서비스 / 디지털 브랜딩 및 마케팅 대행,건광관리 서비스 및 디지털헬스케어(유전체 분석)관련 데이터 사업",
-      "amount": 26428000000,
+      "label": "기타부문 / 유통/서비스 매출 / 마케팅 대행, 브랜드 관리검진설계 및 건강관리 서비스 / 디지털 브랜딩 및 마케팅 대행,건강관리 서비스 및 디지털헬스케어 관련 데이터 사업",
+      "amount": 28933000000,
       "category": "service"
      },
      {
       "label": "금융부문 / 이자수익/투자수익 / 이자수익 및 투자수익 외 / 자금대출, 신기술사업자에 대한 투자 등",
-      "amount": 3434000000,
+      "amount": 3760000000,
       "category": "other"
      }
     ]
    },
    "verification": {
-    "method": "사업보고서 원문 XML의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -685,19 +685,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "01398151",
-   "corp_name": "(주)밸로프",
+   "corp_code": "80000111",
+   "corp_name": "(주)예시게임",
    "listed": true,
    "fiscal_year": 2024,
-   "rcept_no": "20250318000970",
-   "rcept_no_financials": "20250318000970",
+   "rcept_no": "20250318951497",
+   "rcept_no_financials": "20250318951497",
    "fs_basis": "별도",
    "values": {
-    "revenue": 19915293023,
-    "operating_profit": 766209111,
-    "total_assets": 42101146321,
+    "revenue": 20962837436,
+    "operating_profit": 806511710,
+    "total_assets": 44315666617,
     "inventory": null,
-    "ppe": 177588658
+    "ppe": 186929821
    },
    "value_status": {
     "inventory": "불명-없음"
@@ -714,35 +714,35 @@
     "rows": [
      {
       "label": "RPG",
-      "amount": 19885603000,
+      "amount": 20931586000,
       "category": "sw_license"
      },
      {
       "label": "캐주얼 액션",
-      "amount": 12657132000,
+      "amount": 13322897000,
       "category": "sw_license"
      },
      {
       "label": "FPS",
-      "amount": 2368634000,
+      "amount": 2493224000,
       "category": "sw_license"
      },
      {
       "label": "기타",
-      "amount": 677884000,
+      "amount": 713541000,
       "category": "sw_license"
      }
     ]
    },
    "verification": {
-    "method": "사업보고서 원문 XML의 '재무제표'(별도) 절과 '매출 및 수주상황'·'주요 제품' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "없음 확인(재무상태표에 계정 없음)",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -775,19 +775,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "01662621",
-   "corp_name": "명성엘엔텍",
+   "corp_code": "80000112",
+   "corp_name": "예시엘엔텍",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250408001553",
-   "rcept_no_financials": "20250408001553",
+   "rcept_no": "20250408927694",
+   "rcept_no_financials": "20250408927694",
    "fs_basis": "별도",
    "values": {
-    "revenue": 20761466699,
-    "operating_profit": 2157236113,
-    "total_assets": 42408502069,
-    "inventory": 9891640871,
-    "ppe": 19399314751
+    "revenue": 22532419808,
+    "operating_profit": 2341248353,
+    "total_assets": 46025947295,
+    "inventory": 10735397837,
+    "ppe": 21054076299
    },
    "value_status": {
     "inventory": "확보"
@@ -804,20 +804,20 @@
     "rows": [
      {
       "label": "제품매출",
-      "amount": 20761466699,
+      "amount": 22532419808,
       "category": "product"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -850,19 +850,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00923808",
-   "corp_name": "북두엔지니어링",
+   "corp_code": "80000113",
+   "corp_name": "예시엔지니어링",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250408001041",
-   "rcept_no_financials": "20250408001041",
+   "rcept_no": "20250408942930",
+   "rcept_no_financials": "20250408942930",
    "fs_basis": "별도",
    "values": {
-    "revenue": 16794289008,
-    "operating_profit": -2782163831,
-    "total_assets": 19276177503,
-    "inventory": 1605232622,
-    "ppe": 5146518880
+    "revenue": 15894115117,
+    "operating_profit": -2633039850,
+    "total_assets": 18242974389,
+    "inventory": 1519192153,
+    "ppe": 4870665470
    },
    "value_status": {
     "inventory": "확보"
@@ -880,7 +880,7 @@
     "rows": [
      {
       "label": "제품매출",
-      "amount": 16794289008,
+      "amount": 15894115117,
       "category": "product"
      },
      {
@@ -891,14 +891,14 @@
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -931,19 +931,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "01735547",
-   "corp_name": "남양씨피엠",
+   "corp_code": "80000114",
+   "corp_name": "예시씨피엠",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250408002512",
-   "rcept_no_financials": "20250408002512",
+   "rcept_no": "20250408992643",
+   "rcept_no_financials": "20250408992643",
    "fs_basis": "별도",
    "values": {
-    "revenue": 11028904481,
-    "operating_profit": 624072578,
-    "total_assets": 13998588306,
-    "inventory": 826205617,
-    "ppe": 7325224477
+    "revenue": 12773677170,
+    "operating_profit": 722800860,
+    "total_assets": 16213164976,
+    "inventory": 956911346,
+    "ppe": 8484074989
    },
    "value_status": {
     "inventory": "확보"
@@ -962,30 +962,30 @@
     "rows": [
      {
       "label": "제품매출",
-      "amount": 8946913775,
+      "amount": 10362315534,
       "category": "product"
      },
      {
       "label": "상품매출",
-      "amount": 2077903706,
+      "amount": 2406628072,
       "category": "merchandise"
      },
      {
       "label": "기타매출",
-      "amount": 4087000,
+      "amount": 4734000,
       "category": "other"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -1018,19 +1018,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00112448",
-   "corp_name": "대주기공",
+   "corp_code": "80000115",
+   "corp_name": "예시기공",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250324000187",
-   "rcept_no_financials": "20250324000187",
+   "rcept_no": "20250324957636",
+   "rcept_no_financials": "20250324957636",
    "fs_basis": "별도",
    "values": {
-    "revenue": 20338342281,
-    "operating_profit": 229130649,
-    "total_assets": 45240524003,
-    "inventory": 4060011585,
-    "ppe": 6255625371
+    "revenue": 21192552657,
+    "operating_profit": 238754136,
+    "total_assets": 47140626011,
+    "inventory": 4230532072,
+    "ppe": 6518361637
    },
    "value_status": {
     "inventory": "확보"
@@ -1048,25 +1048,25 @@
     "rows": [
      {
       "label": "제품매출",
-      "amount": 18208629036,
+      "amount": 18973391456,
       "category": "product"
      },
      {
       "label": "상품매출",
-      "amount": 2129713245,
+      "amount": 2219161201,
       "category": "merchandise"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -1099,19 +1099,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "01738562",
-   "corp_name": "상신코퍼레이션",
+   "corp_code": "80000104",
+   "corp_name": "예시상사",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250407001537",
-   "rcept_no_financials": "20250407001537",
+   "rcept_no": "20250407993138",
+   "rcept_no_financials": "20250407993138",
    "fs_basis": "별도",
    "values": {
-    "revenue": 25518363485,
-    "operating_profit": 430979305,
-    "total_assets": 6181000633,
-    "inventory": 3076395760,
-    "ppe": 300117509
+    "revenue": 28325383468,
+    "operating_profit": 478387029,
+    "total_assets": 6860910703,
+    "inventory": 3414799290,
+    "ppe": 333130435
    },
    "value_status": {
     "inventory": "확보"
@@ -1128,13 +1128,13 @@
     "rows": [
      {
       "label": "상품매출액",
-      "amount": 25518363485,
+      "amount": 28325383468,
       "category": "merchandise"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "감사보고서 가상 원문 XML(tests/data/kr_comparables_fixtures)의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
     "result": {
      "revenue": "일치",
      "operating_profit": "일치",
@@ -1174,19 +1174,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "01446537",
-   "corp_name": "애보트메디칼코리아",
+   "corp_code": "80000105",
+   "corp_name": "예시메디칼",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250328001610",
-   "rcept_no_financials": "20250328001610",
+   "rcept_no": "20250328905534",
+   "rcept_no_financials": "20250328905534",
    "fs_basis": "별도",
    "values": {
-    "revenue": 138350884152,
-    "operating_profit": 5175695582,
-    "total_assets": 104678490385,
-    "inventory": 31741174242,
-    "ppe": 1643500716
+    "revenue": 128666322261,
+    "operating_profit": 4813396891,
+    "total_assets": 97350996058,
+    "inventory": 29519292045,
+    "ppe": 1528455666
    },
    "value_status": {
     "inventory": "확보"
@@ -1203,13 +1203,13 @@
     "rows": [
      {
       "label": "상품매출",
-      "amount": 138350884152,
+      "amount": 128666322261,
       "category": "merchandise"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "감사보고서 가상 원문 XML(tests/data/kr_comparables_fixtures)의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
     "result": {
      "revenue": "일치",
      "operating_profit": "일치",
@@ -1249,19 +1249,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "01464597",
-   "corp_name": "케이엘페트로",
+   "corp_code": "80000106",
+   "corp_name": "예시석유",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250328000684",
-   "rcept_no_financials": "20250328000684",
+   "rcept_no": "20250328987538",
+   "rcept_no_financials": "20250328987538",
    "fs_basis": "별도",
    "values": {
-    "revenue": 107126031696,
-    "operating_profit": 596849957,
-    "total_assets": 16712654142,
-    "inventory": 4457058530,
-    "ppe": 81860177
+    "revenue": 114624853915,
+    "operating_profit": 638629454,
+    "total_assets": 17882539932,
+    "inventory": 4769052630,
+    "ppe": 87590389
    },
    "value_status": {
     "inventory": "확보"
@@ -1279,18 +1279,18 @@
     "rows": [
      {
       "label": "상품매출",
-      "amount": 106848032245,
+      "amount": 114327394502,
       "category": "merchandise"
      },
      {
       "label": "임대료수입",
-      "amount": 277999451,
+      "amount": 297459413,
       "category": "service"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "감사보고서 가상 원문 XML(tests/data/kr_comparables_fixtures)의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
     "result": {
      "revenue": "일치",
      "operating_profit": "일치",
@@ -1330,19 +1330,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "01219748",
-   "corp_name": "천하자동차",
+   "corp_code": "80000116",
+   "corp_name": "예시자동차",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250407000684",
-   "rcept_no_financials": "20250407000684",
+   "rcept_no": "20250407950189",
+   "rcept_no_financials": "20250407950189",
    "fs_basis": "별도",
    "values": {
-    "revenue": 111863463184,
-    "operating_profit": 1907854562,
-    "total_assets": 43921166137,
-    "inventory": 16769845611,
-    "ppe": 21394621403
+    "revenue": 123743362974,
+    "operating_profit": 2110468716,
+    "total_assets": 48585593981,
+    "inventory": 18550803215,
+    "ppe": 23666730196
    },
    "value_status": {
     "inventory": "확보"
@@ -1360,25 +1360,25 @@
     "rows": [
      {
       "label": "상품매출",
-      "amount": 99414390744,
+      "amount": 109972199041,
       "category": "merchandise"
      },
      {
       "label": "정비매출",
-      "amount": 12449072440,
+      "amount": 13771163930,
       "category": "service"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -1411,19 +1411,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00238445",
-   "corp_name": "디티씨",
+   "corp_code": "80000117",
+   "corp_name": "예시물류",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250407001543",
-   "rcept_no_financials": "20250407001543",
+   "rcept_no": "20250407968462",
+   "rcept_no_financials": "20250407968462",
    "fs_basis": "별도",
    "values": {
-    "revenue": 63972717333,
-    "operating_profit": 149675860,
-    "total_assets": 35772368685,
-    "inventory": 18930000,
-    "ppe": 7272362886
+    "revenue": 59872066152,
+    "operating_profit": 140081640,
+    "total_assets": 33479359852,
+    "inventory": 17720000,
+    "ppe": 6806204425
    },
    "value_status": {
     "inventory": "확보"
@@ -1441,35 +1441,35 @@
     "rows": [
      {
       "label": "운송수입",
-      "amount": 45556696916,
+      "amount": 42636512644,
       "category": "service"
      },
      {
       "label": "조작수입",
-      "amount": 5688468823,
+      "amount": 5323837971,
       "category": "service"
      },
      {
       "label": "기타수입",
-      "amount": 1934403601,
+      "amount": 1810408330,
       "category": "other"
      },
      {
       "label": "복합운송수입",
-      "amount": 10793147993,
+      "amount": 10101307207,
       "category": "service"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -1502,19 +1502,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00104935",
-   "corp_name": "세창",
+   "corp_code": "80000118",
+   "corp_name": "예시물산",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250328001030",
-   "rcept_no_financials": "20250328001030",
+   "rcept_no": "20250328929625",
+   "rcept_no_financials": "20250328929625",
    "fs_basis": "별도",
    "values": {
-    "revenue": 4539708055,
-    "operating_profit": -3962727732,
-    "total_assets": 129945606252,
-    "inventory": 943483614,
-    "ppe": 82771191085
+    "revenue": 5263337519,
+    "operating_profit": -4594386532,
+    "total_assets": 150658935889,
+    "inventory": 1093874902,
+    "ppe": 95964918944
    },
    "value_status": {
     "inventory": "확보"
@@ -1533,40 +1533,40 @@
     "rows": [
      {
       "label": "상품매출",
-      "amount": 1364677295,
+      "amount": 1582206856,
       "category": "merchandise"
      },
      {
       "label": "임대수익",
-      "amount": 2504452506,
+      "amount": 2903662235,
       "category": "service"
      },
      {
       "label": "관리비수익",
-      "amount": 36013858,
+      "amount": 41754467,
       "category": "service"
      },
      {
       "label": "용지매출",
-      "amount": 624300000,
+      "amount": 723800000,
       "category": "merchandise"
      },
      {
       "label": "기타매출",
-      "amount": 10264396,
+      "amount": 11900541,
       "category": "other"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -1599,19 +1599,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00330026",
-   "corp_name": "행담도개발",
+   "corp_code": "80000119",
+   "corp_name": "예시개발",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250326000380",
-   "rcept_no_financials": "20250326000380",
+   "rcept_no": "20250326916358",
+   "rcept_no_financials": "20250326916358",
    "fs_basis": "별도",
    "values": {
-    "revenue": 12538015982,
-    "operating_profit": 6982485130,
-    "total_assets": 43739829073,
+    "revenue": 10809023578,
+    "operating_profit": 6019600430,
+    "total_assets": 37708106644,
     "inventory": null,
-    "ppe": 34050110345
+    "ppe": 29354600128
    },
    "value_status": {
     "inventory": "불명-없음"
@@ -1628,25 +1628,25 @@
     "rows": [
      {
       "label": "임대수익",
-      "amount": 12431200778,
+      "amount": 10716938191,
       "category": "service"
      },
      {
       "label": "전기차충전시설임대수익",
-      "amount": 106815204,
+      "amount": 92085387,
       "category": "service"
      }
     ]
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "없음 확인(재무상태표에 계정 없음)",
-     "ppe": "일치",
-     "revenue_mix": "일치"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
@@ -1679,19 +1679,19 @@
    "profile_other_note": "원문 대조 대상 아님(비교 함수 테스트 입력용)"
   },
   {
-   "corp_code": "00974486",
-   "corp_name": "참트레이딩",
+   "corp_code": "80000120",
+   "corp_name": "예시트레이딩",
    "listed": false,
    "fiscal_year": 2024,
-   "rcept_no": "20250326000691",
-   "rcept_no_financials": "20250326000691",
+   "rcept_no": "20250326931999",
+   "rcept_no_financials": "20250326931999",
    "fs_basis": "별도",
    "values": {
-    "revenue": 436424431226,
-    "operating_profit": 18286984352,
-    "total_assets": 155071428054,
-    "inventory": 113139854959,
-    "ppe": 14017987
+    "revenue": 454666972451,
+    "operating_profit": 19051380298,
+    "total_assets": 161553413747,
+    "inventory": 117869100896,
+    "ppe": 14603939
    },
    "value_status": {
     "inventory": "확보"
@@ -1702,14 +1702,14 @@
     "rows": []
    },
    "verification": {
-    "method": "감사보고서 원문 XML의 '(첨부)재무제표' 표에서 계정 행의 당기 금액을 직접 찾아 대조(단위 환산 포함)",
+    "method": "가상 자료 — 비교 함수 시험 입력용(대응하는 원문 없음)",
     "result": {
-     "revenue": "일치",
-     "operating_profit": "일치",
-     "total_assets": "일치",
-     "inventory": "일치",
-     "ppe": "일치",
-     "revenue_mix": "불명 확인(원문에 매출 하위 행 없음)"
+     "revenue": "가상 값",
+     "operating_profit": "가상 값",
+     "total_assets": "가상 값",
+     "inventory": "가상 값",
+     "ppe": "가상 값",
+     "revenue_mix": "가상 값"
     }
    },
    "profile_other": {
