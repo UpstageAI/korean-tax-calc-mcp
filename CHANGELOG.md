@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.104.1 (2026-12-26)
+
+배포 묶음(sdist)에서 `tests/`를 빼고, 국내 비교기업 시험 자료를 가상 회사 자료로 바꾼 판입니다. 도구 계산·출력은 0.104.0과 같고, 전과 다르게 동작하는 입력은 없습니다. 설치본(wheel)의 파일 구성도 같습니다.
+
+- 배포 묶음(sdist)에서 `tests/` 폴더를 뺀다(`[tool.hatch.build.targets.sdist] exclude`). 설치본(wheel)은 전에도 `korean_tax_calc_mcp`만 담았으므로 설치·동작은 같다.
+- 국내 비교기업 시험의 고정본(`tests/data/kr_comparables_fixtures`의 원문 XML 15개·`api.json`)과 정답 파일(`tests/data/kr_comparables_gold.json`)을 가상 회사 자료로 바꿨다. 표 머리·문단 꼴·계정 이름·숫자 자릿수는 그대로 두고, 회사 이름·고유번호·접수번호·사람 이름·문장은 새로 지었으며, 금액은 회사마다 다른 배율로 바꿨다(판정에 쓰는 비율은 유지). 도구 동작은 바뀌지 않는다.
+
 ## 0.104.0 (2026-12-26)
 
 무신고가산세를 법정신고기한 2015·2016년분까지 계산하도록 넓히고(새 입력 키 `tax_type`·`event_on`·`old_computed_tax`·`old_prepaid_tax`·`old_prepaid_revenue`), 비교대상 선별의 운전자본 조정을 회사별로 문서화한 판입니다(틀리던 값 고침). 전과 다르게 동작하는 입력:
