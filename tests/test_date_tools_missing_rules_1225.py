@@ -51,9 +51,10 @@ def test_invoice_issued_before_supply():
     assert R(old)["공제매입세액"] == 0 and "제32419호" in dumps(old) and "30일" in dumps(old)
     assert R(_vat22("2022-02-14", "2022-01-15"))["공제매입세액"] == 1_000_000    # 30일째
     assert R(_vat22("2022-02-15", "2022-01-10"))["공제매입세액"] == 1_000_000    # 개정 뒤 6개월
-    # 8호 신설(2019.2.12., 영 제29535호) 전 공급분은 값을 내지 않음
-    assert "error" in call_raw("vat_input_tax_deduction", {"period": "2019-1", "filing": "확정", "items": [
+    # 8호는 2019.2.12. 이후 공급분부터(영 제29535호 부칙 제2조) — 그 전 공급분은 8호가 없어 불공제
+    pre = call_raw("vat_input_tax_deduction", {"period": "2019-1", "filing": "확정", "items": [
         {"항목": "x", "증빙": "세금계산서", "공급가액": 10_000_000, "성격": "일반", "공급시기": "2019-02-11", "발급일": "2019-01-20"}]})
+    assert R(pre)["공제매입세액"] == 0 and R(pre)["불공제매입세액"] == 1_000_000 and "제29535호 부칙 제2조" in dumps(pre)
     # 공급시기 당일·발급기한 안의 발급은 그대로 정상
     same = _vat("2026-11-20", "2026-11-20")
     assert R(same)["공제매입세액"] == 1_000_000 and "제75조8호" not in dumps(same)
