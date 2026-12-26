@@ -142,7 +142,7 @@ def statement(args: dict) -> dict:
             continue
         unknown = set(p) - set(PARTY_TEXT) - {"sales", "purchases", "transfer_pricing"}
         if unknown:
-            문제.append(f"parties[{i}] — 모르는 키 {sorted(unknown)}")
+            문제.append(f"parties[{i}] — 모르는 키 {sorted(unknown)} (허용: {sorted(set(PARTY_TEXT) | {'sales', 'purchases', 'transfer_pricing'})})")
         if not p.get("name"):
             문제.append(f"parties[{i}].name — 국외특수관계인 법인명(상호)")
         rel = p.get("relationship")

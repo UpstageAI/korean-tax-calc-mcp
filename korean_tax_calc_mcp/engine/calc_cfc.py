@@ -188,11 +188,11 @@ def cfc_deemed_dividend(
     else:
         for k, v in distributable.items():
             if k not in _DIST_KEYS:
-                문제.append(f"distributable['{k}'] — 모르는 키")
+                문제.append(f"distributable['{k}'] — 모르는 키(쓸 수 있는 키: {', '.join(_DIST_KEYS)})")
             elif v is not None and not (num(v) and v >= 0):
                 문제.append(f"distributable['{k}']={v} — 0 이상 숫자")
     if listed_industry is not None and listed_industry not in _LISTED_INDUSTRY:
-        문제.append(f"listed_industry='{listed_industry}' — 허용값 밖")
+        문제.append(f"listed_industry='{listed_industry}' — 허용값 밖(다음 중 하나를 글자 그대로: {' / '.join(_LISTED_INDUSTRY)})")
     for 이름, v in (("listed_industry_share", listed_industry_share), ("listed_industry_related_share", listed_industry_related_share),
                     ("same_country_unrelated_sales_share", same_country_unrelated_sales_share),
                     ("ownership_with_related_ratio", ownership_with_related_ratio)):

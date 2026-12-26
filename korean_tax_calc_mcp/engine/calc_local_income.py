@@ -143,7 +143,7 @@ def local_comprehensive_income_tax(
     조례 가감세율, 분리과세·비교과세 등 특례, 가산세는 지원 범위 밖이다.
     """
     if request not in ("확정신고", "분납", "분할납부"):
-        return {"상태": "지원 밖", "error": "종합소득분 확정신고와 분납을 지원합니다. 일용근로 특별징수는 daily_worker_withholding에서 계산하세요."}
+        return {"상태": "지원 밖", "error": f"request={request!r} — '확정신고'·'분납'·'분할납부' 가운데 하나(종합소득분 확정신고와 분납을 지원). 일용근로 특별징수는 daily_worker_withholding에서 계산하세요."}
     if income_type != "종합소득":
         return {"error": "거주자의 일반 종합소득분만 지원합니다. 소득 유형을 확인하세요."}
     if type(year) is not int or str(year) not in _RULES["years"]:

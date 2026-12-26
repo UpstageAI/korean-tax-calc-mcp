@@ -939,7 +939,7 @@ def min_tax_adjust(
     for rd in reductions:
         코드 = rd.get("code", "")
         if 코드 not in 코드표:
-            문제.append(f"reductions 코드 {코드!r} — 최저한세조정계산서(별지 제4호서식) 감면 코드표에 없는 코드. 서식의 세액감면 코드(예: 중소기업 특별세액감면)로 넣으세요")
+            문제.append(f"reductions 코드 {코드!r} — 최저한세조정계산서(별지 제4호서식) 감면 코드표에 없는 코드. 서식의 세액감면 코드(예: 중소기업 특별세액감면)로 넣으세요 — 이 연도 코드표는 오류의 '허용값'")
             continue
         ct = 코드표[코드]
         if ct["묶음"] not in ("제외감면", "대상감면"):
@@ -956,7 +956,7 @@ def min_tax_adjust(
     for cr in credits:
         코드 = cr.get("code", "")
         if 코드 not in 코드표:
-            문제.append(f"credits 코드 {코드!r} — 최저한세조정계산서(별지 제4호서식) 공제 코드표에 없는 코드. 서식의 세액공제 코드(예: 통합투자세액공제 13W)로 넣으세요")
+            문제.append(f"credits 코드 {코드!r} — 최저한세조정계산서(별지 제4호서식) 공제 코드표에 없는 코드. 서식의 세액공제 코드(예: 통합투자세액공제 13W)로 넣으세요 — 이 연도 코드표는 오류의 '허용값'")
             continue
         ct = 코드표[코드]
         if ct["묶음"] not in ("제외공제", "대상공제"):
@@ -1053,7 +1053,11 @@ def min_tax_adjust(
             if cf.get("amount", 0) < 0:
                 문제.append(f"credits {cr.get('code', '')} 이월 세액공제 amount={cf.get('amount')} — 0원 이상으로 넣으세요")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        out = {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        if any("코드표에 없는 코드" in x for x in 문제):     # 다시 부를 때 한 번에 맞히도록 이 연도 코드표를 함께
+            out["허용값"] = {"reductions": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외감면", "대상감면")},
+                          "credits": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외공제", "대상공제")}}
+        return out
 
     # ── ② 감면 후 ──
     c101 = net_income
@@ -1796,7 +1800,7 @@ def _depreciation_changes(method, useful_life, method_change, life_change, fy_st
         approved = method_change.get("approved", True)
         change_year = method_change.get("is_change_year", True)
         if prior not in _DEPRECIATION_METHODS or method not in _DEPRECIATION_METHODS:
-            raise ValueError("method와 prior_method에 구체적인 상각방법이 필요합니다(영 제27조)")
+            raise ValueError("method와 prior_method에 구체적인 상각방법이 필요합니다(영 제27조) — 다음 중 하나: " + ", ".join(_DEPRECIATION_METHODS))
         if type(approved) is not bool or type(change_year) is not bool:
             raise ValueError("approved와 is_change_year는 참·거짓으로 입력하세요")
         method_detail = {
@@ -1823,7 +1827,7 @@ def _depreciation_changes(method, useful_life, method_change, life_change, fy_st
             base = life_change.get("base_useful_life")
             book = life_change.get("book_useful_life")
             if reason is not None and reason not in _LIFE_CHANGE_LIMITS:
-                raise ValueError("영 제29조①에 해당하는 내용연수 변경 사유가 필요합니다")
+                raise ValueError("영 제29조①에 해당하는 내용연수 변경 사유가 필요합니다 — 다음 중 하나: " + ", ".join(_LIFE_CHANGE_LIMITS))
             for field, value in (("base_useful_life", base), ("book_useful_life", book)):
                 if value is not None and (type(value) is not int or value < 1):
                     raise ValueError(f"{field}는 양의 정수로 입력하세요")
@@ -2929,6 +2933,17 @@ def _calc_ownership_ratio(inv):
     return 0, 0
 
 
+# 법인세법 제18조의2② 제외 종류 → 그 날 이후 받는 배당부터(investees[].exclusion 허용값)
+_EXCLUSION_FROM = {
+    "소득공제법인": 19000101,   # 2019.1.1~ (법률 제16833호 부칙 제3조로 2020.12.22 추가)
+    "감면법인": 19000101,       # 2019.1.1~ (구 조문 포함 전 기간)
+    "신탁재산": 20210101,       # 2021.1.1~ (법률 제17652호 부칙 제3조①)
+    "재평가적립금감액": 20240101,  # 2024.1.1~ (법률 제19930호 부칙 제3조)
+    "자본준비금감액": 20240101,    # 2024.1.1~ (법률 제19930호 부칙 제3조)
+    "감자등의제배당": 20240101,    # 2024.1.1~ (법률 제19930호 부칙 제3조)
+}
+
+
 def _is_exclusion_applicable(exclusion_kind, received_on_key):
     """특정 exclusion kind가 받은 날(received_on_key)에 제외 대상인지 판정.
 
@@ -2937,18 +2952,11 @@ def _is_exclusion_applicable(exclusion_kind, received_on_key):
     if exclusion_kind is None:
         return False, None
 
-    exclusion_map = {
-        "소득공제법인": 19000101,   # 2019.1.1~ (법률 제16833호 부칙 제3조로 2020.12.22 추가)
-        "감면법인": 19000101,       # 2019.1.1~ (구 조문 포함 전 기간)
-        "신탁재산": 20210101,       # 2021.1.1~ (법률 제17652호 부칙 제3조①)
-        "재평가적립금감액": 20240101,  # 2024.1.1~ (법률 제19930호 부칙 제3조)
-        "자본준비금감액": 20240101,    # 2024.1.1~ (법률 제19930호 부칙 제3조)
-        "감자등의제배당": 20240101,    # 2024.1.1~ (법률 제19930호 부칙 제3조)
-    }
+    exclusion_map = _EXCLUSION_FROM
 
     threshold = exclusion_map.get(exclusion_kind)
     if threshold is None:
-        return False, f"알 수 없는 제외 종류: {exclusion_kind}"
+        return False, f"알 수 없는 제외 종류: {exclusion_kind} — 다음 중 하나: {', '.join(_EXCLUSION_FROM)}"
 
     if received_on_key >= threshold:
         return True, None
@@ -3262,6 +3270,11 @@ def dividend_received_deduction(
             continue
 
         exclusion_kind = inv.get("exclusion")
+        if exclusion_kind in ("", None):
+            exclusion_kind = None
+        elif exclusion_kind not in _EXCLUSION_FROM:
+            problems.append(f"{name}: exclusion={exclusion_kind!r} — 다음 중 하나(제외 대상이 아니면 넣지 않음): {', '.join(_EXCLUSION_FROM)}")
+            continue
         is_excluded, exclude_reason = _is_exclusion_applicable(exclusion_kind, received_on_key)
 
         if not is_excluded and A > 0:
