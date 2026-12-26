@@ -2,7 +2,9 @@
 
 - 입력: 인자 이름·필수 여부·형(type·anyOf)·고를 수 있는 값(enum)·기본값, 묶음 입력($defs)의 칸 이름과 형. 설명 글·숫자 범위는 넣지 않는다.
 - 출력: 표본 호출(tests/data/tool_contract_calls.json, 도구마다 1건)의 맨 위 키와 '결과' 안 키.
-- 표본은 네트워크를 막고 두 번 불러 같은 키가 나오는 것만 쓴다. 표본이 없는 도구는 출력이 null(입력만 고정).
+- 표본은 네트워크를 막고, '오늘'을 FIXED_TODAY로 고정해(kst.now) 두 번 불러 같은 키가 나오는 것만 쓴다 — year·기준일을 비운 표본이
+  해가 바뀌어 저절로 깨지지 않게. 표본이 없는 도구는 출력이 null(입력만 고정).
+- 숫자 범위(minimum·maximum)·글자 꼴(pattern)·목록 길이는 고정하지 않는다 — 연도 상한을 해마다 올리기 때문. 범위를 좁히는 변경은 이 시험이 잡지 못한다.
 
 다시 만들기: uv run python -m scripts.generate_tool_contract
 표본 새로 고르기(기존 표본 유지, 없는 도구만 후보에서): uv run python -m scripts.generate_tool_contract --candidates 파일.json
@@ -12,14 +14,16 @@ import argparse
 import asyncio
 import json
 import socket
+from datetime import datetime
 from pathlib import Path
 
-from korean_tax_calc_mcp import server
+from korean_tax_calc_mcp import kst, server
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / "tests/data/tool_contract.json"
 CALLS = ROOT / "tests/data/tool_contract_calls.json"
 VOLATILE = {"호출_id", "엑셀", "안내"}       # 호출마다 달라지거나 같은 입력을 거듭 불렀을 때만 붙는 키
+FIXED_TODAY = datetime(2026, 12, 26, 12, 0, tzinfo=kst.KST)
 _SCHEMA_KEYS = ("type", "enum", "const", "default", "items", "anyOf", "$ref", "additionalProperties")
 
 
@@ -53,16 +57,18 @@ def output_keys(result):
 
 
 class _NoNetwork:
+    """네트워크를 막고 '오늘'을 FIXED_TODAY로."""
     def __enter__(self):
-        self._orig = socket.socket.connect
+        self._orig, self._now = socket.socket.connect, kst.now
 
         def deny(*a, **k):
             raise OSError("표본 호출에서 네트워크 금지")
         socket.socket.connect = deny
+        kst.now = lambda: FIXED_TODAY
         return self
 
     def __exit__(self, *exc):
-        socket.socket.connect = self._orig
+        socket.socket.connect, kst.now = self._orig, self._now
 
 
 def call(tool, args):
