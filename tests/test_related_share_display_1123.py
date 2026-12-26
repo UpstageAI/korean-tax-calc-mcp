@@ -2,7 +2,7 @@
 Claude 작성(2026-11-23, 2026-12-25·12-26 고침).
 
 2026-12-26 결정: 특수관계 수익(매출 + 그 밖의 수익)과 비용(매입 + 외주비·지급수수료·로열티 등 그 밖의 비용)을 모두 더해 매출로 나눈 값으로 보고,
-기본 문턱은 25%(해외 통례 — 인도 판례: 합산 15%, 비교대상 부족 시 25%). OECD 지침에는 숫자 문턱이 없고 국내 관행은 확인하지 못했다고 결과에 적는다.
+기본 문턱은 25%(해외 통례 — 인도 판례: 특수관계 거래 필터 문턱 15% 또는 25%(비교대상 수에 따라) — 예: U.L. India v. Dy. CIT, ITAT 방갈로르, (2022) 96 ITR 191 수록, 판례 요약으로만 확인). OECD 지침에는 숫자 문턱이 없고 국내 관행은 확인하지 못했다고 결과에 적는다.
 시행령 제2조②3호 다목의 50%는 실질 지배 신호로 표시만 한다. 기준을 끄려면 null, 다른 값을 주면 그 값.
 """
 from korean_tax_calc_mcp.engine import calc_tp_screen as T
@@ -155,3 +155,18 @@ def test_old_handoff_keys_still_accepted():
     out = P.run_tool(TESTED, [_prof("가", 0.2)], {**NEW_LAW_RULES, "related_sales_review": 0.15, "related_purchase_review": 0.25})
     row = out["결과"]["비교표"][0]
     assert row["종합"] == "사람 확인" and any("[I2]" in x and "입력한 검토선" in x for x in row["사유"])
+
+
+def test_india_case_named_and_unknown_side_not_zero():
+    # 인도 판례 대표 사건(재판소·연도)을 결과 문구에 — 실무자가 근거를 바로 찾게
+    for txt in (T.REL_TOTAL_BASIS, P.REL_TOTAL_BASIS):          # 사건은 15%/25% 문턱의 예 — 판례 요약으로만 확인, 합산은 2차 요약뿐
+        assert "U.L. India" in txt and "ITAT" in txt and "96 ITR 191 수록" in txt and "결정문 원문은 보지 못함" in txt and "2차 요약에서만" in txt and "합산 15%" not in txt
+    # 특수관계 매출을 모르는데 매출 쪽에 더한 것이 0이면 '매출 쪽 0.0%'가 아니라 모름
+    yd = {2024: {"revenue": 1000, "operating_profit": 10, "related_party_purchase": 300, "related_party_other_expense": 10, "related_party_other_income": 0}}
+    t = T._rel_total(yd, [2024])
+    assert t["매출쪽"] is None and "특수관계 매출" in t["빠진"] and abs(t["합산"] - 0.31) < 1e-9 and abs(t["비용쪽"] - 0.31) < 1e-9
+    assert "매출 쪽 모름" in T._rel_total_txt(t) and "0.0%" not in T._rel_total_txt(t)
+    sh = T._related_shares(yd, [2024])                           # 탈락_매트릭스에 실리는 값도 null
+    assert sh["특수관계_매출쪽%"] is None and sh["특수관계_비용쪽%"] == 31.0 and sh["특수관계_합산%"] == 31.0
+    yd[2024]["related_party_other_income"] = 20
+    assert abs(T._rel_total(yd, [2024])["매출쪽"] - 0.02) < 1e-9

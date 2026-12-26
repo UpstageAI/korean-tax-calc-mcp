@@ -10,7 +10,7 @@ rules 키(단위) — 없는 키의 기준은 끔
   advert_mult·sga_mult(배, 1/x~x — advert_mult가 없으면 광고는 ratio_low~ratio_high) · advert_abs_tol·sga_abs_tol(비율 차이) — 광고판촉/매출·판관비/매출
   independence_legal_pct(%, 50 이하만 — 더 엄격하게만), control_dependence(비율, 0.5 이하만) — 법정 준용 표시(실질 지배 신호, 판정에 쓰지 않음), 안 주면 50%
   related_total_max(비율, 기본 0.25, null이면 끔) — 특수관계 (매출 + 매입) ÷ 매출이 이 값 이상이면 제외 후보. 그 밖의 수익·비용은 프로필에 없어 아는 것만 더한 하한 —
-    모자라도 확정하지 않고 선별(tp_comparable_screen S9c)이 그 밖의 수익·비용까지 더해 판정. 25%는 해외 통례(인도 판례: 합산 15%, 비교대상 부족 시 25%)이고 법령 기준 아님
+    모자라도 확정하지 않고 선별(tp_comparable_screen S9c)이 그 밖의 수익·비용까지 더해 판정. 25%는 해외 통례(인도 판례: 특수관계 거래 필터 문턱 15% 또는 25%(비교대상 수에 따라) — 예로 확인한 사건 U.L. India Pvt. Ltd. v. Dy. CIT, 인도 소득세 항소심판소(ITAT) 방갈로르 지부, 과세연도 2010-11·2011-12, (2022) 96 ITR 191 수록 — 판례 요약으로만 확인하고 결정문 원문은 보지 못함. 수익·비용을 합산해 본다는 점은 사건명을 확인하지 못한 2차 요약에서만 봄)이고 법령 기준 아님
   related_review(비율) — 사용자 검토선(기본값 없음 — 법령·판례상 숫자 기준 없음). 특수관계 매출 또는 매입 비중 이상이면 사람 확인
   related_purchase_review(비율) — 특수관계 매입 비중(÷ 매출원가)을 따로 줄 때. 안 주면 매입에도 related_review를 씀
   loss_review_years(연도 수) · unknown_review_count(개) · mix_unverified_review(비율)
@@ -29,7 +29,7 @@ from .schema import STATUS_OK, STATUS_NONE
 LEGAL_RULES = {"independence_legal_pct": 50.0, "control_dependence": 0.50}
 # 특수관계 거래 합산 문턱 — 법령 기준이 아니라 해외 통례(2026-12-26 결정). 사용자가 바꾸거나(0~2) 끌 수 있음(null).
 TP_DEFAULTS = {"related_total_max": 0.25}
-REL_TOTAL_BASIS = ("25%는 해외 통례(인도 판례: 특수관계 수익·비용 합산 15%, 비교대상이 부족하면 25%)를 따른 것이고 법령 기준이 아님. OECD 이전가격지침에는 숫자 문턱이 없고 "
+REL_TOTAL_BASIS = ("25%는 해외 통례(인도 판례: 특수관계 거래 필터 문턱 15% 또는 25%(비교대상 수에 따라) — 예로 확인한 사건 U.L. India Pvt. Ltd. v. Dy. CIT, 인도 소득세 항소심판소(ITAT) 방갈로르 지부, 과세연도 2010-11·2011-12, (2022) 96 ITR 191 수록 — 판례 요약으로만 확인하고 결정문 원문은 보지 못함. 수익·비용을 합산해 본다는 점은 사건명을 확인하지 못한 2차 요약에서만 봄)를 따른 것이고 법령 기준이 아님. OECD 이전가격지침에는 숫자 문턱이 없고 "
                    "국내 관행은 확인하지 못함")
 RULE_KEYS = ("mix_max_diff", "coverage_min", "coverage_max", "ratio_low", "ratio_high", "ppe_abs_tol", "rnd_abs_tol",
              "advert_mult", "advert_abs_tol", "sga_mult", "sga_abs_tol", "related_review", "related_purchase_review", "loss_review_years",
