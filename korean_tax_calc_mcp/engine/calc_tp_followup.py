@@ -150,7 +150,9 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
     if fiscal_year_end is None or fiscal_year_end < date(2021, 12, 31):
         주의.append("조정 대상 과세연도가 2021.1.1. 전에 개시했으면 법 제6조·제12조·제13조 대신 구 국제조세조정에 관한 법률(2020.12.22. 전부개정 전), 시행령 제22조~제25조 대신 구 시행령이 적용됨"
                   "(법률 제17651호 부칙 제2조·대통령령 제31448호 부칙 제3조: 2021.1.1. 이후 개시 과세연도분부터, 같은 영 부칙 제15조 일반적 경과조치) — "
-                  "시행령 쪽 기한·계산식·처분 구분은 구 시행령 제15조~제16조와 같아 값은 같음. 근거 조문 번호는 그때 것으로 바꿔 읽음")
+                  "시행령 쪽 기한·계산식·처분 구분은 구 시행령 제15조~제16조와 같아 값은 같음. 근거 조문 번호는 그때 것으로 바꿔 읽음"
+                  + (" 다만 구 시행령에는 제25조제1항제4호(신고 때 바로 처분 선택)와 제25조제4항의 처분한 쪽별 배당 지급시기 구분(2023.2.28. 신설)이 없음 — "
+                     "구 시행령이면 4호는 고를 수 없고 배당은 이전소득금액통지서를 받은 날에 지급한 것으로 봄(구 제16조제2항)" if start_date >= DECREE_2023 else ""))
     쓴날 = [start_date, map_notice_date, map_start_date, return_date, transfer_notice_date, assessment_period_end] + [date.fromisoformat(v["기한"]) for v in out.values() if isinstance(v, dict) and v.get("기한")]
     if max(d for d in 쓴날 if d is not None).year > 2026:
         주의.append(_NOTE_2027)

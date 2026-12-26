@@ -33,3 +33,4 @@ def test_pre_2021_fiscal_year_note():
     # 법률 제17651호 부칙 제2조: 2021.1.1. 전 개시 과세연도 조정분은 구 법 — 사업연도 종료일을 넣어 2021.12.31. 이후면 알림 없음
     assert "제17651호 부칙 제2조" in dumps(tp(**BASE, start_date="2022-03-31")["주의"])
     assert "제17651호 부칙 제2조" not in dumps(tp(**BASE, start_date="2022-03-31", fiscal_year_end="2021-12-31")["주의"])
+    assert "구 제16조제2항" in dumps(tp(**BASE, start_date="2024-03-31")["주의"]) and "구 제16조제2항" not in dumps(tp(**BASE, start_date="2022-03-31")["주의"])
