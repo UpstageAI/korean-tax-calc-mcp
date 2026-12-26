@@ -1,5 +1,6 @@
 """인적공제에서 가족의 소득 항목별 과세 구분과 소득금액 합계액을 계산한다."""
 
+from ..inputs import numeric_bool_issue
 from .pension import _pension_deduction
 from .rates import earned_deduction
 
@@ -157,8 +158,11 @@ def _process_income_items(year, income_items, rules):
     processing = []
     근로소득만_총급여 = None  # 근로소득 항목만 있고 다른 항목 없으면 총급여 저장
 
-    for item in income_items:
+    for i, item in enumerate(income_items):
         kind = item["kind"]
+        issue = numeric_bool_issue(item, ("amount",), f"income_items[{i}]")
+        if issue:
+            raise ValueError(issue)
         amount = int(item["amount"])
         if kind not in VALID_KINDS:
             raise ValueError(f"지원하지 않는 income_items kind='{kind}' — 허용: {sorted(VALID_KINDS)}")

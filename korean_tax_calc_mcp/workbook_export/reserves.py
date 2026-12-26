@@ -1,5 +1,6 @@
 """별지50(을) 유보 과목의 기초·증감을 모아 서식 행과 입력·가정의 합계 근거를 쓴다."""
 
+from ..engine.inputs import is_number, numeric_bool_issue
 from .cells import _set_money, write_header
 
 
@@ -32,12 +33,33 @@ def _유보_과목(s: dict, tool: str) -> str | None:
     return None
 
 
+def check_reserve_inputs(tool, args, i):
+    """기초잔액이 참거짓이면 하위 도구 호출과 서식 작성을 멈춘다."""
+    if not isinstance(args, dict):
+        return
+    path = f"calls[{i}].args"
+    issue = None
+    if tool == "bad_debt_adjustment":
+        issue = numeric_bool_issue(args, ("prior_excess",), path)
+    elif tool == "retirement_allowance_adjustment":
+        issue = (numeric_bool_issue(args, ("prior_disallowed",), path) or
+                 numeric_bool_issue(args.get("pension"), ("prior_deducted",), f"{path}.pension"))
+    elif tool == "tax_adjustment_schedule" and isinstance(args.get("opening_reserves"), list):
+        for j, row in enumerate(args["opening_reserves"]):
+            issue = numeric_bool_issue(row, ("amount",), f"{path}.opening_reserves[{j}]")
+            if issue:
+                break
+    if issue:
+        raise ValueError(issue)
+
+
 def _유보_기초(last_call, calls: list, 결과들: list) -> dict[str, int]:
     """별지50(을) ②기초잔액 — 전기 유보를 입력으로 받은 call에서(유보 +, △유보 −). 입력이 없는 과목은 넣지 않는다."""
     out: dict[str, int] = {}
     i = last_call("bad_debt_adjustment")
     if i is not None:
         a = (calls[i] or {}).get("args") or {}
+        check_reserve_inputs("bad_debt_adjustment", a, i)
         if "prior_excess" in a:
             out["대손충당금"] = int(a.get("prior_excess") or 0)       # 전기 대손충당금 한도초과(유보)
         v = ((결과들[i].get("data") or {}).get("계산") or {}).get("전기부인 유보 채권(전기말 가산)")
@@ -46,6 +68,7 @@ def _유보_기초(last_call, calls: list, 결과들: list) -> dict[str, int]:
     i = last_call("retirement_allowance_adjustment")
     if i is not None:
         a = (calls[i] or {}).get("args") or {}
+        check_reserve_inputs("retirement_allowance_adjustment", a, i)
         if "prior_disallowed" in a:
             out["퇴직급여충당금"] = int(a.get("prior_disallowed") or 0)   # 퇴직급여충당금 부인누계(유보)
         pen = a.get("pension")
@@ -54,8 +77,10 @@ def _유보_기초(last_call, calls: list, 결과들: list) -> dict[str, int]:
     # 연도별 세무조정 묶음에 넣은 기초 유보(전기 자본금과 적립금조정명세서(을) 기말잔액) — 이름이 같은 과목의 ②기초잔액으로
     i = last_call("tax_adjustment_schedule")
     if i is not None:
-        for o in ((calls[i] or {}).get("args") or {}).get("opening_reserves") or []:
-            if isinstance(o, dict) and o.get("name") and isinstance(o.get("amount"), (int, float)):
+        a = (calls[i] or {}).get("args") or {}
+        check_reserve_inputs("tax_adjustment_schedule", a, i)
+        for o in a.get("opening_reserves") or []:
+            if isinstance(o, dict) and o.get("name") and is_number(o.get("amount")):
                 key = _유보_가족(o["name"]) or str(o["name"])
                 out.setdefault(key, 0)
                 out[key] += int(o["amount"])

@@ -2,6 +2,7 @@
 
 from ..exact import exact as _x
 from ..exact import trunc_won
+from ..inputs import is_number, numeric_bool_issue
 
 # ── 도구 2: 해외 파견 인건비 청구 — 원가·정상가격·손금·비과세 ──────────────────────────
 # SPEC_foreign_sub_tools_1110 §2. 근거: 법인세법 제15조·제19조, 시행령 제106조제1항제1호 라목,
@@ -15,6 +16,10 @@ def _국조_정상가격_조문(year):
 
 def _expat_cost_item(it, i, 귀속허용, 유형허용, 특례시대, sme_or_midsize, 특례판정, 월별비과세):
     이름 = it.get("이름", f"항목{i+1}")
+    # 기본값을 적용하면 False가 0으로 바뀌므로 입력값에서 먼저 검사한다.
+    issue = numeric_bool_issue(it, ("급여", "사회보험", "체재비", "청구액", "국외근로_개월", "마크업", "공통비율"), f"items[{i}]")
+    if issue:
+        return {"error": f"입력 오류: {issue}"}
     급여 = it.get("급여", 0) or 0
     사회보험 = it.get("사회보험", 0) or 0
     체재비 = it.get("체재비", 0) or 0
@@ -37,7 +42,7 @@ def _expat_cost_item(it, i, 귀속허용, 유형허용, 특례시대, sme_or_mid
         return {"error": "입력 오류: 사회보험 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
     if not isinstance(체재비, int) or 체재비 < 0:
         return {"error": "입력 오류: 체재비 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
-    if not isinstance(마크업, (int, float)) or 마크업 < 0:
+    if not is_number(마크업) or 마크업 < 0:
         return {"error": "입력 오류: 마크업 — 0 이상의 소수로 넣으세요(예: 5%면 0.05)"}
     if not isinstance(청구액, int) or 청구액 < 0:
         return {"error": "입력 오류: 청구액 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}

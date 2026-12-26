@@ -6,7 +6,7 @@ from datetime import date
 from typing import Any
 
 from .calc_capgains import add_years
-from .inputs import parse_ymd as _d
+from .inputs import numeric_bool_issue, parse_ymd as _d
 
 
 def _won(v) -> str:
@@ -131,6 +131,9 @@ _NA_SUB_LIAB = {"충당금": ("제충당금(비용으로 확정된 것 제외)",
 def net_asset_from_statement(d: dict) -> tuple[float, list[dict], list[str]]:
     """{자산_장부가액, 자산_평가차액?, 부채_장부가액, 자산_가산:{}, 자산_차감:{}, 부채_가산:{}, 부채_차감:{}} → 순자산가액."""
     problems: list[str] = []
+    issue = numeric_bool_issue(d, ("자산_장부가액", "부채_장부가액"), "net_asset")
+    if issue:
+        return 0, [], [issue]
     assets = float(d.get("자산_장부가액") or 0); liab = float(d.get("부채_장부가액") or 0)
     lines = [{"구분": "자산 장부가액", "금액": assets, "근거": "영 제55조①"}]
     if d.get("자산_평가차액") is not None:
