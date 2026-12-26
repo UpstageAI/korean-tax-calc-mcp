@@ -31,3 +31,13 @@ def test_due_before_2026_12_31_has_no_straddle_note():
         r = A.accrual("납부지연가산세(일수분)", d)
         assert r["성립일"] == want and "확인 필요" not in dumps(r["판단"])
     assert "2026-12-31(목) 0시" not in dumps(A.accrual("납부지연가산세(일수분)", date(2026, 12, 30)))
+
+
+def test_corp_deemed_rent_midyear_note_2016_2017():
+    from korean_tax_calc_mcp.tools_cit import corporate_deemed_rent_income_impl as f
+    rentals = [{"구분": "비주택", "보증금": 1_000_000_000, "건설비": 0}]
+    for y, want in ((2016, "제575호"), (2017, "제639호")):
+        r = f(y, rentals, 0, None, True, True)
+        assert want in dumps(r.get("주의", "")), r
+    assert "주의" not in f(2018, rentals, 0, None, True, True)
+    assert "주의" not in f(2016, rentals, 0, 0.025, True, True)

@@ -987,6 +987,7 @@ def corporate_deemed_rent_income_impl(year, rentals, financial_income, rate, deb
     rate = _rate_norm(rate)
     year_days = 366 if _cal.isleap(year) else 365
     applies = debt_over_2x and rental_main_business
+    from_table = rate is None and applies
     if rate is None and applies:
         rate = C.CORP_DEEMED_RENT_RATE.get(year)
         if rate is None:
@@ -1043,7 +1044,8 @@ def corporate_deemed_rent_income_impl(year, rentals, financial_income, rate, deb
                "조세특례제한법 제138조①②, 시행령 제132조",
                계산={"보증금적수": 보증금적수, "건설비상당액적수": 건설비상당액적수, "제외_주택보증금": 제외_주택보증금},
                판단=판단,
-               산식=f"max(0, ({보증금적수:,} − {건설비상당액적수:,}) ÷ {year_days} × {rate} − {financial_income:,}) = {간주익금:,}원")
+               산식=f"max(0, ({보증금적수:,} − {건설비상당액적수:,}) ÷ {year_days} × {rate} − {financial_income:,}) = {간주익금:,}원",
+               **({"주의": [C.CORP_DEEMED_RENT_MIDYEAR[year]]} if from_table and year in C.CORP_DEEMED_RENT_MIDYEAR else {}))
 
 
 def liquidation_income_impl(assets_realized, liabilities_paid, capital, surplus, yubo, carryforward_loss, capitalized_surplus_2y, refund_tax) -> dict:
