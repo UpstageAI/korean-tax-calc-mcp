@@ -1011,6 +1011,9 @@ def _no_corp_owner(prof):
     for ln in text.split("\n"):
         if _REL_OWNER_WORD.search(ln) and ST._OWNER_CORP.search(ln):
             return ""
+    for ln in rows:                                       # 현황 표의 법인 행은 종속·관계·공동기업(회사가 지분을 가진 쪽)일 때만 넘어감 — '기타특수관계자' 법인 등은 지분을 가졌을 수 있어 추론하지 않음
+        if ST._OWNER_CORP.search(ln) and not re.search(r"종속|관계기업|공동기업|공동지배", ln):
+            return ""
     return "특수관계자 현황에 회사를 지배하거나 지분을 가진 법인이 없음 — 개인으로 추론, 사람 확인 가능"
 
 

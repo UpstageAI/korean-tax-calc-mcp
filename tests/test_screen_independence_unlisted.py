@@ -126,7 +126,7 @@ def test_owner_cells_pass_unlisted_share_and_skip_treasury_1225():
     p["owner_pct"] = value(100.0, sentence="회사의 주식은 대표이사 및 특수관계자가 100%의 지분을 소유하고 있습니다")
     p["related_note"] = value({"text": "(1) 당기말 현재 특수관계자 현황은 다음과 같습니다.\n(2) 거래 내역은 없습니다.", "truncated": False})
     assert C.owner_cells(p)[1] == "모름"                                       # 현황 문장만 있고 표 행이 없으면 추론하지 않음
-    for line in ("가상지주 | 지주회사 | -", "(주)가상 | 모기업 | -", "가상그룹(주) | 그룹사 | -", "(주)가상 | 최종지배기업 | -"):
+    for line in ("가상지주 | 지주회사 | -", "(주)가상 | 모기업 | -", "가상그룹(주) | 그룹사 | -", "(주)가상 | 최종지배기업 | -", "(주)가상 | 기타특수관계자 | 지분율 30%"):
         p["related_note"] = value({"text": roster + "\n" + line, "truncated": False})
         assert C.owner_cells(p)[1] == "모름", line                               # 지주·모기업·그룹 법인이 있으면 추론하지 않음
     tbl = ("<TABLE><TR><TH>주주명</TH><TH>주식수</TH><TH>지분율</TH></TR><TR><TD>자기주식</TD><TD>445</TD><TD>44.55%</TD></TR>"

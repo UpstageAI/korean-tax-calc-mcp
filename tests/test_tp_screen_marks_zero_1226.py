@@ -45,3 +45,9 @@ def test_zero_basis_lists_each_reason():
     r = run(GOOD + z)["결과"]
     sig = " ".join(next(c for c in r["확인됨_회사"] if c["이름"] == "두 까닭")["확인 신호"])
     assert "특수관계 매입(까닭 가)" in sig and "특수관계 그 밖의 수익·비용(까닭 나)" in sig
+
+
+def test_zero_basis_same_name_columns_keep_both_reasons():
+    z = _dist("Z", "같은 이름", 0.05, related_zero_basis={"related_party_other_income": "까닭 가", "related_party_other_expense": "까닭 나"})
+    sig = " ".join(next(c for c in run(GOOD + z)["결과"]["확인됨_회사"] if c["이름"] == "같은 이름")["확인 신호"])
+    assert "까닭 가" in sig and "까닭 나" in sig

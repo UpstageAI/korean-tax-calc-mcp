@@ -183,7 +183,8 @@ def _zero_txt(meta):
         return ""
     by = {}
     for k, v in z.items():
-        by.setdefault(_REL_COL_NAME.get(k, str(k)), str(v or ""))
+        n, w = _REL_COL_NAME.get(k, str(k)), str(v or "")
+        by[n] = w if n not in by or w in by[n] else f"{by[n]} / {w}"      # 표시 이름이 같은 열(그 밖의 수익·비용)은 까닭을 이어 붙임
     whys = set(by.values())
     if len(whys) == 1:                                    # 까닭이 하나면 한 번만
         w = next(iter(whys))
