@@ -1240,7 +1240,7 @@ def vat_return_general(inputs: dict) -> dict:
     for p in penalties:
         if not isinstance(p, dict) or "kind" not in p or "amount" not in p:
             raise ValueError("penalties 각 항목은 {kind: 가산세 종류, amount: 0 이상의 원 단위 정수} 꼴로 넣으세요")
-        if not isinstance(p.get("amount"), int) or p["amount"] < 0:
+        if not isinstance(p["amount"], int) or isinstance(p["amount"], bool) or p["amount"] < 0:
             raise ValueError("penalties amount — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
 
     # ── 계산 ──
@@ -1697,7 +1697,7 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
         k, amt = a.get("종류"), a.get("금액")
         if k not in TAX_BASE_ADJ:
             문제.append(f"adjustments[{i}].종류={k!r} — 허용값: {list(TAX_BASE_ADJ)}")
-        if not isinstance(amt, int) or amt < 0:
+        if not isinstance(amt, int) or isinstance(amt, bool) or amt < 0:
             문제.append(f"adjustments[{i}].금액 — 원(0 이상 정수, 공급가액 기준)")
         d = a.get("발생일")
         if d is not None:
@@ -1717,7 +1717,7 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
             문제.append(f"mileage_sales[{i}].공급일={d} — 과세기간 {period}({p_start}~{p_end}) 밖")
         for key in ("현금등", "자기적립마일리지", "그외마일리지", "보전금액", "시가"):
             v = m.get(key, 0)
-            if v is not None and (not isinstance(v, int) or v < 0):
+            if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < 0):
                 문제.append(f"mileage_sales[{i}].{key} — 원(0 이상 정수)")
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}

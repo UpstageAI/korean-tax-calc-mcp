@@ -23,7 +23,7 @@ from threading import Lock
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
-from pydantic import ConfigDict, Field, create_model
+from pydantic import ConfigDict, Field, create_model, field_validator
 
 from .engine import (
     calc_acquisition_house as AH,
@@ -965,20 +965,34 @@ def _tool_catalog() -> dict[str, str]:
 globals().update((tool.name, tool.fn) for tool in mcp._tool_manager.list_tools())
 
 
-def _forbid_extra_tool_arguments():
-    """SDK 직접 호출도 모르는 맨 위 인자를 거부한다. 등록 때 만든 공개 스키마는 보존한다."""
+def _keep_bool_for_engine(value, handler):
+    """해당 숫자 칸은 엔진이 원래 참거짓 값으로 도구 고유의 오류를 돌려준다."""
+    return value if isinstance(value, bool) else handler(value)
+
+
+def _configure_tool_arguments():
+    """공개 스키마를 보존하면서 SDK 호출용 입력 모델에 검사를 붙인다."""
+    engine_checks = {
+        "provision_reserve_ledger": ("expected_usage_rate", "cost_ratio"),
+        "resident_tax_business": ("area",),
+        "tunnelling_gift": ("sales_total",),
+        "tunnelling_gift_nts": ("sales_total",),
+    }
     for tool in mcp._tool_manager.list_tools():
         model = tool.fn_metadata.arg_model
-        if model.model_config.get("extra") == "forbid":
+        fields = engine_checks.get(tool.name)
+        if model.model_config.get("extra") == "forbid" and not fields:
             continue
         name = model.__name__
         if tool.name in _LEGACY_NO_EXTRA_NAMES:
             name += "_NoExtra"
-        tool.fn_metadata.arg_model = create_model(name, __base__=model, __config__=ConfigDict(extra="forbid"))
+        validators = {"keep_bool": field_validator(*fields, mode="wrap")(_keep_bool_for_engine)} if fields else {}
+        tool.fn_metadata.arg_model = create_model(name, __base__=model, __config__=ConfigDict(extra="forbid"),
+                                                  __validators__=validators)
 
 
 _DISCOVERED_TOOLS = _register_tools(mcp)
-_forbid_extra_tool_arguments()
+_configure_tool_arguments()
 _entry_catalog.configure(mcp._tool_manager.list_tools(), _DISCOVERED_TOOLS)
 
 
