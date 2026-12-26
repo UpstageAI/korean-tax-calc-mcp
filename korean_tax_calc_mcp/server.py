@@ -900,9 +900,9 @@ def _unknown_arg_message(name, arguments, allowed):
     low = {a.lower(): a for a in allowed}
     tips = []
     for k in unknown:
-        near = [low[k.lower()]] if k.lower() in low else difflib.get_close_matches(k, sorted(allowed), n=3, cutoff=0.6)
+        near = [low[k.lower()]] if k.lower() in low else difflib.get_close_matches(k, sorted(allowed), n=1, cutoff=0.8)   # 0.6은 amount → months처럼 뜻이 다른 이름을 권함
         if near:
-            tips.append(f"{k} → {' 또는 '.join(near)}")
+            tips.append(f"{k} → {near[0]}")
     return (f"{name}: 모르는 인자 {', '.join(unknown)} — 계산하지 않음."
             + (f" 이 이름을 쓰세요: {'; '.join(tips)}." if tips else "")
             + f" 쓸 수 있는 인자: {', '.join(sorted(allowed))}")

@@ -43,3 +43,22 @@ def test_every_tool_rejects_unknown():
     for t in mcp._tool_manager.list_tools():
         msg = _err(t.name, {"__no_such_arg__": 1})
         assert f"{t.name}: 모르는 인자 __no_such_arg__" in msg, (t.name, msg[:200])
+
+
+@pytest.mark.parametrize("wrong", ["amount", "rate", "ratio", "price", "percent"])
+def test_no_misleading_suggestion_for_meaning_words(wrong):
+    """흔한 다른 뜻 이름에 엉뚱한 인자를 권하지 않음(권하면 값이 다른 칸에 들어가 오류 없이 틀린 계산)."""
+    msg = _err("cfc_deemed_dividend", {**CFC, wrong: 1})
+    assert "이 이름을 쓰세요" not in msg, msg
+
+
+def test_http_path_same_check():
+    from korean_tax_calc_mcp.security import HTTP_MODE
+    tok = HTTP_MODE.set(True)
+    try:
+        msg = _err("cfc_deemed_dividend", {**CFC, "listed_industy": "도매업"})
+        assert "listed_industy → listed_industry" in msg
+        r = asyncio.run(mcp.call_tool("cfc_deemed_dividend", CFC))
+        assert "모르는 인자" not in str(r)
+    finally:
+        HTTP_MODE.reset(tok)
