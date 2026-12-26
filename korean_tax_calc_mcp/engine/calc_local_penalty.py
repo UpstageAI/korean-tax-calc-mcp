@@ -73,11 +73,14 @@ def _relief_band(filing_due, relief_date, table):
         anniversary = add_months(start, months)
         expires = anniversary - DAY if anniversary.day == start.day else anniversary
         if relief_date <= expires:
-            return percent, letter
-        adjusted = roll(expires)
-        if relief_date <= adjusted["날짜"] or adjusted["표_밖_연도"]:
-            raise ValueError("감면기간 말일의 휴일 특례 적용 여부를 확인하세요(제23조·제24조·제57조).")
-    return 0, ""
+            return percent, letter, False
+        # 기간의 말일이 토요일·공휴일이면 그 다음 날 만료(제23조 — 민법 제161조). 제24조 기한 특례는 신고·납부 '기한'에 붙는 것이라 여기 쓰지 않음.
+        adjusted = roll(expires, labor_day=False)
+        if adjusted["표_밖_연도"] and relief_date <= expires + 7 * DAY:     # 표 밖 연도는 설·추석 등을 몰라 말일 뒤 7일 안의 신고만 정하지 않음
+            raise ValueError(f"감면기간 말일 {expires.isoformat()}이 공휴일표 밖 연도라 휴일로 늘어나는지 확인하지 못함(제23조·민법 제161조) — 감면율을 정하지 않음")
+        if relief_date <= adjusted["날짜"]:
+            return percent, letter, True
+    return 0, "", False
 
 
 def _filing_charge(late, base, fraud, fraud_tax):
@@ -100,9 +103,9 @@ def _filing_penalty(late, base, fraud, fraud_tax, filing_due, relief_date, forek
     if relief_date and foreknown is not True:
         if notice and (notice_on is None or relief_date >= notice_on):
             raise ValueError("제49조·제51조에 따른 결정·경정 통지 전의 유효한 신고인지 확인하세요.")
-        percent, letter = _relief_band(filing_due, relief_date, LATE_RELIEF if late else AMENDED_RELIEF)
+        percent, letter, extended = _relief_band(filing_due, relief_date, LATE_RELIEF if late else AMENDED_RELIEF)
         if percent:
-            ref = f"제57조제2항제{2 if late else 1}호{letter}목"
+            ref = f"제57조제2항제{2 if late else 1}호{letter}목" + ("(감면기간 말일이 토요일·공휴일이라 다음 날까지 — 제23조·민법 제161조)" if extended else "")
             if foreknown is None:
                 pending = f"{ref}. 결정·경정 사전 인지 여부 확인. 감면 요건 충족 시 {percent}% 감면."
             else:

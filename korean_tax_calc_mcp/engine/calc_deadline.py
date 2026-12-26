@@ -114,6 +114,24 @@ def roll(d: date, labor_day: bool = True) -> dict:
     return {"날짜": cur, "건너뜀": skipped, "표_밖_연도": sorted(set(outside))}
 
 
+def span_end(raw: date) -> tuple[date, str | None]:
+    """기간의 마지막 날 — 말일이 토요일·공휴일이면 그 다음 날로 만료(국세기본법 제4조·민법 제161조).
+    국세기본법 제5조제1항은 신고·납부 등의 '기한'에 붙는 특례라 감면 구간 같은 '기간'에는 제4조로 민법을 따른다.
+    (만료일, 넘겼으면 알림 문장)."""
+    end = roll(raw, labor_day=False)["날짜"]
+    if end == raw:
+        return raw, None
+    return end, f"{fmt(raw)}은(는) {nonbusiness(raw, labor_day=False)} — 기간의 말일이라 토요일·공휴일이 아닌 다음 날인 {fmt(end)}까지(국세기본법 제4조·민법 제161조)"
+
+
+def span_outside_note(raws, day: date) -> str | None:
+    """day 바로 앞의 구간 말일(달력)이 공휴일표 밖 연도이고 day가 그 뒤 7일 안이면 — 휴일로 늘어났는지 다 확인하지 못했다는 알림."""
+    passed = [r for r in raws if r < day]
+    if passed and not in_table(max(passed)) and (day - max(passed)).days <= 7:
+        return "감면 구간의 마지막 날: " + outside_note([max(passed).year])
+    return None
+
+
 def effective_due(d: date, 이름: str = "법정신고기한") -> tuple[date, str | None]:
     """법정기한이 토·일·공휴일·근로자의 날이면 그 다음 날이 기한(국세기본법 제5조제1항). (적용 기한, 넘겼으면 알림 문장)."""
     day = roll(d)["날짜"]

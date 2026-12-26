@@ -15,8 +15,9 @@ M = 1_000_000
     ("2026-12-28", "2027-01-05", 300_000, "50%"),   # 8일째 — 나목 50%
     ("2027-01-25", "2027-02-25", 300_000, "50%"),   # 1개월의 마지막 날
     ("2027-01-25", "2027-02-26", 420_000, "30%"),
-    ("2027-01-25", "2027-04-26", 480_000, "20%"),
-    ("2027-01-25", "2027-07-25", 480_000, "20%"),   # 6개월의 마지막 날
+    ("2027-01-25", "2027-04-26", 420_000, "30%"),   # 3개월의 말일 4.25.(일) → 4.26.까지(국세기본법 제4조·민법 제161조)
+    ("2027-01-25", "2027-04-27", 480_000, "20%"),
+    ("2027-01-25", "2027-07-26", 480_000, "20%"),   # 6개월의 말일 7.25.(일) → 7.26.까지
 ])
 def test_late_filing_relief_week_tier(due, filed, penalty, rate):
     r = c("nofiling_penalty", {"unfiled_tax": 3 * M, "due": due, "late_filed_on": filed})
@@ -24,7 +25,7 @@ def test_late_filing_relief_week_tier(due, filed, penalty, rate):
 
 
 def test_late_filing_after_six_months_no_relief_2027():
-    r = c("nofiling_penalty", {"unfiled_tax": 3 * M, "due": "2027-01-25", "late_filed_on": "2027-07-26"})
+    r = c("nofiling_penalty", {"unfiled_tax": 3 * M, "due": "2027-01-25", "late_filed_on": "2027-07-27"})
     assert r["결과"]["가산세"] == 600_000 and "감면율" not in r["결과"]
 
 

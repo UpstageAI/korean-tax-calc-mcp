@@ -14,7 +14,7 @@
 from datetime import date, timedelta
 
 from . import offshore_scope as OS
-from .calc_deadline import after_months, effective_due, outside_note_for
+from .calc_deadline import after_months, effective_due, outside_note_for, span_end, span_outside_note
 from .verified_note import after_verified_note
 
 FIRST_DUE = date(2019, 1, 1)
@@ -31,10 +31,15 @@ RELIEF_2027_FROM = date(2027, 1, 1)
 LATE_RELIEF_2027 = (("1주일", 75, "가목"), (1, 50, "나목"), (3, 30, "다목"), (6, 20, "라목"))
 
 
-def late_relief_table(due, filed_on):
-    """기한 후 신고 감면 구간 [(그 구간의 마지막 날, 감면율 %, 목)] — 신고일이 2027-01-01 이후면 개정 구간."""
+def late_relief_raw(due, filed_on):
+    """기한 후 신고 감면 구간 [(달력으로 센 마지막 날, 감면율 %, 목)] — 신고일이 2027-01-01 이후면 개정 구간."""
     table = LATE_RELIEF_2027 if filed_on >= RELIEF_2027_FROM else LATE_RELIEF if filed_on >= RELIEF_VERIFIED_FROM else LATE_RELIEF_2019
     return [(due + timedelta(days=7) if span == "1주일" else after_months(due, span), rate, item) for span, rate, item in table]
+
+
+def late_relief_table(due, filed_on):
+    """기한 후 신고 감면 구간 [(그 구간의 마지막 날, 감면율 %, 목)] — 말일이 토요일·공휴일이면 그 다음 날(국세기본법 제4조·민법 제161조)."""
+    return [(span_end(last)[0], rate, item) for last, rate, item in late_relief_raw(due, filed_on)]
 EXCLUSIONS = (
     "부가가치세법 제69조에 따라 납부의무가 면제되면 적용하지 않음(제47조의2제3항제2호)",
     "부가가치세법 제45조제3항 단서의 대손세액 상당 부분은 제외(제4항)",
@@ -147,8 +152,11 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
                                   "그 전에 이미 기한 후 신고한 분을 다시 신고한 것이면 종전 감면율(부칙 제22조 후단)") if late_filed_on >= RELIEF_VERIFIED_FROM
                                   else "기한 후 신고일이 2020.1.1. 전이라 종전 감면율(1개월 50%·6개월 20%)",
                                   "근거": "국세기본법 제48조제2항제2호, 법률 제16841호 부칙 " + ("제8조" if late_filed_on >= RELIEF_VERIFIED_FROM else "제22조")})
-            for last_day, rate, item in late_relief_table(적용기한, late_filed_on):
+            for raw_last, rate, item in late_relief_raw(적용기한, late_filed_on):
+                last_day, 말일_넘김 = span_end(raw_last)
                 if late_filed_on <= last_day:
+                    if 말일_넘김 and late_filed_on > raw_last:
+                        notes.append(f"감면 구간({item})의 마지막 날 {말일_넘김}")
                     relief = before * rate // 100
                     penalty = before - relief
                     result.update({"감면전_가산세": before, "감면율": f"{rate}%", "감면액": relief})
@@ -158,6 +166,9 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
             else:
                 judgments.append({"항목": "기한 후 신고 감면", "결론": "법정신고기한이 지난 뒤 6개월을 넘겨 감면 없음",
                                   "근거": "국세기본법 제48조제2항제2호"})
+            _밖 = span_outside_note([r for r, _, _ in late_relief_raw(적용기한, late_filed_on)], late_filed_on)
+            if _밖:
+                notes.append(_밖)
             notes.append("예정·중간신고 무신고분을 확정신고기한까지 기한 후 신고한 경우의 50% 감면(제48조제2항제3호라목)은 따로 계산하지 않음")
     if not books_or_corporation and due < E_SERVICE_EXCLUSION_UNTIL:
         notes.append("부가가치세 무신고라면: 2020.12.22. 전에는 부가가치세법 제53조의2에 따라 전자적 용역을 공급하는 자의 부가가치세에 무신고가산세를 적용하지 않았음(당시 제47조의2제3항제1호)")

@@ -217,10 +217,21 @@ def test_special_withholding_stays_separate():
     assert call("find_tool", {"query": "특별징수 가산세"})["결과"]["후보"][0]["도구"] == "withholding_late_payment_penalty"
 
 
-def test_holiday_at_relief_boundary_requires_confirmation():
-    # 4월 30일 다음 날부터 1개월의 말일은 5월 31일(일). 다음 영업일 신고는 별도 판정한다.
-    result = calculate(filed_on="2026-06-01", as_of="2026-06-01", foreknown=False)
-    assert result["합계"] is None and any("휴일" in note for note in result["판정 필요"])
+def test_holiday_at_relief_boundary_extends_to_next_day():
+    # 4월 30일 다음 날부터 1개월의 말일은 5월 31일(일) — 기간의 말일이 공휴일이면 다음 날 만료(제23조·민법 제161조)
+    on = calculate(filed_on="2026-06-01", as_of="2026-06-01", foreknown=False)
+    assert on["합계"] == 100_000 and "민법 제161조" in on["가산세별"]["무신고가산세"]["근거"]
+    after = calculate(filed_on="2026-06-02", as_of="2026-06-02", foreknown=False)
+    assert after["합계"] == 140_000 and "민법" not in after["가산세별"]["무신고가산세"]["근거"]
+
+
+def test_relief_band_outside_table_only_near_boundary():
+    # 기한 2027-11-30 → 3개월 말일 2028-02-29(표 밖 연도). 그 뒤 7일 안 신고만 판정 필요, 넉 달 뒤면 계산
+    base = dict(filing_due="2027-11-30", payment_due="2027-11-30", paid_on="2027-11-30", foreknown=False)
+    near = calculate(**base, filed_on="2028-03-02", as_of="2028-03-02")
+    assert near["합계"] is None and any("공휴일표 밖" in n for n in near["판정 필요"])
+    far = calculate(**base, filed_on="2028-04-03", as_of="2028-04-03")
+    assert far["가산세별"]["무신고가산세"]["산식"].endswith("(1 − 20%)")
 
 
 def test_holiday_on_notice_is_not_an_effective_deadline():
