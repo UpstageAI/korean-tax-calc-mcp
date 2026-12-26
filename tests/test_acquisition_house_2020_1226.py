@@ -1,0 +1,63 @@
+"""주택 매매 취득세 2020~2024 — 지방세법 제11조(2020.1.1. 법률 제16855호)·제13조의2(2020.8.12. 법률 제17473호)와 두 부칙 경과조치."""
+from tests._helpers import call
+
+
+def calc(**kw):
+    base = {"acquisition_date": "2021-06-01", "acquisition_price": 500_000_000, "adjusted_area": False, "house_count": 1, "over_85sqm": False}
+    return call("calc_acquisition_house", base | kw)["결과"]
+
+
+def test_standard_rates_same_from_2020():
+    # 7억: (7억×2/3억 − 3)/100 = 1.67% → 11,690,000 / 지방교육세 1/10
+    for d in ("2020-01-02", "2022-07-01", "2024-06-03"):
+        r = calc(acquisition_date=d, acquisition_price=700_000_000)
+        assert (r["취득세"], r["지방교육세"], r["농어촌특별세"]) == (11_690_000, 1_169_000, 0)
+
+
+def test_four_homes_before_surcharge_law():
+    # 2020.3.2. 취득, 4주택째: 제11조제4항제2호 → 제7호나목 4%. 5억 × 4% = 2천만, 지방교육세 5억 × 2% × 20% = 2백만, 농특세 5억 × 2% × 10% = 1백만(85㎡ 초과)
+    r = calc(acquisition_date="2020-03-02", house_count=4, adjusted_area=True, over_85sqm=True)
+    assert (r["취득세"], r["지방교육세"], r["농어촌특별세"]) == (20_000_000, 2_000_000, 1_000_000)
+    assert "제11조제4항제2호" in str(r["안내"])
+    # 같은 날 3주택째는 일반 1%(중과 조문 시행 전)
+    assert calc(acquisition_date="2020-03-02", house_count=3, adjusted_area=True)["취득세"] == 5_000_000
+
+
+def test_surcharge_from_2020_08_12():
+    # 조정 2주택 8%: 5억 × 8% = 4천만, 지방교육세 0.4% = 2백만, 농특세 (2%+4%) × 10% = 0.6% = 3백만
+    r = calc(acquisition_date="2020-08-12", house_count=2, adjusted_area=True, over_85sqm=True, surcharge_exception=False, contract_date="2020-08-01")
+    assert (r["취득세"], r["지방교육세"], r["농어촌특별세"]) == (40_000_000, 2_000_000, 3_000_000)
+    # 하루 전 취득은 종전 규정 1%
+    assert calc(acquisition_date="2020-08-11", house_count=2, adjusted_area=True, surcharge_exception=False)["취득세"] == 5_000_000
+
+
+def test_contract_before_2020_07_10_keeps_old_rule():
+    # 법률 제17473호 부칙 제6조: 2020.7.10. 계약 → 2021 취득이라도 중과 없음, 4주택이면 4%
+    r = calc(house_count=2, adjusted_area=True, surcharge_exception=False, contract_date="2020-07-10")
+    assert r["취득세"] == 5_000_000 and "부칙 제6조" in str(r["안내"])
+    assert calc(house_count=4, adjusted_area=True, surcharge_exception=False, contract_date="2020-07-10")["취득세"] == 20_000_000
+    assert calc(house_count=2, adjusted_area=True, surcharge_exception=False, contract_date="2020-07-11")["취득세"] == 40_000_000
+    # 계약일을 모르면 판정 필요 + 두 금액
+    p = calc(house_count=2, adjusted_area=True, surcharge_exception=False)
+    assert p["상태"] == "판정 필요" and p["조건부_계산"]["취득세"] == 40_000_000
+    assert p["다른_조건의_계산"]["2020.7.10. 이전 계약(종전 규정)인 경우"]["취득세"] == 5_000_000
+
+
+def test_contract_before_2020_old_two_percent():
+    # 법률 제16855호 부칙 제14조: 2019.12. 계약, 8억, 2020.3.31.까지 취득 → 종전 2% = 1,600만. 산식이면 (8×2/3−3)% = 0.023333 → 소수 넷째 자리 0.0233 → 18,640,000
+    old = calc(acquisition_date="2020-03-31", acquisition_price=800_000_000, contract_date="2019-12-20")
+    assert old["취득세"] == 16_000_000 and "부칙 제14조" in str(old["안내"])
+    assert calc(acquisition_date="2020-04-01", acquisition_price=800_000_000, contract_date="2019-12-20", presale=False)["취득세"] == 18_640_000
+    # 분양계약은 3년: 2022.12.31. 취득까지 종전
+    assert calc(acquisition_date="2022-12-30", acquisition_price=800_000_000, contract_date="2019-12-20", presale=True)["취득세"] == 16_000_000
+    # 7.5억 이하는 경과조치 대상 아님(산식과 종전이 다를 뿐 부칙이 7.5억 초과만)
+    assert calc(acquisition_date="2020-03-31", acquisition_price=700_000_000, contract_date="2019-12-20")["취득세"] == 11_690_000
+    # 계약일 모름 → 판정 필요
+    p = calc(acquisition_date="2020-02-03", acquisition_price=800_000_000)
+    assert p["상태"] == "판정 필요" and p["다른_조건의_계산"]["2019.12.31. 이전 계약(종전 1천분의 20)인 경우"]["취득세"] == 16_000_000
+    # 2023 취득은 묻지 않음
+    assert calc(acquisition_date="2023-03-02", acquisition_price=800_000_000)["상태"] == "계산"
+
+
+def test_contract_after_acquisition_rejected():
+    assert calc(contract_date="2021-06-02")["상태"] == "입력 확인"
