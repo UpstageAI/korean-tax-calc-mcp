@@ -155,7 +155,8 @@ def calculate(
     elif tier and contract_date is None:
         advice.append("2020.7.10. 이전에 매매계약(분양계약 포함)을 했다면 중과 대신 종전 규정이 적용될 수 있습니다(법률 제17473호 부칙 제6조) — contract_date를 넣으면 반영")
     if four_homes and old_14 is not False:
-        pending.append("1세대 4주택 이상이면서 법률 제16855호 부칙 제14조(종전 제8호)에 해당하는 경우 — 제11조제4항제2호(제8호를 쓰지 않음, 1천분의 40)와 부칙(종전 제8호, 1천분의 20) 중 어느 쪽인지")
+        pending.append("1세대 4주택 이상이면서 법률 제16855호 부칙 제14조(종전 제8호)에 해당할 수 있는 경우 — 제11조제4항제2호(제8호를 쓰지 않음, 1천분의 40)와 부칙(종전 제8호, 1천분의 20) 중 어느 쪽인지로 두 금액이 갈림. "
+                       "확인할 것: 계약일이 2019.12.31. 이전인지, 분양계약이면 취득일이 2022.12.31. 이전인지, 두 규정의 관계(조문 MCP·해석)")
     if acquisition_date >= SURCHARGE_FROM and contract_date is not None and contract_date < SURCHARGE_FROM:
         advice.append("2020.8.12. 전에 매매계약(오피스텔 분양계약 포함)을 했으면 주택 수에 조합원입주권·주택분양권·오피스텔을 넣는 제13조의3제2호~제4호를 적용하지 않습니다(법률 제17473호 부칙 제7조) — house_count에 반영해 넣으세요.")
     if surcharge and surcharge_exception is None:
@@ -179,9 +180,16 @@ def calculate(
     if old_14 is None:
         # 2019.12.31. 이전 계약이면 2020.7.10. 이전 계약이기도 하다 — 2020.8.12. 이후 취득에 주택이 있는 1세대면 부칙 제6조로 중과도 없음
         via_6 = acquisition_date >= SURCHARGE_FROM and house_count >= 2
-        alt = (_taxes(price, 200, 0, relief_cap, rates, exempt, house_count >= 4) if via_6
+        alt = (_taxes(price, 200, 0, relief_cap, rates, exempt) if via_6
                else _taxes(price, 200, surcharge, relief_cap, rates, exempt, four_homes))
-        if alt != taxes:
+        if via_6 and house_count >= 4:
+            # 2019 계약 → 부칙 제6조로 종전 규정. 종전 규정 안에서 4주택 이상은 제11조제4항제2호(4%)와 부칙 제14조(종전 제8호 2%)가 부딪힘 — 두 금액을 함께
+            alternatives["2019.12.31. 이전 계약 — 부칙 제6조 종전 규정 중 제11조제4항제2호(1천분의 40)인 경우"] = _taxes(price, 200, 0, relief_cap, rates, exempt, True)
+            alternatives["2019.12.31. 이전 계약 — 부칙 제6조 종전 규정 중 부칙 제14조 종전 제8호(1천분의 20)인 경우"] = alt
+            pending.append("2019.12.31. 이전 계약이고 1세대 4주택 이상이면 두 금액으로 갈림 — 계약일이 2019.12.31. 이전이고 계약금 증빙이 있으면(부칙 제6조) 중과 대신 종전 규정이 되고, "
+                           "그 안에서 제11조제4항제2호(4주택 이상은 제8호를 쓰지 않음, 1천분의 40)와 법률 제16855호 부칙 제14조(종전 제8호, 1천분의 20) 중 어느 쪽인지는 두 규정의 관계로 정해짐. "
+                           "확인할 것: 계약일·계약금 증빙, 분양계약이면 취득일이 2022.12.31. 이전인지(매매계약이면 2020.3.31. 이전이어야 해 이 경우 부칙 제14조 해당 없음), 두 규정의 관계(조문 MCP·해석)")
+        elif alt != taxes:
             alternatives["2019.12.31. 이전 계약(부칙 제14조 종전 1천분의 20" + (", 부칙 제6조 종전 규정" if via_6 else "") + ")인 경우"] = alt
         elif not four_homes:
             # 중과 등으로 종전 2%가 금액을 바꾸지 않으면 묻지 않는다

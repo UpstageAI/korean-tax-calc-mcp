@@ -98,3 +98,14 @@ def test_surcharge_case_offers_2019_contract_amount():
     # 계약일이 2020년이면 부칙 제14조는 묻지 않음
     q = calc(acquisition_price=800_000_000, house_count=2, adjusted_area=True, surcharge_exception=False, contract_date="2020-09-01")
     assert q["상태"] == "계산" and q["취득세"] == 64_000_000
+
+
+def test_four_homes_after_surcharge_law_unknown_contract_two_old_amounts():
+    # 2021-06-01, 8억, 조정 4주택, 계약일 모름: 조건부는 중과 12%, 2019 계약이면 4%(3,200만)·2%(1,600만) 두 금액과 갈리는 이유
+    p = calc(acquisition_price=800_000_000, house_count=4, adjusted_area=True, surcharge_exception=False, presale=True)
+    alt = p["다른_조건의_계산"]
+    assert p["조건부_계산"]["취득세"] == 96_000_000
+    assert alt["2019.12.31. 이전 계약 — 부칙 제6조 종전 규정 중 제11조제4항제2호(1천분의 40)인 경우"]["취득세"] == 32_000_000
+    assert alt["2019.12.31. 이전 계약 — 부칙 제6조 종전 규정 중 부칙 제14조 종전 제8호(1천분의 20)인 경우"]["취득세"] == 16_000_000
+    assert not any("1천분의 20" in k and v["취득세"] == 32_000_000 for k, v in alt.items())
+    assert "확인할 것" in str(p["판정 필요"]) and "두 규정의 관계" in str(p["판정 필요"])
