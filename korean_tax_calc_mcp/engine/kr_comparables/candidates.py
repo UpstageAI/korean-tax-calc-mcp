@@ -1005,7 +1005,14 @@ def _no_corp_owner(prof):
     if not text or (isinstance(note, dict) and note.get("truncated")) or not _REL_ROSTER.search(text):
         return ""
     i = _REL_ROSTER.search(text).start()                  # 현황 제목 뒤에 '이름 | 구분' 표 행이 실제로 있어야 함(문장만 있고 표가 비었으면 추론하지 않음)
-    rows = [ln for ln in text[i:].split("\n")[1:8] if ln.count("|") >= 1 and not _REL_ROSTER.search(ln)]
+    rows = []
+    for ln in text[i:].split("\n")[1:40]:                # 현황 표 — 제목 뒤 이어진 '|' 행만(다음 문단의 거래 표까지 넘어가지 않음)
+        if "|" not in ln or "단위" in ln:
+            if rows:
+                break
+            continue
+        if not _REL_ROSTER.search(ln):
+            rows.append(ln)
     if not rows:
         return ""
     for ln in text.split("\n"):
