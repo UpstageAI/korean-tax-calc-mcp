@@ -25,6 +25,16 @@ def test_pyproject_has_no_tool_count():
     )
 
 
+def test_version_same_in_pyproject_server_json_and_lock():
+    """판 올림 때 pyproject.toml·server.json(두 곳)·uv.lock의 자기 판을 같이 바꾼다 — uv.lock이 낡으면 uv run마다 잠금 파일이 바뀜."""
+    import json
+    v = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
+    sj = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    assert sj["version"] == v and all(p["version"] == v for p in sj["packages"])
+    lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
+    assert re.search(r'\[\[package\]\]\nname = "korean-tax-calc-mcp"\nversion = "' + re.escape(v) + '"', lock)
+
+
 def test_server_instructions_answer_in_user_language():
     ins = S.mcp.instructions
     assert "language the user asked" in ins and "질문한 언어로" in ins

@@ -1,31 +1,29 @@
 """세법 MCP(korean-tax-mcp) exit_tax_requirements_guide → 계산 MCP emigration_exit_tax 연결 시험.
 
-tests/data/tax_mcp_exit_tax_handoff_1226.json은 세법 MCP가 낸 '결론'·'계산 다음 단계'를 그대로 옮긴 고정본이다.
+tests/data/tax_mcp_exit_handoff.json은 세법 MCP가 낸 '결론'·'계산 다음 단계'를 그대로 옮긴 고정본이다.
 판정(거주기간 5년·대주주·외국인근로자 제외)은 세법 MCP가 정하고, 계산 MCP는 넘겨받은 인자로 같은 쪽 결론을 내야 한다.
 """
-import json
-from pathlib import Path
-
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
+from tests import _tax_mcp_pair as P
 from tests._helpers import call_raw
 
-_D = json.loads((Path(__file__).parent / "data" / "tax_mcp_exit_tax_handoff_1226.json").read_text(encoding="utf-8"))
-_C = json.loads((Path(__file__).parent / "data" / "tool_contract.json").read_text(encoding="utf-8"))
-CASES = _D["사례"]
+CASES = P.load("exit")
 HOLD = [{"name": "가상 주식", "market_value": 1_000_000_000, "acquisition_cost": 200_000_000},
         {"name": "가상 국외주식", "market_value": 600_000_000, "acquisition_cost": 100_000_000, "foreign": True}]   # 5억원 초과 — 2027 출국분부터 대상
 
 
+# 판정 항목별 읽는 법 — 값이 이 집합에 들면 요건을 갖춤. None은 납세의무 결론에 쓰지 않는 항목(대상 종목 범위)
+RULES = {"시행 시기": {"해당"}, "거주기간 5년(제118조의9제1항제1호)": {"충족"}, "대주주(제118조의9제1항제2호)": {"충족"},
+         "외국인근로자 국외주식등 제외(시행령 제178조의8제2항제2호)": None}
+
+
 def _law_has(case):
-    """세법 MCP 판정 값으로 가름(결론 문구에 기대지 않음) — 판정 항목이 모두 충족·해당이면 납세의무 있음."""
-    v = [x for k, x in case["판정"].items() if not k.startswith("외국인근로자")]
-    if all(x in ("충족", "해당") for x in v):
-        return True
-    assert any(x in ("미충족", "해당 없음") for x in v), case["판정"]
-    return False
-_JSON = {"string": str, "boolean": bool, "number": (int, float), "integer": int, "array": list}
+    """세법 MCP 판정 값을 항목 이름별로 읽어 가름(결론 문구에 기대지 않음)."""
+    v = [x for x in P.read(case, RULES).values() if x != "skip"]
+    assert "?" not in v, case["판정"]
+    return all(x == "ok" for x in v)
 
 
 def _ids(c):
@@ -37,15 +35,8 @@ def test_handoff_args_fit_calc_inputs(case):
     if not case["도구"]:
         assert not case["인자"]
         return
-    assert case["도구"].endswith("emigration_exit_tax")
-    props = _C["emigration_exit_tax"]["입력"]["properties"]
-    required = set(_C["emigration_exit_tax"]["입력"]["required"])
-    for k, v in case["인자"].items():
-        assert k in props, f"세법 MCP가 넘기는 {k}는 계산 MCP에 없는 인자"
-        t = _JSON[props[k]["type"]]
-        assert isinstance(v, t) and not (t is not bool and isinstance(v, bool)), (k, v)
-    # 넘기는 인자 + 채울 인자 = 계산 MCP 필수 인자를 모두 덮음
-    assert required <= set(case["인자"]) | set(case["채울 인자"])
+    assert P.tool_name(case) == "emigration_exit_tax"
+    P.check_args(case)
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if c["도구"] and not set(c["채울 인자"]) - {"holdings"}], ids=_ids)
@@ -97,3 +88,8 @@ def test_2026_2027_edge_switches_foreign_shares():
     a = call_raw("emigration_exit_tax", {**by["2026-12-31 출국(개정 전 마지막 날)"]["인자"], "holdings": HOLD})["결과"]
     b = call_raw("emigration_exit_tax", {**by["2027-01-01 출국(개정 첫날)"]["인자"], "holdings": HOLD})["결과"]
     assert (a["양도소득금액"], b["양도소득금액"]) == (800_000_000, 1_300_000_000)
+
+
+def test_every_judgement_name_has_a_rule():
+    for c in CASES:
+        P.read(c, RULES)
