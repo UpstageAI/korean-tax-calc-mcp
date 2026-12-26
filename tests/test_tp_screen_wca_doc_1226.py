@@ -46,3 +46,14 @@ def test_wca_without_rate_does_not_adjust():
     base = run(_set(), tested_party=TP)
     assert [f["가중평균%"] for f in r["최종_비교대상"]] == [f["가중평균%"] for f in base["최종_비교대상"]]
     assert "error" in run(_set(), tested_party=TP, wca={"rate": 0.05})                # 이자율은 있는데 출처가 없으면 그대로 오류
+
+
+def test_accept_clears_new_wca_states_and_tested_without_wc():
+    acc = [{"company_id": c, "decision": "accept", "reason": "회사 확인함"} for c in ("F", "N")]
+    mx = _mx(run(_set(), tested_party=TP, wca=RATE, manual_decisions=acc))
+    assert mx["F"]["S8"].startswith("통과(수동 확인)") and mx["N"]["S8"].startswith("통과(수동 확인)")
+    assert not mx["F"]["칸"].startswith("미확인") and not mx["N"]["칸"].startswith("미확인")
+    tp0 = {**TP, "years": {y: {"revenue": 100, "operating_profit": 3} for y in YEARS}}
+    r = run(_set(), tested_party=tp0, wca=RATE)
+    assert all("분석대상 운전자본 자료 없음" in d["상태"] for d in r["결과"]["운전자본_조정_문서"]["회사"])
+    assert len(r["결과"]["운전자본_조정_문서"]["자료_없는_회사"]) == len(r["결과"]["운전자본_조정_문서"]["회사"])
