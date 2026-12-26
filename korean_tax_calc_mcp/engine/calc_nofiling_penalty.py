@@ -4,8 +4,9 @@
   적용례는 대조하지 않았으므로, 그 개정 전에 시작한 과세기간이 섞일 수 없는 법정신고기한 2019-01-01 이후분만 계산한다.
   2019.12.31. 개정으로 '국제거래'가 '역외거래'로 바뀌었고(법률 제16841호 부칙 제7조 — 2020.1.1. 이후 거래분부터, engine.offshore_scope),
   제3항제1호(전자적 용역 공급자 제외)는 2020.12.22. 삭제됐다.
-- 제48조제2항제2호: 2020-01-01 시행본부터 50%·30%·20%(1·3·6개월)이고 그 전은 50%·20%(1·6개월)였다. 2019.12.31. 개정 부칙의
-  적용례는 대조하지 않았으므로, 법정신고기한과 기한 후 신고일이 모두 2020-01-01 이후인 경우만 감면을 계산한다.
+- 제48조제2항제2호: 2020-01-01 시행본부터 50%·30%·20%(1·3·6개월)이고 그 전(2019.12.31. 시행본)은 50%·20%(1·6개월)였다.
+  법률 제16841호 부칙 제8조: 개정규정은 시행 전에 법정신고기한이 지난 경우로서 시행 이후 최초로 기한 후 신고하는 분에도 적용.
+  부칙 제22조: 시행 전에 기한 후 신고한 분(그 뒤 다시 기한 후 신고하는 분 포함)은 종전 규정. → 기한 후 신고일로 가른다.
 - 법률 제22143호(2026.12.22. 공포, 2027-01-01 시행): 제48조제2항제2호에 '1주일 이내 75%'(가목)가 생기고 나머지가 한 목씩 밀렸다
   (나목 1개월 50%·다목 3개월 30%·라목 6개월 20%). 부칙 제6조 — 시행 이후 기한 후 신고를 하는 경우부터 적용. 제47조의2는 그대로.
 """
@@ -17,8 +18,10 @@ from .calc_deadline import after_months, effective_due, outside_note_for
 from .verified_note import after_verified_note
 
 FIRST_DUE = date(2019, 1, 1)
-# 제48조제2항제2호의 50%·30%·20%는 2020-01-01 시행본부터. 법정신고기한과 신고일이 모두 이 날 이후일 때만 감면을 계산한다.
+# 제48조제2항제2호의 50%·30%·20%는 2020-01-01 시행본부터 — 기한 후 신고일이 이 날 이후면 법정신고기한이 그 전이어도 적용(법률 제16841호 부칙 제8조),
+# 그 전 신고는 종전 50%·20%(1·6개월, 부칙 제22조).
 RELIEF_VERIFIED_FROM = date(2020, 1, 1)
+LATE_RELIEF_2019 = ((1, 50, "가목"), (6, 20, "나목"))
 E_SERVICE_EXCLUSION_UNTIL = date(2020, 12, 22)  # 제47조의2제3항제1호 삭제일
 VERIFIED_ON = date(2026, 12, 24)
 RATES = {"일반": (20, 7), "부정행위": (40, 14), "역외_부정행위": (60, 14)}  # (세액 대비 %, 수입금액 대비 1만분율)
@@ -30,7 +33,7 @@ LATE_RELIEF_2027 = (("1주일", 75, "가목"), (1, 50, "나목"), (3, 30, "다�
 
 def late_relief_table(due, filed_on):
     """기한 후 신고 감면 구간 [(그 구간의 마지막 날, 감면율 %, 목)] — 신고일이 2027-01-01 이후면 개정 구간."""
-    table = LATE_RELIEF_2027 if filed_on >= RELIEF_2027_FROM else LATE_RELIEF
+    table = LATE_RELIEF_2027 if filed_on >= RELIEF_2027_FROM else LATE_RELIEF if filed_on >= RELIEF_VERIFIED_FROM else LATE_RELIEF_2019
     return [(due + timedelta(days=7) if span == "1주일" else after_months(due, span), rate, item) for span, rate, item in table]
 EXCLUSIONS = (
     "부가가치세법 제69조에 따라 납부의무가 면제되면 적용하지 않음(제47조의2제3항제2호)",
@@ -138,11 +141,12 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
         if foreknown:
             judgments.append({"항목": "기한 후 신고 감면", "결론": "결정할 것을 미리 알고 낸 기한 후 신고로 입력되어 감면하지 않음",
                               "근거": "국세기본법 제48조제2항제2호"})
-        elif due < RELIEF_VERIFIED_FROM:
-            judgments.append({"항목": "기한 후 신고 감면", "결론": "확인 필요 — 법정신고기한이 2020-01-01 전이면 종전 감면율(1개월 50%·6개월 20%)과 "
-                              "개정 감면율 중 무엇이 적용되는지 부칙을 대조하지 않음. 감면 전 금액만 계산",
-                              "근거": "국세기본법 제48조제2항제2호(2019.12.31. 개정 전후 시행본과 부칙을 조문에서 확인)"})
         else:
+            if due < RELIEF_VERIFIED_FROM:
+                judgments.append({"항목": "기한 후 신고 감면율", "결론": ("기한 후 신고일이 2020.1.1. 이후라 법정신고기한이 그 전이어도 개정 감면율(1·3·6개월 50%·30%·20%) — "
+                                  "그 전에 이미 기한 후 신고한 분을 다시 신고한 것이면 종전 감면율(부칙 제22조 후단)") if late_filed_on >= RELIEF_VERIFIED_FROM
+                                  else "기한 후 신고일이 2020.1.1. 전이라 종전 감면율(1개월 50%·6개월 20%)",
+                                  "근거": "국세기본법 제48조제2항제2호, 법률 제16841호 부칙 " + ("제8조" if late_filed_on >= RELIEF_VERIFIED_FROM else "제22조")})
             for last_day, rate, item in late_relief_table(적용기한, late_filed_on):
                 if late_filed_on <= last_day:
                     relief = before * rate // 100

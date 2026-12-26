@@ -66,11 +66,16 @@ def test_no_relief_after_six_months_or_when_foreknown():
         assert out["판단"]
 
 
-def test_relief_is_not_calculated_when_due_before_2020():
-    # 2019.12.31. 개정 전후 감면율이 다르고 부칙 적용례를 대조하지 않은 구간
-    out = run(unfiled_tax=3_000_000, due="2019-05-31", late_filed_on="2020-02-10")
-    assert out["결과"]["가산세"] == 600_000
-    assert "확인 필요" in out["판단"][0]["결론"]
+def test_relief_when_due_before_2020_follows_filing_date():
+    # 법률 제16841호 부칙 제8조: 2020.1.1. 이후 최초 기한 후 신고면 기한이 그 전이어도 개정 감면율 — 기한 2019-10-31, 신고 2020-01-15(3개월 안) → 30%
+    out = run(unfiled_tax=3_000_000, due="2019-10-31", late_filed_on="2020-01-15")
+    assert out["결과"]["가산세"] == 420_000 and "부칙 제8조" in str(out["판단"])
+    # 부칙 제22조: 2020.1.1. 전 신고는 종전(1개월 50%·6개월 20%) — 기한 2019-05-31, 신고 2019-08-30 → 20%
+    old = run(unfiled_tax=3_000_000, due="2019-05-31", late_filed_on="2019-08-30")
+    assert old["결과"]["가산세"] == 480_000 and "부칙 제22조" in str(old["판단"])
+    assert run(unfiled_tax=3_000_000, due="2019-05-31", late_filed_on="2019-06-28")["결과"]["가산세"] == 300_000
+    # 6개월 넘기면 감면 없음
+    assert run(unfiled_tax=3_000_000, due="2019-05-31", late_filed_on="2020-02-10")["결과"]["가산세"] == 600_000
 
 
 @pytest.mark.parametrize(("due", "filed", "penalty"), [
