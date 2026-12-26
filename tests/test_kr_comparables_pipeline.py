@@ -53,9 +53,9 @@ def test_candidates_to_compare(pipeline):
     by = {x["company_id"]: x for x in r["비교표"]}
     name = {cc: g["corp_name"] for cc, g in GOLD.items()}
     got = {name[k]: v["종합"] for k, v in by.items()}
-    # 1단계 손 판정과 같음 — 유니트론텍은 매출 행이 원문 유형 칸 없이 '재화'로 분류됐지만 매출원가가 상품매출원가뿐이라 회계 기준으로 상품
+    # 1단계 손 판정과 같음 — 포함 후보 회사는 매출 행이 원문 유형 칸 없이 '재화'로 분류됐지만 매출원가가 상품매출원가뿐이라 회계 기준으로 상품
     assert got == {"(주)유니트론텍": "포함 후보", "(주)휴맥스": "제외 후보", "상신코퍼레이션": "포함 후보",
-                   "애보트메디칼코리아": "포함 후보", "케이엘페트로": "사람 확인"}      # 0.61.0: 케이엘페트로 재고만 다름(K1)
+                   "애보트메디칼코리아": "포함 후보", "케이엘페트로": "사람 확인"}      # 0.61.0: 사람 확인 회사는 재고만 다름(K1)
     assert [x["company_name"] for x in r["사람_확인_목록"]] == ["주식회사 케이엘페트로"]   # 재고만 다름(K1)
     u = next(p for p in cand["결과"]["후보_프로필"] if p["company_name"] == "(주)유니트론텍")
     assert u["mix_coverage"]["evidence"]["accounting"]["source"] == "매출원가 상품:제품"
