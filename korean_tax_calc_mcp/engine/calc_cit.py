@@ -1055,8 +1055,9 @@ def min_tax_adjust(
     if 문제:
         out = {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
         if any("코드표에 없는 코드" in x for x in 문제):     # 다시 부를 때 한 번에 맞히도록 이 연도 코드표를 함께
-            out["허용값"] = {"reductions": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외감면", "대상감면")},
-                          "credits": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외공제", "대상공제")}}
+            빼기 = set(MINTAX_2027_UNSETTLED) if year >= 2027 else set()     # 2027에 계산을 거절하는 코드는 싣지 않음
+            out["허용값"] = {"reductions": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외감면", "대상감면") and k not in 빼기},
+                          "credits": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외공제", "대상공제") and k not in 빼기}}
         return out
 
     # ── ② 감면 후 ──
@@ -3270,7 +3271,7 @@ def dividend_received_deduction(
             continue
 
         exclusion_kind = inv.get("exclusion")
-        if exclusion_kind in ("", None):
+        if not exclusion_kind:          # 없음·""·false·0은 제외 대상 아님(전과 같음)
             exclusion_kind = None
         elif exclusion_kind not in _EXCLUSION_FROM:
             problems.append(f"{name}: exclusion={exclusion_kind!r} — 다음 중 하나(제외 대상이 아니면 넣지 않음): {', '.join(_EXCLUSION_FROM)}")

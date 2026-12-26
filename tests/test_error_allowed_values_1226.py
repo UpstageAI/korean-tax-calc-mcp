@@ -101,3 +101,39 @@ def test_local_tax_penalty_lists_tax_names():
     from datetime import date
     r = local_tax_penalty("취득세금", 1, 0, 0, date(2025, 1, 31), filing_due=date(2025, 1, 31), as_of=date(2025, 2, 1))
     assert all(t in r["error"] for t in LOCAL_TAXES), r
+
+
+def test_validate_items_unknown_kind_lists_kinds():
+    from korean_tax_calc_mcp import server as S
+    r = S._validate_items([{"kind": "없는종류"}], "kind", {"갑": {}, "을": {}})
+    assert "다음 중 하나: 갑, 을" in " ".join(r["문제"]), r
+
+
+def test_capital_reduction_unknown_acquisition_kind_lists_kinds():
+    from korean_tax_calc_mcp.tools_adjustments import deemed_dividend_capital_reduction_impl as f
+    r = f("법인", "감자", "2025-06-30", [{"kind": "매입", "date": "2024-01-01", "shares": 10, "cost": 1000}], 0, 0, 10, 100, False)
+    msg = _text(r)
+    assert all(k in msg for k in ("유상취득", "무상주_과세", "무상주_비과세", "처분")), msg
+
+
+def test_special_tax_credit_unknown_expense_kind_lists_kinds():
+    from korean_tax_calc_mcp.engine import calc_income as CI
+    r = CI.special_tax_credit(2025, "근로", 50_000_000, [{"name": "본인", "relation": "본인"}],
+                              [{"kind": "병원비", "person": "본인", "amount": 1}])
+    msg = " ".join(r["문제"])
+    assert "의료비" in msg and "보장성보험" in msg, msg
+
+
+@pytest.mark.parametrize("none_like", [False, 0])
+def test_dividend_exclusion_false_or_zero_means_none(none_like):
+    base = {"name": "갑", "listed": False, "dividend": 10_000_000, "ratio": 0.6}
+    a = call("dividend_received_deduction", {"year": 2024, "investees": [base]})
+    b = call("dividend_received_deduction", {"year": 2024, "investees": [{**base, "exclusion": none_like}]})
+    assert "error" not in b and a["결과"] == b["결과"]
+
+
+def test_min_tax_2027_allowed_omits_rejected_codes():
+    r = call("minimum_tax_adjustment", {"year": 2027, "sme": False, "net_income": 3_000_000_000, "income_add": 0, "income_deduct": 0,
+                                        "credits": [{"code": "없는코드", "current": 1}]})
+    allowed = {**r["허용값"]["reductions"], **r["허용값"]["credits"]}
+    assert not set(CIT.MINTAX_2027_UNSETTLED) & set(allowed) and "13W" in allowed

@@ -1172,7 +1172,7 @@ def deemed_dividend_capital_reduction_impl(shareholder_type, event, resolution_d
             continue
         k = a.get("kind", "")
         if k not in ("유상취득", "무상주_과세", "무상주_비과세", "처분"):
-            problems.append(f"항목 {i+1}: kind='{k}' 지원하지 않음")
+            problems.append(f"항목 {i+1}: kind='{k}' 지원하지 않음 — 다음 중 하나: 유상취득, 무상주_과세, 무상주_비과세, 처분")
         elif k in ("무상주_과세", "무상주_비과세") and d > resolution_date:
             problems.append(f"항목 {i+1}({k}): 결의일({resolution_date}) 이후 취득")
         s = a.get("shares")

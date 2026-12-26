@@ -1188,7 +1188,7 @@ def special_tax_credit(
     for i, e in enumerate(expenses):
         k = e.get("kind", "")
         if k not in _KNOWN_KINDS:
-            problems.append(f"지출 {i+1}: kind='{k}'은(는) 지원하지 않음")
+            problems.append(f"지출 {i+1}: kind='{k}'은(는) 지원하지 않음 — 다음 중 하나: {', '.join(sorted(_KNOWN_KINDS))}")
             continue
         pn = e.get("person", "")
         if pn not in person_names:
