@@ -8,9 +8,6 @@ from typing import Literal
 from .exact import floor_won, round_won
 from .periods import same_day_months_later as _add_months, same_day_years_later as _add_years
 
-M = 1_000_000
-
-
 # ── helpers ──────────────────────────────────────────────────────────────
 
 def _parse_date(s: str) -> date:

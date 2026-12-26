@@ -1,23 +1,13 @@
 """조문에서 확인한 귀속기간으로 자동차세 소유분 본세를 정산한다."""
 
-import re
-from datetime import date
 from typing import Annotated
 
 from mcp.types import ToolAnnotations
-from pydantic import BeforeValidator, Field, SkipValidation, StrictInt
+from pydantic import Field, SkipValidation, StrictInt
 
 from ..engine.calc_vehicle_tax_proration import prorate_vehicle_tax
 from . import Tool
-
-
-def _calendar_date(value: object) -> date:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise ValueError("YYYY-MM-DD 형식의 날짜를 입력하세요.")
-    return date.fromisoformat(value)
-
-
-CalendarDate = Annotated[date, BeforeValidator(_calendar_date)]
+from ._common import CalendarDate
 
 
 def vehicle_tax_proration(

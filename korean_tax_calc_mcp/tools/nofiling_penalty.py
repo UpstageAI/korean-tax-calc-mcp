@@ -1,24 +1,14 @@
 """무신고가산세(국세기본법 제47조의2)와 기한 후 신고 감면."""
 
-import re
-from datetime import date
 from typing import Annotated, Literal
 
 from mcp.types import ToolAnnotations
-from pydantic import BeforeValidator, Field, StrictBool, StrictInt
+from pydantic import Field, StrictBool, StrictInt
 
 from ..engine.calc_nofiling_penalty import TAX_TYPES, nofiling_penalty as _calc
 from ..engine.offshore_scope import KIND_DESC
 from . import Tool
-
-
-def _calendar_date(value: object) -> date:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise ValueError("YYYY-MM-DD 형식의 날짜를 입력하세요.")
-    return date.fromisoformat(value)
-
-
-CalendarDate = Annotated[date, BeforeValidator(_calendar_date)]
+from ._common import CalendarDate
 
 
 def nofiling_penalty(

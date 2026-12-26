@@ -2,13 +2,12 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StrictBool, StrictInt
+from pydantic import Field, StrictBool
 
 from ..engine import calc_acquisition_general as _acq
 from . import Tool
-from .tax_accrual import _READ_ONLY, CalendarDate
+from ._common import CalendarDate, Won, _READ_ONLY
 
-Won = Annotated[StrictInt, Field(ge=0)]
 Ratio = Annotated[float, Field(ge=0, le=1)]
 
 

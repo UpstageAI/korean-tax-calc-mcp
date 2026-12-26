@@ -18,8 +18,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from .workbook_i18n import _HANGUL
+
 _LAWS = Path(__file__).parent / "data" / "law_names_ko_en.json"
-_HANGUL = re.compile(r"[가-힣]")
 _CIRCLED = {chr(0x2460 + i): i + 1 for i in range(20)}          # ①~⑳
 _MOK = "가나다라마바사아자차카타파하"                                  # 목 → (a)~(n)
 _QUALIFIER = {"단서": "proviso", "본문": "main clause", "전단": "former part", "후단": "latter part", "후문": "latter part",

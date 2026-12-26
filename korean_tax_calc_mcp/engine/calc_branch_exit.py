@@ -362,7 +362,7 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
     if r["결과"].get("납세의무") != "있음":
         return r
     tax, penalty = r["결과"]["산출세액"], r["결과"]["보유현황 미신고 가산"]
-    rows, sold = [], []
+    sold = []
     for i, (h, row) in enumerate(zip(holdings, r["종목"])):
         if h.get("sale_price") is None:
             continue

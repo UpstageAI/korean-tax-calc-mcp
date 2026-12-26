@@ -7,18 +7,15 @@
 from datetime import date, timedelta
 
 from . import calc_deadline as DL
+from .calc_deadline import rolled_skip_reasons as _skips
 from .inputs import need
+from .periods import ONE_DAY as _DAY
 
 FIRST = date(2021, 1, 1)          # 이 날 이후 기준일만 계산(그 전 시행본은 대조하지 않음)
 VERIFIED_ON = date(2026, 12, 24)  # 원문 대조일
-_DAY = timedelta(days=1)
 
 LIMITATION_YEARS = {"일반": 5, "무신고": 7, "부정행위": 10}
 START_KINDS = ("신고납부", "납세의무성립일", "특별징수", "추징사유발생일")
-
-
-def _skips(rolled: dict) -> str:
-    return DL.skip_reasons(rolled["건너뜀"])
 
 
 def assessment_limitation(base_date: date, start: str = "신고납부", case: str = "일반",

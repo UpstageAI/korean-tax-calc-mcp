@@ -1,11 +1,12 @@
 """부동산 양도소득금액 계산 엔진 (capital_gains_income)."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from . import verified2027 as V27
 from .exact import floor_won as _floor
+from .inputs import parse_ymd as _parse_date
 from .periods import full_years_counting_first_day, full_years_excluding_first_day, same_day_years_later
 
 # ── 2027년 양도분(대조 기록) ─────────────────────────────────────────────────
@@ -49,10 +50,6 @@ def rate_year(year: int) -> int:
 
 
 # ── 날짜 보조 ──────────────────────────────────────────────────────────────
-
-def _parse_date(s: str) -> date:
-    return datetime.strptime(s, "%Y-%m-%d").date()
-
 
 add_years = same_day_years_later                       # 2월 29일이 없는 해면 2월 28일
 
@@ -752,7 +749,6 @@ def _중과_코드(heavy_label: str | None, tr: date, 단기코드: str | None) 
 #   제2조②(양도소득 개정규정은 시행 이후 양도하는 자산부터). 2018.4.1. 전에는 지정지역 3주택 이상 +10%p(제104조④1호·2호, 같은 개정으로 삭제).
 # · 2021.6.1. 이후 양도분부터 +20%p/+30%p, 보유 2년 미만은 제104조①2호·3호 세액과 비교: 법률 제17477호(2020.8.18.) 부칙 제1조 단서·제3조.
 _중과_시행일 = date(2018, 4, 1)
-_중과_인상일 = date(2021, 6, 1)
 _중과_기간: list[dict[str, Any]] = [
     {"부터": date(2018, 4, 1), "까지": date(2021, 5, 31), "2주택": 0.10, "3주택": 0.20,
      "단기비교": "보유 1년 미만이면 제104조①3호(주택 40%) 세액과 비교",

@@ -6,7 +6,7 @@ from pydantic import Field
 
 from ..engine import vat_period as _vp
 from . import Tool
-from .tax_accrual import _READ_ONLY, CalendarDate
+from ._common import CalendarDate, _READ_ONLY
 
 
 def vat_period_due(

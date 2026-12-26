@@ -1,23 +1,13 @@
 """자동차세 연납 뒤 이전·말소 환급액과 환급가산금의 MCP 입력."""
 
-import re
-from datetime import date
 from typing import Annotated
 
 from mcp.types import ToolAnnotations
-from pydantic import BeforeValidator, Field, SkipValidation, StrictInt
+from pydantic import Field, SkipValidation, StrictInt
 
 from ..engine.calc_vehicle_prepaid_refund import vehicle_prepaid_refund
 from . import Tool
-
-
-def _calendar_date(value: object) -> date:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise ValueError("YYYY-MM-DD 형식의 날짜를 입력하세요.")
-    return date.fromisoformat(value)
-
-
-CalendarDate = Annotated[date, BeforeValidator(_calendar_date)]
+from ._common import CalendarDate
 
 
 def vehicle_tax_prepaid_refund(

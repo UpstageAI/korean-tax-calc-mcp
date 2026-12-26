@@ -7,7 +7,8 @@ from __future__ import annotations
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date
+from datetime import date, datetime
+from typing import Any
 
 YEAR_MIN, YEAR_MAX = 2016, 2026
 
@@ -37,6 +38,14 @@ def need(ok, msg: str) -> None:
 def int_range(name: str, v, lo: int, hi: int, what: str = "") -> None:
     """정수 v가 lo~hi 안인지. what은 값의 뜻(예: '사업연도 월수 ')."""
     need(isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi, f"{name}={v!r} — {what}{lo}~{hi}만 받음")
+
+
+def is_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def parse_ymd(s: str) -> date:
+    return datetime.strptime(s, "%Y-%m-%d").date()
 
 
 _ISO_HEAD = re.compile(r"\d{4}-\d{2}-\d{2}")

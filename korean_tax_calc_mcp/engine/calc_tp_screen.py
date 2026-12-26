@@ -32,11 +32,11 @@ import json
 import math
 import re
 import csv
-from datetime import date
 from fractions import Fraction
 from .. import kst
 
 from .calc_tp import _quantile, quartile_sensitivity, QM_ALL, norm_qm, median_of, method_info
+from .kr_comparables.schema import REL_OTHER_COLS
 
 SCREEN_NAMES = {
     "S0": "기능 대분류(제조·유통·서비스)", "S0b": "기능·품목 정성 검토(앞 단계)",
@@ -84,7 +84,6 @@ REL_TWO_TOOLS = ("특수관계 거래 합산이 문턱 이상인 회사를 조�
 REL_NOTE = "[사용자 기준] 특수관계 {} — 넣으면 이 값 이상 탈락(기본 끔 — 50% 이상은 실질 지배 신호로 표시만). "
 REL_TOTAL_NOTE = "[해외 통례] 특수관계 (수익 + 비용) 합산 ÷ 매출 — 이 값 이상이면 탈락(기본 25%, null이면 끔). " + REL_TOTAL_BASIS
 # 특수관계 거래의 세 갈래 — (이름, 열, 받으면 풀리는 것). 그 밖의 수익·비용은 세 열(수익·비용·방향 모름) 가운데 하나라도 값이 있으면 읽은 것으로 본다.
-REL_OTHER_COLS = ("related_party_other_income", "related_party_other_expense", "related_party_other")
 REL_PARTS = (("특수관계 매출", ("related_party_revenue",), "감사보고서 주석 '특수관계자와의 거래'의 매출 내역 또는 회사 확인"),
              ("특수관계 매입", ("related_party_purchase",), "감사보고서 주석 '특수관계자와의 거래'의 매입 내역 또는 회사 확인"),
              ("특수관계 그 밖의 수익·비용", REL_OTHER_COLS,
@@ -1019,7 +1018,6 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
                       "등록 코드만으로 빼지는 않고 매출 구성(S0)으로 가름")
     # 못 한 검사 — 결과 맨 위. 자료·입력이 없어 못 한 검사를 조용히 건너뛰지 않는다.
     못함 = []
-    n_all = len(companies)
     n_left = f"남긴 {len(final)}곳 가운데"                    # 이미 뺀 회사의 못 한 검사는 세지 않음
     def _cnt(k, state="미확인"):
         return sum(1 for c in final if rows_res[c].get(k, ("", ""))[0] == state)
@@ -1270,7 +1268,6 @@ WCA_BASIS = ("OECD 이전가격지침(2022) 3.49·3.50(정확성·신뢰성을 �
 
 def _wca_doc(companies, final, vals, tested, years, sc, pli, averaging, wca):
     """OECD 3.54 — 운전자본 조정을 회사마다 문서화: 이유·계산식·이자율과 출처·조정 전/후 지표·조정 크기와 조정 전 지표 대비 비율."""
-    rate = Fraction(str(wca["rate"]))
     out = []
     for cid in sorted(final, key=lambda c: vals[c]):
         yd = companies[cid]["years"]

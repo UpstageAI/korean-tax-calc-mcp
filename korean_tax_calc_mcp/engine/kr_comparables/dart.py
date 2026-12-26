@@ -7,7 +7,6 @@
   실행 1회 상한(max_calls), status 020(한도 초과)·연속 오류 5회면 멈춤.
 - transport를 바꿔 끼울 수 있어(테스트 모킹) 네트워크 없이 테스트할 수 있다.
 """
-import datetime as _dt
 import hashlib
 import json
 import os

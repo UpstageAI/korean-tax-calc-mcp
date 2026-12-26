@@ -185,6 +185,10 @@ def skip_reasons(skipped: list) -> str:
     return skipped[0]["사유"] + ", " + ", ".join(f"{x['날짜']} {x['사유']}" for x in skipped[1:])
 
 
+def rolled_skip_reasons(rolled: dict) -> str:
+    return skip_reasons(rolled["건너뜀"])
+
+
 def outside_note(years: list[int]) -> str:
     lo, hi = table_range()
     return (f"{', '.join(map(str, years))}년은 내장 공휴일표({lo}~{hi}) 밖 — 토·일, 날짜가 고정된 공휴일과 그 대체공휴일({hi + 1}년부터)만 반영했고 "

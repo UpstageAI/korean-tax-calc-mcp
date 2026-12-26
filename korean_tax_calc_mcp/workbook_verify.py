@@ -24,6 +24,8 @@ from openpyxl.formula import Tokenizer
 from openpyxl.formula.tokenizer import Token
 from openpyxl.utils import column_index_from_string, get_column_letter
 
+from .engine.inputs import is_number as _num
+
 AMOUNT_MIN = 1000          # 이 값 이상인 숫자 칸을 '금액으로 보이는 칸'으로 본다(세율·일수·건수를 거르는 단순한 기준)
 MAX_CHECKS, MAX_LIST, MAX_RANGE = 200, 80, 20000
 _NO_TOOLS = frozenset({"export_workbook", "verify_workbook", "find_tool"})
@@ -75,10 +77,6 @@ LIMITS = [
 def _t(key: str, en: bool, **kw):
     v = _TXT[key][1 if en else 0]
     return v.format(**kw) if kw else v
-
-
-def _num(v: Any) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 class _Book:

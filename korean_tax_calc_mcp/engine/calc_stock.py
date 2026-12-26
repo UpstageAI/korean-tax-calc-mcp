@@ -6,11 +6,12 @@ from __future__ import annotations
 import calendar
 import json
 import os
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from .calc_capgains import held_years
 from .exact import floor_won
+from .inputs import parse_ymd as _d
 from .rounding import pct_text
 from .periods import same_day_months_later as _add_months
 from . import calc_deadline as _DL
@@ -34,10 +35,6 @@ def _rules() -> dict:
         with open(p, encoding="utf-8") as f:
             _RULES = json.load(f)
     return _RULES
-
-
-def _d(s: str) -> date:
-    return datetime.strptime(s, "%Y-%m-%d").date()
 
 
 def _period(items: list[dict], d: date) -> dict:

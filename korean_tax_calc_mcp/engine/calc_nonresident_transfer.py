@@ -19,13 +19,9 @@ import math
 from . import calc_inhgift as IG
 from . import calc_deadline as DL
 from . import verified2027 as V27
+from .errors import input_error as _err
 
-M = 1_000_000
 _LISTED_THRESHOLD = Fraction(25, 100)   # 소득령 제179조⑪1호 단서·법인령 제132조⑧2호 단서 — 100분의 25 미만(2016·2026 시행본 같음)
-
-
-def _err(*msgs):
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": list(msgs)}
 
 
 def _ho(seller_type: str, asset_kind: str, year: int):

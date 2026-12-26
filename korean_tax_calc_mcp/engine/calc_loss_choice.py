@@ -12,7 +12,7 @@ from fractions import Fraction
 from . import calc_cit as CC
 from . import calc_income as INC
 from .calc_incentive import loss_carryback_refund as _corp_refund
-from .calc_loss_carryback import personal_refund as _personal_refund
+from .calc_loss_carryback import _tax, personal_refund as _personal_refund
 
 MAX_CANDIDATES = 8
 
@@ -27,10 +27,6 @@ def _int(value, name, problems, positive=False):
 def _table_year(kind, year):
     years = CC.YEAR if kind == "법인" else INC.RATES
     return year if year in years else max(years)
-
-
-def _tax(kind, base, year):
-    return CC.corp_tax(base, year) if kind == "법인" else INC.income_tax(base, year)
 
 
 def _tiers(kind, year):

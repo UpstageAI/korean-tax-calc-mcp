@@ -92,42 +92,6 @@ def _rows(md, title):
     return [r for r in rows[1:] if not all(re.fullmatch(r":?-{2,}:?", c) for c in r)]
 
 
-def from_tables(md):
-    """Solar Pro 4가 낸 사람용 표 → 관계표(JSON 없이 표를 코드가 직접 읽음)."""
-    j = {"people": {}, "family": [], "stakes": [], "officers": {}, "employees": {}, "livelihood": [], "influence": [], "group": {},
-         "family_note": [], "transactions": []}
-    d = re.search(r"기준일\s*[:：]\s*(\d{4})\D(\d{1,2})\D(\d{1,2})", md)
-    j["basis_date"] = f"{d.group(1)}-{int(d.group(2)):02d}-{int(d.group(3)):02d}" if d else ""
-    for r in _rows(md, "주주"):
-        if len(r) < 4: continue
-        m = re.search(r"(\d+(?:\.\d+)?)\s*%", r[3])
-        if not m or not r[1] or "기타" in r[1]: continue
-        j["stakes"].append([r[1], r[0], float(m.group(1)) / 100])
-        j["people"][r[1]] = {"구분": "법인" if "법인" in r[2] else "개인"}
-        j["people"][r[0]] = {"구분": "법인"}
-    for r in _rows(md, "가족"):
-        if len(r) < 3: continue
-        a, rel, b = r[0], r[1], r[2]
-        if "배우자" in rel: j["family"].append([a, b, "배우자"])
-        elif rel in ("자녀", "아들", "딸") or "자녀" in rel: j["family"].append([a, b, "부모자녀"])
-        elif rel in ("부", "모", "부친", "모친", "아버지", "어머니"): j["family"].append([b, a, "부모자녀"])
-        else: j["family_note"].append(" ".join(r))
-    for r in _rows(md, "임원"):
-        if len(r) < 3: continue
-        key = "employees" if re.search(r"직원|사원|과장|대리|주임|팀장|부장|차장", r[2]) and not re.search(r"이사|감사|대표", r[2]) else "officers"
-        j[key].setdefault(r[0], []).append(r[1])
-    for r in _rows(md, "사실상"):
-        if len(r) < 3 or r[0] in ("없음", "-"): continue
-        if "영향력" in r[0]: j["influence"].append([r[1], r[2]])
-        elif "생계" in r[0]: j["livelihood"].append([r[3], r[1]])
-        elif "기업집단" in r[0]: j["group"].setdefault(r[2] or "기업집단", []).append(r[1])
-    for r in _rows(md, "검토 대상 거래"):
-        if len(r) >= 3: j["transactions"].append({"from": r[0], "to": r[1], "amount": r[2], "note": r[3] if len(r) > 3 else ""})
-    m = re.search(r"^#+\s*\d*\.?\s*확인 필요.*?$(.*?)(?=^#+\s|\Z)", md, re.S | re.M)
-    if m: j["family_note"] += [re.sub(r"【[^】]*】|\s*\|\s*$", "", l.strip("-• ")).strip() for l in m.group(1).splitlines() if l.strip().strip("-• ")]
-    return j
-
-
 def from_pdf(path):
     """PDF → Document Parse → Solar Pro 4(관계표 추출) → normalize.
 

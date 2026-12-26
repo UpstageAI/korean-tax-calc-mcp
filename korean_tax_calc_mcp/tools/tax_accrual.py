@@ -1,25 +1,14 @@
 """납세의무 성립일·확정 방식과 국세징수권 소멸시효의 MCP 입력."""
 
-import re
-from datetime import date
 from typing import Annotated, Literal
 
-from mcp.types import ToolAnnotations
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from ..engine import tax_accrual as _acc
 from . import Tool
+from ._common import CalendarDate, _READ_ONLY
 
 
-def _calendar_date(value: object) -> date:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise ValueError("YYYY-MM-DD 형식의 날짜를 입력하세요.")
-    return date.fromisoformat(value)
-
-
-CalendarDate = Annotated[date, BeforeValidator(_calendar_date)]
-_READ_ONLY = {"annotations": ToolAnnotations(read_only_hint=True, destructive_hint=False,
-                                             idempotent_hint=True, open_world_hint=False)}
 TaxKind = Literal[
     "소득세", "법인세", "청산소득 법인세", "상속세", "증여세", "부가가치세", "수입재화 부가가치세", "개별소비세", "주세",
     "교통·에너지·환경세", "인지세", "증권거래세", "교육세(국세분)", "교육세(금융·보험업)", "농어촌특별세", "종합부동산세",

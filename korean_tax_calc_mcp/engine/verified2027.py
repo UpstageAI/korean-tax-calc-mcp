@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from datetime import date
 
-VERIFIED_ON = date(2026, 12, 24)
 VERIFIED_ON_TEXT = "2026-12-24"
 YEAR_2027_START = date(2027, 1, 1)
 YEAR_2027_END = date(2027, 12, 31)

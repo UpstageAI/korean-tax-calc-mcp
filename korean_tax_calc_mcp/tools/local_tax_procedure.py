@@ -1,26 +1,13 @@
 """지방세 부과 제척기간·경정청구 기한·환급가산금의 MCP 입력과 도구 목록."""
 
-import re
-from datetime import date
 from typing import Annotated, Literal
 
-from mcp.types import ToolAnnotations
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from ..engine import calc_local_procedure as _proc
 from ..engine import calc_refund_interest as _interest
 from . import Tool
-
-
-def _calendar_date(value: object) -> date:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise ValueError("YYYY-MM-DD 형식의 날짜를 입력하세요.")
-    return date.fromisoformat(value)
-
-
-CalendarDate = Annotated[date, BeforeValidator(_calendar_date)]
-_READ_ONLY = {"annotations": ToolAnnotations(read_only_hint=True, destructive_hint=False,
-                                             idempotent_hint=True, open_world_hint=False)}
+from ._common import CalendarDate, _READ_ONLY
 
 
 class LocalTaxPayment(BaseModel):

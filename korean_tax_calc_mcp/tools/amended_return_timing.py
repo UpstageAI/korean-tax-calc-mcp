@@ -1,23 +1,13 @@
 """수정신고·기한 후 신고 시점별 가산세 비교표."""
 
-import re
-from datetime import date
 from typing import Annotated, Literal
 
 from mcp.types import ToolAnnotations
-from pydantic import BeforeValidator, Field, StrictBool, StrictInt
+from pydantic import Field, StrictBool, StrictInt
 
 from ..engine.calc_amend_timing import amend_timing_compare as _calc
 from . import Tool
-
-
-def _calendar_date(value: object) -> date:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise ValueError("YYYY-MM-DD 형식의 날짜를 입력하세요.")
-    return date.fromisoformat(value)
-
-
-CalendarDate = Annotated[date, BeforeValidator(_calendar_date)]
+from ._common import CalendarDate
 
 
 def amended_return_timing_compare(

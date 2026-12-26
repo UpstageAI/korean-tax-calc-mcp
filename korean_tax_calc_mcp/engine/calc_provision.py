@@ -12,6 +12,7 @@
 """
 from fractions import Fraction
 
+from .exact import fraction_from_text as _fr
 from .inputs import year_limit
 
 YEAR_MIN, YEAR_MAX = 2016, 2026
@@ -19,10 +20,6 @@ BASIS = "법인세법 제40조①(손익은 확정된 날이 속하는 사업연
 RULINGS = ["법인세과-1341(2009.11.30.) — 마일리지충당부채는 세무조정으로 손금에 산입하지 않고 유보",
            "서면인터넷방문상담2팀-1962(2005.11.30.) — 손금불산입된 충당금을 사용한 금액은 손금산입",
            "사전-2023-법규법인-0866(2024.4.2.) — 충당부채는 실제 비용이 지출되어 상계되는 시점에 손금산입(△유보)"]
-
-
-def _fr(x):
-    return Fraction(str(x))
 
 
 def provision_reserve_ledger(grants, valid_years, usage_pattern, expected_usage_rate=None, cost_ratio=1.0, kind="포인트"):
