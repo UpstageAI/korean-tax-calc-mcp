@@ -68,3 +68,11 @@ def test_similar_names_listed_like_tax_mcp():
     """세법 MCP(#325)와 같은 꼴 — 여러 후보는 ' | '로, 앞부분이 같은 이름도 후보로."""
     msg = _err("minimum_tax_adjustment", {"year": 2025, "sme": False, "net_income": 1, "income_add": 0, "income_deduct": 0, "income": 1})
     assert "비슷한 인자: income → income_add | income_deduct | income_deduction." in msg, msg
+
+
+@pytest.mark.parametrize("tool,wrong", [("startup_tax_reduction", "year_end"), ("startup_tax_reduction", "tax_rate"),
+                                        ("deemed_interest", "rate")])
+def test_no_reverse_or_single_prefix_suggestion(tool, wrong):
+    """year_end → year·tax_rate → tax(넣은 이름이 실제 인자로 시작)나 rate → rate_mode(하나뿐인 앞부분 일치)는 권하지 않음."""
+    msg = _err(tool, {wrong: 1})
+    assert "비슷한 인자" not in msg, msg
