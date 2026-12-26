@@ -99,9 +99,10 @@ def _num(cand, key, zero_if_none_status=True):
     """프로필 값 → 비교용 숫자. 불명-없음은 0, 불명-못찾음은 None."""
     cell = cand.get(key)
     value = cell.get("value") if isinstance(cell, dict) else cell
-    if isinstance(value, bool):
-        raise ValueError(f"candidates.{key}는 숫자")
-    if not isinstance(cell, dict) or cell.get("status") == STATUS_OK:
+    used = not isinstance(cell, dict) or cell.get("status") == STATUS_OK
+    if isinstance(value, bool) and (used or (cell.get("status") == STATUS_NONE and zero_if_none_status)):
+        raise ValueError(f"candidates.{key}는 숫자")   # 값을 쓰는 칸에서만(불명-못찾음은 값을 읽지 않음)
+    if used:
         return value
     if cell.get("status") == STATUS_NONE and zero_if_none_status:
         return 0.0

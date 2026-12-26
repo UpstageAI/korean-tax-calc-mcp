@@ -310,3 +310,9 @@ def test_precheck_reported_amount(call, reported, expected_difference):
     row, = [row for row in result["오류 의심"] if row["규칙"] == "I-PR18"]
     assert row["재계산"] == 100
     assert row["차이"] == expected_difference
+
+
+@pytest.mark.parametrize("cell", [{"status": "불명", "value": False}, {"status": "못찾음", "value": True}])
+def test_comparable_unknown_cell_ignores_bool_value(cell):
+    from korean_tax_calc_mcp.engine.kr_comparables import compare as CMP
+    assert CMP._num({"inv_to_sales": cell}, "inv_to_sales") is None   # 값을 읽지 않는 칸은 1.0.0처럼 '불명'
