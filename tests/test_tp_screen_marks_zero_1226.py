@@ -31,3 +31,17 @@ def test_zero_basis_shown_in_related_total():
     assert mx["A"]["S9c"] == "통과"
     r = run(GOOD + z)["결과"]
     assert any(s.startswith("S9c") and "0으로 본 갈래: 특수관계 매입" in s for s in next(c for c in r["확인됨_회사"] if c["이름"] == "0으로 본 회사")["확인 신호"])
+
+
+def test_marks_without_need_or_duplicated_still_listed_once():
+    bare = [{"사유": "거래단계", "까닭": "거래단계는 공시로 확인하지 못함 — 회사에 확인할 것"}, {"사유": "거래단계", "까닭": "둘째"}]
+    r = run(GOOD + _dist("M", "표시 회사", 0.05, review_marks=bare))["결과"]
+    q = next(c for c in r["회사별_확인_질문지"]["회사"] if c["이름"] == "표시 회사")["요청_자료"]
+    assert len(q) == 1 and "회사에 확인할 것" in q[0]["무엇을"]
+
+
+def test_zero_basis_lists_each_reason():
+    z = _dist("Z", "두 까닭", 0.05, related_zero_basis={"related_party_purchase": "까닭 가", "related_party_other": "까닭 나"})
+    r = run(GOOD + z)["결과"]
+    sig = " ".join(next(c for c in r["확인됨_회사"] if c["이름"] == "두 까닭")["확인 신호"])
+    assert "특수관계 매입(까닭 가)" in sig and "특수관계 그 밖의 수익·비용(까닭 나)" in sig

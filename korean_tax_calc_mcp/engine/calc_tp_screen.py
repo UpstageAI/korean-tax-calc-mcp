@@ -166,8 +166,14 @@ _REL_COL_NAME = {"related_party_revenue": "특수관계 매출", "related_party_
 
 
 def _marks(meta):
+    """표시만 할 것 — 사유마다 하나(같은 사유가 여럿이면 앞의 것), 받으면_풀리는_것이 비면 까닭으로 채움(질문지에서 빠지지 않게)."""
     rm = meta.get("review_marks")
-    return [x for x in rm if isinstance(x, dict) and x.get("사유")] if isinstance(rm, list) else []
+    out, seen = [], set()
+    for x in rm if isinstance(rm, list) else []:
+        if isinstance(x, dict) and x.get("사유") and str(x["사유"]) not in seen:
+            seen.add(str(x["사유"]))
+            out.append({**x, "받으면_풀리는_것": x.get("받으면_풀리는_것") or x.get("받으면 풀리는 것") or str(x.get("까닭") or x["사유"])[:200]})
+    return out
 
 
 def _zero_txt(meta):
@@ -175,9 +181,14 @@ def _zero_txt(meta):
     z = meta.get("related_zero_basis")
     if not isinstance(z, dict) or not z:
         return ""
-    names = list(dict.fromkeys(_REL_COL_NAME.get(k, str(k)) for k in z))
-    why = next((str(v) for v in z.values() if v), "")
-    return f" · 0으로 본 갈래: {'·'.join(names)}" + (f"({why[:160]})" if why else "")
+    by = {}
+    for k, v in z.items():
+        by.setdefault(_REL_COL_NAME.get(k, str(k)), str(v or ""))
+    whys = set(by.values())
+    if len(whys) == 1:                                    # 까닭이 하나면 한 번만
+        w = next(iter(whys))
+        return f" · 0으로 본 갈래: {'·'.join(by)}" + (f"({w[:160]})" if w else "")
+    return " · 0으로 본 갈래: " + " / ".join(f"{n}({w[:120]})" if w else n for n, w in by.items())
 
 
 # 회사별 확인 질문지 — 막는 사유마다 '왜 필요한지' 한 줄. 이름이 없는 사유는 그 사유의 까닭을 그대로 쓴다.

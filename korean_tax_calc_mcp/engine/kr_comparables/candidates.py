@@ -996,13 +996,17 @@ def owner_cells(prof):
 # 회사를 지배하거나 지분을 가진 법인(지배기업·최대주주·주주 법인)이 없으면 그 특수관계자는 개인으로 추론. 현황 표가 없거나 잘렸으면 추론하지 않음.
 _OWNER_REP_REL = re.compile(r"대표이사\s*(?:및|와|과|외)\s*(?:그\s*)?(?:특수관계자|특수관계인|가족)")
 _REL_ROSTER = re.compile(r"특수관계자\s*현황|특수관계자의\s*(?:명칭|내역)|특수관계자명|특수관계\s*구분")
-_REL_OWNER_WORD = re.compile(r"지배기업|지배회사|최상위|모회사|최대주주|주주|유의적|관계기업의\s*투자자|투자자")
+_REL_OWNER_WORD = re.compile(r"지배|최상위|모회사|모기업|상위\s*회사|지주|최대주주|주주|유의적|투자자|그룹|계열")
 
 
 def _no_corp_owner(prof):
     note = (prof.get("related_note") or {}).get("value") or {}
     text = str(note.get("text") or "") if isinstance(note, dict) else ""
     if not text or (isinstance(note, dict) and note.get("truncated")) or not _REL_ROSTER.search(text):
+        return ""
+    i = _REL_ROSTER.search(text).start()                  # 현황 제목 뒤에 '이름 | 구분' 표 행이 실제로 있어야 함(문장만 있고 표가 비었으면 추론하지 않음)
+    rows = [ln for ln in text[i:].split("\n")[1:8] if ln.count("|") >= 1 and not _REL_ROSTER.search(ln)]
+    if not rows:
         return ""
     for ln in text.split("\n"):
         if _REL_OWNER_WORD.search(ln) and ST._OWNER_CORP.search(ln):
