@@ -151,13 +151,13 @@ def _sec(rc):
 
 
 def test_subsidiary_ownership_tables_not_checked():
-    s, sec = _sec("20250320000926")                  # 온타이드 — 종속회사 지분율·요약재무 표뿐
+    s, sec = _sec("20250320000926")                  # 종속회사 지분율·요약재무 표뿐인 회사
     assert C._segment_rows(sec) == [] and C._overview(s)["problems"] == []
 
 
 @pytest.mark.parametrize("rc,label,amount", [
-    ("20250312000813", "IT제품 판매", "216,364"),    # 제이씨현시스템
-    ("20250319000886", "제조", "103,702"),            # 한글과컴퓨터 제조 부문
+    ("20250312000813", "IT제품 판매", "216,364"),    # IT제품 판매 부문이 큰 회사
+    ("20250319000886", "제조", "103,702"),            # SW 회사의 제조 부문 행
 ])
 def test_segment_table_loss_still_caught(rc, label, amount):
     s, sec = _sec(rc)
