@@ -70,7 +70,7 @@ def test_missing_inputs_and_errors():
     assert "error" in hy(**{k: v for k, v in NEW.items() if k != "period_end"})
     assert "error" in hy(**(NEW | {"dividend_untaxed": 2_000_000_000}))
     # 익금산입 사업연도가 2027년 이후면 시행본 주의
-    assert "2027.1.1. 이후" in dumps(hy(**(NEW | dict(paid_on="2026-06-30", fiscal_start="2026-01-01", fiscal_end="2026-12-31", period_end="2027-12-31", inclusion_fy_end="2027-12-31")))["주의"])
+    assert "2027.1.1. 시행본" in dumps(hy(**(NEW | dict(paid_on="2026-06-30", fiscal_start="2026-01-01", fiscal_end="2026-12-31", period_end="2027-12-31", inclusion_fy_end="2027-12-31")))["주의"])
 
 
 def test_period_before_2019_02_12_not_computed():

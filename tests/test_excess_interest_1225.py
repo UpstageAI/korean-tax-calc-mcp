@@ -44,7 +44,7 @@ def test_order_and_scope():
 
 def test_year_notes_1225b():
     a = dict(interest_paid=100, interest_received=0, income=100, depreciation=0)
-    note = "2027년분은 개정 여부를 조문 MCP에서 확인"
+    note = "그 적용례를 조문 MCP에서 확인"
     assert note in dumps(ex(year=2027, **a)["주의"]) and note not in dumps(ex(year=2026, **a)["주의"])
     assert "2025.2.28. 개정 전" in dumps(ex(year=2024, **a)["주의"]) and "2025.2.28. 개정 전" not in dumps(ex(year=2025, **a)["주의"])
     assert "시행령 제60조의2" in dumps(ex(year=2026, **a)["주의"])
