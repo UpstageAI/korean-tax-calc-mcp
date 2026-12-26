@@ -976,11 +976,18 @@ def _reject_numeric_bool(value):
     return value
 
 
+def _schema_types(schema):
+    kind = schema.get("type")
+    types = set(kind if isinstance(kind, list) else [kind] if kind else [])
+    for part in schema.get("anyOf", ()):
+        types |= _schema_types(part)
+    return types
+
+
 def _numeric_schema(schema):
-    if schema.get("type") in ("integer", "number"):
-        return True
-    types = {part.get("type") for part in schema.get("anyOf", ())}
-    return bool(types - {"null"}) and types <= {"integer", "number", "null"}
+    """숫자를 받는 칸(문자열·객체·배열 겸용 포함). 참거짓을 정상 값으로 받는 칸은 뺀다."""
+    types = _schema_types(schema)
+    return bool(types & {"integer", "number"}) and "boolean" not in types
 
 
 def _configure_tool_arguments():
