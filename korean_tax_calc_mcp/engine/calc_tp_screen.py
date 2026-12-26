@@ -13,12 +13,20 @@
   값·출처는 조문 MCP transfer_pricing_guide.
 
 2026-12-25 고침(독립성은 거래로, 결과는 세 칸):
-- 독립성은 후보의 거래가 특수관계 없는 자와의 거래인지로 본다 — 특수관계 매출 ÷ 매출, 특수관계 매입 ÷ 매출원가가 50% 이상이면 기본으로 뺀다.
-  50%는 시행령 제2조②3호 다목(사업활동의 50% 이상을 거래 상대방에 의존)을 빌린 것이고 비교대상에 정해진 숫자 기준은 아니다 — 결과에 그렇게 적고, 뺀 회사는 사유와 함께 되살릴 수 있다.
+- 독립성은 후보의 거래가 특수관계 없는 자와의 거래인지로 본다(그때는 매출 ÷ 매출, 매입 ÷ 매출원가 50% 이상을 기본으로 뺐음 — 2026-12-26에 아래 합산 25%로 바꿈).
 - 지분율은 확인 신호다. 시행령 제2조②의 50%는 거래 당사자 사이의 특수관계 기준이라, 개인·가족이 소유한 회사를 지분만으로 빼지 않는다.
   법인 지배주주(50% 이상)가 있거나, 지분 자료 없이 지배기업 서술만 있으면 그 주주·계열과의 거래를 사람이 확인하게 '미확인'으로 둔다.
 - 관행 기준(지분 %, 연구개발·광고 상한)에 걸리면 기본은 확인 신호(미확인)이고, practice_action='exclude'일 때만 뺀다.
 - 결과는 확인됨·미확인·제외 세 칸이다. 자료가 없어 못 해 본 검사는 통과로 치지 않고 미확인으로 두며, 회사마다 물을 것을 낸다. 범위는 '확인됨만'과 '미확인 포함' 두 줄.
+
+2026-12-26 고침(특수관계 거래는 수익·비용 합산, 기본 문턱 25%):
+- 독립성 판정(S9c)은 특수관계 수익(매출 + 그 밖의 수익)과 비용(매입 + 외주비·지급수수료·로열티·경영지원비·임차료·이자 등 그 밖의 비용)을 모두 더해
+  매출로 나눈 값으로 본다 — 이익률이 특수관계 거래에 얼마나 좌우되는지 보는 시험이라 용역 대가도 비용으로 들어간다. 매출 쪽·비용 쪽·합산을 함께 보인다.
+- 기본 문턱 25%(screens.related_total_max로 바꿈, null이면 끔). 25%는 해외 통례(인도 판례: 합산 15%, 비교대상이 부족하면 25%)를 따른 것이고 법령 기준이 아니다.
+  OECD 지침에는 숫자 문턱이 없고(독립성 기준만) 국내 관행은 확인하지 못했다 — 결과에 그렇게 적는다. 뺀 회사는 사유(어느 항목이 몇 %)와 함께 되살릴 수 있다.
+- 한 항목이라도 모르면(매출·매입·그 밖의 수익·비용) 아는 것만 더한 값이 이미 문턱 이상일 때만 빼고, 아니면 미확인으로 두고 빠진 항목을 묻는다.
+- 시행령 제2조②3호 다목의 50%는 '실질 지배 신호'로 따로 표시만 한다(S9 매출 ÷ 매출, S9b 매입 ÷ 매출원가 — 판정에 쓰지 않음). related_max·related_purchase_max를
+  사용자가 넣으면 그 값으로 따로 뺀다(기본은 끔).
 """
 import json
 import re
@@ -32,12 +40,13 @@ from .calc_tp import _quantile, quartile_sensitivity, QM_ALL, norm_qm, median_of
 SCREEN_NAMES = {
     "S0": "기능 대분류(제조·유통·서비스)", "S0b": "기능·품목 정성 검토(앞 단계)",
     "S1a": "독립성(지배주주 — 확인 신호)", "S1b": "독립성(관행)", "S2": "자료 충분성", "S3": "업종 코드", "S4": "규모",
-    "S5": "지속 손실", "S6": "연구개발 강도", "S7": "광고 강도", "S8": "운전자본 강도", "S9": "특수관계 매출", "S9b": "특수관계 매입",
+    "S5": "지속 손실", "S6": "연구개발 강도", "S7": "광고 강도", "S8": "운전자본 강도", "S9": "특수관계 매출(실질 지배 신호)", "S9b": "특수관계 매입(실질 지배 신호)",
+    "S9c": "특수관계 거래 합산(수익+비용)",
     "S10": "해당 부문 비중", "S11": "특수 상황", "S12": "정성 판단(사람)", "S13": "이상치",
 }
-FUNNEL_ORDER = ["S0", "S0b", "S1a", "S1b", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S9b", "S10", "S11", "S12"]
+FUNNEL_ORDER = ["S0", "S0b", "S1a", "S1b", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9c", "S9", "S9b", "S10", "S11", "S12"]
 # 선정 기준 키 — 관행·우리 규칙 값은 두지 않는다(None = 그 기준 끔). 값은 조문 MCP transfer_pricing_guide(비교대상 선정 기준)가 주는 것을 screens로 받는다.
-# 이 도구가 스스로 적용하는 것: 기능 대분류(S0), 특수관계 거래 비중 50%(S9·S9b — 빌린 기준, 끌 수 있음), 비교대상 둘 이상(시행령 제15조⑤).
+# 이 도구가 스스로 적용하는 것: 기능 대분류(S0), 특수관계 거래 합산 25%(S9c — 해외 통례, 바꾸거나 끌 수 있음), 비교대상 둘 이상(시행령 제15조⑤).
 DEFAULT_SCREENS = {
     "independence_pct": None,                   # 최대주주 지분 % 상한(50 이하) — S1b
     "independence_bvd_reject": None,            # 데이터베이스 독립성 지표 중 탈락 등급 목록(예: ["C","D","U"]) — S1b
@@ -48,27 +57,40 @@ DEFAULT_SCREENS = {
     "require_all_years": False,                 # True면 분석 연도 모두에 자료가 있어야 함 — S2
     "rnd_max": None, "adv_max": None,           # 연구개발비/매출·광고선전비/매출 상한(소수) — S6·S7
     "wc_band": None,                            # 운전자본/매출 차이 표시 폭(소수) — S8
-    "related_max": 0.5, "segment_min": None,    # 특수관계 매출/매출 — 이 값 이상이면 탈락(기본 50%, None이면 끔)·해당 부문 비중 하한(소수) — S9·S10
-    "related_purchase_max": 0.5,                # 특수관계 매입/매출원가 — 이 값 이상이면 탈락(기본 50%, None이면 끔) — S9b
+    "related_total_max": 0.25,                  # 특수관계 (수익 + 비용) 합산/매출 — 이 값 이상이면 탈락(기본 25% — 해외 통례, None이면 끔) — S9c
+    "related_max": None, "segment_min": None,   # 특수관계 매출/매출 — 넣으면 이 값 이상 탈락(기본 끔 — 50% 이상은 실질 지배 신호로 표시만)·해당 부문 비중 하한(소수) — S9·S10
+    "related_purchase_max": None,               # 특수관계 매입/매출원가 — 넣으면 이 값 이상 탈락(기본 끔 — 50% 이상은 실질 지배 신호로 표시만) — S9b
     "practice_action": "flag",                  # 관행 기준(지분 %, 독립성 등급, 연구개발·광고 상한)에 걸리면: flag(확인 신호 — 미확인, 기본) / exclude(탈락)
     "special_flags": None,                      # 탈락시킬 special_flag 값 목록 — S11
     "outlier_k": None,                          # 이상치 표시 IQR 배수 — S13(표시만)
     "sample_min": None, "spread_ratio": None,   # 표본·편차 경고(표시만)
     "op_tolerance": 0.005,                      # 영업이익 대사 허용 오차(매출 대비) — 데이터 검산용, 선정 기준 아님
 }
-# 특수관계 매출·매입(S9·S9b) — 기본 50% 이상 탈락(2026-12-25 결정). 비교대상의 특수관계 거래 비중에 정해진 숫자 기준은 법령·판례에 없다.
-# 50%는 시행령 제2조②3호 다목의 거래 의존 기준을 빌린 것 — 결과에 그렇게 적고, 뺀 회사는 manual_decisions accept(사유)로 되살린다.
-# 비중은 기준과 상관없이 탈락_매트릭스·최종_비교대상에 숫자로 낸다.
-REL_DEFAULT = 0.5
-REL_BORROWED = ("50%는 국조법 시행령 제2조②3호 다목(다른 쪽이 사업활동의 50% 이상을 거래 당사자 한쪽과의 거래에 의존)을 빌린 기준 — 비교대상의 특수관계 거래 비중에 "
-                "정해진 숫자 기준은 법령·판례에 없음. 되살리려면 manual_decisions에 {company_id, decision:'accept', reason}")
+# 특수관계 거래(S9c) — 특수관계 수익(매출 + 그 밖의 수익)과 비용(매입 + 그 밖의 비용)을 모두 더해 매출로 나눔, 기본 25% 이상 탈락(2026-12-26 결정).
+# 25%는 해외 통례를 따른 것이고 법령 기준이 아니다 — 결과에 그렇게 적고, 뺀 회사는 manual_decisions accept(사유)로 되살린다.
+# 비중은 기준과 상관없이 탈락_매트릭스·최종_비교대상에 매출 쪽·비용 쪽·합산 숫자로 낸다.
+REL_TOTAL_DEFAULT = 0.25
+REL_TOTAL_BASIS = ("25%는 해외 통례(인도 판례: 특수관계 수익·비용 합산 15%, 비교대상이 부족하면 25%)를 따른 것이고 법령 기준이 아님. OECD 이전가격지침에는 숫자 문턱이 없고"
+                   "(독립성 기준만 — 3.24·3.25) 국내 관행은 확인하지 못함. 되살리려면 manual_decisions에 {company_id, decision:'accept', reason}")
+REL_USER = "사용자 입력 기준(법령·판례상 비교대상의 특수관계 거래 비중 숫자 기준 없음), 되살리려면 manual_decisions accept"
+# 실질 지배 신호 — 시행령 제2조②3호 다목(사업활동의 50% 이상을 거래 당사자 한쪽과의 거래에 의존)을 빌린 표시. 판정에 쓰지 않는다(related_max·related_purchase_max를 넣을 때만 판정).
+CONTROL_SIGNAL = 0.5
+CONTROL_NOTE = ("실질 지배 신호 — 국조법 시행령 제2조②3호 다목(사업활동의 50% 이상을 거래 당사자 한쪽과의 거래에 의존)을 빌린 표시이고 판정에 쓰지 않음"
+                "(판정은 S9c 합산). 이 값으로 빼려면 screens.related_max·related_purchase_max를 넣음")
 # 조문 MCP의 검토 도구(tp_comparability_review)는 같은 회사를 '사람 확인'으로 둔다 — 두 도구의 답이 다른 이유를 결과에 한 줄로 적는다.
-REL_TWO_TOOLS = ("특수관계 거래 50% 이상인 회사를 조문 MCP tp_comparability_review는 '사람 확인'으로, 이 도구는 '제외'로 답함 — 거래 의존만으로 특수관계가 되지는 않아 검토 단계에서는 "
+REL_TWO_TOOLS = ("특수관계 거래 합산이 문턱 이상인 회사를 조문 MCP tp_comparability_review는 '사람 확인'으로, 이 도구는 '제외'로 답함 — 거래 비중만으로 특수관계가 되지는 않아 검토 단계에서는 "
                  "단정하지 않고, 선별 단계에서는 독립성이 확인되지 않은 회사를 범위에 넣지 않으려고 기본으로 빼되 사유를 달면 되살릴 수 있게 둔 것")
-REL_NOTE = "[빌린 기준] 특수관계 {} — 이 값 이상이면 탈락(기본 50%, null이면 끔). "
-PRACTICE_KEYS = [k for k in DEFAULT_SCREENS if k not in ("crisis_exception", "loss_action", "require_all_years", "op_tolerance", "related_max", "related_purchase_max", "practice_action")]
+REL_NOTE = "[사용자 기준] 특수관계 {} — 넣으면 이 값 이상 탈락(기본 끔 — 50% 이상은 실질 지배 신호로 표시만). "
+REL_TOTAL_NOTE = "[해외 통례] 특수관계 (수익 + 비용) 합산 ÷ 매출 — 이 값 이상이면 탈락(기본 25%, null이면 끔). " + REL_TOTAL_BASIS
+# 특수관계 거래의 세 갈래 — (이름, 열, 받으면 풀리는 것). 그 밖의 수익·비용은 세 열(수익·비용·방향 모름) 가운데 하나라도 값이 있으면 읽은 것으로 본다.
+REL_OTHER_COLS = ("related_party_other_income", "related_party_other_expense", "related_party_other")
+REL_PARTS = (("특수관계 매출", ("related_party_revenue",), "감사보고서 주석 '특수관계자와의 거래'의 매출 내역 또는 회사 확인"),
+             ("특수관계 매입", ("related_party_purchase",), "감사보고서 주석 '특수관계자와의 거래'의 매입 내역 또는 회사 확인"),
+             ("특수관계 그 밖의 수익·비용", REL_OTHER_COLS,
+              "감사보고서 주석 '특수관계자와의 거래'의 매출·매입 밖 수익·비용(외주비·지급수수료·로열티·경영지원비·임차료·이자 등) 내역 또는 회사 확인"))
+PRACTICE_KEYS = [k for k in DEFAULT_SCREENS if k not in ("crisis_exception", "loss_action", "require_all_years", "op_tolerance", "related_max", "related_purchase_max", "related_total_max", "practice_action")]
 NO_PRACTICE = ("관행 기준 미적용 — 조문 MCP transfer_pricing_guide(비교대상 선정 기준)의 값을 screens로 넣으세요. 지금은 이 도구가 스스로 적용하는 기준"
-               "(기능 대분류, 특수관계 거래 50%, 비교대상 둘 이상)만 적용")
+               "(기능 대분류, 특수관계 거래 합산 25%, 비교대상 둘 이상)만 적용")
 UNCONFIRMED = ("미확인", "검토 필요")          # 못 해 본 검사·사람이 확인해야 하는 신호 — 통과로 치지 않음
 FUNCTIONS = ("제조", "유통", "서비스", "무형자산·플랫폼")
 _FUNCTION_ALIAS = {"판매": "유통", "도매": "유통", "소매": "유통", "용역": "서비스"}
@@ -89,7 +111,8 @@ EVIDENCE = [
     {"단계": "S0 기능 대분류", "근거": "시행령 제14조②(재화·용역의 종류와 특성, 사업활동의 기능, 위험, 자산 등 분석) · OECD 지침 3.46(선정 기준은 거래의 가장 의미 있는 경제적 특성을 반영)"},
     {"단계": "S0b 기능·품목 정성 검토", "근거": "OECD 지침 3.43(정량·정성 기준을 함께 씀) · 3.33(양보다 질)"},
     {"단계": "S1a·S1b 지배주주(확인 신호)", "근거": "법 제2조①3호·시행령 제2조②(50%는 거래 당사자 사이의 특수관계 기준) · OECD 지침 3.24·3.25(특수관계 없는 당사자 사이의 거래만 비교대상)"},
-    {"단계": "S9·S9b 특수관계 거래 비중", "근거": "시행령 제2조②3호 다목(사업활동의 50% 이상을 거래 상대방에 의존 — 빌린 기준, 비교대상에 정해진 숫자는 아님) · OECD 지침 3.25"},
+    {"단계": "S9c 특수관계 거래 합산", "근거": "OECD 지침 3.24·3.25(특수관계 없는 당사자 사이의 거래만 비교대상 — 숫자 문턱 없음) · 25%는 해외 통례(인도 판례: 합산 15%, 비교대상 부족 시 25%), 법령 기준 아님"},
+    {"단계": "S9·S9b 실질 지배 신호", "근거": "시행령 제2조②3호 다목(사업활동의 50% 이상을 거래 상대방에 의존 — 빌린 표시, 판정에 쓰지 않음)"},
     {"단계": "S2 자료·다년도", "근거": "시행규칙 제6조③(같은 기준으로 측정) · 제9조(다년도 자료를 쓸 수 있는 경우)"},
     {"단계": "S4 규모", "근거": "OECD 지침 3.43(매출·자산·종업원 수 등 규모 기준) — 숫자 기준은 법령에 없음"},
     {"단계": "S5 지속 손실", "근거": "OECD 지침 3.64·3.65(손실만으로 빼지 않고 더 조사) · 시행령 제15조⑦(경제위기 손실기업)"},
@@ -98,14 +121,14 @@ EVIDENCE = [
     {"단계": "최종 곳 수", "근거": "최종 비교대상 수의 기준은 법령·지침에서 찾지 못함 — 목표 숫자를 두지 않음"},
 ]
 SCREEN_NOTE = {"independence_pct": "[관행] 최대주주 지분 — 넘으면 확인 신호(practice_action=exclude일 때만 탈락)", "rnd_max": "[관행] 연구개발비/매출 — 넘으면 확인 신호(practice_action=exclude일 때만 탈락)", "adv_max": "[관행] 광고선전비/매출 — 넘으면 확인 신호(practice_action=exclude일 때만 탈락)",
-               "related_max": REL_NOTE.format("매출/매출") + REL_BORROWED, "related_purchase_max": REL_NOTE.format("매입/매출원가") + REL_BORROWED, "segment_min": "[관행] 해당 부문 비중 하한",
+               "related_max": REL_NOTE.format("매출/매출"), "related_purchase_max": REL_NOTE.format("매입/매출원가"), "related_total_max": REL_TOTAL_NOTE, "segment_min": "[관행] 해당 부문 비중 하한",
                "loss_years": "[관행] 손실 연도 수 — loss_action=review면 사람 확인, exclude면 탈락", "outlier_k": "[관행] 이상치 표시, 자동 탈락하지 않음"}
 PLI = {"OM": "매출액 대비 거래순이익(영 제8조①1호)", "ROA": "자산 대비 거래순이익(영 제8조①2호)",
        "NCP": "매출원가·영업비용 대비 거래순이익(영 제8조①3호)", "BERRY": "영업비용 대비 매출총이익(영 제8조①4호)"}
 NO_INDEP = "독립성 자료 없음(최대주주 지분율·독립성 지표)"
 SRC_COLS = ("rcept_no", "fs_div", "accounting_standard", "collected_at", "source")   # 개별기업보고서 Ⅱ-12 출처 칸
 NUM_COLS = ["revenue", "cogs", "opex", "operating_profit", "total_assets", "inventory", "receivables", "payables",
-            "rnd_expense", "advertising_expense", "related_party_revenue", "related_party_purchase", "max_shareholder_pct", "relevant_segment_share", "employees",
+            "rnd_expense", "advertising_expense", "related_party_revenue", "related_party_purchase", *REL_OTHER_COLS, "max_shareholder_pct", "relevant_segment_share", "employees",
             "share_product", "share_merchandise", "share_service"]
 META_COLS = ("company_name", "country", "industry_code", "currency", "bvd_independence", "special_flag", "manual_decision", "manual_reason", "evidence", "reviewer",
              "accounting_standard", "fiscal_year_end", "control_note", "owner_kind", "owner_name", "function_major", "function_basis", "qualitative_review", "review_questions")
@@ -124,10 +147,11 @@ RESOLVE = {
     "S7": ("광고 강도", "광고선전비 금액(판매비와관리비 내역)", ("advertising_expense",)),
     "S9": ("특수관계 매출", "감사보고서 주석 '특수관계자와의 거래'의 매출 내역 또는 회사 확인", ("related_party_revenue",)),
     "S9b": ("특수관계 매입", "감사보고서 주석 '특수관계자와의 거래'의 매입 내역 또는 회사 확인", ("related_party_purchase",)),
+    "S9c": ("특수관계 거래 합산", "감사보고서 주석 '특수관계자와의 거래'의 수익·비용 내역 전부 또는 회사 확인", ()),     # 막는 사유는 빠진 갈래(REL_PARTS)마다 펼침
     "S10": ("해당 부문 비중", "부문별·제품별 매출 구성", ("relevant_segment_share",)),
 }
 _GAP_NONE = re.compile(r"절 못 찾음|하위 행 없음")          # 후보 찾기 도구가 '그 절·행이 공시에 없다'고 적은 까닭
-_GAP_UNREAD = re.compile(r"열 못 찾음|못 읽음")             # 절은 찾았는데 값을 못 읽은 까닭
+_GAP_UNREAD = re.compile(r"열 못 찾음|못 읽음|읽지 않음")     # 절은 찾았는데 값을 못 읽은(또는 도구가 읽지 않은) 까닭
 _GAP_NOITEM = re.compile(r"항목 없음")                     # 표는 읽었는데 그 항목(매출·매입) 줄이 없음 — 거래가 없다는 뜻인지는 사람이 확인(0으로 보지 않음)
 NO_COGS = "특수관계 매입 금액은 있으나 매출원가(cogs)가 없어 비율을 내지 못함"
 ZERO_COGS = "특수관계 매입 금액은 있으나 매출원가(cogs)가 0(영업비용 한 줄로 공시한 회사 등)이라 매입 ÷ 매출원가를 내지 못함"
@@ -138,8 +162,9 @@ STATE_NONE, STATE_UNREAD, STATE_JUDGE, STATE_GIVEN = "공개 자료에 없음", 
 ASK_WHY = {
     "거래단계": "분석대상과 같은 거래단계(누구에게 파는지)인지 보아야 기능이 비슷한 회사인지 판단할 수 있음",
     "품목": "취급 품목이 분석대상과 비슷한지 보아야 비교가능성을 판단할 수 있음",
-    "특수관계 매출": "특수관계자에 대한 매출 비중이 기준 이상이면 독립된 회사로 볼 수 없어 비교대상에서 빠짐",
-    "특수관계 매입": "특수관계자로부터의 매입 비중이 기준 이상이면 독립된 회사로 볼 수 없어 비교대상에서 빠짐",
+    "특수관계 매출": "특수관계 수익·비용을 모두 더한 비중이 기준(기본 25%) 이상이면 이익률이 특수관계 거래에 좌우돼 독립된 회사로 보기 어려워 비교대상에서 빠짐 — 매출 쪽을 알아야 더할 수 있음",
+    "특수관계 매입": "특수관계 수익·비용을 모두 더한 비중이 기준(기본 25%) 이상이면 이익률이 특수관계 거래에 좌우돼 독립된 회사로 보기 어려워 비교대상에서 빠짐 — 매입을 알아야 더할 수 있음",
+    "특수관계 그 밖의 수익·비용": "외주비·지급수수료·로열티·경영지원비·임차료 같은 용역 대가도 특수관계 비용이라 합산 비중(기본 25%)에 들어감 — 이것을 알아야 더할 수 있음",
     "지분·지배 관계": "지배주주·계열사와의 거래에 의존하는 회사인지 보아야 독립성을 판단할 수 있음",
     "해당 부문 비중": "분석대상과 같은 사업 부문의 매출 비중이 낮으면 회사 전체 이익률을 비교에 쓰기 어려움",
     "기능 대분류": "제조·유통·용역 가운데 무엇이 주된 기능인지 보아야 분석대상과 같은 기능인지 판단할 수 있음",
@@ -171,6 +196,28 @@ def _blockers(meta, res):
         name, need, cols = RESOLVE.get(k, (SCREEN_NAMES.get(k, k), "", ()))
         if k == "S0" and "분석대상 기능" in why:               # 후보 자료가 아니라 분석대상 입력이 있어야 풀리는 갈래
             need = ("분석대상의 기능(tested_party.function — 제조·유통·서비스) 입력" if "입력 없음" in why else "후보가 분석대상과 같은 기능인지 확인한 결과(후보 행의 function_major 열)")
+        if k == "S9c" and st == "미확인":                     # 합산을 막는 것은 빠진 갈래 — 갈래마다 하나씩(무엇을 받으면 풀리는지가 다름)
+            for pname, pcols, pneed in REL_PARTS:
+                if pname not in (meta.get("_rel_missing") or ()):
+                    continue
+                note = next((str(gaps[c]) for c in (*pcols, "related_party_other") if gaps.get(c)), "")
+                if _GAP_NONE.search(note):
+                    pstate = f"{STATE_NONE}({note})"
+                elif _GAP_NOITEM.search(note):
+                    pstate = f"{STATE_JUDGE}({note[:60]}) — 거래가 없는 것인지 확인(0으로 보지 않음)"
+                elif _GAP_UNREAD.search(note):
+                    pstate = f"{STATE_UNREAD}({note[:80]}) — 공시 원문의 그 표를 직접 확인"
+                else:
+                    pstate = f"{STATE_GIVEN}({note or '공시에 있는지는 이 도구가 알 수 없음'})" + (" — 공시 원문을 직접 확인" if note else "")
+                same = next((b for b in out if b["사유"] == pname), None)
+                if same:                                      # 앞 단계가 같은 이름으로 넘긴 사유와 하나로 — 한 가지를 두 번 세지 않음
+                    same["기준"] += "·" + k
+                    same["까닭"] = (same["까닭"] + " / " + why)[:400]
+                    if pneed not in same["받으면_풀리는_것"]:
+                        same["받으면_풀리는_것"] = (same["받으면_풀리는_것"] + " / " + pneed)[:300]
+                else:
+                    out.append({"기준": k, "사유": pname, "상태": pstate, "까닭": why[:300], "받으면_풀리는_것": pneed})
+            continue
         rb = meta.get("review_blockers") if k == "S0b" else None
         if isinstance(rb, list) and any(isinstance(x, dict) and x.get("사유") for x in rb):
             for x in rb:
@@ -310,13 +357,41 @@ def _ratio_avg(years_data, years, field):
     return sum(years_data[y][field] for y in ys) / sum(years_data[y]["revenue"] for y in ys)
 
 
+def _rel_total(yd, years):
+    """특수관계 수익·비용 합산 ÷ 매출(S9c) — 특수관계 열이 하나라도 있는 분석 연도만 모아 금액을 더하고 그 해 매출 합으로 나눔(지표의 가중평균과 같은 방식).
+    반환 None(특수관계 열이 있는 해가 없음) 또는 {'합산', '매출쪽', '비용쪽', '방향모름'(소수, 아는 금액만), '빠진': [갈래 이름], '연도'}.
+    매출 쪽 = 매출 + 그 밖의 수익, 비용 쪽 = 매입 + 그 밖의 비용, 방향 모름 = 수익인지 비용인지 원문에 없는 그 밖의 거래(합산에만 들어감).
+    그 밖의 수익·비용은 세 열 가운데 하나라도 값이 있으면 그 해는 읽은 것으로 본다(빈 열은 그 갈래에 거래가 없다는 뜻으로 0). 빠진 갈래가 있으면 합산은 아는 것만 더한 하한."""
+    cols = ("related_party_revenue", "related_party_purchase", *REL_OTHER_COLS)
+    ys = [y for y in years if y in yd and yd[y].get("revenue") and yd[y].get("operating_profit") is not None and any(yd[y].get(k) is not None for k in cols)]
+    if not ys:
+        return None
+    rev = sum(yd[y]["revenue"] for y in ys)
+    g = lambda k: sum((yd[y].get(k) or 0) for y in ys)
+    missing = [name for name, pcols, _need in REL_PARTS if any(all(yd[y].get(k) is None for k in pcols) for y in ys)]
+    sales, cost, undirected = g("related_party_revenue") + g("related_party_other_income"), g("related_party_purchase") + g("related_party_other_expense"), g("related_party_other")
+    return {"합산": (sales + cost + undirected) / rev, "매출쪽": sales / rev, "비용쪽": cost / rev, "방향모름": undirected / rev, "빠진": missing, "연도": ys}
+
+
+def _rel_total_txt(t):
+    """합산 한 줄 — '합산 31.2%(매출 쪽 0.4% · 비용 쪽 30.8%)'. 빠진 갈래가 있으면 하한이라고 적음."""
+    if t is None:
+        return "특수관계 거래 자료 없음"
+    parts = [f"매출 쪽 {_pct(t['매출쪽'], 1)}%", f"비용 쪽 {_pct(t['비용쪽'], 1)}%"] + ([f"수익·비용 방향 모름 {_pct(t['방향모름'], 1)}%"] if t["방향모름"] else [])
+    return f"합산 {_pct(t['합산'], 1)}%({' · '.join(parts)})" + (f" — {'·'.join(t['빠진'])} 모름(아는 것만 더한 하한)" if t["빠진"] else "")
+
+
 def _related_shares(yd, years):
-    """특수관계 매출 ÷ 매출(S9과 같은 가중평균), 특수관계 매입 ÷ 매출원가(S9b와 같은 해) — 소수 퍼센트, 자료 없으면 None. 상한과 상관없이 표시용."""
+    """특수관계 매출 ÷ 매출, 매입 ÷ 매출원가(실질 지배 신호 S9·S9b와 같은 값)와 수익·비용 합산 ÷ 매출(S9c, 매출 쪽·비용 쪽) — 소수 퍼센트, 자료 없으면 None. 기준과 상관없이 표시용."""
     have = [y for y in years if y in yd and yd[y].get("revenue") is not None and yd[y].get("operating_profit") is not None]
     sv = _ratio_avg(yd, have, "related_party_revenue") if have else None
     pys = [y for y in have if yd[y].get("related_party_purchase") is not None and yd[y].get("cogs")]
     pv = sum(yd[y]["related_party_purchase"] for y in pys) / sum(yd[y]["cogs"] for y in pys) if pys else None
-    return {"특수관계_매출%": _pct(sv, 1), "특수관계_매입%": _pct(pv, 1)}
+    t = _rel_total(yd, years)
+    return {"특수관계_매출%": _pct(sv, 1), "특수관계_매입%": _pct(pv, 1),
+            "특수관계_합산%": _pct(t["합산"], 1) if t else None, "특수관계_매출쪽%": _pct(t["매출쪽"], 1) if t else None, "특수관계_비용쪽%": _pct(t["비용쪽"], 1) if t else None,
+            **({"특수관계_수익비용_방향모름%": _pct(t["방향모름"], 1)} if t and t["방향모름"] else {}),
+            "특수관계_합산_빠진_갈래": (t["빠진"] if t else [n for n, _c, _x in REL_PARTS])}
 
 
 LAW_CHECKED_YEAR = 2026      # 근거 조문을 법제처 시행본과 대조한 마지막 사업연도 — 그 뒤 사업연도는 선별은 하되 개정 여부를 확인하라고 알림
@@ -507,15 +582,15 @@ def _screen_company(c, years, sc, tested):
         out["S0b"] = ("통과", "")
     else:
         out["S0b"] = ("검토 필요", f"앞 단계 정성 검토가 사람 확인으로 남김 — 물을 것: {qq or '품목·거래단계·마케팅·연구개발 차이와 조정 가능 여부'}")
-    # S1a 지배주주 — 확인 신호. 독립성 판정은 특수관계 거래 비중(S9·S9b)이 한다.
+    # S1a 지배주주 — 확인 신호. 독립성 판정은 특수관계 거래 합산(S9c)이 한다.
     ind = (m.get("bvd_independence") or "").upper()
     sh = m.get("max_shareholder_pct")
     kind = str(m.get("owner_kind") or "").strip() or "모름"
     who = f"{m.get('owner_name') or '최대주주'} {float(sh):g}%" if sh is not None else ""
     note = (m.get("control_note") or "").strip()
-    sv, pv = _rel_values(yd, years)
-    rel_known = sv is not None and pv is not None
-    rel_txt = f"특수관계 매출 {_pct(sv, 1) if sv is not None else '자료 없음'}%·매입 {_pct(pv, 1) if pv is not None else '자료 없음'}%".replace("자료 없음%", "자료 없음")
+    rt = _rel_total(yd, years)
+    rel_known = rt is not None and not rt["빠진"]
+    rel_txt = "특수관계 거래 " + _rel_total_txt(rt)
     ask_parent = "물을 것: 그 주주·계열사와의 매출·매입이 얼마이고 거래 조건이 독립 거래와 같은지"
     if kind == "자기주식":
         out["S1a"] = ("미확인", f"주주 표에서 가장 큰 칸이 자기주식({who}) — 자기주식은 주주가 아님. 물을 것: 자기주식을 뺀 최대주주가 누구(법인·개인)이고 지분율이 얼마인지")
@@ -523,7 +598,7 @@ def _screen_company(c, years, sc, tested):
         if note:
             out["S1a"] = ("검토 필요", f"{NO_INDEP} · 지배·계열 관계 서술 있음({note}) — {ask_parent}(법 제2조①3호·영 제2조②)")
         else:
-            out["S1a"] = ("건너뜀", f"{NO_INDEP} — 지분은 확인 신호일 뿐이라 독립성은 특수관계 거래 비중(S9·S9b)으로 판정")
+            out["S1a"] = ("건너뜀", f"{NO_INDEP} — 지분은 확인 신호일 뿐이라 독립성은 특수관계 거래 합산(S9c)으로 판정")
     elif sh is not None and sh >= 50:
         if kind == "개인":
             out["S1a"] = ("표시", f"{who}(개인) — 개인·가족 소유는 특수관계 거래를 뜻하지 않아 지분만으로 빼지 않음(영 제2조②의 50%는 거래 당사자 사이 기준). {rel_txt}")
@@ -536,7 +611,7 @@ def _screen_company(c, years, sc, tested):
     if lim is None and not grades:
         out["S1b"] = ("건너뜀", "꺼짐")
     elif (sh is None or lim is None) and not ind:            # 지분 기준이 꺼져 있으면 등급이 없을 때 볼 것이 없음
-        out["S1b"] = ("건너뜀", f"{NO_INDEP} — S1a·S9·S9b에서 봄" if sh is None else "독립성 지표(bvd_independence) 없음 — 지분 기준은 꺼져 있어 등급으로만 봄")
+        out["S1b"] = ("건너뜀", f"{NO_INDEP} — S1a·S9c에서 봄" if sh is None else "독립성 지표(bvd_independence) 없음 — 지분 기준은 꺼져 있어 등급으로만 봄")
     elif lim is not None and kind == "자기주식" and not (ind and ind in grades):
         out["S1b"] = ("건너뜀", "가장 큰 칸이 자기주식 — 최대주주 지분율이 아님(S1a에서 물음)")
     elif (lim is not None and sh is not None and sh >= lim) or (ind and ind in grades):   # 지분 기준을 끄고 등급만 켰으면 등급으로만 봄
@@ -546,7 +621,7 @@ def _screen_company(c, years, sc, tested):
         elif kind == "개인":
             out["S1b"] = ("표시", why + " · 개인 주주 — 지분만으로 빼지 않음")
         elif rel_known:
-            out["S1b"] = ("표시", why + f" · {rel_txt}로 독립성은 거래 비중(S9·S9b)이 판정")
+            out["S1b"] = ("표시", why + f" · {rel_txt}로 독립성은 거래 합산(S9c)이 판정")
         else:
             out["S1b"] = ("검토 필요", why + f" · {rel_txt} — 물을 것: 최대주주가 법인인지, 그 주주와의 매출·매입이 얼마인지")
     else:
@@ -570,7 +645,7 @@ def _screen_rest(m, yd, years, sc, tested, out):
     else:
         out["S3"] = ("건너뜀", "업종코드 조건 없음")
     if not have:
-        for k in ("S4", "S5", "S6", "S7", "S8", "S9", "S9b", "S10"):
+        for k in ("S4", "S5", "S6", "S7", "S8", "S9c", "S9", "S9b", "S10"):
             out[k] = ("건너뜀", "자료 없음(S2에서 탈락)")
     else:
         if sc["size_min"] is None and sc["size_max"] is None:
@@ -616,12 +691,28 @@ def _screen_rest(m, yd, years, sc, tested, out):
                 out[key] = ("탈락", why + "(practice_action=exclude)") if sc.get("practice_action") == "exclude" else ("검토 필요", why + f" — 자동 탈락 아님, 물을 것: {ask}")
             else:
                 out[key] = ("통과", "")
-        # S9·S9b 특수관계 거래 비중 — 독립성 판정. 기준 이상이면 탈락(기본 50% — 빌린 기준, 되살릴 수 있음), 자료가 없으면 미확인.
+        # S9c 특수관계 거래 합산 — 독립성 판정. 수익(매출 + 그 밖의 수익) + 비용(매입 + 그 밖의 비용) ÷ 매출이 기준 이상이면 탈락(기본 25% — 해외 통례, 되살릴 수 있음).
+        # 빠진 갈래가 있으면 아는 것만 더한 하한이 이미 기준 이상일 때만 빼고, 아니면 미확인(빠진 갈래를 막는 사유로).
+        rt = _rel_total(yd, years)
+        lim = sc["related_total_max"]
+        m["_rel_missing"] = [n for n, _c, _x in REL_PARTS] if rt is None else rt["빠진"]
+        if lim is None:
+            out["S9c"] = ("건너뜀", "꺼짐(사용자가 끔)" + (f" — {_rel_total_txt(rt)}" if rt else ""))
+        elif rt is not None and rt["합산"] >= Fraction(str(lim)):
+            out["S9c"] = ("탈락", f"특수관계 (수익+비용)/매출 {_rel_total_txt(rt)} ≥ {lim * 100:g}% — " + (REL_TOTAL_BASIS if lim == REL_TOTAL_DEFAULT else REL_USER))
+        elif rt is None or rt["빠진"]:
+            miss = m["_rel_missing"]
+            out["S9c"] = ("미확인", ("특수관계 거래 자료 없음" if rt is None else _rel_total_txt(rt) + f" < {lim * 100:g}%") + f" — {'·'.join(miss)}을 몰라 독립성을 확인하지 못함. "
+                                   f"물을 것: {'·'.join(miss)}이 얼마인지(감사보고서 주석 '특수관계자와의 거래')")
+        else:
+            out["S9c"] = ("통과", f"{_rel_total_txt(rt)} < {lim * 100:g}%")
+        # S9·S9b 실질 지배 신호 — 한쪽 비중(매출 ÷ 매출, 매입 ÷ 매출원가)이 50% 이상이면 표시만. related_max·related_purchase_max를 넣으면 그 값으로 탈락(사용자 기준).
         sv, pv = _rel_values(yd, years)
         for key, v, lim_key, label, need in (("S9", sv, "related_max", "특수관계 매출/매출", "related_party_revenue"),
                                              ("S9b", pv, "related_purchase_max", "특수관계 매입/매출원가", "related_party_purchase·cogs")):
             if sc[lim_key] is None:
-                out[key] = ("건너뜀", "꺼짐(사용자가 끔)")
+                out[key] = (("표시", f"{label} {_pct(v, 1)}% ≥ {CONTROL_SIGNAL:.0%} — {CONTROL_NOTE}") if v is not None and v >= Fraction(str(CONTROL_SIGNAL))
+                            else ("건너뜀", "판정 꺼짐(기본) — 독립성 판정은 S9c 합산" + (f", {label} {_pct(v, 1)}%" if v is not None else "")))
             elif v is None and key == "S9b" and (py := [y for y in years if y in yd and yd[y].get("revenue") is not None and yd[y].get("operating_profit") is not None
                                                       and yd[y].get("related_party_purchase") is not None]):     # 비율에 쓰는 해에 매입 금액은 있는데 분모(매출원가)가 없거나 0
                 if any(yd[y].get("cogs") is None for y in py):
@@ -631,7 +722,7 @@ def _screen_rest(m, yd, years, sc, tested, out):
             elif v is None:
                 out[key] = ("미확인", f"{need} 자료 없음 — 독립성을 확인하지 못함. 물을 것: {label.split('/')[0]}이 얼마인지(감사보고서 주석 '특수관계자와의 거래')")
             elif v >= Fraction(str(sc[lim_key])):
-                out[key] = ("탈락", f"{label} {_pct(v, 1)}% ≥ {sc[lim_key] * 100:g}% — " + (REL_BORROWED if sc[lim_key] == REL_DEFAULT else "사용자 입력 기준(법령·판례상 숫자 기준 없음), 되살리려면 manual_decisions accept"))
+                out[key] = ("탈락", f"{label} {_pct(v, 1)}% ≥ {sc[lim_key] * 100:g}% — " + REL_USER)
             else:
                 out[key] = ("통과", "")
         wc = _wc_ratio(yd, have)
@@ -766,9 +857,10 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
         문제.append(f"screens.loss_years={sc['loss_years']!r} — 1 이상의 정수(손실 연도 수), 끄려면 비워 두세요(null)")
     if sc.get("practice_action") not in ("flag", "exclude"):
         문제.append(f"screens.practice_action={sc.get('practice_action')!r} — 'flag'(확인 신호, 기본) 또는 'exclude'(탈락)")
-    for k in ("related_max", "related_purchase_max"):
-        if sc[k] is not None and (isinstance(sc[k], bool) or not isinstance(sc[k], (int, float)) or not 0 < sc[k] <= 1):
-            문제.append(f"screens.{k}={sc[k]!r} — 0보다 크고 1 이하인 소수(50%는 0.5, 기본 0.5), 끄려면 null")
+    for k in ("related_max", "related_purchase_max", "related_total_max"):
+        if sc[k] is not None and (isinstance(sc[k], bool) or not isinstance(sc[k], (int, float)) or not 0 < sc[k] <= (2 if k == "related_total_max" else 1)):
+            문제.append(f"screens.{k}={sc[k]!r} — " + ("0보다 크고 2 이하인 소수(25%는 0.25 — 수익과 비용을 더해 1을 넘을 수 있음, 기본 0.25)" if k == "related_total_max"
+                                                    else "0보다 크고 1 이하인 소수(50%는 0.5, 기본 끔)") + ", 끄려면 null")
     if sc.get("loss_action") not in ("review", "exclude"):
         문제.append(f"screens.loss_action={sc.get('loss_action')!r} — 'review'(사람 확인, 기본) 또는 'exclude'(탈락)")
     if wca is not None and (not isinstance(wca, dict) or not isinstance(wca.get("rate"), (int, float)) or not str(wca.get("rate_basis", "")).strip()):
@@ -858,7 +950,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     if no_indep:
         review = sum(1 for cid in no_indep if rows_res[cid]["S1a"][0] == "검토 필요")
         경고.append(f"지분 자료 없는 후보 {len(no_indep)}곳 — 최대주주 지분율·독립성 지표가 없음"
-                  + (f"(그중 지배·계열 관계 서술이 있는 {review}곳은 '검토 필요')" if review else "") + ". 지분은 확인 신호이고 독립성은 특수관계 거래 비중(S9·S9b)으로 판정")
+                  + (f"(그중 지배·계열 관계 서술이 있는 {review}곳은 '검토 필요')" if review else "") + ". 지분은 확인 신호이고 독립성은 특수관계 거래 합산(S9c)으로 판정")
     # 탐색 업종 코드가 분석대상 기능과 맞는지 — 등록 업종(한국표준산업분류: 제조업 10~34, 도매 및 소매업 45~47)의 대분류가 다른 후보 수를 알림. 코드만으로 빼지는 않음(S0이 매출 구성으로 가름).
     if t_fn in _KSIC_RANGE:
         other = "제조" if t_fn == "유통" else "유통"
@@ -884,9 +976,16 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     if n_qual:
         경고.append(f"앞 단계 정성 검토(품목·거래단계 판정)로 뺀 후보 {n_qual}곳 — 이 판정은 숫자 검사와 달리 사업 설명 글을 읽고 내린 것이라 판정을 새로 받으면 달라질 수 있음. "
                   "제외_회사의 사유(근거 문장)를 확인하고, 잘못 뺀 회사는 manual_decisions의 accept(사유)로 되살림")
+    if _cnt("S9c"):
+        miss = {}
+        for c in final:
+            if rows_res[c].get("S9c", ("", ""))[0] == "미확인":
+                for x in companies[c]["meta"].get("_rel_missing") or ():
+                    miss[x] = miss.get(x, 0) + 1
+        못함.append(f"특수관계 거래 합산을 못 본 후보 {_cnt('S9c')}곳({n_left}) — 모르는 갈래({', '.join(f'{k} {v}곳' for k, v in miss.items())})가 있어 독립성을 확인하지 못함")
     for k, label in (("S9", "특수관계 매출"), ("S9b", "특수관계 매입")):
         if _cnt(k):
-            못함.append(f"{label} 비중을 못 본 후보 {_cnt(k)}곳({n_left}) — 자료가 없어 독립성을 확인하지 못함")
+            못함.append(f"{label} 비중을 못 본 후보 {_cnt(k)}곳({n_left}) — 자료가 없어 사용자 기준을 확인하지 못함")
     for k, label in (("S6", "연구개발 강도를"), ("S7", "광고 강도를"), ("S10", "해당 부문 비중을")):
         if _cnt(k):
             못함.append(f"{label} 못 본 후보 {_cnt(k)}곳({n_left}) — 자료 없음")
@@ -953,8 +1052,8 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
             scen(f"F 사분위 계산법 {alt}", qm=alt)
         if stats["outliers"]:
             scen("G 이상치 제외", excl=True)
-        if sc["related_max"] is not None or sc["related_purchase_max"] is not None:
-            scen("H 특수관계 거래 비중 기준 끔(빌린 50% 기준을 쓰지 않을 때)", sc={"related_max": None, "related_purchase_max": None})
+        if sc["related_total_max"] is not None or sc["related_max"] is not None or sc["related_purchase_max"] is not None:
+            scen("H 특수관계 거래 비중 기준 끔(합산 문턱과 사용자 기준을 쓰지 않을 때)", sc={"related_total_max": None, "related_max": None, "related_purchase_max": None})
         if len({s.get("범위_안") for s in 시나리오 if "범위_안" in s}) > 1:
             경고.insert(0, "선정 기준에 민감 — 시나리오에 따라 범위 안/밖 결론이 뒤집힘. 기준 선택 이유를 보고서에 밝히고 과세당국 재산정 가능성(법 제7조①)을 검토")
 
@@ -1074,7 +1173,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     return {"결과": 결과, "탈락_매트릭스": _matrix(companies, rows_res, analysis_years), "최종_비교대상": final_rows, "민감도": 시나리오,
             "arm_length_range_입력": alr, "보고서_부록": 부록, "영업이익_대사": 대사, "경고": 경고, "판단": 판단, "근거": _basis(tested_year),
             "주의": ["데이터베이스 검색(모집단·업종·키워드)과 회사별 기능·거래단계 비교는 이 도구가 하지 않음 — 정성 판단은 manual_decisions에 사유와 함께",
-                   "이 도구가 스스로 적용하는 기준은 기능 대분류(S0)·특수관계 거래 비중 50%(S9·S9b, 빌린 기준 — 끄거나 되살릴 수 있음)·비교대상 둘 이상뿐 — [관행] 기준은 screens로 넣은 값만 적용하고 걸려도 확인 신호(값·출처는 조문 MCP transfer_pricing_guide), 선택 이유를 보고서에 적어야 함",
+                   "이 도구가 스스로 적용하는 기준은 기능 대분류(S0)·특수관계 거래 합산 25%(S9c, 해외 통례이고 법령 기준 아님 — 바꾸거나 끄거나 되살릴 수 있음)·비교대상 둘 이상뿐 — [관행] 기준은 screens로 넣은 값만 적용하고 걸려도 확인 신호(값·출처는 조문 MCP transfer_pricing_guide), 선택 이유를 보고서에 적어야 함",
                    REL_TWO_TOOLS,
                    "지분율은 확인 신호 — 시행령 제2조②의 50%는 거래 당사자 사이의 특수관계 기준이라 후보의 지분 구조만으로 빼지 않음. 법인 지배주주가 있으면 그 주주·계열과의 거래를 사람이 확인",
                    "최종 비교대상 수에 정해진 기준은 법령·지침에서 찾지 못함 — 수를 맞추려고 기준을 조이거나 풀지 않음(OECD 지침 3.33: 양보다 질)",
@@ -1160,10 +1259,12 @@ def _criteria(sc, years, pli, averaging, qm, given=None):
            {"기준": "S0b 정성 검토", "값": "앞 단계 권고(qualitative_review)가 없으면 미확인", "성격": "OECD 지침 3.43(정량·정성 기준)", "입력": "후보 행의 qualitative_review·review_questions"},
            {"기준": "S1a 지배주주", "값": "법인 지배주주 50% 이상은 검토 필요(탈락 아님), 개인 주주는 표시만. 지배기업 서술(control_note)은 지분율·독립성 지표가 없을 때만 봄", "성격": "[확인 신호] 법 제2조①3호·영 제2조②의 50%는 거래 당사자 사이 기준", "입력": "max_shareholder_pct·owner_kind·control_note"}]
     for k, label in (("independence_pct", "S1b 독립성"), ("loss_years", "S5 지속 손실(연도 수)"), ("rnd_max", "S6 연구개발비/매출 상한"),
-                     ("adv_max", "S7 광고선전비/매출 상한"), ("related_max", "S9 특수관계 매출 상한"), ("related_purchase_max", "S9b 특수관계 매입/매출원가 상한"), ("segment_min", "S10 해당 부문 비중 하한"), ("outlier_k", "S13 이상치 IQR 배수")):
-        rel = k in ("related_max", "related_purchase_max")
+                     ("adv_max", "S7 광고선전비/매출 상한"), ("related_total_max", "S9c 특수관계 (수익+비용) 합산/매출 상한"), ("related_max", "S9 특수관계 매출 상한"),
+                     ("related_purchase_max", "S9b 특수관계 매입/매출원가 상한"), ("segment_min", "S10 해당 부문 비중 하한"), ("outlier_k", "S13 이상치 IQR 배수")):
+        rel = k in ("related_max", "related_purchase_max", "related_total_max")
         out.append({"기준": label, "값": sc[k] if sc[k] is not None else "꺼짐", "성격": SCREEN_NOTE.get(k, "[관행]"),
-                    "입력": ("사용자 입력" if k in given else "기본값 50%(빌린 기준)") if rel else src(k)})
+                    "입력": ("사용자 입력" if k in given else "기본값 25%(해외 통례 — 법령 기준 아님)" if k == "related_total_max"
+                           else "기본 꺼짐(50% 이상은 실질 지배 신호로 표시만)") if rel else src(k)})
     out.append({"기준": "관행 기준에 걸렸을 때", "값": sc.get("practice_action"), "성격": "flag = 확인 신호(미확인), exclude = 탈락", "입력": "사용자 입력" if "practice_action" in given else "기본값"})
     out += [{"기준": "S3 업종 코드", "값": sc["industry_codes"] or "꺼짐", "성격": "[관행] 데이터베이스 검색 조건 재확인", "입력": src("industry_codes")},
             {"기준": "S4 규모(평균 매출)", "값": [sc["size_min"], sc["size_max"]], "성격": "[관행]", "입력": src("size_min") if "size_min" in given else src("size_max")},
@@ -1204,7 +1305,7 @@ def _excluded(companies, rows_res):
     return out
 
 
-_YARD_WORDS = (("S5", ("손실", "적자", "결손")), ("S6", ("연구개발", "R&D")), ("S7", ("광고", "마케팅", "브랜드")), ("S9", ("특수관계", "계열", "그룹")),
+_YARD_WORDS = (("S5", ("손실", "적자", "결손")), ("S6", ("연구개발", "R&D")), ("S7", ("광고", "마케팅", "브랜드")), ("S9c", ("특수관계", "계열", "그룹")),
                ("S4", ("규모", "매출액")), ("S0", ("제조", "유통", "도매", "용역")))
 
 

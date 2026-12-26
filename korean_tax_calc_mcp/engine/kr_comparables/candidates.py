@@ -34,7 +34,7 @@ LISTED_OPTS = ("상장", "비상장", "둘 다")
 UPSTAGE_GUIDE = "UPSTAGE_API_KEY가 없어 매출 행을 이름 규칙으로 분류했습니다(정확도 낮음). 키 발급: https://console.upstage.ai"
 CANDIDATE_COLS = ["company_id", "company_name", "country", "industry_code", "year", "currency", "revenue", "cogs", "opex", "operating_profit",
                   "total_assets", "inventory", "receivables", "payables", "rnd_expense", "advertising_expense", "related_party_revenue",
-                  "related_party_purchase", "max_shareholder_pct", "owner_kind", "owner_name", "control_note",
+                  "related_party_purchase", "related_party_other_income", "related_party_other_expense", "related_party_other", "max_shareholder_pct", "owner_kind", "owner_name", "control_note",
                   "share_product", "share_merchandise", "share_service", "function_major", "function_basis", "rcept_no", "fs_div", "changed_cells"]
 
 
@@ -252,6 +252,7 @@ def _profile_listed(R, corp, name, code, rows, fin_items, last, cls_ctx):
         extra["related_purchases"] = ST.related_purchases_detail(s, True, last.get("cogs"), rev)
         p["related_purchase_ratio"] = _related_cell(extra["related_purchases"], brc)
         p["related_note"] = _related_note_cell(s, True, extra, brc)
+        p["related_amounts"] = _related_amounts_cell(extra, rev, brc)
     else:
         p["mix_coverage"] = value(note="사업보고서 원문 없음")
         p["related_note"] = value(note="사업보고서 원문 없음")
@@ -559,6 +560,7 @@ def _profile_unlisted(R, corp, name, code, rows, parsed, docs, last):
     extra["related_purchases"] = ST.related_purchases_detail(s, False, last.get("cogs"), rev)
     p["related_purchase_ratio"] = _related_cell(extra["related_purchases"], rc)
     p["related_note"] = _related_note_cell(s, False, extra, rc)
+    p["related_amounts"] = _related_amounts_cell(extra, rev, rc)
     p["max_shareholder_pct"] = value(note="비상장 — OpenDART 최대주주 현황 API는 사업보고서 제출 회사만")
     op, osent = ST.owner_share(s)
     p["owner_pct"] = value(op, rcept_no=rc, sentence=osent, account="감사보고서 주석(주주 현황·지배기업)") if op is not None else value(note=osent)
@@ -932,6 +934,7 @@ def _one(R, kind, corp, info, years, fs_pref, rmin, rmax):
                     "advertising_expense": expense_cell(prof, "advert_ratio", extra.get("adv")) if is_last else None,
                     "related_party_revenue": related_amount(extra.get("related_sales"), r) if is_last else None,
                     "related_party_purchase": related_amount(extra.get("related_purchases"), r) if is_last else None,
+                    **{k: None for k in REL_OTHER_COLS},     # 그 밖의 수익·비용(외주비·수수료 등) — 도구가 읽지 않음. 주석 원문(related_note)을 모델이 읽어 조문 MCP를 거쳐 넣음
                     "max_shareholder_pct": ms, "owner_kind": okind, "owner_name": oname, "control_note": cn, **fn, **({"data_gaps": gaps} if gaps else {})})
     return out, prof
 
@@ -940,14 +943,24 @@ GAP_CELLS = (("related_party_revenue", "related_sales_ratio"), ("related_party_p
              ("rnd_expense", "rnd_ratio"), ("advertising_expense", "advert_ratio"), ("max_shareholder_pct", "owner_pct"))
 
 
+REL_OTHER_COLS = ("related_party_other_income", "related_party_other_expense", "related_party_other")
+REL_OTHER_UNREAD = "그 밖의 수익·비용(외주비·지급수수료·로열티·임차료 등)은 도구가 읽지 않음 — 주석 원문(related_note)을 실음"
+
+
 def gap_cells(prof):
     """프로필 → 후보 행의 data_gaps: 공시에서 값을 못 읽은 칸과 그 까닭(예: '특수관계자 절 못 찾음', '매출 열 못 찾음'). 선별(tp_comparable_screen)이 미확인 회사의
-    막는 사유에 '공개 자료에 없음'인지 '있으나 읽지 못함'인지 나눠 적는 데 쓴다."""
+    막는 사유에 '공개 자료에 없음'인지 '있으나 읽지 못함'인지 나눠 적는 데 쓴다. 특수관계 그 밖의 수익·비용(related_party_other)은 도구가 읽지 않으므로
+    늘 까닭을 적는다 — 주석 절이 없으면 '특수관계자 절 못 찾음', 있으면 '도구가 읽지 않음'(모델이 원문을 읽어 넣으면 이 칸이 빠짐)."""
     out = {}
     for col, key in GAP_CELLS:
         cell = prof.get(key) or {}
         if cell.get("value") is None and cell.get("note") and not (key == "owner_pct" and (prof.get("max_shareholder_pct") or {}).get("value") is not None):
             out[col] = str(cell["note"])[:80]
+    rn = prof.get("related_note") or {}
+    if rn.get("value") is not None:
+        out["related_party_other"] = REL_OTHER_UNREAD
+    elif rn.get("note"):
+        out["related_party_other"] = str(rn["note"])[:80]
     return out
 
 
@@ -1008,14 +1021,23 @@ def _related_cell(detail, rcept_no):
 
 
 def _related_note_cell(s, is_bizrep, extra, rcept_no):
-    """특수관계 매출·매입 가운데 도구가 못 읽은 것이 있으면 그 주석 원문을 프로필에 싣는다 — 읽는 것은 모델 몫(금액을 인용문과 함께 뽑아 조문 MCP에 넣음)."""
-    need = [lab for lab, k in (("매출", "related_sales"), ("매입", "related_purchases")) if (extra.get(k) or {}).get("ratio") is None]
-    if not need:
-        return value(note="특수관계 매출·매입을 도구가 읽음 — 원문을 싣지 않음")
+    """특수관계자 거래 주석 원문을 프로필에 싣는다 — 읽는 것은 모델 몫(금액을 인용문과 함께 뽑아 조문 MCP에 넣음). need는 도구가 못 읽은 것:
+    매출·매입 가운데 못 읽은 것과, 늘 '그 밖의 수익·비용'(외주비·지급수수료·로열티·경영지원비·임차료 등 — 특수관계 거래 합산에 들어가는데 도구는 읽지 않음, 2026-12-26)."""
+    need = [lab for lab, k in (("매출", "related_sales"), ("매입", "related_purchases")) if (extra.get(k) or {}).get("ratio") is None] + ["그 밖의 수익·비용"]
     n = ST.related_note(s, is_bizrep)
     if not n:
         return value(note="특수관계자 절 못 찾음")
     return value({"text": n["text"], "truncated": n["truncated"], "chars": n["chars"], "need": need}, rcept_no=rcept_no, account=n["title"])
+
+
+def _related_amounts_cell(extra, revenue, rcept_no):
+    """도구가 읽은 특수관계 매출·매입 금액과 매출액 — 프로필 비교(kr_comparable_profile_compare)·조문 MCP 검토가 합산 ÷ 매출(그 밖의 수익·비용 빼고 아는 것만)을 내는 데 씀.
+    매입 비율의 분모가 매출원가여도 금액은 원문 표 금액 그대로. 둘 다 못 읽었거나 매출이 없으면 비움."""
+    amt = lambda k: (extra.get(k) or {}).get("amount") if (extra.get(k) or {}).get("ratio") is not None else None
+    sa, pa = amt("related_sales"), amt("related_purchases")
+    if not revenue or (sa is None and pa is None):
+        return value(note="특수관계 매출·매입 금액을 읽지 못함" if revenue else "매출 없음")
+    return value({"매출액": revenue, "특수관계 매출": sa, "특수관계 매입": pa}, rcept_no=rcept_no, account="특수관계자 주석 표 금액(그 밖의 수익·비용은 읽지 않음)")
 
 
 RELATED_BASE_FIELD = {"매출": "revenue", "매출원가": "cogs"}

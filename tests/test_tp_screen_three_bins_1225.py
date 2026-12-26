@@ -8,7 +8,7 @@ from korean_tax_calc_mcp import server as S
 from korean_tax_calc_mcp.engine import calc_tp_screen as T
 
 YEARS = [2022, 2023, 2024]
-FULL = {"cogs": 800, "related_party_revenue": 0, "related_party_purchase": 0, "max_shareholder_pct": 10, "qualitative_review": "포함"}
+FULL = {"cogs": 800, "related_party_revenue": 0, "related_party_purchase": 0, "related_party_other_expense": 0, "max_shareholder_pct": 10, "qualitative_review": "포함"}
 
 
 def _rows(cid, name, om=0.05, **extra):
@@ -46,21 +46,20 @@ def test_three_bins_and_two_range_lines():
     res = r["결과"]
     assert res["세_칸"] == {"확인됨": 3, "미확인": 2, "제외": 1} and res["최종_수"] == 5 and res["확인됨_수"] == 3
     m = _mx(r)
-    assert [m[c]["칸"] for c in "ABC"] == ["확인됨"] * 3 and m["M"]["칸"] == "제외" and m["U"]["칸"] == "미확인(S9, S9b)" and m["Q"]["칸"] == "미확인(S0b)"
+    assert [m[c]["칸"] for c in "ABC"] == ["확인됨"] * 3 and m["M"]["칸"] == "제외" and m["U"]["칸"] == "미확인(S9c)" and m["Q"]["칸"] == "미확인(S0b)"
     assert m["M"]["S0"].startswith("탈락") and "후보 제조" in m["M"]["S0"] and "분석대상 유통" in m["M"]["S0"]
     two = res["범위_두_줄"]
     assert two["확인됨만"]["n"] == 3 and two["미확인 포함"]["n"] == 5
     assert two["확인됨만"]["제3사분위%"] < two["미확인 포함"]["제3사분위%"]              # 미확인 회사가 범위를 넓힘 — 두 줄이 따로 보임
     assert res["범위"]["n"] == 5 and res["범위"]["대상"].startswith("미확인 포함")
     ask = {x["company_id"]: x for x in res["미확인_회사"]}
-    assert set(ask) == {"U", "Q"} and any("특수관계 매출이 얼마인지" in q for q in ask["U"]["물을_것"]) and any("판매채널" in q for q in ask["Q"]["물을_것"])
+    assert set(ask) == {"U", "Q"} and any("특수관계 매출" in q and "얼마인지" in q for q in ask["U"]["물을_것"]) and any("판매채널" in q for q in ask["Q"]["물을_것"])
     assert [x["company_id"] for x in res["확인됨_회사"]] == ["A", "B", "C"]
     out = res["제외_회사"]
     assert [x["company_id"] for x in out] == ["M"] and "accept" in out[0]["되살리려면"]
     assert r["arm_length_range_입력"]["대상_안내"] == "확인됨만" and len(r["arm_length_range_입력"]["comparables"]) == 3
     assert "확인됨 3개, 미확인 2개, 제외 1개" in r["판단"][0]["결론"] and "확인됨만 3개" in r["판단"][1]["결론"]
-    assert res["못_한_검사"] == ["특수관계 매출 비중을 못 본 후보 1곳(남긴 5곳 가운데) — 자료가 없어 독립성을 확인하지 못함",
-                             "특수관계 매입 비중을 못 본 후보 1곳(남긴 5곳 가운데) — 자료가 없어 독립성을 확인하지 못함"]      # 이미 뺀 회사(M)는 세지 않음
+    assert res["못_한_검사"] == ["특수관계 거래 합산을 못 본 후보 1곳(남긴 5곳 가운데) — 모르는 갈래(특수관계 매출 1곳, 특수관계 매입 1곳)가 있어 독립성을 확인하지 못함"]   # 이미 뺀 회사(M)는 세지 않음
     assert list(res)[:2] == ["확인_요약", "못_한_검사"]                                                  # 결과 맨 위
 
 
@@ -119,7 +118,7 @@ def test_manual_accept_confirms_and_reject_excludes():
     rows = GOOD + _dist("U", "특수관계 자료 없음", 0.10, related_party_revenue=None, related_party_purchase=None)
     r = run(rows, manual_decisions=[{"company_id": "U", "decision": "accept", "reason": "감사보고서 주석에서 특수관계자 거래 없음 확인"}])
     m = _mx(r)
-    assert m["U"]["칸"] == "확인됨" and m["U"]["S9"].startswith("통과(수동 확인)") and "사람 확인: 감사보고서" in m["U"]["S9"]
+    assert m["U"]["칸"] == "확인됨" and m["U"]["S9c"].startswith("통과(수동 확인)") and "사람 확인: 감사보고서" in m["U"]["S9c"]
     assert r["결과"]["세_칸"] == {"확인됨": 4, "미확인": 0, "제외": 0} and r["결과"]["못_한_검사"] == []
     r = run(rows, manual_decisions=[{"company_id": "U", "decision": "reject", "reason": "특수관계 매입이 대부분"}])
     assert _mx(r)["U"]["칸"] == "제외" and r["결과"]["세_칸"] == {"확인됨": 3, "미확인": 0, "제외": 1}
@@ -134,7 +133,7 @@ def test_same_yardstick_alerts():
             x["operating_profit"] = -10
     r = run(rows, manual_decisions=[{"company_id": "J", "decision": "reject", "reason": "2022년 영업손실이 커서 제외"}])
     yard = r["결과"]["같은_잣대_점검"]
-    blind = [y for y in yard if y["검사"].startswith("S9 ")]
+    blind = [y for y in yard if y["검사"].startswith("S9c ")]
     assert blind and "못 해 봄" in blind[0]["알림"] and blind[0]["남긴_회사"] == ["특수관계 자료 없음"]
     loss = [y for y in yard if "S5" in y["검사"]]
     assert loss and "손실 한 해" in loss[0]["남긴_회사"] and "같은 잣대인지" in loss[0]["알림"]
@@ -147,7 +146,8 @@ def test_evidence_per_stage_without_case_numbers():
     ev = r["결과"]["단계별_근거"]
     by = {e["단계"]: e["근거"] for e in ev["표"]}
     assert "제14조②" in by["S0 기능 대분류"] and "3.46" in by["S0 기능 대분류"]
-    assert "제2조②3호 다목" in by["S9·S9b 특수관계 거래 비중"] and "빌린 기준" in by["S9·S9b 특수관계 거래 비중"]
+    assert "해외 통례" in by["S9c 특수관계 거래 합산"] and "법령 기준 아님" in by["S9c 특수관계 거래 합산"] and "숫자 문턱 없음" in by["S9c 특수관계 거래 합산"]
+    assert "제2조②3호 다목" in by["S9·S9b 실질 지배 신호"] and "판정에 쓰지 않음" in by["S9·S9b 실질 지배 신호"]
     assert "제7조①4호" in by["내부 비교대상 확인"] and "3.64·3.65" in by["S5 지속 손실"] and "찾지 못함" in by["최종 곳 수"]
     assert "조문 MCP transfer_pricing_cases" in ev["읽는 법"]                           # 판례는 조문 MCP에서(계산 MCP에 판례 번호를 두지 않음)
     assert any("지분율은 확인 신호" in x for x in r["주의"]) and any("목표" in e["근거"] or "수를 맞추려고" in x for e in ev["표"] for x in r["주의"])
@@ -414,7 +414,7 @@ def test_unconfirmed_blockers_review_fixes_1225():
     res = run(GOOD + _dist("U", "자료 없음", 0.10, related_party_revenue=None), manual_decisions=[{"company_id": "U", "decision": "accept", "reason": "주석을 직접 확인"}])["결과"]
     assert res["확인_요약"].startswith("받은 자료만으로 확인된 곳 3곳(따로, 사람 판단으로 확인됨에 넣은 곳 1곳)")
     res = run(GOOD + _dist("P", "법인 지배주주", 0.10, max_shareholder_pct=80, owner_kind="법인", related_party_revenue=None, related_party_purchase=None),
-              screens={"independence_pct": 50, "related_max": None, "related_purchase_max": None})["결과"]
+              screens={"independence_pct": 50, "related_max": None, "related_purchase_max": None, "related_total_max": None})["결과"]
     p = res["미확인_회사"][0]
     assert p["막는_사유_수"] == 1 and p["막는_사유"][0]["기준"] == "S1a·S1b" and "한 가지만 풀면 확인됨이 되는 곳 1곳" in res["확인_요약"]
     rb = [{"사유": "품목"}]
@@ -424,5 +424,5 @@ def test_unconfirmed_blockers_review_fixes_1225():
     assert run(GOOD, manual_decisions=[{"company_id": "A", "decision": "accept", "reason": "중복 확인"}])["결과"]["확인_요약"] == "받은 자료만으로 확인된 곳 3곳"
     res = run(GOOD + _dist("U", "겹침", 0.10, related_party_revenue=None, qualitative_review="사람 확인", review_blockers=[{"사유": "특수관계 매출", "까닭": "앞 단계"}]))["결과"]
     u = res["미확인_회사"][0]
-    assert u["막는_사유_수"] == 1 and u["막는_사유"][0]["기준"] == "S0b·S9" and "특수관계 매출 1" in res["확인_요약"]
+    assert u["막는_사유_수"] == 1 and u["막는_사유"][0]["기준"] == "S0b·S9c" and "특수관계 매출 1" in res["확인_요약"]
     assert run(GOOD, function=None)["결과"]["미확인_회사"][0]["막는_사유"][0]["상태"] == "분석대상 입력에 없음"

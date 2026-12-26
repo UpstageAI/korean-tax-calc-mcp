@@ -34,7 +34,7 @@ BASE = _rows("A", "가나", 0.04) + _rows("B", "다라", 0.05) + _rows("C", "마
 
 def test_related_purchase_over_limit_is_dropped():
     rows = BASE + _rows("S", "사아", 0.07, last={"related_party_purchase": 720, "related_party_revenue": 10})   # 매입 720/800 = 90%, 매출 1%
-    r = run(rows, {"related_max": 0.25, "related_purchase_max": 0.25})
+    r = run(rows, {"related_max": 0.25, "related_purchase_max": 0.25, "related_total_max": None})   # 사용자 기준(한쪽)만 따로 — 합산은 끔
     m = _mx(r)
     assert m["S"]["S9"] == "통과"
     assert m["S"]["S9b"].startswith("탈락") and "90" in m["S"]["S9b"] and "25" in m["S"]["S9b"] and "매출원가" in m["S"]["S9b"]
@@ -53,17 +53,19 @@ def test_related_purchase_under_limit_passes_and_missing_data_is_skipped():
 
 def test_no_key_means_screen_is_off_and_result_is_unchanged():
     rows = BASE + _rows("S", "사아", 0.07, last={"related_party_purchase": 720})
-    a = run(rows, {"related_max": 0.25, "related_purchase_max": None})          # null로 끈 경우
-    plain = run(BASE + _rows("S", "사아", 0.07), {"related_max": 0.25, "related_purchase_max": None})
-    assert _mx(a)["S"]["S9b"].startswith("건너뜀") and "꺼짐" in _mx(a)["S"]["S9b"]
+    a = run(rows, {"related_max": 0.25, "related_purchase_max": None, "related_total_max": None})          # null로 끈 경우
+    plain = run(BASE + _rows("S", "사아", 0.07), {"related_max": 0.25, "related_purchase_max": None, "related_total_max": None})
+    assert _mx(a)["S"]["S9b"].startswith("표시") and "실질 지배 신호" in _mx(a)["S"]["S9b"] and "판정에 쓰지 않음" in _mx(a)["S"]["S9b"]   # 90% ≥ 50% — 표시만
     assert a["결과"]["범위"] == plain["결과"]["범위"] and a["결과"]["최종_수"] == plain["결과"]["최종_수"] == 4
-    assert T.DEFAULT_SCREENS["related_purchase_max"] == 0.5        # 기본 50%(시행령 제2조②3호 다목을 빌린 기준, 2026-12-25)
-    assert _mx(run(rows, {"related_max": 0.25}))["S"]["S9b"].startswith("탈락")   # 키를 안 주면 기본 50%로 탈락(매입 90%)
+    assert T.DEFAULT_SCREENS["related_purchase_max"] is None and T.DEFAULT_SCREENS["related_max"] is None   # 2026-12-26: 한쪽 50%는 판정에 쓰지 않음
+    assert T.DEFAULT_SCREENS["related_total_max"] == 0.25
+    d = _mx(run(rows, {"related_max": 0.25}))["S"]                               # 키를 안 주면 S9b는 표시, 판정은 합산(매입 720 ÷ 매출 1,000 = 72% ≥ 25%)
+    assert d["S9b"].startswith("표시") and d["S9c"].startswith("탈락") and "72.0%" in d["S9c"] and "해외 통례" in d["S9c"]
 
 
 def test_purchase_without_cogs_is_skipped_not_guessed():
     rows = BASE + [{**r, "cogs": None} for r in _rows("X", "파하", 0.07, last={"related_party_purchase": 720})]
-    m = _mx(run(rows, {"related_purchase_max": 0.25}))
+    m = _mx(run(rows, {"related_purchase_max": 0.25, "related_total_max": None}))
     assert m["X"]["S9b"].startswith("미확인") and m["X"]["최종"] == "선정"
 
 
