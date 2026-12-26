@@ -21,3 +21,8 @@ def test_no_alternative_when_assessed_before_2020_2_11():
 def test_no_alternative_for_new_table():
     r = c("overseas_account_reporting", {**ARGS, "year": 2019, "corrected_on": "2020-10-01"})
     assert "다른_경우_감경" not in r["결과"] and r["결과"]["감경비율"] == 90
+
+
+def test_new_table_for_old_violation_explains_basis():
+    r = c("overseas_account_reporting", {**ARGS, "year": 2018, "corrected_on": "2020-03-02"})
+    assert r["결과"]["감경비율"] == 70 and any("제3조제1항" in x and "같은 조 제2항" in x and "개정 감경표" in x for x in r["판단"])
