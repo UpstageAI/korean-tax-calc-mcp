@@ -19,10 +19,14 @@ def test_rate_split_at_2022_02_15():
     r = hy(**(NEW | dict(paid_on="2021-03-31", fiscal_start="2021-01-01", fiscal_end="2021-12-31", period_end="2022-12-31", inclusion_fy_end="2022-12-31", tax_difference=100_000_000)))
     assert r["결과"]["이자 상당액"] == 8_165_000
     assert [s["일수"] for s in r["결과"]["이자 상당액 계산"]["구간"]] == [45, 320]
-    # 2022.2.15. 전에 납부했으면 전 기간 10만분의 25: 2021.4.1.~2022.3.31. 365일 × 25 → 9,125,000
-    r = hy(**(NEW | dict(paid_on="2021-02-01", fiscal_start="2021-01-01", fiscal_end="2021-03-31", period_end="2021-12-31", inclusion_fy_end="2022-03-31",
-                         tax_difference=100_000_000, payment_date="2022-02-10")))
-    assert r["결과"]["이자 상당액"] == 9_125_000 and "부칙 제8조" in dumps(r["확인할 것"])
+    # 기간이 2022.2.14.에 끝나면 납부가 그 뒤여도 전 기간 10만분의 25: 2021.4.1.~2021.12.31. 275일 × 25 → 6,875,000
+    r = hy(**(NEW | dict(paid_on="2021-02-01", fiscal_start="2021-01-01", fiscal_end="2021-03-31", period_end="2021-12-31", inclusion_fy_end="2021-12-31",
+                         tax_difference=100_000_000)))
+    assert r["결과"]["이자 상당액"] == 6_875_000 and [s["율"] for s in r["결과"]["이자 상당액 계산"]["구간"]] == ["1일 10만분의 25"]
+    # 납부일은 익금산입 사업연도 종료일 뒤여야 함, 사업연도는 1년(365일 차이) 이하
+    assert "error" in hy(**(NEW | {"payment_date": "2023-06-30"}))
+    assert "error" in hy(**(NEW | {"paid_on": "2024-06-30", "fiscal_start": "2023-12-31", "fiscal_end": "2024-12-31", "period_end": "2025-12-31", "inclusion_fy_end": "2025-12-31"}))
+    assert "error" not in hy(**(NEW | {"paid_on": "2024-06-30", "fiscal_start": "2024-02-29", "fiscal_end": "2025-02-28", "period_end": "2025-12-31", "inclusion_fy_end": "2026-02-28"}))
 
 
 def test_old_regime_before_2021():
@@ -65,6 +69,8 @@ def test_missing_inputs_and_errors():
     assert "error" in hy(**(NEW | {"inclusion_fy_end": "2025-01-31"}))                        # 적정기간 종료일이 속하는 사업연도가 아님
     assert "error" in hy(**{k: v for k, v in NEW.items() if k != "period_end"})
     assert "error" in hy(**(NEW | {"dividend_untaxed": 2_000_000_000}))
+    # 익금산입 사업연도가 2027년 이후면 시행본 주의
+    assert "2027.1.1. 이후" in dumps(hy(**(NEW | dict(paid_on="2026-06-30", fiscal_start="2026-01-01", fiscal_end="2026-12-31", period_end="2027-12-31", inclusion_fy_end="2027-12-31")))["주의"])
 
 
 def test_period_before_2019_02_12_not_computed():
