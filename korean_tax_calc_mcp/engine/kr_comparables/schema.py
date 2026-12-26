@@ -51,7 +51,8 @@ PROFILE_FIELDS = {
     "owner_pct": "최대주주·지배기업 지분율 %(비상장, 감사보고서 주석 주주 현황·지배기업 문장 — 근거 문장 포함, 지분만으로 제외하지 않음)",
     "loss_years": "분석 연도 중 영업손실 연도 수(note에 'n년 중 k년')",
     "control_signals": "실질 지배 신호 문장 [{kind: 임원 겸직|지배기업|유의적 영향력|자금 대여·보증, sentence}] — 참고, 법정 특수관계 판정 아님",
-    "related_note": "특수관계자 거래 주석 원문(절 제목부터, 표는 줄마다 칸을 ' | '로 이은 글) — 도구가 특수관계 매출·매입 가운데 하나라도 못 읽었을 때만 실음. value는 {text, truncated(분량 상한에서 잘렸는지), chars(전체 글자 수), need: 못 읽은 것 [매출|매입]}, 절 제목은 evidence.account. 읽는 쪽(모델)이 금액을 인용문과 함께 뽑아 조문 MCP tp_comparability_review의 facts로 넣는 데 씀",
+    "related_note": "특수관계자 거래 주석 원문(절 제목부터, 표는 줄마다 칸을 ' | '로 이은 글) — 절이 있으면 늘 실음(특수관계 거래 합산에 드는 그 밖의 수익·비용을 도구가 읽지 않으므로). value는 {text, truncated(분량 상한에서 잘렸는지), chars(전체 글자 수), need: 도구가 못 읽은 것 [매출|매입|그 밖의 수익·비용]}, 절 제목은 evidence.account. 읽는 쪽(모델)이 금액을 인용문과 함께 뽑아 조문 MCP tp_comparability_review의 facts로 넣는 데 씀",
+    "related_amounts": "도구가 특수관계자 주석 표에서 읽은 금액 {매출액, 특수관계 매출, 특수관계 매입}(원, 못 읽은 것은 None) — 특수관계 거래 합산 ÷ 매출의 재료. 그 밖의 수익·비용은 들어 있지 않음(모델이 주석 원문에서 읽어 넣음)",
     "major_label": "대분류 꼬리표(제조·유통·서비스·무형자산 — 설명용, 판정에 쓰지 않음)",
 }
 VALUE_FIELDS = [k for k in PROFILE_FIELDS if k not in ("company_id", "company_name", "listed", "industry_code", "year", "fs_basis", "rcept_no", "major_label")]

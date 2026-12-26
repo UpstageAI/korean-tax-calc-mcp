@@ -24,17 +24,23 @@ def test_related_note_is_cut_at_limit_with_flag():
     assert all(ln in ST.note_plain(_doc(12, "특수관계자와의 거래", [("(단위: 천원)", rows)])) for ln in n["text"].split("\n"))     # 줄 중간에서 자르지 않음
 
 
-def test_profile_carries_note_only_when_a_value_is_missing():
+def test_profile_carries_note_whenever_section_exists():
+    """2026-12-26: 그 밖의 수익·비용(외주비·수수료 등)은 도구가 읽지 않으므로 절이 있으면 늘 원문을 싣고 need에 '그 밖의 수익·비용'을 넣음."""
     s = _note_doc()
     none = {"ratio": None}
     cell = C._related_note_cell(s, False, {"related_sales": none, "related_purchases": {"ratio": 0.1}}, "20260101000001")
-    assert cell["value"]["need"] == ["매출"] and "임대료 수입" in cell["value"]["text"] and cell["evidence"]["rcept_no"] == "20260101000001"
-    assert C._related_note_cell(s, False, {"related_sales": {"ratio": 0.0}, "related_purchases": {"ratio": 0.1}}, "x")["value"] is None
+    assert cell["value"]["need"] == ["매출", "그 밖의 수익·비용"] and "임대료 수입" in cell["value"]["text"] and cell["evidence"]["rcept_no"] == "20260101000001"
+    both = C._related_note_cell(s, False, {"related_sales": {"ratio": 0.0}, "related_purchases": {"ratio": 0.1}}, "x")
+    assert both["value"]["need"] == ["그 밖의 수익·비용"] and "임대료 수입" in both["value"]["text"]
+    prof = {"related_note": both}
+    assert C.gap_cells(prof) == {"related_party_other": C.REL_OTHER_UNREAD} and "읽지 않음" in C.REL_OTHER_UNREAD
+    assert C.gap_cells({"related_note": {"value": None, "note": "특수관계자 절 못 찾음"}}) == {"related_party_other": "특수관계자 절 못 찾음"}
     assert C._related_note_cell("<P>1. 일반사항</P>", False, {"related_sales": none, "related_purchases": none}, "x")["note"] == "특수관계자 절 못 찾음"
 
 
 def test_screen_separates_missing_cogs_and_no_item_note():
-    res = run(GOOD + _dist("U", "매출원가 없음", 0.10, cogs=None, related_party_purchase=300))["결과"]
+    S9B = {"related_purchase_max": 0.5, "related_total_max": None}          # 매입 ÷ 매출원가 사용자 기준(S9b)만 켜고 합산은 끔 — 분모 없음 갈래를 보려고
+    res = run(GOOD + _dist("U", "매출원가 없음", 0.10, cogs=None, related_party_purchase=300), S9B)["결과"]
     b = res["미확인_회사"][0]["막는_사유"]
     assert [x["사유"] for x in b] == ["매출원가"] and "매출원가 금액" in b[0]["받으면_풀리는_것"] and not b[0]["상태"].startswith("공개 자료에 없음")
     note = "모델이 읽음 — 특수관계 주석 표에 매입 항목 없음(0으로 보지 않음)"
@@ -52,5 +58,5 @@ def test_missing_cogs_notice_only_for_years_used_in_the_ratio():
     noop = [{**r, "operating_profit": None, "related_party_purchase": 300 if r["year"] == 2024 else None} if r["year"] == 2024 else {**r, "related_party_purchase": None} for r in _dist("X", "영업이익 없는 해", 0.10)]
     b = run(GOOD + noop)["결과"]["미확인_회사"][0]["막는_사유"]
     assert "매출원가" not in [x["사유"] for x in b]
-    zero = run(GOOD + _dist("Z", "매출원가 0", 0.10, cogs=0, related_party_purchase=300))["결과"]["미확인_회사"][0]["막는_사유"]
+    zero = run(GOOD + _dist("Z", "매출원가 0", 0.10, cogs=0, related_party_purchase=300), {"related_purchase_max": 0.5, "related_total_max": None})["결과"]["미확인_회사"][0]["막는_사유"]
     assert [x["사유"] for x in zero] == ["특수관계 매입"] and zero[0]["상태"].startswith("자료는 있음") and "매출원가 금액(손익계산서)" not in zero[0]["받으면_풀리는_것"]

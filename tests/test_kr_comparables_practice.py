@@ -131,9 +131,9 @@ def test_control_signals_are_reference_only():
     out = run_tool(RESELLER, [_cand(control_signals=value(sig), max_shareholder_pct=value(55.0))])   # 최대주주 50% 이상([I1]) — 지분만으로 빼지 않고 사람 확인
     row = out["결과"]["사람_확인_목록"][0]
     assert row["실질_지배_근거(참고)"] == sig and len(row["실질_지배_질문"]) == 4
-    out = run_tool(RESELLER, [_cand(related_sales_ratio=value(0.55))])                                # 의존 50% 이상([C2]) — 기본 제외, 되살릴 수 있게 질문을 함께
+    out = run_tool(RESELLER, [_cand(related_sales_ratio=value(0.55))])                                # 합산 하한 25% 이상([C3]) — 기본 제외, 되살릴 수 있게 질문을 함께
     back = out["결과"]["되살릴_수_있는_제외"][0]
-    assert len(back["실질_지배_질문"]) == 4 and "accept" in back["되살리려면"] and back["사유"][0].startswith("[C2]")
+    assert len(back["실질_지배_질문"]) == 4 and "accept" in back["되살리려면"] and back["사유"][0].startswith("[C3]")
 
 
 def test_asset_differences_review_or_exclude():
@@ -173,7 +173,8 @@ def test_rule_sources_labeled():
     assert legal == ["범위·중위값 조정(tp_comparable_screen·arm_length_range)"]   # 법정은 범위·중위값 조정뿐
     assert lab["independence_legal_pct"]["구분"] == "법정 준용"
     assert lab["related_review"]["구분"] == "입력" and lab["loss_review_years"]["구분"] == "관행" and lab["related_review"]["값"] == "꺼짐"   # 0.72.0 — 기본값 없음
-    assert "숫자 기준 없음" in lab["related_review"]["근거"] and lab["control_dependence"]["구분"] == "법정 준용"
+    assert "숫자 기준 없음" in lab["related_review"]["근거"] and lab["control_dependence"]["구분"] == "법정 준용(표시)"
+    assert lab["related_total_max"]["구분"] == "해외 통례" and lab["related_total_max"]["값"] == 0.25 and "법령 기준이 아님" in lab["related_total_max"]["근거"]
     assert lab["mix_max_diff"]["구분"] == "우리 규칙" and all(v["근거"] for v in lab.values())
     assert "조문 MCP" in lab["판단_근거_확인"]["근거"] and "판정 아님" in lab["related_review"]["근거"]
     import re
@@ -269,7 +270,9 @@ def test_s1a_marked_as_applied_by_analogy():
 # ---------- 실질 지배 숫자·기능 질문 ----------
 def test_dependence_50_and_questions():
     r = compare_profile(RESELLER, _cand(related_purchase_ratio=value(0.55)))
-    assert any(x.startswith("[C2]") and "빌린 기준" in x and "되살릴 수 있음" in x for x in r["reasons"]) and r["overall"] == "제외 후보"   # 2026-12-25: 50% 이상 기본 제외
+    assert any(x.startswith("[C2]") and "실질 지배 신호" in x for x in r["warnings"]) and r["overall"] == "포함 후보"   # 2026-12-26: 한쪽 50%는 표시만
+    r = compare_profile(RESELLER, _cand(related_purchase_ratio=value(0.55), related_amounts=value({"매출액": 1000, "특수관계 매출": None, "특수관계 매입": 440})))
+    assert any(x.startswith("[C3]") and "해외 통례" in x and "되살릴 수 있음" in x for x in r["reasons"]) and r["overall"] == "제외 후보"   # 합산 하한 44% ≥ 25%
     out = run_tool(RESELLER | {"own_marketing": False, "bears_inventory_risk": True}, [_cand(max_shareholder_pct=value(60.0))])
     row = out["결과"]["사람_확인_목록"][0]
     assert len(row["실질_지배_질문"]) == 4 and {q["질문"] for q in row["기능_질문"]} == {"자체 마케팅(시장개척·브랜드 홍보)을 하는가", "재고위험을 부담하는가"}
@@ -296,8 +299,8 @@ def test_owner_share_extraction():
 
 
 def test_unlisted_owner_review_not_exclude():
-    r = compare_profile(RESELLER, _cand(owner_pct=value(100.0), related_sales_ratio=value(0.02), related_purchase_ratio=value(0.9)))
-    assert r["overall"] == "제외 후보" and any(x.startswith("[I3]") and "매입 90%" in x for x in r["reasons"]) and r["reasons"][0].startswith("[C2]")   # 빠지는 까닭은 지분이 아니라 매입 90%
+    r = compare_profile(RESELLER, _cand(owner_pct=value(100.0), related_sales_ratio=value(0.02), related_purchase_ratio=value(0.9), related_amounts=value({"매출액": 1000, "특수관계 매출": 20, "특수관계 매입": 720})))
+    assert r["overall"] == "제외 후보" and any(x.startswith("[I3]") and "매입 90%" in x for x in r["reasons"]) and r["reasons"][0].startswith("[C3]")   # 빠지는 까닭은 지분이 아니라 거래 합산 74%
     r = compare_profile(RESELLER, _cand(owner_pct=value(100.0), related_sales_ratio=value(0.02), related_purchase_ratio=value(0.1)))
     assert r["overall"] == "사람 확인" and r["reasons"][0].startswith("[I3]")                         # 지분만으로는 제외하지 않음
     assert compare_profile(RESELLER, _cand(owner_pct=value(30.0)))["overall"] == "포함 후보"
@@ -305,13 +308,13 @@ def test_unlisted_owner_review_not_exclude():
 
 # ---------- 관행 기준값은 도구에 없음 — rules·screens가 없으면 법정 기준만 ----------
 def test_no_rules_applies_statutory_only():
-    out = _rt(RESELLER, [_cand(inv_to_sales=value(0.6), ppe_ratio=value(0.5)), _cand(max_shareholder_pct=value(55.0)), _cand(related_purchase_ratio=value(0.6))])
+    out = _rt(RESELLER, [_cand(inv_to_sales=value(0.6), ppe_ratio=value(0.5)), _cand(max_shareholder_pct=value(55.0)), _cand(related_purchase_ratio=value(0.6), related_amounts=value({"매출액": 1000, "특수관계 매출": 20, "특수관계 매입": 720}))])
     res = out["결과"]
     assert res["안내"].startswith("관행 기준 미적용") and out["주의"][0].startswith("관행 기준 미적용")
     rows = res["비교표"]
     assert rows[0]["종합"] == "포함 후보" and rows[0]["재고"]["판정"] == "기준 없음" and rows[0]["재고"]["배수"] == 4.0   # 숫자는 냄
     assert rows[1]["종합"] == "사람 확인" and rows[1]["사유"][0].startswith("[I1]") and "지분만으로 제외하지 않음" in rows[1]["사유"][0]   # 지분은 확인 신호
-    assert rows[2]["종합"] == "제외 후보" and rows[2]["사유"][0].startswith("[C2]")                                   # 거래 의존 50% — 기본 제외
+    assert rows[2]["종합"] == "제외 후보" and rows[2]["사유"][0].startswith("[C3]")                                   # 거래 합산 25% — 기본 제외(해외 통례)
     used = res["사용_기준"]
     assert used["mix_max_diff"]["값"] == "꺼짐" and used["independence_legal_pct"]["입력"].startswith("법정")
     out = _rt(RESELLER, [_cand()], rules={"mix_max_diff": 0.15})
