@@ -115,7 +115,7 @@ def test_missing_rules_found_in_article_check_1225b():
     assert r["결과"]["납부할 세액"] == 0 and "공제 초과" in dumps(r["판단"])
     assert "연결법인" in dumps(r["주의"]) and "제103조의19제2항 후단" in dumps(r["주의"]) and "한 곳으로 합쳐" not in dumps(r["주의"])
     # 2027 개시분에만 개정 확인 알림
-    note = "2027년분은 개정 여부를 조문 MCP에서 확인"
+    note = "그 적용례를 조문 MCP에서 확인"
     assert note in dumps(clit(tax_base=1, fiscal_start="2027-01-01", fiscal_end="2027-12-31")["주의"]) and note not in dumps(r["주의"])
     assert note in dumps(clit(tax_base=1, fiscal_start="2026-07-01", fiscal_end="2027-06-30")["주의"])
     assert rtb(kind="사업소분", year=2026, owner="개인", area=100, capital=0)["결과"]["기본세율분"] == 50_000

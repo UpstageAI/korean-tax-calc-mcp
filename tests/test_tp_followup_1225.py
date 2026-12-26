@@ -66,11 +66,13 @@ def test_thresholds_written_in_the_decree_1225b():
     assert "transfer_notice_date" in dumps(tp(**dict(BASE, exclusion="폐업"))["주의"]) and "error" in tp(**BASE, transfer_notice_date="2026-03-20")
     assert "과세당국의 처분·조정 통지" not in tp(**dict(BASE, basis="신고", exclusion="신고 때 바로 처분 선택"))["결과"]
     # 2027 날짜에는 개정 확인 알림, 2026에는 없음. 2025 이전 날짜에는 개정 전 시행본 확인 알림
-    note = "2027년분은 개정 여부를 조문 MCP에서 확인"
+    note = "그 적용례를 조문 MCP에서 확인"
     assert note in dumps(tp(**(BASE | {"start_date": "2027-03-10"}))["주의"]) and note not in dumps(tp(**BASE)["주의"])
     assert note in dumps(tp(**BASE, correlative_notice_date="2027-02-10")["결과"]["대응조정 수정신고·경정청구"]["주의"])
-    assert "그날 시행본" in dumps(tp(**(BASE | {"start_date": "2025-03-10"}))["주의"]) and "그날 시행본" not in dumps(tp(**BASE)["주의"])
-    assert "그날 시행본" in dumps(tp(**(BASE | {"start_date": "2026-02-26"}))["주의"]) and "그날 시행본" not in dumps(tp(**(BASE | {"start_date": "2026-02-27"}))["주의"])
+    # 2023.2.28.~2026.2.26. 시행본은 2026.2.27. 시행본과 부령 이름만 달라(2025.12.30. 개정) 알림 없음, 2023.2.28. 전은 개정 전 문언 알림
+    for d in ("2025-03-10", "2026-02-26", "2023-02-28"):
+        assert "2023.2.28. 전" not in dumps(tp(**(BASE | {"start_date": d}))["주의"])
+    assert "2023.2.28. 전" in dumps(tp(**(BASE | {"start_date": "2023-02-27"}))["주의"])
     # 90일 이내에 개시됐는데 결과 통보 전이면 기한이 정해지지 않음 — 통지서 기준 기한을 조용히 내지 않음. 90일 뒤 개시면 통지서 기준 그대로
     assert "결과 통보 전" in tp(**BASE, map_start_date="2026-04-01")["error"] and tp(**BASE, map_start_date="2026-06-09")["결과"]["반환 확인서 제출"]["기한"] == "2026-06-08"
     # 이전소득금액통지서는 과세당국이 처분할 때만 — 신고한 경우에는 통지서 기준 90일 기한을 내지 않고 안내도 붙이지 않음
