@@ -891,6 +891,44 @@ async def _call_tool_with_history(name, arguments, context=None):
 mcp.call_tool = _call_tool_with_history
 
 
+def _unknown_arg_message(name, arguments, allowed):
+    """맨 위 모르는 인자 → 세법 MCP(korean-tax-mcp)와 같은 꼴의 오류 문구, 비슷한 인자 이름을 함께. 없으면 None."""
+    import difflib
+    unknown = [k for k in arguments if k not in allowed]
+    if not unknown:
+        return None
+    low = {a.lower(): a for a in allowed}
+    tips, near = [], []          # 대소문자만 다름 → '이 이름을 쓰세요', 철자가 아주 비슷함 → '비슷한 인자'(세법 MCP와 같은 두 칸)
+    for k in unknown:
+        if k.lower() in low:
+            tips.append(f"{k} → {low[k.lower()]}")
+            continue
+        hit = difflib.get_close_matches(k, sorted(allowed), n=1, cutoff=0.8)   # 0.6은 amount → months처럼 뜻이 다른 이름을 권함
+        if hit:
+            near.append(f"{k} → {hit[0]}")
+    return (f"{name}: 모르는 인자 {', '.join(unknown)} — 계산하지 않음."
+            + (f" 이 이름을 쓰세요: {'; '.join(tips)}." if tips else "")
+            + (f" 비슷한 인자: {'; '.join(near)}." if near else "")
+            + f" 쓸 수 있는 인자: {', '.join(sorted(allowed))}")
+
+
+_call_tool_lenient = mcp.call_tool
+
+
+async def _call_tool_strict(name, arguments, context=None):
+    """모르는 맨 위 인자를 조용히 버리지 않고 오류로 — 버려지면 기본값으로 계산된 결과가 맞는 것처럼 나온다(1.0 전 동작 변경)."""
+    tool = mcp._tool_manager.get_tool(name)
+    if tool is not None and isinstance(arguments, dict):
+        msg = _unknown_arg_message(name, arguments, set((tool.parameters or {}).get("properties", {})))
+        if msg:
+            from mcp.server.mcpserver.exceptions import ToolError
+            raise ToolError(msg)
+    return await _call_tool_lenient(name, arguments, context)
+
+
+mcp.call_tool = _call_tool_strict
+
+
 def _reset_call_memo() -> None:
     with _LOCAL_HISTORY.lock:
         _LOCAL_HISTORY.memo.clear()
