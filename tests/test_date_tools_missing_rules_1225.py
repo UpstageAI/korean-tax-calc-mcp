@@ -32,8 +32,8 @@ def test_abroad_stay_must_be_six_months():
     # 소송이 각하·기각·취하되면 정지 효력 없음(제28조④) 안내
     suit = pres(**base, suspensions=[{"kind": "사해행위 취소·채권자대위 소송", "start": "2022-01-01", "end": "2022-12-31"}])
     assert "제28조제4항" in dumps(suit["주의"]) and "제28조제4항" not in dumps(pres(**base)["주의"])
-    # 2027년 기한에는 개정 확인 알림, 2028년 기한은 받지 않음
-    note = "2027년분은 개정 여부를 조문 MCP에서 확인"
+    # 2027년 기한에는 2027.1.1. 시행본 대조 알림, 2028년 기한은 받지 않음
+    note = "2027.1.1. 시행본(법률 제22143호"
     assert note in dumps(pres(tax_amount=1, start="신고", due="2027-03-31")["주의"]) and note not in dumps(pres(**base)["주의"])
     assert "완성일" not in dumps(R(pres(tax_amount=1, start="신고", due="2028-03-31")))
 
@@ -67,9 +67,9 @@ def test_penalties_after_designated_due_date():
     # 지정납부기한이 2026.7.1. 전이면 종전 규정(법률 제21212호 부칙 제4조) — 값을 내지 않음
     for t in ("납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)"):
         assert "제21212호" in acc(tax=t, base_date="2026-06-30")["error"] and "성립일" in R(acc(tax=t, base_date="2026-07-01"))
-    # 제39조 단서 안내는 나~라목에만, 2027 알림은 2027 날짜에만
+    # 제39조 단서 안내는 나~라목에만, 2027 시행본 알림은 2027 날짜에만
     assert "제39조" in dumps(acc(tax="납부지연가산세(일수분)", base_date="2026-05-31")) and "제39조" not in dumps(acc(tax="무신고·과소신고가산세", base_date="2026-05-31"))
-    note = "2027년분은 개정 여부를 조문 MCP에서 확인"
+    note = "2027.1.1. 시행본(법률 제22143호"
     assert note in dumps(acc(tax="부가가치세", base_date="2027-06-30")) and note not in dumps(acc(tax="부가가치세", base_date="2026-06-30"))
     assert note in dumps(acc(tax="무신고·과소신고가산세", base_date="2026-12-31"))       # 성립일이 2027-01-01(신정 이월 뒤 1.5.)
     assert "그날 시행본" in dumps(acc(tax="소득세", base_date="2015-12-31")) and "그날 시행본" not in dumps(acc(tax="소득세", base_date="2025-12-31"))
@@ -89,7 +89,7 @@ def test_inheritance_false_or_omitted_filing_is_15_years():
 
 def test_vat_period_2027_note():
     vp = lambda on: call_raw("vat_period_due", {"on": on})
-    assert "2027 시행본을 따로 대조하지 않았으므로" in dumps(vp("2027-03-10")["주의"]) and "2027 시행본" not in dumps(vp("2026-03-10")["주의"])
+    assert "2027.1.1.·2027.7.1. 시행예정본에서 바뀌지 않음" in dumps(vp("2027-03-10")["주의"]) and "2027.1.1. 시행본" not in dumps(vp("2026-03-10")["주의"])
 
 
 def test_closed_business_final_return_due_date_for_late_invoices():
