@@ -54,7 +54,7 @@ def test_contract_before_2020_old_two_percent():
     assert calc(acquisition_date="2020-03-31", acquisition_price=700_000_000, contract_date="2019-12-20")["취득세"] == 11_690_000
     # 계약일 모름 → 판정 필요
     p = calc(acquisition_date="2020-02-03", acquisition_price=800_000_000)
-    assert p["상태"] == "판정 필요" and p["다른_조건의_계산"]["2019.12.31. 이전 계약(종전 1천분의 20)인 경우"]["취득세"] == 16_000_000
+    assert p["상태"] == "판정 필요" and p["다른_조건의_계산"]["2019.12.31. 이전 계약(부칙 제14조 종전 1천분의 20)인 경우"]["취득세"] == 16_000_000
     # 2023 취득은 묻지 않음
     assert calc(acquisition_date="2023-03-02", acquisition_price=800_000_000)["상태"] == "계산"
 
@@ -67,7 +67,7 @@ def test_presale_unknown_with_old_contract_asks():
     # 계약 2019.12.20., 8억, 2021 취득, presale 모름 → 판정 필요, 분양이면 1,600만
     p = calc(acquisition_price=800_000_000, contract_date="2019-12-20")
     assert p["상태"] == "판정 필요" and p["조건부_계산"]["취득세"] == 18_640_000
-    assert p["다른_조건의_계산"]["2019.12.31. 이전 계약(종전 1천분의 20)인 경우"]["취득세"] == 16_000_000
+    assert p["다른_조건의_계산"]["2019.12.31. 이전 계약(부칙 제14조 종전 1천분의 20)인 경우"]["취득세"] == 16_000_000
     # 2020.3.31.까지는 분양 여부와 무관하게 종전
     assert calc(acquisition_date="2020-02-03", acquisition_price=800_000_000, contract_date="2019-12-20")["상태"] == "계산"
 
@@ -89,7 +89,12 @@ def test_four_homes_unknown_contract_has_two_percent_amount():
     assert p["다른_조건의_계산"]["부칙 제14조로 종전 제8호(1천분의 20)를 적용하는 경우"]["취득세"] == 16_000_000
 
 
-def test_surcharge_case_does_not_ask_2019_contract():
-    # 2021 조정 2주택 8억, 계약일 모름: 부칙 제6조 질문만 남고 부칙 제14조(2% — 중과면 금액 영향 없음) 질문은 없음
-    p = calc(acquisition_price=800_000_000, house_count=2, adjusted_area=True, surcharge_exception=False)
-    assert p["조건부_계산"]["취득세"] == 64_000_000 and "부칙 제6조" in str(p["판정 필요"]) and "부칙 제14조" not in str(p["판정 필요"])
+def test_surcharge_case_offers_2019_contract_amount():
+    # 2021 조정 2주택 8억, 계약일 모름: 2019 계약이면 부칙 제14조(2%)와 제6조(중과 없음)가 함께 → 1,600만도 냄
+    for exc in (False, None):
+        p = calc(acquisition_price=800_000_000, house_count=2, adjusted_area=True, surcharge_exception=exc)
+        assert p["조건부_계산"]["취득세"] == 64_000_000 and "부칙 제6조" in str(p["판정 필요"]) and "부칙 제14조" in str(p["판정 필요"])
+        assert p["다른_조건의_계산"]["2019.12.31. 이전 계약(부칙 제14조 종전 1천분의 20, 부칙 제6조 종전 규정)인 경우"]["취득세"] == 16_000_000
+    # 계약일이 2020년이면 부칙 제14조는 묻지 않음
+    q = calc(acquisition_price=800_000_000, house_count=2, adjusted_area=True, surcharge_exception=False, contract_date="2020-09-01")
+    assert q["상태"] == "계산" and q["취득세"] == 64_000_000

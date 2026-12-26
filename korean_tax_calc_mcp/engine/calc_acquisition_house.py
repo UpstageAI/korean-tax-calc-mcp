@@ -177,9 +177,12 @@ def calculate(
     if surcharge_law and tier and contract_date is None and acquisition_date <= date(2024, 12, 31):
         alternatives["2020.7.10. 이전 계약(종전 규정)인 경우"] = _taxes(price, standard, 0, relief_cap, rates, exempt, house_count >= 4)
     if old_14 is None:
-        alt = _taxes(price, 200, surcharge, relief_cap, rates, exempt, four_homes)
+        # 2019.12.31. 이전 계약이면 2020.7.10. 이전 계약이기도 하다 — 2020.8.12. 이후 취득에 주택이 있는 1세대면 부칙 제6조로 중과도 없음
+        via_6 = acquisition_date >= SURCHARGE_FROM and house_count >= 2
+        alt = (_taxes(price, 200, 0, relief_cap, rates, exempt, house_count >= 4) if via_6
+               else _taxes(price, 200, surcharge, relief_cap, rates, exempt, four_homes))
         if alt != taxes:
-            alternatives["2019.12.31. 이전 계약(종전 1천분의 20)인 경우"] = alt
+            alternatives["2019.12.31. 이전 계약(부칙 제14조 종전 1천분의 20" + (", 부칙 제6조 종전 규정" if via_6 else "") + ")인 경우"] = alt
         elif not four_homes:
             # 중과 등으로 종전 2%가 금액을 바꾸지 않으면 묻지 않는다
             pending = [x for x in pending if "법률 제16855호 부칙 제14조" not in x]
