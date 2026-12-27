@@ -187,9 +187,15 @@ def _refund(d, event, reason, deferred, result, amount):
                     "판정": "출국일부터 5년 경과" if event > within else "국외전출세 납세의무 없음"})
         if event > within and reason == "재입국" and result["납세의무"] == "있음":
             rule = rate_rows("intl_transfer.exit_return_basis")[0]
-            out["실제 양도 시 취득가액 안내"] = (
-                f"{rule.source}({rule.start.isoformat()} 시행). 국외전출세를 납부하고 5년 후 재입국한 거주자가 "
-                "실제 양도할 때 양도가액이 출국 때 양도가액 이상이면 출국 때 양도가액을 취득가액으로 함")
+            if event >= rule.start:
+                out["실제 양도 시 취득가액 안내"] = (
+                    f"{rule.source}. 국외전출세를 납부하고 5년 후 재입국한 거주자가 실제 양도할 때 "
+                    "양도가액이 출국 때 양도가액 이상이면 출국 때 양도가액을 취득가액으로 함 — "
+                    "stock_capital_gains_tax의 exit_* 입력으로 계산")
+            else:
+                out["실제 양도 시 취득가액 안내"] = (
+                    f"재입국일 {event.isoformat()} — {rule.source}는 {rule.start.isoformat()} 이후 재입국분부터라 "
+                    "실제 양도할 때 취득가액은 제97조제1항(실지거래가액)")
         return out
 
     end = same_day_years_later(event, 1)
@@ -215,6 +221,43 @@ def _refund(d, event, reason, deferred, result, amount):
                 "환급가산금 가산": not deferred and reason == "재입국" and amount > excluded,
                 "근거": out["근거"] + ("·제3항·제4항, " + penalty_rule.source if penalty_rule else "·제3항(종전)")})
     return out
+
+
+def reentry_acquisition_price(departure_date: str, reentry_date: str, transfer_date: str, transfer_price, acquisition_price,
+                              exit_transfer_price, exit_tax_paid) -> tuple[int, dict]:
+    """소득세법 제118조의17제5항(법률 제22151호 신설, 부칙 제15조: 2027.1.1. 이후 재입국분부터) — 쓸 취득가액과 판단 한 줄.
+
+    국외전출세(제118조의15)를 납부한 국외전출자가 출국일부터 5년 후 재입국해 거주자로서 실제 양도하고,
+    실제 양도가액이 출국 때 양도가액(제118조의10제1항) 이상이면 출국 때 양도가액을 취득가액으로 한다(제97조제1항에도 불구하고).
+    """
+    if transfer_price is None or acquisition_price is None:
+        raise ValueError("exit_* 입력(재입국 후 양도의 취득가액 조정)은 transfer_price·acquisition_price와 함께 — gain만으로는 계산하지 않음")
+    if exit_transfer_price is None or exit_tax_paid is None or not departure_date or not reentry_date:
+        raise ValueError("exit_departure_date·exit_reentry_date·exit_transfer_price·exit_tax_paid를 함께 입력")
+    d = _d(departure_date, "exit_departure_date")
+    back = _d(reentry_date, "exit_reentry_date")
+    sold = _d(transfer_date, "transfer_date")
+    if back <= d:
+        raise ValueError("exit_reentry_date는 exit_departure_date 뒤여야 함")
+    if sold < back:
+        raise ValueError("transfer_date가 재입국일 전 — 제118조의17제5항은 재입국한 거주자의 양도(출국 중 양도는 emigration_exit_tax_after_sale)")
+    rule = rate_rows("intl_transfer.exit_return_basis")[0]
+    within = same_day_years_later(d, 5)
+    base = {"항목": "취득가액(재입국 후 양도)", "근거": "소득세법 제97조제1항·제118조의17제5항, 법률 제22151호 부칙 제15조"}
+    if back < rule.start:
+        why = f"재입국일 {back.isoformat()} — 제118조의17제5항은 {rule.start.isoformat()} 이후 재입국분부터(부칙 제15조)"
+    elif back <= within:
+        why = (f"재입국일 {back.isoformat()}이 출국일부터 5년({within.isoformat()}까지) 안 — 제5항 대상 아님. "
+               "양도 없이 재입국했으면 제118조의17제1항제1호 환급 대상")
+    elif not exit_tax_paid:
+        why = "국외전출세를 납부하지 않음(납부유예 중 등) — 제5항은 제118조의15에 따라 납부한 국외전출자만"
+    elif transfer_price < exit_transfer_price:
+        why = f"실제 양도가액 {transfer_price:,}원이 출국 때 양도가액 {exit_transfer_price:,}원보다 낮음 — 제5항 대상 아님"
+    else:
+        return exit_transfer_price, {**base, "결론": (
+            f"출국 때 양도가액 {exit_transfer_price:,}원을 취득가액으로 함(실제 취득가액 {acquisition_price:,}원 대신). "
+            f"출국일 {d.isoformat()}, 재입국일 {back.isoformat()}(5년 만료 {within.isoformat()} 뒤), 실제 양도가액이 출국 때 양도가액 이상")}
+    return acquisition_price, {**base, "결론": why + f" — 실제 취득가액 {acquisition_price:,}원(제97조제1항)"}
 
 
 def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major_shareholder: bool, holdings: list,

@@ -114,7 +114,11 @@ def register(mcp, _guard):
                                 expenses: Annotated[int, Field(description="양도 시 필요경비(증권거래세·수수료 등, 원)", ge=0)] = 0,
                                 gain: Annotated[int | None, Field(description="양도차익(원)을 이미 알면 가액 대신 이것만")] = None,
                                 acquisition_date: Annotated[str, Field(description="취득일 YYYY-MM-DD — 대주주이고 중소기업이 아니면 필요(1년 미만 보유 30%)")] = "",
-                                prior_basic_deduction: Annotated[int, Field(description="같은 해 주식등 양도에서 이미 쓴 기본공제(원, 연 250만원 한도)", ge=0)] = 0) -> dict:
+                                prior_basic_deduction: Annotated[int, Field(description="같은 해 주식등 양도에서 이미 쓴 기본공제(원, 연 250만원 한도)", ge=0)] = 0,
+                                exit_departure_date: Annotated[str, Field(description="국외전출세를 낸 뒤 재입국해 양도할 때만: 출국일 YYYY-MM-DD(소득세법 제118조의17제5항)")] = "",
+                                exit_reentry_date: Annotated[str, Field(description="재입국일 YYYY-MM-DD — 2027.1.1. 이후 재입국분부터 제5항 적용(법률 제22151호 부칙 제15조)")] = "",
+                                exit_transfer_price: Annotated[int | None, Field(description="이번에 판 주식의 출국 때 양도가액(제118조의10제1항, 원). 일부만 팔았으면 그 주식 수만큼", ge=0)] = None,
+                                exit_tax_paid: Annotated[bool | None, Field(description="그 주식의 국외전출세를 제118조의15에 따라 납부했으면 true, 납부유예 중이면 false")] = None) -> dict:
         """Stock capital gains tax on shares: taxability, basic deduction, rates (주식 양도소득세).
     주식등 양도소득세 — 과세 대상 여부(상장주식은 대주주 양도·장외 양도만, K-OTC 중소·중견 소액주주 제외), 양도차익 → 기본공제(연 250만원) → 과세표준 → 세율(대주주 20%·3억 초과 25%, 1년 미만 비중소 30%, 소액주주 중소 10%·그 밖 20%, 국외 10%/20%; 연도별) → 산출세액·지방소득세·예정신고기한(반기 말일+2개월).
     언제: 주식을 팔았을 때 세금이 얼마인지, 과세 대상인지 물을 때. 대주주 여부는 먼저 stock_major_shareholder로 판정한다.
@@ -122,10 +126,27 @@ def register(mcp, _guard):
     지원하지 않음: 2019 이전 국외주식(제118조의2), 파생상품, 상장주식 장내 소액주주(과세 대상 아님으로 답함), 양도차손 통산 계산,
       2027.1.1. 이후 발행법인의 자기주식 취득에 따른 양도 중 의제배당이 되는 것(소득세법 제17조제2항제1호의2 — 배당소득).
     2027년 양도분은 세율·기본공제·예정신고 조문이 2026과 같은 것을 대조해 기록(`대조`)을 붙인다.
+    국외전출세를 납부하고 출국일부터 5년 후 재입국한 거주자의 양도: exit_* 네 칸을 넣으면 제118조의17제5항(2027.1.1. 이후 재입국분)으로 취득가액을 고르고 `취득가액 조정`에 적는다.
     결과: 과세대상·양도차익·기본공제·과세표준·적용세율·산출세액·지방소득세·예정신고기한, 세율 후보(경합 시 큰 세액), 판단, 근거."""
-        return _stock_2027(transfer_date, True, ST.stock_gains_tax(transfer_date, market, major_shareholder=major_shareholder, sme=sme, mid_sized=mid_sized, otc_trade=otc_trade,
+        조정 = None
+        if exit_departure_date or exit_reentry_date or exit_transfer_price is not None or exit_tax_paid is not None:
+            from ..engine.calc_branch_exit import reentry_acquisition_price
+            if gain is not None:
+                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["exit_* 입력(재입국 후 양도의 취득가액 조정)은 gain 대신 transfer_price·acquisition_price로"]}
+            acquisition_price, 조정 = reentry_acquisition_price(exit_departure_date, exit_reentry_date, transfer_date, transfer_price,
+                                                               acquisition_price, exit_transfer_price, exit_tax_paid)
+        out = _stock_2027(transfer_date, True, ST.stock_gains_tax(transfer_date, market, major_shareholder=major_shareholder, sme=sme, mid_sized=mid_sized, otc_trade=otc_trade,
                                   transfer_price=transfer_price, acquisition_price=acquisition_price, expenses=expenses, gain=gain,
                                   acquisition_date=acquisition_date, prior_basic_deduction=prior_basic_deduction))
+        if 조정 and isinstance(out, dict) and "error" not in out:
+            out["결과"]["취득가액 조정"] = {"적용 취득가액": acquisition_price, "판단": 조정["결론"], "근거": 조정["근거"]}
+            out.setdefault("판단", []).append(조정)
+            if out["결과"].get("과세대상") is False:
+                out["결과"]["취득가액 조정"]["판단"] += " — 과세 대상이 아니라 세액 계산에는 쓰이지 않음"
+            else:
+                out.setdefault("한계", []).append("제118조의17제5항은 취득가액만 정함 — 취득일(보유기간)은 실제 취득일 그대로. "
+                                                 "출국 때 양도가액은 이번에 판 그 국외전출자 주식등의 몫, 양도 때 거주자인지는 호출자 확인")
+        return out
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True))
     @_guard

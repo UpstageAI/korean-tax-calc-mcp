@@ -260,12 +260,24 @@ def test_legacy_surcharge_floor_and_aggregation():
     assert (a["과세표준"], a["기납부세액공제"], a["납부할세액"]) == (100*M, M, 8_100_000)
 
 
-def test_gift_appraisal_needs_contemporaneous_decree_only_if_used():
-    r = gift("2014-02-01", appraisal_fee=2*M)
+@pytest.mark.parametrize("mst", ["143602", "151403", "163136", "168103", "171442"])
+def test_gift_appraisal_decree_2014_2015_same_limits(mst):
+    # 2014~2015 시행 상증령 다섯 판: 제46조의2가 제20조의3을 증여에 준용, 한도 500만원·1천만원은 2016 이후와 같다.
+    text = (RECORDS / f"{mst}_20-3_46-2.txt").read_text(encoding="utf-8")
+    assert '"대통령령으로 정하는 증여재산의 감정평가 수수료"란 제20조의3에 따른 수수료' in text
+    assert "500만원을 초과하는 경우에는 이를 500만원으로" in text and "각각 1천만원을 한도로" in text
+    assert ("3. 제52조제2항제2호에 따른 유형재산 평가에 대한 감정수수료" in text) is (mst != "143602")
+
+
+@pytest.mark.parametrize("day,item3_note", [("2014-02-20", True), ("2014-02-21", False), ("2015-12-31", False)])
+def test_gift_appraisal_fee_uses_contemporaneous_limit(day, item3_note):
+    r = gift(day, appraisal_fee=7*M)
     a = r["결과"]["증여재산공제_미적용"]
-    assert a["수수료 차감 전 과세표준"] == 100*M
-    assert a["감정평가수수료"] is None and a["납부할세액"] is None
-    assert any("당시 시행령" in s for s in r["문제"])
+    assert (a["감정평가수수료"], a["과세표준"]) == (5*M, 95*M)
+    assert a["납부할세액"] is not None and "수수료 차감 전 과세표준" not in a
+    assert any("유형재산 감정수수료(3호)" in s for s in r["한계"]) is item3_note
+    assert any("제20조의3②" in s for s in r["한계"])
+    assert start("old_gift_fee_item3") == date(2014, 2, 21)
 
 
 def test_credit_decree_before_and_after_promulgation():
