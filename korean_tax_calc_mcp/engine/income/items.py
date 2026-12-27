@@ -1,6 +1,8 @@
 """인적공제에서 가족의 소득 항목별 과세 구분과 소득금액 합계액을 계산한다."""
 
 from ..inputs import numeric_bool_issue
+from ..rate_table import rate_years
+from ._data import income_value
 from .pension import _pension_deduction
 from .rates import earned_deduction
 
@@ -29,6 +31,7 @@ def _interest_dividend_income(processing, 이자합계, 배당합계, separate_�
 def _pension_item_income(year, processing, 요약, 사적연금금액, separate_사적연금):
     # 4)·5) 연금소득 — 연금소득공제는 종합과세되는 연금소득 합계(공적연금 + 종합과세 사적연금)에
     #   한 번만 적용(소득세법 제47조의2①, 한도 900만원). 항목별 반영금액은 금액 비율로 나눔.
+    한도_만원 = income_value("income.pension_threshold", year) // 10_000
     공적연금금액 = 요약["공적연금"]
     종합_사적연금 = 사적연금금액 if (사적연금금액 > 0 and not separate_사적연금) else 0
     연금합계 = 공적연금금액 + 종합_사적연금
@@ -46,13 +49,13 @@ def _pension_item_income(year, processing, 요약, 사적연금금액, separate_
             proc["처리"] = 합계문
             proc["근거"] = "소득세법 제47조의2①"
         else:
-            proc["처리"] = f"종합과세(분리과세 기준 {'1,200만' if year <= 2023 else '1,500만'} 초과) — " + 합계문
+            proc["처리"] = f"종합과세(분리과세 기준 {한도_만원:,}만 초과) — " + 합계문
             proc["근거"] = "소득세법 제14조③9호다목, 제47조의2①"
 
     if 사적연금금액 > 0 and separate_사적연금:
         for proc in processing:
             if proc["kind"] == "사적연금":
-                proc["처리"] = f"분리과세 선택(기본 분리, {'1,200만' if year <= 2023 else '1,500만'} 이하)"
+                proc["처리"] = f"분리과세 선택(기본 분리, {한도_만원:,}만 이하)"
                 proc["반영금액"] = 0
                 proc["근거"] = "소득세법 제14조③9호다목"
     return 연금합계 - 연금공제
@@ -181,10 +184,10 @@ def _process_income_items(year, income_items, rules):
 
     # 사적연금 기준금액 (연도별)
     사적연금금액 = 요약["사적연금"]
-    if year <= 2023:
-        사적연금한도 = rules["rules"]["사적연금"]["분리과세_기준금액_2023이하"]
-    else:
-        사적연금한도 = rules["rules"]["사적연금"]["분리과세_기준금액_2024이상"]
+    # 이 보조 함수는 단독 호출 시 표 양 끝에서도 종전·개정 기준을 각각 사용한다.
+    years = rate_years("income.pension_item_key")
+    pension_year = min(max(year, years[0]), years[-1])
+    사적연금한도 = rules["rules"]["사적연금"][income_value("income.pension_item_key", pension_year)]
     separate_사적연금 = 사적연금금액 > 0 and 사적연금금액 <= 사적연금한도
 
     # 전통주 비과세 한도 (제12조2호라목, 시행령 제9조의2)
@@ -233,7 +236,7 @@ def _process_income_items(year, income_items, rules):
                 proc["근거"] = "소득세법 제19조"
                 소득 += proc["amount"]
 
-    소득 += _pension_item_income(year, processing, 요약, 사적연금금액, separate_사적연금)
+    소득 += _pension_item_income(pension_year, processing, 요약, 사적연금금액, separate_사적연금)
     소득 += _miscellaneous_income(processing, 기타금액, separate_기타)
     소득 += _classified_income(processing, 요약)
     소득 += _traditional_liquor_income(processing, 전통주금액, 전통주한도, 전통주비과세)

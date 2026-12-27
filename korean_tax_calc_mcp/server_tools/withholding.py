@@ -5,6 +5,8 @@ from typing import Annotated
 from pydantic import Field
 
 from ..engine import calc_income as I, verified2027 as _V27, inputs as _chk
+from ..engine.income._data import income_value
+from ..engine.rate_table import rate_rows
 from ..engine.rounding import WITHHOLDING_ROUNDING_BASIS as _WH_ROUNDING_BASIS
 
 from ._common import CALC, WON, _ok
@@ -22,7 +24,7 @@ def _withholding_tax_calc(kind, amount, year, contract_over_3_years, paid_date, 
     if paid_date:   # year는 지급연도 — 지급일과 다른 해면 같은 사실을 두 값으로 다르게 준 것(0.59.1)
         _pd = _chk.to_date("paid_date", paid_date)
         _chk.need(_pd.year == year, f"paid_date={paid_date} — 지급일의 연도가 지급연도 year={year}와 다름. year에는 지급일이 속하는 연도를 넣으세요")
-    if kind.strip() == "외국인직업운동가" and contract_over_3_years and 2019 <= year <= 2024:
+    if kind.strip() == "외국인직업운동가" and contract_over_3_years and income_value("income_withholding.athlete_contract", year):
         # 소득세법 제129조①3호 단서: 2019~2024년 "계약기간이 3년 이하인 경우로 한정" → 3년 초과 계약은 사업소득 3%. 2025.1.1. 한정 삭제(법률 제20615호, 부칙 제13조).
         out = _ok({"원천징수세액": I.withholding_tax("사업", amount, year), "세율": I.withholding_rate("사업", year)}, "소득세법 제129조①3호 본문",
                   주의="지방소득세(소득세의 10%) 별도. 비거주자는 조세조약 제한세율 확인(korean-tax-mcp treaty_withholding_rates)")
@@ -32,7 +34,7 @@ def _withholding_tax_calc(kind, amount, year, contract_over_3_years, paid_date, 
     kind = kind.strip()
     out = _ok({"원천징수세액": I.withholding_tax(kind, amount, year), "세율": I.withholding_rate(kind, year)}, "소득세법 제129조",
               주의="지방소득세(소득세의 10%) 별도. 비거주자는 조세조약 제한세율 확인(korean-tax-mcp treaty_withholding_rates)")
-    if kind == "외국인직업운동가" and 2019 <= year <= 2024:
+    if kind == "외국인직업운동가" and income_value("income_withholding.athlete_contract", year):
         out["판단"] = [{"항목": "외국인 직업운동가", "결론": "20%는 계약기간 3년 이하인 경우(2019~2024년 지급분). 3년 초과 계약이면 contract_over_3_years=True",
                        "근거": "소득세법 제129조①3호 단서(2024.12.31. 개정 전)"}]
     small_kind = I.WITHHOLDING_ALIASES.get(kind, kind)
@@ -68,7 +70,7 @@ def _wh_2027(out: dict, kind: str, year: int) -> None:
 
 
 _WH_이자류 = ("이자", "비영업대금", "온투업이자")   # 제127조①1호 이자소득 — 소액부징수 제외(2016~2027 같은 문언)
-_WH_소액부징수_사업예외일 = date(2024, 7, 1)          # 법률 제19933호 부칙: 제86조제1호 개정규정은 2024.7.1. 이후 지급하는 소득부터
+_WH_소액부징수_사업예외일 = rate_rows("income_withholding.small_business")[0].start          # 법률 제19933호 부칙: 제86조제1호 개정규정은 2024.7.1. 이후 지급하는 소득부터
 
 
 def _wh_small(out: dict, kind: str, year: int, paid_date, cps: bool) -> dict:
@@ -93,20 +95,20 @@ def _wh_small(out: dict, kind: str, year: int, paid_date, cps: bool) -> dict:
                 d = date.fromisoformat(str(paid_date)[:10])
             except ValueError:
                 return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"paid_date={paid_date!r} — 지급일을 YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"]}
-            예외 = d >= _WH_소액부징수_사업예외일
-        elif year == _WH_소액부징수_사업예외일.year:
+            예외 = income_value("income_withholding.small_business", d)
+        elif income_value("income_withholding.small_business_year", year) == "지급일 확인":
             판단.append({"항목": "소액부징수", "결론": f"원천징수세액 {tax:,}원 < 1천원 — 인적용역 계속·반복 공급 사업소득은 2024.7.1. 이후 지급분부터 징수(그 전은 부징수). paid_date를 넣어 다시 계산 — 지금 값은 징수로 둠",
                          "근거": 근거 + ", 시행령 제149조의3, 법률 제19933호 부칙"})
             return out
         else:
-            예외 = year > _WH_소액부징수_사업예외일.year
+            예외 = income_value("income_withholding.small_business_year", year) == "적용"
         if 예외:
             판단.append({"항목": "소액부징수", "결론": f"원천징수세액 {tax:,}원 < 1천원이지만 부가법 제26조①15호 인적용역을 계속·반복 공급하고 받은 사업소득(2024.7.1. 이후 지급분)은 소액부징수 제외 — 징수",
                          "근거": 근거 + ", 시행령 제149조의3, 법률 제19933호 부칙"})
             return out
     out["결과"]["원천징수세액"] = 0
     판단.append({"항목": "소액부징수", "결론": f"원천징수세액 {tax:,}원 < 1천원 — 징수하지 않음(0원)"
-                 + (" — 부가법 제26조①15호 인적용역 계속·반복 공급 대가로서 2024.7.1. 이후 지급분이면 징수(continuous_personal_service=true)" if kind == "사업" and not cps and year >= 2024 else ""),
+                 + (" — 부가법 제26조①15호 인적용역 계속·반복 공급 대가로서 2024.7.1. 이후 지급분이면 징수(continuous_personal_service=true)" if kind == "사업" and not cps and income_value("income_withholding.small_business_year", year) else ""),
                  "근거": 근거})
     return out
 

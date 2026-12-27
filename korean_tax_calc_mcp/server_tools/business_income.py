@@ -12,6 +12,8 @@ from ..engine import (
     verified2027 as _V27,
     inputs as _chk,
 )
+from ..engine.rate_table import rate_years
+from ..engine.income._data import income_value
 from ..engine.exact import floor_won as _floor_won
 from ..tools_income import housing_rental_income_impl as _housing_rental_income_impl
 
@@ -22,13 +24,8 @@ from ._year_rules import YEAR_TO_2027, _open_2027
 # ── 주택 임대 보증금 간주임대료(소득세법 제25조①, 시행령 제53조) ─────────────────
 def _소형주택_제외기준(year: int) -> tuple[int, int] | None:
     """주택 수에서 빼는 소형주택 기준(면적㎡, 기준시가) — 제25조① 단서 괄호, 연도별."""
-    if year <= 2016:
-        return (85, 300_000_000)
-    if year <= 2018:
-        return (60, 300_000_000)
-    if year <= 2027:      # 2026.12.22. 개정(법률 제22151호)으로 기한이 2026.12.31. → 2029.12.31. — 2027까지만 대조해 엶
-        return (40, 200_000_000)
-    return None
+    criteria = income_value("income_business.small_home", max(year, rate_years("income_business.small_home")[0]))
+    return tuple(criteria) if criteria is not None else None
 
 
 _RENT_RATE_2027 = ("2027년 귀속 정기예금이자율(소득세법 시행규칙 제23조제1항)은 대조일(2026-12-24) 현재 공포 전 — 통상 그 해 3월 시행규칙 개정으로 정함. "
@@ -78,7 +75,7 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["houses는 [{기준시가, 면적, 보증금, 일수?}] 목록"]}
     days_in_year = 366 if calendar.isleap(year) else 365
     r = rate if rate is not None else 주택간주임대료_이자율.get(year)
-    if r is None and year != 2027:
+    if r is None and not income_value("income_business.pending_rate", year):
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{year}년 정기예금이자율 연도표 없음 — rate 입력"]}
     소형 = _소형주택_제외기준(year)
     판단, 대상 = [], []
@@ -94,16 +91,17 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
     주택수 = len(대상)
     보증금합계 = sum(h["보증금"] for h in 대상)
     과세, 사유 = False, ""
+    고가한도 = income_value("income_business.expensive_pair", year)
     if 주택수 >= 3 and 보증금합계 > 300_000_000:
         과세, 사유 = True, f"{주택수}주택, 보증금 합계 {보증금합계:,}원 > 3억 (제25조①1호)"
-    elif year >= 2026:
-        고가 = [h for h in 대상 if h["기준시가"] > 1_200_000_000]
+    elif 고가한도 is not None:
+        고가 = [h for h in 대상 if h["기준시가"] > 고가한도]
         고가보증금 = sum(h["보증금"] for h in 고가)
-        if len(고가) >= 2 and 고가보증금 > 1_200_000_000:
+        if len(고가) >= 2 and 고가보증금 > 고가한도:
             과세, 사유 = True, f"기준시가 12억 초과 {len(고가)}주택, 보증금 합계 {고가보증금:,}원 > 12억 (제25조①2호, 시행령 제53조①, 2026 과세기간부터)"
             대상 = 고가
     if not 과세:
-        why = f"주택 수 {주택수}(소형 제외), 보증금 합계 {보증금합계:,}원 — 3주택 이상·3억 초과" + (" 또는 기준시가 12억 초과 2주택·12억 초과" if year >= 2026 else "") + " 요건 미충족"
+        why = f"주택 수 {주택수}(소형 제외), 보증금 합계 {보증금합계:,}원 — 3주택 이상·3억 초과" + (" 또는 기준시가 12억 초과 2주택·12억 초과" if 고가한도 is not None else "") + " 요건 미충족"
         return _ok({"과세": False, "총수입금액_산입액": 0, "주택_수": 주택수}, "소득세법 제25조①",
                    판단=판단 + [{"항목": "간주임대료 과세 여부", "결론": why, "근거": "소득세법 제25조①"}])
     if r is None:      # 2027 귀속: 과세 요건을 넘어 이자율이 결과를 좌우하는 경우만 막음
@@ -150,7 +148,7 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
 #    2020 귀속(2020.12.31. 현재 시행본)부터 개정 문언을 적용한다. 개정 문언 자체가 2020.7.10. 이전 신청분을 등록임대주택으로 남겨 둔다.
 #  · 의무임대기간(제64조의2③2호): 4년 → 10년(2020.12.29. 개정) — 부칙 제13조② "2020년 8월 18일 이후 등록을 신청하는
 #    민간임대주택부터 적용", 제36조 그 전 신청분은 종전(4년). ③ 단서(자동말소 등 추징 제외)는 부칙 제13조① 2020.8.18. 이후 말소분.
-_주택임대_고가기준 = {**{y: 900_000_000 for y in range(2016, 2023)}, **{y: 1_200_000_000 for y in range(2023, 2028)}}   # 2027: 제12조2호나목 괄호(12억) 그대로
+_주택임대_고가기준 = {y: income_value("income_business.home_price", y) for y in rate_years("income_business.home_price")}   # 2027: 제12조2호나목 괄호(12억) 그대로
 
 
 def _등록임대_판정(year: int, h: dict, nm: str) -> tuple[bool | None, str]:
@@ -162,15 +160,15 @@ def _등록임대_판정(year: int, h: dict, nm: str) -> tuple[bool | None, str]
     변경일 = h.get("단기에서_변경신고일")
     if 신청일 and _chk.to_date(f"{nm}.등록신청일", 신청일) > date(year, 12, 31):   # 0.59.1: 그 해 뒤에 등록 신청한 주택은 그 해 등록임대주택이 아님
         return None, f"{nm}: 등록신청일 {신청일}이 과세연도 {year}년 뒤 — 그 해에는 등록하지 않은 주택. 등록임대=false로 넣거나 날짜를 확인"
-    if year == 2019:
+    if income_value("income_business.all_registered", year):
         return True, f"{유형}민간임대주택 — 2019 시행본은 공공지원·장기일반·단기 모두 등록임대주택(시행령 제122조의2①1호)"
     제한대상 = 유형 == "단기" or (유형 == "장기일반" and h.get("아파트"))
     if 제한대상 and not 신청일:
         return None, f"{nm}: {'단기' if 유형 == '단기' else '아파트 장기일반(매입)'} 임대 — 등록신청일(YYYY-MM-DD) 입력(2020.7.10. 이전 신청분만 등록임대주택)"
-    늦은신청 = bool(제한대상 and date.fromisoformat(신청일) > date(2020, 7, 10))
-    늦은변경 = bool(변경일 and date.fromisoformat(변경일) >= date(2020, 7, 11))
+    늦은신청 = bool(제한대상 and income_value("income_business.late_application", date.fromisoformat(신청일)))
+    늦은변경 = bool(변경일 and income_value("income_business.late_conversion", date.fromisoformat(변경일)))
     꼬리 = (" 2020 귀속: 대통령령 제31083호 부칙에 이 조 적용례·경과조치가 없어 과세기간 종료일(2020.12.31.) 시행본 적용"
-            if year == 2020 else "")
+            if income_value("income_business.registration_transition", year) else "")
     if 늦은신청:
         return False, f"{유형} 등록 신청 {신청일} — 2020.7.10. 이전 신청분만 등록임대주택(시행령 제122조의2①1호 나·다목)" + 꼬리
     if 늦은변경:

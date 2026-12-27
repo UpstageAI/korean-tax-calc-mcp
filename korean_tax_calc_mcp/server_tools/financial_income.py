@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine.income._data import income_value
+from ..engine.rate_table import rate_rows
 from .. import vocab
 from ..engine import calc_cit as C, calc_income as I, verified2027 as _V27
 from ..engine.exact import floor_won as _floor_won, trunc_won as _trunc_won
@@ -109,23 +111,16 @@ def _기타소득_분리_원천징수(소득: int, rule: dict) -> tuple:
 # 2018.1.1. 시행 — 부칙 <제13558호,2015.12.15> 제1조 단서: "제12조, 제14조, 제21조, 제73조, 제80조, 제145조의3,
 # 제155조의6, 제164조 및 제170조의 개정규정은 2018년 1월 1일부터 시행한다." → 2016·2017 과세기간은 과세 전.
 # 연도표: (부터, 까지, 값, 근거). 까지=None이면 2026까지.
-_종교인_식사대_월한도 = [
-    (2018, 2022, 100_000, "시행령 제19조②2호 월 10만원 이하 식사대"),
-    # 부칙 <대통령령 제33267호,2023.2.28> 제2조: 이 영 시행일이 속하는 과세기간에 발생하는 소득부터 적용
-    (2023, None, 200_000, "시행령 제19조②2호 월 20만원 이하 식사대(개정 2023.2.28, 부칙 제2조 — 2023 과세기간 발생분부터)"),
-]
-_종교인_보육_월한도 = [
-    (2018, 2023, 100_000, False, "소득세법 제12조5호아목4) 출산·6세 이하 자녀 보육 월 10만원 이내"),
-    # 부칙 <제19933호,2023.12.31> 제1조 2024.1.1. 시행, 제2조③ 시행 전 지급분은 종전 한도
-    (2024, 2025, 200_000, False, "소득세법 제12조5호아목4) 월 20만원 이내(개정 2023.12.31, 2024.1.1. 이후 지급분 — 부칙 제2조③)"),
-    # 부칙 <제21221호,2025.12.23> 제1조 2026.1.1. 시행, 제3조 시행 이후 지급받는 소득분부터
-    (2026, None, 200_000, True, "소득세법 제12조5호아목4) 해당 자녀 1명당 월 20만원 이내(개정 2025.12.23, 부칙 제3조 — 2026.1.1. 이후 지급분)"),
-]
-_종교인_자가운전_임차포함 = [
-    (2018, 2024, False, "시행령 제19조③2호 본인 소유 차량 — 월 20만원 이내"),
-    # 부칙 <대통령령 제35349호,2025.2.28> 제4조: 이 영 시행일이 속하는 과세기간에 지급받는 소득분부터 적용
-    (2025, None, True, "시행령 제19조③2호 소유하거나 본인 명의로 임차한 차량 — 월 20만원 이내(개정 2025.2.28, 부칙 제4조 — 2025 과세기간 지급분부터)"),
-]
+def _종교인_구간(name):
+    rows = rate_rows(name)
+    return [(row.start, rows[i + 1].start - 1 if i + 1 < len(rows) else None, *row.value, row.source)
+            for i, row in enumerate(rows)]
+
+
+
+_종교인_식사대_월한도 = _종교인_구간("income.religious_meal")
+_종교인_보육_월한도 = _종교인_구간("income.religious_care")
+_종교인_자가운전_임차포함 = _종교인_구간("income.religious_vehicle")
 # 시행령 제87조3호 표(2018~2026 같은 표 — 기준일별 law_article로 대조): (구간 상한, 기본액, 초과분 비율, 구간 하한)
 _종교인_필요경비표 = [(20_000_000, 0, 0.8, 0), (40_000_000, 16_000_000, 0.5, 20_000_000),
                      (60_000_000, 26_000_000, 0.3, 40_000_000), (None, 32_000_000, 0.2, 60_000_000)]
@@ -320,7 +315,7 @@ def register(mcp, _guard):
                         add(k, "배당", amt, f"소득세법 제17조①1호, 제17조③{_호}(법률 제20615호 부칙)", f"{_뜻} — Gross-up 제외({_기준}, 2025.1.1. 이후분)", gu=False)
                     else:
                         add(k, "배당", amt, "소득세법 제17조①1호, 제56조", f"{_뜻} — {_기준}: 2024.12.31. 이전분은 제17조③에 제외 사유가 없어 Gross-up 대상으로 계산(당시 과세·가산 여부는 해석 확인)", gu=True)
-                if not _pd and year == 2024:
+                if not _pd and income_value("income.dividend_payment_note", year):
                     지급일_주의.append(f"{k} {amt:,}원: 2025.1.1. 이후 취득·지급분부터 Gross-up 제외(법률 제20615호 부칙) — 2024년 귀속이지만 2025년에 취득·지급했다면 paid_date를 넣어 다시 계산")
             elif k == "고배당기업배당":
                 _r = _규칙_지급일(k)
@@ -336,7 +331,7 @@ def register(mcp, _guard):
                                "근거": "조세특례제한법 제104조의27제1항·제2항·제3항, 법률 제21223호 부칙 제23조",
                                "이유": f"2026.1.1. 이후 받은 고배당기업 배당({_기준})을 합산배제 신청"})
                     항목별.append({"항목": k, "금액": amt, "구분": "특례분리"})
-                    if _pd and _pd >= date(2029, 1, 1):
+                    if _pd and income_value("income.dividend_business_year_check", _pd):
                         지급일_주의.append(f"{k} {amt:,}원: 특례는 '2028년 12월 31일이 속하는 사업연도까지 발생하는 배당소득'(제104조의27제1항) — 지급일 {_pd}이면 발생 사업연도를 확인")
                 else:
                     if _r.get("특례대상"):
@@ -380,7 +375,7 @@ def register(mcp, _guard):
             elif k in ("비실명이자", "비실명배당"):
                 # 원천징수세율은 지급분 기준(법률 제15225호·제16104호 적용례, 제19196호 경과조치 '시행 전에 지급한 … 실지명의가 확인되지 아니한 소득' 종전) — paid_date 있으면 그 날짜
                 _규칙 = _규칙_지급일(k)
-                if not _pd and year in (2017, 2018, 2022):
+                if not _pd and income_value("income.anonymous_rate_note", year):
                     지급일_주의.append(f"{k}: 원천징수세율이 {year + 1}.1.1. 이후 지급분부터 바뀜 — {year}년 귀속이지만 {year + 1}년에 지급했다면 paid_date를 넣어 다시 계산")
                 _실명법 = bool(it.get("real_name_act"))
                 원천율 = _규칙.get("원천징수세율_금융실명법", 0.9) if _실명법 else _규칙.get("원천징수세율", 0.45)
@@ -525,7 +520,7 @@ def register(mcp, _guard):
                    **({"주의": 지급일_주의} if 지급일_주의 else {}),
                    **({"가산율_안내": "Gross-up 가산율은 지급일 기준(2023.12.31.까지 지급 11%, 2024.1.1.~2026.12.31. 지급 10%, 2027.1.1. 이후 지급 11%) — "
                        "귀속연도와 다른 해에 지급받은 배당(예: 잉여금처분결의는 12월, 지급은 다음 해 1월)은 항목에 paid_date를 넣으면 그 날짜로 계산"}
-                      if (year in (2023, 2026) and div_g and not 지급일_주의) else {}),
+                      if (income_value("income.gross_up_note", year) and div_g and not 지급일_주의) else {}),
                    **({"대조": _fin_2027()} if year == 2027 else {}))
 
     @mcp.tool(annotations=CALC)

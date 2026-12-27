@@ -2,6 +2,17 @@
 
 import json
 import os
+from numbers import Number
+
+from ..rate_table import select_rate
+
+
+def income_value(name, at):
+    """적용되는 행의 값. 해당 기간 밖이면 None."""
+    if isinstance(at, Number) and not isinstance(at, int) and at == int(at):
+        at = int(at)
+    row = select_rate(name, at)
+    return row.value if row is not None else None
 
 
 def _read_data(filename):

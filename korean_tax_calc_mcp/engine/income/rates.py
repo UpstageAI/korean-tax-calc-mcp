@@ -4,17 +4,18 @@ import math
 
 from ..errors import NoYearTable
 from ..exact import exact as _x, floor_won as _floor, tier
+from ..rate_table import rate_rows, rate_years, select_rate
+from ._data import income_value
 
 
 # 종합소득세 기본세율(소득세법 제55조①) — 귀속연도별(각 개정 부칙: 시행 전 발생 소득·개시 과세기간은 종전). knowledge/16 '소득세 연도표'
-_R2016 = [(12_000_000, 0.06), (46_000_000, 0.15), (88_000_000, 0.24), (150_000_000, 0.35), (math.inf, 0.38)]
-_R2017 = _R2016[:4] + [(500_000_000, 0.38), (math.inf, 0.40)]                                   # 2016.12.20. 개정: 5억 초과 40%
-_R2018 = _R2016[:4] + [(300_000_000, 0.38), (500_000_000, 0.40), (math.inf, 0.42)]             # 2017.12.19. 개정: 3억 40%, 5억 42%
-_R2021 = _R2016[:4] + [(300_000_000, 0.38), (500_000_000, 0.40), (1_000_000_000, 0.42), (math.inf, 0.45)]  # 2020.12.29. 개정: 10억 초과 45%
-_R2023 = [(14_000_000, 0.06), (50_000_000, 0.15), (88_000_000, 0.24), (150_000_000, 0.35),
-          (300_000_000, 0.38), (500_000_000, 0.40), (1_000_000_000, 0.42), (math.inf, 0.45)]   # 2022.12.31. 개정: 1,400만·5,000만
-RATES = {2016: _R2016, 2017: _R2017, 2018: _R2018, 2019: _R2018, 2020: _R2018, 2021: _R2021, 2022: _R2021,
-         2023: _R2023, 2024: _R2023, 2025: _R2023, 2026: _R2023}  # 2026: 2026.9.30. 시행본까지 변경 없음
+_brackets = {
+    row.start: [(math.inf if cap is None else cap, rate) for cap, rate in row.value]
+    for row in rate_rows("income.brackets")
+}
+_R2016, _R2017, _R2018, _R2021, _R2023 = (_brackets[y] for y in (2016, 2017, 2018, 2021, 2023))
+RATES = {year: _brackets[select_rate("income.brackets", year).start]
+         for year in rate_years("income.brackets")}
 
 
 def _y(year):
@@ -42,7 +43,8 @@ def earned_deduction(gross, year=_NOYEAR):
     """근로소득공제(소득세법 제47조①): 구간표 2016~2026 동일. 한도 2,000만은 2019.12.31. 개정(2020 귀속~), 그 전 한도 없음."""
     t = [(5_000_000, 0.70), (15_000_000, 0.40), (45_000_000, 0.15), (100_000_000, 0.05), (math.inf, 0.02)]
     d = _tier(gross, t)
-    return int(min(d, 20_000_000) if _y(year) >= 2020 else d)
+    cap = income_value("income.earned_cap", int(_y(year)))
+    return int(min(d, cap) if cap is not None else d)
 
 
 def income_tax(base, year=_NOYEAR): return int(_tier(base, RATES[_y(year)]))
@@ -72,13 +74,13 @@ def earned_tax_credit(calc_tax, gross, reduced_tax=0, year=_NOYEAR):
     한도 ②: 2016~2022 귀속 3구간(7천만 초과 max(50만, 66만 − 초과분/2)), 2023 귀속~ 1억2천만 초과 구간 신설
     (max(20만, 50만 − 초과분/2), 2022.12.31. 개정 부칙 제15조: 시행 전 개시 과세기간 종전).
     감면(중소기업 취업자 등)이 있으면 공제액 × (1 − 감면세액/산출세액)(원 미만 절사)."""
-    _y(year)                                   # 총급여 구간과 상관없이 연도가 없으면 멈춘다
+    high = income_value("income.earned_credit_high_band", int(_y(year)))  # 총급여 구간과 상관없이 연도가 없으면 멈춘다
     calc_tax, gross = _x(calc_tax), _x(gross)
     c = calc_tax * _x(0.55) if calc_tax <= 1_300_000 else 715_000 + (calc_tax - 1_300_000) * _x(0.30)
     if gross <= 33_000_000: cap = 740_000
     elif gross <= 70_000_000: cap = max(660_000, 740_000 - (gross - 33_000_000) * _x(0.008))
-    elif _y(year) <= 2022 or gross <= 120_000_000: cap = max(500_000, 660_000 - (gross - 70_000_000) / 2)
-    else: cap = max(200_000, 500_000 - (gross - 120_000_000) / 2)
+    elif high is None or gross <= high["총급여"]: cap = max(500_000, 660_000 - (gross - 70_000_000) / 2)
+    else: cap = max(high["최저한도"], high["기본한도"] - (gross - high["총급여"]) / 2)
     v = min(c, cap)
     return _floor(v, 1 - _x(reduced_tax) / calc_tax) if reduced_tax and calc_tax else _floor(v)
 

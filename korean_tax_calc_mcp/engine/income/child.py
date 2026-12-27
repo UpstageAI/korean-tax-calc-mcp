@@ -3,6 +3,8 @@
 from datetime import date
 
 from ..errors import NoYearTable, input_error
+from ..rate_table import rate_years, select_rate
+from ._data import income_value
 
 
 # ── 자녀세액공제(소득세법 제59조의2) 귀속연도표 2016~2026 ────────────────────────
@@ -27,8 +29,8 @@ from ..errors import NoYearTable, input_error
 #          입양 신고한 공제대상자녀에 대한 세액공제에 관하여는 … 종전의 규정" → 2027 귀속부터 출산·입양 공제 없음). ①은 그대로이고
 #          연령은 2026.4.21 부칙 제2조②2호 "2027년 … 과세기간분: 10세 이상"(2017년생은 제2조③으로 본문 13세 이상).
 #          2028 귀속(11세)·2029 귀속(12세)은 부칙에 있으나 그해 적용 개정을 대조하기 전이라 연도표에 넣지 않음.
-CHILD_CREDIT_YEARS = range(2016, 2028)
-CHILD_BIRTH_CREDIT_UNTIL = 2026
+CHILD_CREDIT_YEARS = rate_years("income_child.amounts")
+CHILD_BIRTH_CREDIT_UNTIL = rate_years("income_child.birth")[-1]
 
 _CHILD_REL = {"자녀": "자녀", "아들": "자녀", "딸": "자녀", "직계비속": "자녀", "입양자": "자녀", "위탁아동": "자녀",
               "손자녀": "손자녀", "손자": "손자녀", "손녀": "손자녀"}
@@ -37,11 +39,9 @@ _ORDER_WORDS = {"첫째": 1, "둘째": 2, "셋째": 3, "셋째 이상": 3, "넷�
 
 def _child_basic_amounts(year):
     """① 인원별 금액 (1명, 2명, 2명 초과 1명당) 과 근거."""
-    if year <= 2023:
-        return (150_000, 300_000, 300_000), "소득세법 제59조의2①1~3호(2015.5.13 개정: 15만·30만·30만+초과 1명당 30만)"
-    if year == 2024:
-        return (150_000, 350_000, 300_000), "소득세법 제59조의2①1~3호(2023.12.31 개정, 부칙 제3조②: 15만·35만·35만+초과 1명당 30만)"
-    return (250_000, 550_000, 400_000), "소득세법 제59조의2①1~3호(2024.12.31 개정, 부칙 제7조: 25만·55만·55만+초과 1명당 40만)"
+    years = CHILD_CREDIT_YEARS
+    row = select_rate("income_child.amounts", int(min(max(year, years[0]), years[-1])))
+    return tuple(row.value), row.source
 
 
 def _child_basic_amount(year, n):
@@ -55,26 +55,17 @@ def _child_basic_amount(year, n):
 
 def _child_age_rule(year, birth_year):
     """① 연령 하한과 근거. None이면 연령 제한 없음."""
-    if year <= 2018:
-        return None, "2016~2018 귀속: ① 연령 요건 없음(2019.1.1 시행 개정 전)"
-    if year == 2019:
-        return 7, "2019 귀속: ① 7세 이상(7세 미만의 취학아동 포함) — 2017.12.19 부칙 제1조 단서 3호·2018.12.31 개정"
-    if year <= 2022:
-        return 7, "2020~2022 귀속: ① 7세 이상 — 2019.12.31 개정(취학아동 문구 삭제)"
-    if year <= 2025:
-        return 8, "2023~2025 귀속: ① 8세 이상 — 2022.12.31 개정, 부칙 제16조"
-    if year == 2026 and birth_year == 2017:
-        return 13, ("2026 귀속 2017년생: 본문 13세 이상 적용 — 2026.4.21 개정 부칙 제2조③"
-                    "(2017년 출생 공제대상자녀·손자녀는 제2조② 경과 연령 미적용)")
-    if year == 2026:
-        return 9, "2026 귀속: 부칙(2026.4.21) 제2조②1호 9세 이상(본문 13세 이상의 경과 기준)"
-    if birth_year == 2017:
-        return 13, ("2027 귀속 2017년생: 본문 13세 이상 적용 — 2026.4.21 개정 부칙 제2조③"
-                    "(2017년 출생 공제대상자녀·손자녀는 제2조② 경과 연령 미적용)")
-    return 10, "2027 귀속: 부칙(2026.4.21) 제2조②2호 10세 이상(본문 13세 이상의 경과 기준)"
+    years = CHILD_CREDIT_YEARS
+    rule = income_value("income_child.age", min(max(year, years[0]), years[-1]))
+    if "경과제외_근거" in rule and birth_year in rate_years("income_child.transition_birth"):
+        return income_value("income_child.transition_birth", birth_year), rule["경과제외_근거"]
+    return rule["최저연령"], rule["근거"]
 
 
 def _child_rows(year, children, sd, 문제):
+    birth = income_value("income_child.birth", year)
+    school_exception = income_value("income_child.age", year)["취학특례"]
+    grandchild = income_value("income_child.grandchild", year)
     rows = []
     for i, ch in enumerate(children):
         name = ch.get("name") or f"자녀{i + 1}"
@@ -121,19 +112,19 @@ def _child_rows(year, children, sd, 문제):
                 문제.append(f"{name}: order 허용값 아님(1·2·3 또는 첫째·둘째·셋째 이상)"); continue
         if order is not None and (isinstance(order, bool) or not isinstance(order, int) or order < 1):
             문제.append(f"{name}: order는 1 이상 정수"); continue
-        if born and bd and rel == "자녀" and 2017 <= year <= CHILD_BIRTH_CREDIT_UNTIL and order is None:
+        if born and bd and rel == "자녀" and birth and len(birth) > 1 and order is None:
             문제.append(f"{name}: 해당 과세기간 출생·입양 자녀 — order(첫째 1·둘째 2·셋째 이상 3) 필요(제59조의2③, 2017 귀속~)")
             continue
         school = ch.get("school_enrolled")
-        if year == 2019 and rel == "자녀" and bd and age == 6 and school is None:
+        if school_exception and rel == "자녀" and bd and age == 6 and school is None:
             문제.append(f"{name}: 2019 귀속 6세 — 7세 미만 취학아동 여부 school_enrolled(true/false) 필요(2018.12.31 개정 제59조의2①)")
             continue
-        if rel == "손자녀" and bd and year <= 2023:
+        if rel == "손자녀" and bd and grandchild != "포함":
             if sd is None:
                 문제.append(f"{name}: {year} 귀속 손자녀 — 손자녀 포함은 2024.1.1 이후 신고·결정·연말정산분부터(2023.12.31 부칙 제3조①). "
                           "settlement_date(신고·결정·연말정산일) 필요")
                 continue
-            if year <= 2022 and sd.year >= 2024:
+            if grandchild == "미판정" and income_value("income_child.settled", sd):
                 문제.append(f"{name}: {year} 귀속 손자녀를 2024년 이후 신고·결정하는 경우 — 부칙 제3조① 적용 범위를 이 도구는 판단하지 않음")
                 continue
         rows.append({"name": name, "rel": rel, "bd": bd, "age": age, "by": by, "born": born, "order": order,
@@ -142,6 +133,10 @@ def _child_rows(year, children, sd, 문제):
 
 
 def _classify_children(year, rows, sd):
+    birth = income_value("income_child.birth", year)
+    school_exception = income_value("income_child.age", year)["취학특례"]
+    grandchild = income_value("income_child.grandchild", year)
+    young_extra = income_value("income_child.young_extra", year)
     판단 = []
     대상_1 = []
     대상_6세 = []
@@ -152,7 +147,7 @@ def _classify_children(year, rows, sd):
                        "근거": "소득세법 제59조의2①", "이유": "공제대상자녀는 기본공제대상자에 해당하는 자녀(손자녀)"})
             continue
         이유 = []
-        if r["rel"] == "손자녀" and year <= 2023 and sd.year < 2024:
+        if r["rel"] == "손자녀" and grandchild != "포함" and not income_value("income_child.settled", sd):
             포함 = False
             이유.append(f"손자녀 — {sd.isoformat()} 신고·결정·연말정산분은 2024.1.1 전이라 제외(2023.12.31 부칙 제3조①)")
         else:
@@ -161,30 +156,27 @@ def _classify_children(year, rows, sd):
                 포함 = True
             elif r["age"] >= 기준:
                 포함 = True
-            elif year == 2019 and r["school"] and r["age"] < 7:
+            elif school_exception and r["school"] and r["age"] < 7:
                 포함 = True
                 이유.append("7세 미만 취학아동")
             else:
                 포함 = False
             이유.append(연령근거 + f" — {r['age']}세")
-            if r["rel"] == "손자녀" and year == 2023:
+            if r["rel"] == "손자녀" and grandchild == "신고일":
                 이유.append(f"손자녀 — {sd.isoformat()} 신고·결정·연말정산분이라 포함(2023.12.31 부칙 제3조①)")
         if 포함:
             대상_1.append(r["name"])
-        if year <= 2017 and r["rel"] == "자녀" and r["age"] <= 6:
+        if young_extra and r["rel"] == "자녀" and r["age"] <= 6:
             대상_6세.append(r["name"])
         출산금액 = 0
         if r["born"]:
             if r["rel"] != "자녀":
                 이유.append("출산·입양 공제(③)는 공제대상자녀만 — 손자녀 제외")
-            elif year > CHILD_BIRTH_CREDIT_UNTIL:
+            elif birth is None:
                 이유.append("출산·입양 공제(③) 없음 — 제59조의2③ 삭제(2026.12.22 개정 법률 제22151호, 2027.1.1 시행). "
                           "부칙 제21조는 시행 전 출산·입양 신고분만 종전 규정")
             else:
-                if year == 2016:
-                    출산금액 = 300_000
-                else:
-                    출산금액 = {1: 300_000, 2: 500_000}.get(r["order"], 700_000)
+                출산금액 = birth[0] if len(birth) == 1 else birth[min(r["order"], len(birth)) - 1]
                 출산.append({"이름": r["name"], "순서": r["order"], "금액": 출산금액})
         판단.append({"항목": r["name"],
                    "결론": ("①인원 포함" if 포함 else "①인원 제외") + (f", ③출산·입양 {출산금액:,}원" if 출산금액 else ""),
@@ -218,22 +210,24 @@ def child_tax_credit(year, children, settlement_date=None):
     n1 = len(대상_1)
     기본분 = _child_basic_amount(year, n1)
     (금1, 금2, 금초과), 기본근거 = _child_basic_amounts(year)
-    추가분 = 150_000 * (len(대상_6세) - 1) if year <= 2017 and len(대상_6세) >= 2 else 0
+    young_extra = income_value("income_child.young_extra", year) or 0
+    birth = income_value("income_child.birth", year)
+    추가분 = young_extra * (len(대상_6세) - 1) if young_extra and len(대상_6세) >= 2 else 0
     출산분 = sum(x["금액"] for x in 출산)
     합계 = 기본분 + 추가분 + 출산분
     근거 = [기본근거]
-    if year <= 2017:
+    if young_extra:
         근거.append("소득세법 제59조의2②(6세 이하 2명 이상, 1명 초과 1명당 15만 — 2017.12.19 삭제, 2018 귀속부터 없음)")
     else:
         근거.append("제59조의2② 6세 이하 추가공제: 2017.12.19 삭제(부칙 제1조 2018.1.1 시행) — 적용 없음")
-    if year > CHILD_BIRTH_CREDIT_UNTIL:
+    if birth is None:
         근거.append("소득세법 제59조의2③ 출산·입양: 삭제(2026.12.22 개정 법률 제22151호, 부칙 제1조 2027.1.1 시행·제21조 시행 전 출산·입양 신고분은 종전) "
                   "— 2027 귀속 출산·입양분 적용 없음")
         근거.append("2027 귀속 대조: 제59조의2①은 2027.1.1. 시행본이 2026 시행본과 같음(법률 제22151호 2026.12.22. 공포, 대조일 2026-12-24)")
     else:
-        근거.append("소득세법 제59조의2③ 출산·입양: " + ("1명당 30만(2015.5.13 개정)" if year == 2016 else
+        근거.append("소득세법 제59조의2③ 출산·입양: " + ("1명당 30만(2015.5.13 개정)" if len(birth) == 1 else
                                                  "첫째 30만·둘째 50만·셋째 이상 70만(2016.12.20 개정, 부칙 제13조)"))
-    if year >= 2024:
+    if income_value("income_child.grandchild", year) == "포함":
         근거.append("손자녀 포함(2023.12.31 개정 제59조의2① 각 호 외의 부분)")
     근거.append("나이: 과세기간 종료일 현재, 그 나이에 해당하는 날이 있으면 해당(제53조④·⑤)")
     # ── 계산식 단계 (export_workbook 살아 있는 수식) — 인원·출산 순서는 판단 결과를 입력으로 ──
@@ -242,9 +236,9 @@ def child_tax_credit(year, children, settlement_date=None):
         {"이름": "금액_1명", "값": 금1, "설명": 기본근거},
         {"이름": "금액_2명", "값": 금2, "설명": "2명일 때 금액(같은 호)"},
         {"이름": "금액_초과1명당", "값": 금초과, "설명": "2명 초과 1명당 금액(같은 호)"},
-        {"이름": "육세이하인원", "값": len(대상_6세) if year <= 2017 else 0,
-         "설명": ("6세 이하 자녀 — " + (", ".join(대상_6세) or "없음")) if year <= 2017 else "제59조의2② 2017.12.19 삭제 — 2018 귀속부터 0"},
-        {"이름": "육세이하_추가단가", "값": 150_000 if year <= 2017 else 0, "설명": "② 6세 이하 2명 이상이면 1명 초과 1명당 15만(2017 귀속까지)"},
+        {"이름": "육세이하인원", "값": len(대상_6세) if young_extra else 0,
+         "설명": ("6세 이하 자녀 — " + (", ".join(대상_6세) or "없음")) if young_extra else "제59조의2② 2017.12.19 삭제 — 2018 귀속부터 0"},
+        {"이름": "육세이하_추가단가", "값": young_extra, "설명": "② 6세 이하 2명 이상이면 1명 초과 1명당 15만(2017 귀속까지)"},
     ]
     출산_이름 = []
     for k, x in enumerate(출산, 1):
@@ -261,11 +255,11 @@ def child_tax_credit(year, children, settlement_date=None):
         {"이름": "출산분", "식": "+".join(출산_이름), "값": 출산분, "설명": "③ 출산·입양 공제 합계"},
         {"이름": "자녀세액공제", "식": "기본분+추가분+출산분", "값": 합계, "설명": "①+②+③"},
     ]
-    산식 = (f"① 대상 {n1}명 → {기본분:,}원" + (f" + ② 6세 이하 {len(대상_6세)}명 → {추가분:,}원" if year <= 2017 else "")
+    산식 = (f"① 대상 {n1}명 → {기본분:,}원" + (f" + ② 6세 이하 {len(대상_6세)}명 → {추가분:,}원" if young_extra else "")
           + f" + ③ 출산·입양 {len(출산)}명 → {출산분:,}원 = {합계:,}원")
     return {
         "결과": {"자녀세액공제": 합계, "기본분_①": 기본분, "6세이하_추가_②": 추가분, "출산입양_③": 출산분,
-               "①대상_인원": n1, "①대상": 대상_1, "6세이하_인원": len(대상_6세) if year <= 2017 else 0,
+               "①대상_인원": n1, "①대상": 대상_1, "6세이하_인원": len(대상_6세) if young_extra else 0,
                "출산입양_내역": 출산, "귀속연도": year},
         "판단": 판단, "산식": 산식, "근거": " / ".join(근거),
         "계산식_입력": 계산식_입력, "계산식": 계산식,

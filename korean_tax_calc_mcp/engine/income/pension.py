@@ -3,11 +3,13 @@
 from ..errors import input_error
 from ..exact import floor_won as _floor
 from ..inputs import numeric_bool_issue
+from ..rate_table import rate_years
+from ._data import income_value
 
 
 # 연금소득금액 2027 귀속: 제20조의3·제14조제3항제9호·제47조의2·제64조의4·제40조와 시행령 제40조가 2027.1.1. 시행본에서 그대로
 # (법률 제22151호 대조, 대조일 2026-12-24 — 제14조제3항은 제8호가목만 바뀜). 그래서 이 함수만 2027을 받는다.
-PENSION_YEAR_MAX = 2027
+PENSION_YEAR_MAX = rate_years("income.pension_threshold")[-1]
 
 
 def pension_income(year, public_pension=0, private_pension=0,
@@ -26,7 +28,7 @@ def pension_income(year, public_pension=0, private_pension=0,
         공적연금 과세분 = max(0, int(수령액 × 환산소득_2002이후 ÷ 환산소득_전체) − 과세제외기여금) (소득세법 시행령 제40조①, 국민연금 기준).
     결과: {"총연금액", "분리과세연금소득", "연금소득공제", "연금소득금액", 안내(선택), 근거}
     """
-    if year < 2016 or year > PENSION_YEAR_MAX:
+    if year not in rate_years("income.pension_threshold"):
         return input_error(f"year={year}은(는) 지원 범위(2016~{PENSION_YEAR_MAX}) 밖")
 
     # public_pension_detail 처리
@@ -49,7 +51,7 @@ def pension_income(year, public_pension=0, private_pension=0,
         public_pension = max(0, int(수령액 * 환산소득_2002이후 / 환산소득_전체) - 과세제외기여금)
 
     # 분리과세 기준: 2023년 이하 12,000,000, 2024년 이상 15,000,000
-    separate_threshold = 12_000_000 if year <= 2023 else 15_000_000
+    separate_threshold = income_value("income.pension_threshold", year)
 
     # 항상 분리과세연금소득: retirement_source_pension, medical_withdrawal
     always_separate = retirement_source_pension + medical_withdrawal
@@ -76,7 +78,7 @@ def pension_income(year, public_pension=0, private_pension=0,
 
     # 안내: year ≥ 2023이고 총연금액에 private_pension이 포함되면
     안내 = None
-    if year >= 2023 and included_private > 0:
+    if income_value("income.pension_choice", year) and included_private > 0:
         안내 = f"사적연금 {included_private:,}원은 종합과세 대신 15% 분리 세액계산 선택 가능(제64조의4)"
 
     return {

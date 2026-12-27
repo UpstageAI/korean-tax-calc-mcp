@@ -1,30 +1,32 @@
 """퇴직소득세와 임원 퇴직소득 한도, 근로소득으로 처분된 상여의 재정산을 계산한다."""
 
 import math
-from datetime import date
+from datetime import date, timedelta
 from fractions import Fraction
 
 from .. import inputs as _chk
 from ..calc_deadline import period_last_day
 from ..exact import exact as _x, floor_won as _floor, round_won as _round
+from ..rate_table import rate_rows, rate_years
+from ._data import income_value
 from .rates import RATES, _NOYEAR, _tier, _y, earned_deduction, earned_tax_credit, income_tax
 
 
 # ── 퇴직소득세(소득세법 제48조·제55조②) — 근속연수공제는 2023.1.1. 시행 개정표, 그 전은 구표 ─────
+_FIRST_SERVICE_YEAR = rate_rows("income_retirement.service")[0].start
+
+
 def retirement_service_deduction(years, retire_year=_NOYEAR):
     """근속연수공제(제48조①1호). 근속연수는 1년 미만 절상한 정수.
     2023.1.1. 이후 퇴직: 5년 이하 100만×n, 10년 이하 500만+200만×(n−5), 20년 이하 1,500만+250만×(n−10), 초과 4,000만+300만×(n−20).
     2022.12.31. 이전 퇴직: 5년 이하 30만×n, 10년 이하 150만+50만×(n−5), 20년 이하 400만+80만×(n−10), 초과 1,200만+120만×(n−20)."""
     n = years
-    if retire_year <= 2022:
-        if n <= 5: return 300_000 * n
-        if n <= 10: return 1_500_000 + 500_000 * (n - 5)
-        if n <= 20: return 4_000_000 + 800_000 * (n - 10)
-        return 12_000_000 + 1_200_000 * (n - 20)
-    if n <= 5: return 1_000_000 * n
-    if n <= 10: return 5_000_000 + 2_000_000 * (n - 5)
-    if n <= 20: return 15_000_000 + 2_500_000 * (n - 10)
-    return 40_000_000 + 3_000_000 * (n - 20)
+    rule = income_value("income_retirement.service", max(retire_year, _FIRST_SERVICE_YEAR))
+    first, base5, over5, base10, over10, base20, over20 = rule
+    if n <= 5: return first * n
+    if n <= 10: return base5 + over5 * (n - 5)
+    if n <= 20: return base10 + over10 * (n - 10)
+    return base20 + over20 * (n - 20)
 
 
 def converted_pay_deduction(conv):
@@ -62,7 +64,8 @@ def retirement_tax_steps(income, years, retire_year=_NOYEAR):
 # 2012.12.31. 이전 근속분: 법률 제11611호(2013.1.1.) 부칙 제22조제2항 — 과세표준 × (2012.12.31.까지 근속연수 ÷ 전체 근속연수)는 종전(2012.8.2. 시행본
 #   제55조제2항: 과세표준 ÷ 근속연수에 기본세율 → × 근속연수). 별지 제24호서식(2) <개정 2016.3.16.> 작성방법 라~사: 과세표준안분(× 각 근속연수/정산근속연수),
 #   연평균과세표준(÷ 각 근속연수), 2013.1.1. 이후분만 5배 환산, 산출세액(× 각 근속연수), 퇴직연도별 비율.
-RETIREMENT_NEW_RULE_SHARE = {2016: Fraction(20, 100), 2017: Fraction(40, 100), 2018: Fraction(60, 100), 2019: Fraction(80, 100)}
+RETIREMENT_NEW_RULE_SHARE = {row.start: Fraction(row.value, 100)
+                             for row in rate_rows("income_retirement.transition")}
 
 
 def retirement_tax_transition(income, years, retire_year, years_before_2013=0):
@@ -151,14 +154,13 @@ def exec_retirement_excess(retire_income, months_before_2012, months_2012_2019, 
 
 
 _EXEC_RETIREMENT_MULTIPLIERS = {
-    # 법률 제16834호 부칙 제3조·제14조: 지급일과 관계없이 퇴직일 기준.
-    **dict.fromkeys(range(2016, 2020), (3, 0)),
-    **dict.fromkeys(range(2020, 2027), (3, 2)),
+    year: tuple(income_value("income_retirement.multiplier", year))
+    for year in rate_years("income_retirement.multiplier")
 }
-_EXEC_SERVICE_START = date(2012, 1, 1)
-_EXEC_SPLIT_DATE = date(2020, 1, 1)
-_EXEC_2019_END = date(2019, 12, 31)
-_EXEC_2011_END = date(2011, 12, 31)
+_EXEC_SERVICE_START, _EXEC_SPLIT_DATE = (row.start for row in rate_rows("income_retirement.service_period"))
+_EXEC_2019_END = _EXEC_SPLIT_DATE - timedelta(days=1)
+_EXEC_2011_END = _EXEC_SERVICE_START - timedelta(days=1)
+_CONVERTED_SERVICE_START = rate_rows("income_retirement.converted_service")[0].start
 _EXEC_MONTH_FIELDS = ("months_before_2012", "months_2012_2019", "months_2020_on")
 
 
@@ -269,10 +271,10 @@ def exec_retirement_limit_detail(
             tax = retirement_tax_steps(income, years, min(retire.year, 2026))
         else:
             if hire is not None:
-                pre_2013 = _service_months_ceil(hire, date(2012, 12, 31))
+                pre_2013 = _service_months_ceil(hire, _CONVERTED_SERVICE_START - timedelta(days=1))
             else:
                 # 연속 근무를 전제로 2013년 이후 근무월수를 먼저 차감한다.
-                post_2012 = _service_months_ceil(date(2013, 1, 1), retire)
+                post_2012 = _service_months_ceil(_CONVERTED_SERVICE_START, retire)
                 pre_2013 = m0 + max(0, m1 - post_2012)
             pre_years = (pre_2013 + 11) // 12
             _chk.need(pre_years <= years, "service_years_for_tax가 2012년 말까지의 근속연수보다 짧습니다")

@@ -6,23 +6,16 @@ from fractions import Fraction
 
 from .. import inputs as _chk
 from ..exact import exact as _x, floor_won as _floor
+from ..rate_table import rate_years
+from ._data import income_value
 
 
 # 소득세법 시행규칙 제23조제1항 정기예금이자율(영 제53조제3항제1호 산식) — 연도별 시행본 대조(법제처, 2026-11-15).
 # 부칙: 각 개정령 제2조 "이 규칙 시행일이 속하는 과세기간에 발생하는 소득분부터 적용"(2016~2019), 2020년부터는
 # "시행일이 속하는 과세기간 전에 발생한 소득분은 종전 규정"(제781호 부칙 제7조, 제848호 제5조, 제966호 제4조, 제1052호 제3조, 제1124호 제6조)
 # → 개정된 해의 귀속분 전체에 새 율. 2022년은 개정 없음(1.2% 유지), 2026.1.2. 개정(재정경제부령 제1호)은 부처 이름만 바꿈.
-INCOME_DEEMED_RENT_RATE = {
-    2016: 0.018,  # 기획재정부령 제556호
-    2017: 0.016,  # 제604호
-    2018: 0.018,  # 제670호
-    2019: 0.021,  # 제731호
-    2020: 0.018,  # 제781호
-    2021: 0.012, 2022: 0.012,  # 제848호
-    2023: 0.029,  # 제966호
-    2024: 0.035,  # 제1052호
-    2025: 0.031, 2026: 0.031,  # 제1124호, 2026.7.1. 시행본 같은 율
-}
+INCOME_DEEMED_RENT_RATE = {year: income_value("income_business.deposit_rate", year)
+                           for year in rate_years("income_business.deposit_rate")}
 
 
 def _rental_money(row, key):

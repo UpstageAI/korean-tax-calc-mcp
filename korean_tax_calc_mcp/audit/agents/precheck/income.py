@@ -7,6 +7,9 @@ from datetime import date
 from . import rule, hit, ok, check, Missing  # noqa: F401
 from .. import calc_income as C
 from .... import vocab
+from ....engine.income._data import income_value
+from ....engine.income.personal import dependent_income_limits
+from ....engine.rate_table import rate_rows, rate_years
 from ....engine.calc_deadline import add_months
 from ....engine.inputs import is_number
 
@@ -103,7 +106,7 @@ def _Y(d):
     """귀속연도(2016~2026). 없거나 범위 밖이면 자료 부족 — 한 연도 규정으로 대신 판정하지 않는다."""
     y = int(d["귀속연도"])
     if y == 2027: raise Missing("귀속연도 2027 — 이 규칙의 2027년 기준은 시행령 공포 전이거나 대조하지 않음")
-    if not 2016 <= y <= 2026: raise Missing(f"귀속연도 {y} — 연도표(2016~2027) 밖")
+    if y not in rate_years("income_precheck.support"): raise Missing(f"귀속연도 {y} — 연도표(2016~2027) 밖")
     return y
 
 
@@ -122,17 +125,15 @@ def _Y27(d):
 #   2016~2017: 70%, 150만, 3년, 청년 15~29세 / 2018~2022: 70%(청년 90%)·청년 5년·청년 15~34세(법률 제15623호 부칙 제2조,
 #   대통령령 제29116호 부칙 제3조 — 2018 과세연도분부터, 시행 전 취업 청년 포함), 150만 / 2023~: 한도 200만
 def _sme_rule(y):
-    return {"한도": 2_000_000 if y >= 2023 else 1_500_000, "청년율": 0.9 if y >= 2018 else 0.7,
-            "청년기간": 5 if y >= 2018 else 3, "청년상한": 34 if y >= 2018 else 29}
+    years = rate_years("income_precheck.sme")
+    return income_value("income_precheck.sme", min(max(y, years[0]), years[-1]))
 
 
 # 월세 세액공제(조특법 제95조의2①) 연도표: (총급여 상한, 종합소득금액 상한, 기본율, 우대율, 우대 총급여, 우대 종합소득, 월세액 한도)
 def _rent_rule(y):
-    if y <= 2017: return (70_000_000, 60_000_000, 0.10, None, None, None, 7_500_000)
-    if y <= 2020: return (70_000_000, 60_000_000, 0.10, 0.12, 55_000_000, 40_000_000, 7_500_000)
-    if y <= 2022: return (70_000_000, 60_000_000, 0.10, 0.12, 55_000_000, 45_000_000, 7_500_000)
-    if y == 2023: return (70_000_000, 60_000_000, 0.15, 0.17, 55_000_000, 45_000_000, 7_500_000)
-    return (80_000_000, 70_000_000, 0.15, 0.17, 55_000_000, 45_000_000, 14_000_000 if y == 2027 else 10_000_000)
+    years = rate_years("income_precheck.monthly_rent")
+    at = max(y, years[0]) if y <= years[-1] else years[-2]
+    return tuple(income_value("income_precheck.monthly_rent", at))
 
 
 def _daily_due(yy, mm):
@@ -143,14 +144,18 @@ def _daily_due(yy, mm):
     def month_end(y, m):
         ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
         return date.fromordinal(date(ny, nm, 1).toordinal() - 1)
-    if (yy, mm) >= (2021, 7):
+    # 입력 지급월은 (연, 월)로 비교한다. 날짜를 새로 만들면 원래의 입력 처리 순서가 달라진다.
+    periods = rate_rows("income_precheck.daily_filing")
+    period = next((row.value for row in reversed(periods) if (yy, mm) >= (row.start.year, row.start.month)),
+                  periods[0].value)
+    if period == "월별 말일":
         ny, nm = (yy + 1, 1) if mm == 12 else (yy, mm + 1)
         return month_end(ny, nm)
     q_last = (mm - 1) // 3 * 3 + 3
     ny, nm = (yy + 1, 1) if q_last == 12 else (yy, q_last + 1)
-    if yy <= 2018:
+    if period == "분기말·4분기 2월":
         return month_end(ny, 2) if q_last == 12 else month_end(ny, nm)
-    if yy == 2019 and q_last != 12:
+    if period == "분기 10일·4분기 말일" and q_last != 12:
         return date(ny, nm, 10)
     return month_end(ny, nm)
 
@@ -231,8 +236,7 @@ def _(d):
     """부양가족 본인 지급명세서 전산 대사 필요. 근로소득만: 총급여 500만원 이하, 일용만: 금액 무관, 그 외 소득금액 100만원 이하.
     2027년 귀속부터 총급여 750만원·소득금액 300만원 이하(법률 제22151호 제50조제1항제2호·제3호, 부칙 제20조). 귀속연도가 없으면 종전 기준으로 보고 문구에 밝힌다."""
     y = d.get("귀속연도")
-    new = y is not None and int(y) >= 2027
-    급여한도, 소득한도 = (7_500_000, 3_000_000) if new else (5_000_000, 1_000_000)
+    소득한도, 급여한도 = dependent_income_limits(int(y) if y is not None else 0)
     bad = []
     for i, w in enumerate(_W(d)):
         for p in w.get("부양가족") or []:
@@ -303,7 +307,7 @@ def _(d):
     귀속, y = _Y27(d)
     start, bad = date(귀속, 1, 1), []
     # 2027.1.1. 이후 지급분부터 위탁아동 포함(법률 제22151호 제12조제3호머목2), 부칙 제2조제2항)
-    관계 = ("직계비속", "위탁아동") if 귀속 >= 2027 else ("직계비속",)
+    관계 = ("직계비속", "위탁아동") if income_value("income.foster_care", 귀속) else ("직계비속",)
     for i, w in enumerate(_W(d)):
         v = w.get("비과세.보육수당") or 0
         if not v: continue
@@ -323,14 +327,15 @@ def _(d):
     (y, _), bad = _Y27(d), []
     for i, w in enumerate(_W(d)):
         if not (w.get("비과세.출산지원금") or 0): continue
-        if y <= 2023:
+        if not income_value("income.birth_exemption", y):
             bad.append(f"{_name(w, i)} {y}년 귀속 — 출산 급여 전액 비과세 규정 없음(2024년 지급분부터)"); continue
         pay = _d(w["출산지원금지급일"]) if w.get("출산지원금지급일") else date(y, 12, 31)
-        lo = date(2021, 1, 1) if pay.year == 2024 else add_months(pay, -24)
-        임신 = pay.year >= 2027 and w.get("출산지원금_임신기간지급")   # 2027.1.1. 이후 지급분: 출산 전 임신기간에 받은 급여도 비과세
+        cutoff = income_value("income_precheck.birth_cutoff", pay.year)
+        lo = date.fromisoformat(cutoff) if cutoff else add_months(pay, -24)
+        임신 = income_value("income.pregnancy", pay.year) and w.get("출산지원금_임신기간지급")   # 2027.1.1. 이후 지급분: 출산 전 임신기간에 받은 급여도 비과세
         kids = [p for p in w.get("부양가족") or [] if p.get("관계") == "직계비속" and p.get("생년월일")
                 and 0 <= (pay - _d(p["생년월일"])).days and _d(p["생년월일"]) >= lo]
-        if not kids and not 임신: bad.append(f"{_name(w, i)} " + ("2021.1.1. 이후 출생 자녀 없음" if pay.year == 2024 else "2년 이내 출생 자녀 없음"))
+        if not kids and not 임신: bad.append(f"{_name(w, i)} " + ("2021.1.1. 이후 출생 자녀 없음" if cutoff else "2년 이내 출생 자녀 없음"))
         if w.get("대표자친족"): bad.append(f"{_name(w, i)} 대표자 친족")
     return _out(bad, "출산지원금 비과세 의심")
 
@@ -394,8 +399,8 @@ SME_JOB_INDUSTRIES = {
     "스포츠 서비스업": ["스포츠"],
 }
 SME_JOB_EXCL = ["주점", "비알코올", "음료점", "커피", "비디오물 감상실"]            # §27③9호·10호 괄호(개정 전부터)
-SME_JOB_EXCL_20250228 = ["통관", "가상자산", "수의", "부동산 임대", "부동산임대"]   # 2025.2.28. 이후 취업자
-SME_JOB_EXCL_DATE = date(2025, 2, 28)
+SME_JOB_EXCL_20250228 = rate_rows("income_precheck.excluded_industries")[0].value   # 2025.2.28. 이후 취업자
+SME_JOB_EXCL_DATE = rate_rows("income_precheck.excluded_industries")[0].start
 _EXCL, _EXCL_2025 = SME_JOB_EXCL, SME_JOB_EXCL_20250228
 
 
@@ -417,7 +422,7 @@ def _(d):
     공공기관 등(단서)은 업종 무관 제외."""
     ind, bad = d["사업장.업종"], []
     y = d.get("귀속연도")
-    if y is not None and int(y) <= 2024 and _sme(d):
+    if y is not None and not income_value("income_precheck.industry_edition", int(y)) and _sme(d):
         raise Missing(f"조특령 제27조③ {int(y)}년 시행 업종표 — 이 규칙의 업종표는 2025.2.28. 개정 시행령 기준이라 {int(y)}년 귀속에는 쓰지 않음(당시 시행령으로 확인)")
     for i, w, m in _sme(d):
         if d.get("사업장.공공기관"): bad.append(f"{_name(w, i)} 공공기관 등"); continue
@@ -477,7 +482,7 @@ def _(d):
         if rate is not None and rate not in (r0, r1):
             bad.append(f"{_name(w, i)} 공제율 {rate:.0%} — {y}년 귀속 공제율은 {r0:.0%}" + (f"·{r1:.0%}" if r1 else ""))
         elif rate is not None and rate == r1 and rate != r0 and not 우대:
-            if y >= 2027: 청년.append(_name(w, i))
+            if income_value("income_precheck.rent_youth", y): 청년.append(_name(w, i))
             else: bad.append(f"{_name(w, i)} {r1:.0%} 적용 부적격(총급여 {g1:,} 이하·종합소득 {i1:,} 이하)")
         if m.get("지급액") is not None and rate:
             c = int(min(m["지급액"] - (m.get("지원금") or 0), cap) * rate)

@@ -1,7 +1,8 @@
 """인적공제 도구의 가족 관계와 소득 요건, 기본·추가공제 판정 및 사람별 명세를 담는다."""
 
 from ..errors import input_error
-from ._data import _load_income_rules
+from ..rate_table import rate_rows, rate_years
+from ._data import _load_income_rules, income_value
 from .items import _process_income_items
 
 
@@ -29,11 +30,13 @@ RELATION_SYNONYMS = {
 # 배우자·부양가족 기본공제 소득 요건(소득세법 제50조①2호·3호): (소득금액 합계액 한도, 근로소득만 있을 때 총급여액 한도)
 #   2026 귀속까지 100만원·500만원, 2027.1.1. 이후 과세기간부터 300만원·750만원
 #   (법률 제22151호, 2026.12.22. 공포. 부칙 제20조: 시행 전의 과세기간에 대한 기본공제는 종전 규정)
-DEPENDENT_INCOME_LIMITS_FROM_2027 = (3_000_000, 7_500_000)
+_dependent_rows = rate_rows("income.dependent_limits")
+DEPENDENT_INCOME_LIMITS_FROM_2027 = tuple(_dependent_rows[-1].value)
 
 
 def dependent_income_limits(year):
-    return DEPENDENT_INCOME_LIMITS_FROM_2027 if year >= 2027 else (1_000_000, 5_000_000)
+    return (DEPENDENT_INCOME_LIMITS_FROM_2027 if year >= _dependent_rows[-1].start
+            else tuple(_dependent_rows[0].value))
 
 
 def _validate_personal_family(taxpayer, persons):
@@ -307,9 +310,9 @@ def personal_deduction(year, taxpayer, persons):
         relation: 배우자|직계존속|직계비속|입양자|형제자매|수급자|위탁아동 (동의어: 아들·딸·자녀→직계비속, 부친·모친·부모→직계존속 등)
     결과: {"기본공제", "추가공제", "공제 전 합계", "인적공제", "사람별": [{name, 기본공제(bool), 사유(str|null), 추가공제:[{항목, 금액}], 소득처리내역(선택)}]}
     """
-    if year < 2016 or year > 2027:
+    if year not in rate_years("income.dependent_limits"):
         return input_error(f"year={year}은(는) 지원 범위(2016~2027) 밖")
-    소득한도, 총급여한도 = dependent_income_limits(year)
+    소득한도, 총급여한도 = income_value("income.dependent_limits", year)
     error = _validate_personal_family(taxpayer, persons)
     if error:
         return error
