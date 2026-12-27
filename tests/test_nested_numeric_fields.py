@@ -189,7 +189,11 @@ def test_all_sampled_nested_numbers_stop_calculation(name):
                 assert "결과" not in result
             elif name == "export_workbook" and path[0] == "calls":
                 item = args["calls"][path[1]]
-                assert {"순번": path[1] + 1, "label": item["label"], "tool": item["tool"]} in result["결과"]["오류_call_정보"]
+                assert item["label"] in result["결과"]["오류_call"]
+                details = {d["순번"]: d for d in result["결과"]["오류_call_상세"]}
+                detail = details[path[1] + 1]
+                assert (detail["label"], detail["tool"]) == (item["label"], item["tool"])
+                assert "error" in detail["오류"]
             elif name == "payment_withholding_rows" and path[0] == "rows":
                 assert path[1] + 1 in result["결과"]["계산하지 않은 행"]
             else:

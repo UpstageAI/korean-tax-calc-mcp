@@ -13,7 +13,7 @@ import openpyxl
 import pytest
 
 from korean_tax_calc_mcp import workbook_i18n as i18n
-from tests._helpers import call as c
+from tests._helpers import call as c, call_raw
 from tests.test_export_workbook_c import ADJ, ENT
 from tests._recalc import recalc as recalculate_file
 
@@ -110,6 +110,7 @@ def test_invalid_lang_is_rejected(tmp_path):
 def test_en_labels_with_korean_in_parentheses(tmp_path, tool):
     ko, en = _export(tmp_path, tool, "ko"), _export(tmp_path, tool, "en")
     res = en["결과"]
+    assert res["오류_call"] == [] and "오류_call_상세" not in res
     assert res["lang"] == "en" and res["시트"][0] == "Summary (요약)"
     assert {"Summary (요약)", "Sheet list (목록)", "Inputs (입력·가정)", "Calc 1 (계산 1)", "Judgements (판단·근거)"} <= set(res["시트"])
     wb = openpyxl.load_workbook(res["파일"])                                # openpyxl로 다시 열림
@@ -233,12 +234,15 @@ def test_en_free_text_stays_korean_under_notes_column(tmp_path):
 
 
 def test_en_steps_layout_and_error_call(tmp_path):
-    r = c("export_workbook", {"title": "steps_en", "layout": "steps", "lang": "en", "output_dir": str(tmp_path), "calls": [
+    r = call_raw("export_workbook", {"title": "steps_en", "layout": "steps", "lang": "en", "output_dir": str(tmp_path), "calls": [
         {"label": "CIT", "tool": "corporate_tax", "args": CASES["corporate_tax"]},
-        {"label": "bad", "tool": "corporate_tax", "args": {"base": 1}}]})
-    assert r["결과"]["시트"] == ["Summary (요약)", "Calc 1 (계산 1)", "Calc 2 (계산 2)", "Inputs (입력·가정)", "Judgements (판단·근거)"]
-    assert [info["label"] for info in r["결과"]["오류_call_정보"]] == ["bad"]
-    wb = openpyxl.load_workbook(r["결과"]["파일"])
+        {"label": "bad", "tool": "corporate_tax", "args": {"base": 1}}]})["result"]
+    assert r["sheets"] == ["Summary (요약)", "Calc 1 (계산 1)", "Calc 2 (계산 2)", "Inputs (입력·가정)", "Judgements (판단·근거)"]
+    assert r["failed_calls"] == ["bad"]
+    wb = openpyxl.load_workbook(r["file"])
+    assert r["failed_call_details"] == [{
+        "call_number": 2, "label": "bad", "tool": "corporate_tax", "error": json.loads(wb["Calc 2 (계산 2)"]["B3"].value),
+    }]
     s = wb["Summary (요약)"]
     assert s["A1"].value == "Title (제목)" and s["B1"].value == "steps_en"
     row5 = [cell.value for cell in s[5]]

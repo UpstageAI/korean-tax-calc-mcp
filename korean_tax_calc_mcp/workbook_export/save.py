@@ -46,14 +46,15 @@ def export_result(book: WorkbookState, fpath, _통합, _detail, _자유, _자유
             "파일": os.path.abspath(fpath),
             "시트": book.sheet_names,
             "call_수": len(book.calls),
-            "오류_call": [call["data"] for _, call in failures],
+            "오류_call": [call["label"] for _, call in failures],
         },
         "근거": "계산 도구 결과 정리(세무 자문 아님)",
     }
     if failures:
-        number_key = "call_number" if book.translator is not None else "순번"
-        out["결과"]["오류_call_정보"] = [
-            {number_key: number, "label": call["label"], "tool": call["tool"]} for number, call in failures
+        number_key, error_key = ("call_number", "error") if book.translator is not None else ("순번", "오류")
+        out["결과"]["오류_call_상세"] = [
+            {number_key: number, "label": call["label"], "tool": call["tool"], error_key: call["data"]}
+            for number, call in failures
         ]
     if book.translator is not None:   # lang='ko' 결과는 그대로(키를 더하지 않음)
         out["결과"]["lang"] = "en"

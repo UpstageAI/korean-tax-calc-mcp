@@ -98,14 +98,14 @@
     "items[0].체재비": "a8249f14d24ae87e a7fbc7c80372ed19 a4658640739a4674 a7fbc7c80372ed19 a7fbc7c80372ed19"
   },
   "export_workbook/bad_debt_adjustment": {
-    "calls[0].args.prior_excess": "7977449df92cb1dd 7977449df92cb1dd 7977449df92cb1dd 127769e0990e738a 7977449df92cb1dd"
+    "calls[0].args.prior_excess": "7977449df92cb1dd 7977449df92cb1dd 7977449df92cb1dd f4bfed7b8dfad791 7977449df92cb1dd"
   },
   "export_workbook/retirement_allowance_adjustment": {
     "calls[0].args.pension.prior_deducted": "18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451",
-    "calls[0].args.prior_disallowed": "18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451 2b7eae7d7170c0a6 6653940efc9479c3"
+    "calls[0].args.prior_disallowed": "18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451 4400af4be20b1ab6 f5fb5e5a80efe9e5"
   },
   "export_workbook/tax_adjustment_schedule": {
-    "calls[0].args.opening_reserves[0].amount": "f75d0b9d7d257cf5 f75d0b9d7d257cf5 8eb66a2ee859d545 8eb66a2ee859d545 8eb66a2ee859d545"
+    "calls[0].args.opening_reserves[0].amount": "f75d0b9d7d257cf5 f75d0b9d7d257cf5 74d62e6dbe9ec1b5 74d62e6dbe9ec1b5 74d62e6dbe9ec1b5"
   },
   "financial_income_aggregate": {
     "items[0].amount": "5ceaa3df7e8e299a aba5135e584d26e7 aba5135e584d26e7 abda1d71b90de3cf abda1d71b90de3cf"

@@ -17,7 +17,7 @@ KEY_EN = {
     "허용값": "allowed_values", "필요 입력": "required_inputs",
     # export_workbook
     "파일": "file", "파일_안내": "file_note", "call_수": "call_count", "오류_call": "failed_calls",
-    "오류_call_정보": "failed_call_info", "시트_안내": "sheet_note", "서식_안내": "form_note", "통합_시트": "combined_sheets",
+    "오류_call_상세": "failed_call_details", "시트_안내": "sheet_note", "서식_안내": "form_note", "통합_시트": "combined_sheets",
     "자유_시트": "free_sheets", "자유_시트_안내": "free_sheet_note", "머리_행": "header_row", "첫_행": "first_row",
     "끝_행": "last_row", "열": "columns", "합계_행": "total_row",
     "labels_적용": "labels_applied", "번역_라벨_수": "translated_label_count", "번역_없음": "untranslated",
@@ -40,7 +40,7 @@ KEY_EN = {
 # 값이 건수(숫자)일 때의 이름 — 같은 키가 목록이면 KEY_EN
 COUNT_EN = {"대조": "checked", "불일치": "mismatched", "도구_오류": "tool_errors"}
 # 사용자가 쓴 라벨과 하위 도구가 반환한 오류 사전은 원문 그대로 둔다.
-_KEEP_CHILD_KEYS = frozenset({"대조_안_한_금액_시트별", "detail", "labels_적용", "번역_없음", "오류_call"})
+_KEEP_CHILD_KEYS = frozenset({"대조_안_한_금액_시트별", "detail", "labels_적용", "번역_없음", "오류_call_상세"})
 
 VALUE_EN = {
     "계산 도구 결과 정리(세무 자문 아님)": "Summary of calculation tool results (not tax advice)",
