@@ -1,6 +1,6 @@
 {
- "release": "1.2.1",
- "commit": "840519699d2af72c0e720ed6babbe741441b750d",
+ "release": "1.3.0",
+ "commit": "09da1798d6f6f3f5df33a8e9416bdfdadddf8c4f",
  "연도_상수": {
   "합": 115,
   "파일": {
@@ -7174,6 +7174,9 @@
      "residence_years_in_10"
     ],
     "properties": {
+     "deferred": {
+      "type": "boolean"
+     },
      "departure_date": {
       "type": "string"
      },
@@ -7192,6 +7195,41 @@
      },
      "manager_reported": {
       "type": "boolean"
+     },
+     "refund_event_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "refund_reason": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "재입국",
+         "증여",
+         "상속"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "refund_tax_amount": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "residence_years_in_10": {
       "type": "number"
@@ -9817,11 +9855,24 @@
      "assumed_debt": {
       "type": "integer"
      },
+     "domestic_gift_tax": {
+      "type": "boolean"
+     },
      "exempt": {
       "type": "boolean"
      },
      "filed": {
       "type": "boolean"
+     },
+     "foreign_tax_assessed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "foreign_tax_base": {
       "anyOf": [
@@ -9873,6 +9924,16 @@
      },
      "recipient_minor": {
       "type": "boolean"
+     },
+     "related_party": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "relation": {
       "type": "string",
