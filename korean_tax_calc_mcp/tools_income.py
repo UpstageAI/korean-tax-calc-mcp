@@ -5,7 +5,7 @@ from .engine import calc_income as I
 from . import vocab
 from .engine import calc_capgains as CG, calc_inhgift as IG, inputs as _chk, verified2027 as _V27
 from .engine.income._data import income_value
-from .engine.rate_table import rate_rows, rate_years, select_rate
+from .engine.rate_table import rate_applies, rate_bounds, rate_rows, rate_years, select_rate
 from .engine.exact import exact as _exact, floor_won as _floor_won, trunc_won as _trunc_won
 
 
@@ -842,7 +842,7 @@ def retirement_income_tax_impl(income, years_of_service, retire_year, years_befo
                 "환산산출세액": st["환산산출세액"]},
                "소득세법 제48조·제55조②" + (" (2022년 이전 퇴직 — 근속연수공제 구표)" if retire_year < rate_rows("income_retirement.service")[1].start else ""),
                산식=산식, **({"대조": [_V27.same("소득세법", "제22조·제48조·제55조(퇴직소득·퇴직소득공제·세율)"), _V27.LIMIT]}
-                           if retire_year == 2027 else {}))
+                           if retire_year == _V27.YEAR_2027_START.year else {}))
 
 
 def executive_retirement_limit_impl(retire_date, retirement_pay, public_pension_lump_sum, nontaxable_retirement, hire_date, months_before_2012, months_2012_2019, months_2020_on, avg_pay_2019, pay_3y_to_2019, avg_pay_final, pay_3y_to_retire, bylaw_amount_2011, method_2011, include_tax, service_years_for_tax) -> dict:
@@ -920,7 +920,7 @@ def foreign_worker_flat_tax_impl(year, first_work_date, taxable_pay, nontaxable_
     # 한계 중 입력과 관련 없는 줄은 뺀다 — 사택 줄은 사택 제공 이익을 넣었을 때만, 월 원천징수 줄은 monthly_pay를 넣었을 때만
     한계 = [x for x in _FW_LIMITS
             if not ((x.startswith("사택") and not housing_benefit_nontaxable) or (x.startswith("원천징수(") and monthly_pay is None))]
-    return _ok(결과, " · ".join(근거), 주의=주의, 한계=한계, 대조=_FW_VERIFIED + (FW.NOTE_2027 if year == 2027 else []), 시행본=el["시행본"])
+    return _ok(결과, " · ".join(근거), 주의=주의, 한계=한계, 대조=_FW_VERIFIED + (FW.NOTE_2027 if year == _V27.YEAR_2027_START.year else []), 시행본=el["시행본"])
 
 
 def foreign_expert_income_reduction_impl(year, first_work_date, gross_pay, category, category_requirements_met, sobujang, korean_national, related_party_employer, flat_rate_elected, computed_tax, tax_base, other_income_amount, eligible_wage_70, eligible_wage_50, other_credits) -> dict:
@@ -981,7 +981,7 @@ def foreign_expert_income_reduction_impl(year, first_work_date, gross_pay, categ
     if assumed:
         주의.append("산출세액은 본인 기본공제만 뺀 과세표준으로 추정 — 실제 과세표준이나 산출세액을 주세요")
     대조 = list(_FE_VERIFIED)
-    if year == 2027:
+    if year == _V27.YEAR_2027_START.year:
         대조 += ["2027 귀속: 조세특례제한법 제18조제1항은 최초 근로 시작 기한만 2026.12.31. → 2029.12.31.로 바뀜(법률 제22152호, 2026.12.22. 공포) — 감면율 50%·10년은 같음"] + FW.NOTE_2027[1:]
     return _ok(결과, " · ".join(근거), 주의=주의, 한계=_FE_LIMITS, 대조=대조)
 
@@ -1159,7 +1159,7 @@ def dividend_tax_credit_impl(year, items, other_base, taxable_base, grossup, fin
                     "비교산출세액 = 이자소득등(Gross-up 제외) × 원천징수세율 + MAX(기본세율(다른 과세표준), 출자공동배당 × 14% + 기본세율(다른 과세표준 − 출자공동배당))(제62조2호). "
                     "산출세액 = MAX(일반, 비교)(2천만원 이하면 비교). 배당세액공제 = MIN(Gross-up, 산출세액 − 비교산출세액)(제56조, 제15조2호 후단).",
                주의="외국납부세액공제 등 다른 세액공제·감면은 공제후세액에서 이어서 적용(제15조2호). 2025.1.1. 이후 Gross-up 제외 사유(감자·재평가적립금·자본준비금 감액 배당)는 items의 kind(의제배당_감자·재평가적립금감액배당·자본준비금감액배당)와 paid_date로 판정.",
-               **({"대조": _fin_2027(credit=True)} if year == 2027 else {}))
+               **({"대조": _fin_2027(credit=True)} if year == _V27.YEAR_2027_START.year else {}))
 
 
 def religious_income_impl(year, amount, scholarship, meals_in_kind, meal_allowance, meal_months, meal_provided, vehicle_allowance, vehicle_months, vehicle, expense_reimbursement, religious_activity_fund, childcare_allowance, childcare_months, childcare_children, housing_benefit, actual_expense, withheld, route) -> dict:
@@ -1655,7 +1655,7 @@ def gift_tax_impl(gift_date, gift_value, relation, recipient_minor, prior_gifts_
     relation = _GIFT_RELATION_ALIAS.get(relation.replace(" ", ""), relation)
     if relation not in ("배우자", "직계존속", "직계비속", "기타친족", "기타"):
         try:
-            _new_kin = date.fromisoformat(gift_date) >= date(2025, 3, 14)
+            _new_kin = rate_applies("adj_inhgift.revised_kinship", date.fromisoformat(gift_date))
         except (TypeError, ValueError):
             _new_kin = None
         _kin = {True: "4촌 이내 혈족·3촌 이내 인척(2025.3.14. 이후 증여 — 법률 제20777호)",
@@ -1690,11 +1690,12 @@ def gift_tax_impl(gift_date, gift_value, relation, recipient_minor, prior_gifts_
 def capital_gains_tax_impl(base, asset_type, acquisition_date, transfer_date, registered, non_business_land, designated_area, heavy_multi_home, houses_count, adjusted_area, exclusion_reason, exclusion_basis, presale_flat_rate_excluded) -> dict:
     """server.capital_gains_tax의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
-    if asset_type != "분양권" and not (2016 <= int(transfer_date[:4]) <= 2027):
+    transfer_year = int(transfer_date[:4])
+    if asset_type != "분양권" and transfer_year not in rate_years("wht_capgains.asset_tax_years"):
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"transfer_date={transfer_date} — 2016~2027 양도분만 지원(2028.1.1. 이후 양도분은 법률 제22151호의 2028.1.1. 시행 개정규정 반영 전)"]}
     판단: list[dict] = []
-    if int(transfer_date[:4]) == 2027:
+    if transfer_year == _V27.YEAR_2027_START.year:
         판단.append(_V27.judgement([
             _V27.same("소득세법", "제55조·제104조제1항·제4항(기본세율·자산별 세율)"),
             "과세표준은 입력값 — 2027.1.1. 이후 양도하는 장기거주주택(1세대 1주택·거주 10년 이상·양도가액 30억원 이하)의 기본공제는 연 2,500만원(제103조제1항 단서 신설, 세부는 대통령령 미공포)"], "2027년 양도분 적용 규정"))
@@ -1705,7 +1706,8 @@ def capital_gains_tax_impl(base, asset_type, acquisition_date, transfer_date, re
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"heavy_multi_home·houses_count·adjusted_area·exclusion_reason은 주택에만 입력(asset_type={asset_type})"],
                     "필요 입력": {"heavy_multi_home": "false 또는 비워 둠(주택이 아닌 자산)"}}
-        if heavy_multi_home and not 중과사실 and designated_area and _chk.parse_named_date("transfer_date", transfer_date) < date(2018, 4, 1):
+        if (heavy_multi_home and not 중과사실 and designated_area
+                and _chk.parse_named_date("transfer_date", transfer_date) < rate_bounds("wht_capgains.multi_house")[0]):
             return {"error": "지원하지 않음 — 지정지역 다주택 가산(제104조④1호·2호, 2018.4.1. 전 양도)",
                     "문제": ["heavy_multi_home=True·designated_area=True, 2018.4.1. 전 양도: 지정지역 1세대 3주택 이상 등 +10%p(제104조④1호·2호) — 지원하지 않음"],
                     "지원하지 않음": "지정지역 다주택 가산(제104조④1호·2호)"}
