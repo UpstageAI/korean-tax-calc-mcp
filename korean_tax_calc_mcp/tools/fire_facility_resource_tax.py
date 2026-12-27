@@ -17,19 +17,20 @@ from ..engine import verified2027 as _V27
 from ..engine.calc_property_tax import _MARKET_RATES, _PRICE_BREAKS
 from ..engine.exact import exact, floor_won
 from ..engine.rounding import LOCAL_ROUNDING_BASIS, PAY_KEY, ROUNDING_BASIS, pay_amount
+from ..engine.rate_table import rate_bounds, rate_rows, select_rate, year_values
 from . import Tool
 
 # 제146조제3항제1호 표 — (초과 하한, 하한까지 세액, 한계세율)
-_BRACKETS = ((64_000_000, 49_100, "0.0012"), (39_000_000, 24_100, "0.0010"), (26_000_000, 13_700, "0.0008"),
-             (13_000_000, 5_900, "0.0006"), (6_000_000, 2_400, "0.0005"), (0, 0, "0.0004"))
-_YEARS = range(2016, 2028)
-_NONHOUSE_RATIO = {2026: "0.70", 2027: "0.70"}   # 시행령 제109조제1항제1호 — nonresidential_property_tax와 같이 대조한 해만
+_BRACKETS = tuple(map(tuple, rate_rows("vat_local.fire_brackets")[0].value))
+_FIRST_YEAR, _LAST_YEAR = rate_bounds("vat_local.fire_brackets")
+_YEARS = range(_FIRST_YEAR, _LAST_YEAR + 1)
+_NONHOUSE_RATIO = year_values("vat_local.fire_nonhouse")
 _BASIS = ["지방세법 제146조제3항·제4항(2020.1.1. 전에는 제146조제2항·제3항)", "지방세법 시행령 제138조, 시행규칙 제75조",
           "지방세법 제110조제1항(과세표준 = 시가표준액 × 공정시장가액비율), 시행령 제109조"]
 
 
-def _tax(base: int) -> tuple[int, str]:
-    lower, fixed, rate = next(r for r in _BRACKETS if base > r[0] or r[0] == 0)
+def _tax(base: int, brackets=_BRACKETS) -> tuple[int, str]:
+    lower, fixed, rate = next(r for r in brackets if base > r[0] or r[0] == 0)
     return fixed + floor_won(base - lower, rate), (f"{fixed:,}원 + {lower:,}원 초과금액 × {int(exact(rate) * 10000)}/10,000" if lower
                                                    else f"과세표준 × {int(exact(rate) * 10000)}/10,000")
 
@@ -86,7 +87,7 @@ def fire_facility_resource_tax(
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
 
     base = floor_won(standard_value, ratio)
-    x, 식 = _tax(base)
+    x, 식 = _tax(base, select_rate("vat_local.fire_brackets", int(year)).value)
     if fire_risk == "화재위험":
         f_share, l_share = 1, 0
     elif fire_risk == "대형 화재위험":

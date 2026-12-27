@@ -1,0 +1,85 @@
+{
+  "verified_supply": {
+    "basis": "거래의 공급시기",
+    "kind": "date",
+    "through": "2027-12-31",
+    "rows": [
+      {
+        "start": "2016-01-01",
+        "value": false,
+        "source": "부가가치세법 제10조·제15조~제17조·제29조(2016~2026년 공급시기 규정 대조)"
+      },
+      {
+        "start": "2027-01-01",
+        "value": true,
+        "source": "부가가치세법 법률 제22149호(2027년 공급분 해당 조문 동일, 차년도 대조기록 표시)"
+      }
+    ]
+  },
+  "advance_invoice": {
+    "basis": "본래의 공급시기(piece_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2016-01-01",
+        "value": {
+          "label": "2016~2017",
+          "simultaneous_receipt": true,
+          "paragraph_3": "30일 약정"
+        },
+        "source": "구 부가가치세법 제17조제1항~제3항(2017.12.19. 개정 전 공급분)"
+      },
+      {
+        "start": "2018-01-01",
+        "value": {
+          "label": "2018",
+          "simultaneous_receipt": false,
+          "paragraph_3": "별도 기재와 약정 또는 지급"
+        },
+        "source": "부가가치세법 제17조, 법률 제15223호 부칙 제2조(시행 이후 공급분)"
+      },
+      {
+        "start": "2019-01-01",
+        "value": {
+          "label": "2019~2021",
+          "simultaneous_receipt": false,
+          "paragraph_3": "공급과 지급"
+        },
+        "source": "부가가치세법 제17조, 법률 제16101호 부칙 제2조(시행 이후 공급분)"
+      },
+      {
+        "start": "2022-01-01",
+        "value": {
+          "label": "2022~",
+          "simultaneous_receipt": false,
+          "paragraph_3": "공급"
+        },
+        "source": "부가가치세법 제17조제3항제2호, 법률 제18577호 부칙 제6조(시행 전 공급분은 종전)"
+      }
+    ]
+  },
+  "filing_period": {
+    "basis": "과세기간을 확인할 거래일(on)",
+    "kind": "date",
+    "through": "2027-12-31",
+    "rows": [
+      {
+        "start": "2016-01-01",
+        "value": true,
+        "source": "부가가치세법 제5조·제48조·제49조·제66조·제67조(법률 제22149호 2027.1.1. 시행본까지 대조)"
+      }
+    ]
+  },
+  "deemed_scope": {
+    "basis": "간주공급 거래의 반출일 또는 증여일(day)",
+    "kind": "date",
+    "through": "2027-12-31",
+    "rows": [
+      {
+        "start": "2016-01-01",
+        "value": true,
+        "source": "부가가치세법 제10조·제29조, 시행령 제66조(2027.1.1. 시행본까지 대조)"
+      }
+    ]
+  }
+}

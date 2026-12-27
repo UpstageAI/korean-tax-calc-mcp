@@ -4,26 +4,16 @@ from __future__ import annotations
 from datetime import date
 
 from . import calc_deadline as DL
+from .rate_table import select_rate, year_values
 from .exact import exact, floor_won
 
 _PRICE_BREAKS = (300_000_000, 600_000_000)
 # 1세대 1주택의 가격대별 비율. None이면 해당 연도 시행령 제109조의 일반 비율을 사용한다.
 _MARKET_RATES = {
-    2021: None,  # 시행령 제109조제2호 본문 60%
-    2022: ("0.45", "0.45", "0.45"),
-    2023: ("0.43", "0.44", "0.45"),
-    2024: ("0.43", "0.44", "0.45"),
-    2025: ("0.43", "0.44", "0.45"),
-    2026: ("0.43", "0.44", "0.45"),
-    2027: None,
-    2028: None,
-    2029: None,
+    year: tuple(rates) if rates is not None else None
+    for year, rates in year_values("vat_local.housing_market").items()
 }
-_HISTORICAL_BASIS = {
-    2021: "대통령령 제31646호(2021-04-27 시행) 제109조제2호",
-    2022: "대통령령 제32747호 부칙 제1조(2022-06-30 시행), 제109조제2호 단서의 2022년도 성립분",
-    2023: "대통령령 제33609호 부칙 제1조(2023-06-30 시행), 제109조제1항제2호 단서의 2023년도 성립분",
-}
+_HISTORICAL_BASIS = year_values("vat_local.housing_historical_basis")
 # 법 제111조제1항제3호나목 및 제111조의2제1항. 하한, 기본세액, 한계세율.
 _STANDARD_TAX = (
     (300_000_000, 570_000, "0.004"),
@@ -91,13 +81,14 @@ def residential_property_tax(
         base_cap = prior_base + raw_base * exact("0.05")
     tax_base = floor_won(raw_base if base_cap is None else min(raw_base, base_cap))
 
-    special = year <= 2026 and one_household_one_home and official_price <= 900_000_000
+    special_limit = select_rate("vat_local.housing_special", int(year))
+    special = special_limit is not None and one_household_one_home and official_price <= special_limit.value
     brackets = _SPECIAL_TAX if special else _STANDARD_TAX
     lower, fixed, marginal_rate = next(row for row in brackets if tax_base >= row[0])
     gross_tax = fixed + floor_won(tax_base - lower, marginal_rate)
     gross_urban_tax = floor_won(tax_base, "0.0014") if urban_area else 0
 
-    transition = taxed_before_2024 and 2024 <= year <= 2028
+    transition = taxed_before_2024 and select_rate("vat_local.housing_burden_transition", int(year)) is not None
     burden_rate = (105, 110, 130)[price_tier] if historical or transition else None
     result = {
         "공정시장가액비율": market_rate,
@@ -129,7 +120,7 @@ def residential_property_tax(
         notes.append("1세대 1주택 특례세율은 ① 조례로 가감한 세율을 적용한 세액이 특례세율 세액보다 적으면 적용하지 않고(지방세법 제111조의2제3항), "
                      "② 지방세특례제한법의 재산세 경감 규정(같은 법 제92조의2의 자동이체 등 납부 세액공제는 제외)과 겹치면 경감 효과가 큰 것 하나만 적용합니다(같은 조 제4항) "
                      "— 이 도구는 두 경우를 판정하지 않습니다." + _CURRENT_TEXT * historical)
-    elif year > 2026 and one_household_one_home and official_price <= 900_000_000:
+    elif special_limit is None and one_household_one_home and official_price <= 900_000_000:
         notes.append("1세대 1주택 특례세율은 2026년 성립분까지만 적용되어(법률 제17769호 부칙 제2조 — 시행일부터 6년이 되는 날까지 성립한 납세의무) 일반 세율로 계산했습니다.")
     if burden_rate is not None:
         notes.append("직전 연도 세액 상당액은 지방세법 시행령 제118조에 따라 산정한 값을 넣습니다 — 직전 연도의 법령과 과세표준으로 산출한 세액이고, "

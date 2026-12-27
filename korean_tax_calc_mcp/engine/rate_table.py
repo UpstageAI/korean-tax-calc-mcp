@@ -100,3 +100,11 @@ def rate_years(name: str) -> range:
     if type(rows[0].start) is not int or end is None:
         raise ValueError(f"{name}: 끝 연도가 있는 연도표 필요")
     return range(rows[0].start, end + 1)
+
+
+def year_values(name: str) -> dict[int, Any]:
+    """끝이 정해진 연도표를 기존 모듈 상수용 연도별 사전으로 펼친다."""
+    first, last = rate_bounds(name)
+    if not isinstance(first, int) or not isinstance(last, int):
+        raise ValueError(f"{name}: 지원 끝이 있는 연도표 필요")
+    return {year: select_rate(name, year).value for year in range(first, last + 1)}

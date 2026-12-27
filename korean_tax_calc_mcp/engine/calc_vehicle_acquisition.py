@@ -3,12 +3,12 @@
 from datetime import date
 from typing import NamedTuple
 
+from .rate_table import rate_bounds, select_rate, year_values
 from .exact import trunc_won
 from .rounding import LOCAL_ROUNDING_BASIS, ROUNDING_BASIS, pay_amount
 from . import verified2027 as V27
 
-_START = date(2026, 1, 1)
-_END = V27.YEAR_2027_END
+_START, _END = rate_bounds("vat_acquisition.vehicle_scope")
 # 2027년 취득분: 지방세법 2027.1.1. 시행본은 제93조·제103조의3만 달라지고(가상자산소득·국외전출 관련) 취득세 조문은 그대로다.
 # 농어촌특별세법(법률 제22147호)은 제4조제4호·제11호의2만, 지방세특례제한법(법률 제22158호)은 제8조·제13조·제35조의2·제129조·제131조의2만 바뀜.
 _2027_BASIS = "2027년 취득분 대조: " + "; ".join([
@@ -55,8 +55,8 @@ class FamilyReliefRule(NamedTuple):
 # 법률 제20632호 부칙 제1조·제2조. 두 자녀 경감은 2025년 이후 납세의무 성립분.
 # 제22조의2의 일몰은 2027년 말이나 일반 매매 세율과 함께 검증한 연도만 계산한다.
 # 2027: 제22조의2제1항~제3항 문언(2027.12.31.까지 취득·등록)이 2026 시행본과 같음 — 법률 제22158호 대조.
-_FAMILY_RULE_2026 = FamilyReliefRule(50, 700_000, 1_400_000, 2_000_000, 85)
-_FAMILY_RULES = {2026: _FAMILY_RULE_2026, 2027: _FAMILY_RULE_2026}
+_FAMILY_RULES = {year: FamilyReliefRule(**values) for year, values in year_values("vat_acquisition.vehicle_family").items()}
+_FAMILY_RULE_2026 = _FAMILY_RULES[2026]
 _FAMILY_BASIS = "지방세특례제한법 제22조의2제1항·제2항, 제177조의2제1항, 법률 제20632호 부칙 제1조·제2조"
 _FAMILY_RURAL = "농어촌특별세법 제4조제12호 및 같은 법 시행령 제4조제7항제5호"
 
@@ -113,7 +113,7 @@ def calculate(
     }
 
     review = []
-    if not _START <= acquired_on <= _END:
+    if select_rate("vat_acquisition.vehicle_scope", acquired_on) is None:
         review.extend([_VALUE, _STANDARD, f"{_LOCAL} 제12조제1항제2호", _EDUCATION, _RURAL_EXEMPT])
     if cause.strip() != "매매":
         review.extend([f"{_LOCAL} 제10조의2·제10조의5", f"{_DECREE} 제18조의3·제18조의4"])

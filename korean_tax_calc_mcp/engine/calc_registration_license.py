@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from .rate_table import select_rate, year_values
 from .inputs import need, to_date
 
 
@@ -23,18 +24,20 @@ class RegistrationRates:
 
 
 # 제28조제1항제1호 다목·라목·마목. None은 정액 등기이다.
-_RIGHTS_RATES = {"저당권 설정": 2, "근저당권 설정": 2, "전세권 설정": 2, "가등기": 2, "말소": None}
+def _registration_rates(values):
+    corporate = values["corporate"]
+    if corporate is not None:
+        corporate = CorporateRates(corporate["minimum"], corporate["surcharge_multiplier"], tuple(corporate["per_mille"]))
+    return RegistrationRates(
+        values["real_estate_other"], values["education_percent"], values["real_estate_rates"],
+        corporate,
+    )
+
+
 RATES_BY_YEAR = {
-    # 제21308호 부칙 제1조. 2026-07-01 시행 부분은 이 표의 세율·정액에 영향이 없다.
-    2026: RegistrationRates(6_000, 20, {
-        **_RIGHTS_RATES, "소유권 보존": 8, "소유권 이전(유상)": 20,
-        "소유권 이전(무상)": 15, "소유권 이전(상속)": 8, "단순 변경": None,
-    }, CorporateRates(112_500, 3, (4, 2, 1))),
-    # 2026-12-21 대조. 지방세법 2027-01-01 시행본(제21308호, lsiSeq=282559) 및
-    # 2027-09-09 시행본(제21901호, lsiSeq=289387) 제28조제1항·제151조제1항제2호.
-    # 제21308호 부칙 제1조의 1월 별도 시행은 제103조의3제8항에 한정된다.
-    2027: RegistrationRates(6_000, 20, _RIGHTS_RATES),
+    year: _registration_rates(values) for year, values in year_values("vat_local.registration").items()
 }
+_RIGHTS_RATES = RATES_BY_YEAR[2027].real_estate_rates
 
 REAL_ESTATE = {
     "소유권 보존": "가목",
@@ -82,18 +85,18 @@ def calculate(
     day = to_date("as_of", as_of)
     rates = RATES_BY_YEAR.get(day.year)
     need(rates is not None, "as_of는 지원 연도(2026·2027년)의 등기일을 입력하세요.")
-    if day.year == 2027:
+    edition = select_rate("vat_local.registration_edition", day)
+    if edition is not None:
         need(kind in rates.real_estate_rates,
              "2027년은 부동산 저당권·근저당권·전세권 설정, 가등기, 과세 대상 말소만 확인했습니다.")
     need(count > 0, "count는 양의 정수여야 합니다.")
 
     basis = ["지방세법 제23조제1호"]
     context = {"기준일": day.isoformat(), "세율표 적용 시작일": date(day.year, 1, 1).isoformat()}
-    if day.year == 2027:
-        edition = "법률 제21308호" if day < date(2027, 9, 9) else "법률 제21901호"
+    if edition is not None:
         context["원문 확인일"] = "2026-12-21"
         context["적용 범위"] = "비과세·감면·중과에 해당하지 않는 부동산 등기의 표준세율"
-        basis.extend([f"지방세법 {edition} 시행본", "지방세기본법 제34조제1항제2호가목",
+        basis.extend([f"지방세법 {edition.value} 시행본", "지방세기본법 제34조제1항제2호가목",
                       "법률 제12153호 부칙 제2조 및 법률 제21308호 부칙 제1조"])
     if kind == "권리금액 변경":
         basis.extend(["지방세법 제27조", "지방세법 제28조제1항제1호다목·마목"])

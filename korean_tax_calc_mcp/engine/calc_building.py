@@ -9,6 +9,8 @@ import os
 import re
 from typing import Any
 
+from .rate_table import rate_bounds, rate_rows, select_rate
+
 _RULES: dict | None = None
 
 
@@ -146,8 +148,9 @@ def residual_rate(structure: str, built_year: int, year: int) -> tuple[float, st
     grp = next((k for k, v in g.items() if not k.startswith("_") and structure in v["structures"]), "III")
     rate = g[grp]["annual_rate"]; n = max(0, year - built_year)
     floor = g[grp]["final_residual"]
-    if year <= 2015 and grp in ("I", "II"):
-        floor = 0.2   # 2016년 적용 고시에서 Ⅰ·Ⅱ그룹 최종잔존가치율 20% → 10%(국세청 2016년 고시 보도)
+    if grp in ("I", "II"):
+        row = select_rate("vat_local.building_floor", year)
+        floor = row.value if row else rate_rows("vat_local.building_floor")[0].value   # 2016년 적용 고시에서 Ⅰ·Ⅱ그룹 최종잔존가치율 20% → 10%(국세청 2016년 고시 보도)
     r = max(1.0 - rate * n, floor)
     return r, grp, n
 
@@ -160,7 +163,7 @@ def building_standard_price(year: int, area_m2: float, structure: str, use: str,
     if not base:
         years = [k for k in R["base_price_by_year"] if not k.startswith("_")]
         why = f"year={year} — 2007~2026 적용연도만"
-        if isinstance(year, int) and not isinstance(year, bool) and year > 2026:
+        if isinstance(year, int) and not isinstance(year, bool) and year > max(map(int, years)):
             last = R["base_price_by_year"]["2026"]["notice"]
             why = (f"year={year} — {year}년에 적용할 국세청 「건물 기준시가 계산방법 고시」가 이 도구의 표에 아직 없어 계산하지 않음"
                    f"(실린 마지막 고시: 2026년 적용 {last}). 신축가격기준액·지수가 새 고시로 바뀔 수 있으므로 2026년 값으로 {year}년분을 내지 않음 — "
@@ -184,7 +187,7 @@ def building_standard_price(year: int, area_m2: float, structure: str, use: str,
         return {"error": "자료 부족 — 계산하지 않음", "문제": [unote], "근거": "국세청 건물 기준시가 계산방법 고시 제8조(용도지수)"}
     lidx = location_index(float(land_price_per_m2), int(year))
     rr, grp, n = residual_rate(sname, int(built_year), int(year))
-    approx = year < 2016
+    approx = year < rate_bounds("vat_local.building_index")[0]
     adj = 1.0; adj_lines = []; adj_notes = []
     if purpose in ("상증세", "상속", "증여", "상속증여"):
         if sidx < 100 and roof:
@@ -227,7 +230,7 @@ def building_standard_price(year: int, area_m2: float, structure: str, use: str,
         if remodel_count:
             rv = 110 if remodel_count == 1 else 120
             adj *= rv / 100; adj_lines.append(f"일부개축 {remodel_count}회 {rv}(개축 부분만 — 전체에 적용했으니 면적 비례 조정 필요)")
-        if year < 2016:
+        if approx:
             adj_notes.append(f"{year}년 적용 고시의 제11조 표는 대조하지 못함 — 2016년 적용 고시(제2015-66호)부터 대조(조회 2026-11-15). 2016년 표로 계산했으니 그 해 국세청 고시 원문으로 확인")
         판단.append({"항목": "개별건물 특성 조정률", "결론": (f"{adj:.4f} = " + " × ".join(adj_lines)) if adj_lines else "입력 없음 → 1.0 (지붕·규모·층별·안전진단·개축 자료를 주면 반영)",
                    "근거": "고시 제11조 표(상속·증여세 평가에만 적용) — 2016~2026년 적용 고시 11개 판의 표를 대조(2016~2020년은 국세청 누리집 고시 게시판의 고시문 제2015-66호·제2016-21호·제2017-37호·제2018-50호·제2019-32호, "
@@ -240,14 +243,14 @@ def building_standard_price(year: int, area_m2: float, structure: str, use: str,
     total = per_m2 * float(area_m2)
     판단.insert(0, {"항목": "산식", "결론": f"{base['amount']:,} × 구조 {sidx}/100 × 용도 {uidx}/100 × 위치 {lidx}/100 × 잔가율 {rr:.4f}" + (f" × 조정률 {adj:.4f}" if adj != 1.0 else "") + f" = {per_m2_raw:,.0f} → 1,000원 미만 버림 {per_m2:,}원/㎡ × {float(area_m2):,.2f}㎡ = {total:,.0f}원", "근거": "고시 제5조·제6조"})
     판단.append({"항목": "구조·용도·위치", "결론": f"구조 '{structure}' → {sname}({sidx}), 용도 '{use}' → {ulabel}({uidx}), 부속토지 공시지가 {float(land_price_per_m2):,.0f}원/㎡ → 위치지수 {lidx}", "근거": "고시 제7조·제8조·제9조"})
-    _fl = 0.2 if (year <= 2015 and grp in ("I", "II")) else 0.1
+    _fl = select_rate("vat_local.building_floor", year).value if grp in ("I", "II") else 0.1
     판단.append({"항목": "잔가율", "결론": f"{sname}는 {grp}그룹(내용연수 {R['durability_group'][grp]['years']}년, 연 {R['durability_group'][grp]['annual_rate']}) — 경과 {n}년 → max(1 − {R['durability_group'][grp]['annual_rate']}×{n}, {_fl:.2f}) = {rr:.4f}. 신축연도는 사용승인일 기준(가사용·사실상 사용이 앞서면 그 해), 증축은 증축연도", "근거": "고시 제10조"})
     if approx:
         판단.append({"항목": "확인 필요", "결론": f"{year}년 적용 신축가격기준액 {base['amount']:,}원({base.get('notice', base.get('source'))})은 그 해 고시값이지만, 구조·용도·위치지수는 그 해 표를 넣지 않아 2016년 적용 표(제2015-66호)로 계산한 근사치(2015년 이전은 구조 그룹·용도 번호 체계도 달라 그 해 고시로 확인)"
-                   + (". 잔가율도 2015년 이전 고시의 그룹 구성(2012년 판은 Ⅰ그룹이 다름)을 대조하지 못함" if year <= 2015 else "") + f" — {year}년 고시 지수표로 다시 확인", "근거": "고시는 매년 개정"})
+                   + ". 잔가율도 2015년 이전 고시의 그룹 구성(2012년 판은 Ⅰ그룹이 다름)을 대조하지 못함" + f" — {year}년 고시 지수표로 다시 확인", "근거": "고시는 매년 개정"})
     else:
         _src = R["index_by_year"]["notices"].get(str(year), "")
-        판단.append({"항목": "지수표 연도", "결론": f"{year}년 적용 고시({_src}) 지수표로 계산" + (" — 국세청 2024년 건물 기준시가 계산방법 해설의 지수표(법제처에 조문 미수록)" if year == 2024 else " — 국세청 2016년 시행 건물 기준시가 산정방법 해설의 지수표(법제처 미등재)" if year == 2016 else ""), "근거": "고시 제7조·제8조·제9조(연도별)"})
+        판단.append({"항목": "지수표 연도", "결론": f"{year}년 적용 고시({_src}) 지수표로 계산" + select_rate("vat_local.building_index_note", year).value, "근거": "고시 제7조·제8조·제9조(연도별)"})
     if unote:
         판단.append({"항목": "용도지수 주의", "결론": unote, "근거": "고시 제8조"})
     판단.append({"항목": "시가 우선·감정", "결론": "상속·증여는 평가기간 내 매매·감정·수용·경매 가액(시가)이 있으면 그것이 우선(상증법 제60조). 비주거용 건물은 국세청이 평가심의위원회를 거쳐 감정평가로 과세할 수 있어(영 제49조① 단서·제49조의2) 기준시가 신고가 뒤집힐 수 있음. 양도세는 실지거래가액이 원칙이고 이 기준시가는 환산·안분용", "근거": "상속세 및 증여세법 제60조·제61조, 소득세법 제99조·제100조"})

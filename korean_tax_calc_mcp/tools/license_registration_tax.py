@@ -15,11 +15,11 @@ from pydantic import Field, StrictInt
 
 from ..engine import verified2027 as _V27
 from ..engine.rounding import PAY_KEY, pay_amount
+from ..engine.rate_table import rate_bounds, rate_rows, select_rate
 from . import Tool
 
 # 제34조제1항 표 — (인구 50만 이상 시, 그 밖의 시, 군)
-_RATES = {"제1종": (67_500, 45_000, 27_000), "제2종": (54_000, 34_000, 18_000), "제3종": (40_500, 22_500, 12_000),
-          "제4종": (27_000, 15_000, 9_000), "제5종": (18_000, 7_500, 4_500)}
+_RATES = {kind: tuple(amounts) for kind, amounts in rate_rows("vat_local.license")[0].value.items()}
 _AREAS = ("인구 50만 이상 시", "그 밖의 시", "군")
 
 
@@ -38,14 +38,15 @@ def license_registration_tax(
     언제: 사업자가 매년 1월 내는 면허분 등록면허세나, 새 면허를 받을 때 낼 등록면허세를 구할 때.
     입력: 면허의 종(제1종~제5종, 시행령 별표 1로 호출자가 판정), 납세지 구분(인구 50만 이상 시·그 밖의 시·군), 정기분/신규·변경, 유효기간, 건수.
     결과: 건당 세액·합계, 정기분 여부와 신고납부 시점, 지방교육세 없음."""
-    if not 2016 <= year <= 2027:
+    first, last = rate_bounds("vat_local.license")
+    if not first <= year <= last:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2016~2027년분만 대조함"]}
     once = validity == "1년 이하" or one_time
     if occasion == "정기분" and once:
         why = "유효기간 1년 이하 면허(제35조제2항 끝)" if validity == "1년 이하" else "제35조제3항 면허"
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"{why}는 면허할 때 한 번만 과세하고 정기분이 없음 — occasion='신규·변경'으로 부름"]}
-    per = _RATES[license_class][_AREAS.index(area)]
+    per = select_rate("vat_local.license", int(year)).value[license_class][_AREAS.index(area)]
     tax = per * count
     if occasion == "정기분":
         시점 = ("매년 1월 1일에 면허가 갱신된 것으로 보아, 납세지 지방자치단체 조례로 정하는 납기에 보통징수(고지)로 부과(제35조제2항)")
@@ -53,7 +54,7 @@ def license_registration_tax(
         시점 = "면허증서를 발급받거나 송달받기 전까지 납세지 지방자치단체에 신고·납부(제35조제1항 본문)"
         if not once:
             시점 += (". 그다음 연도분을 이때 한꺼번에 낼 수 있음(제35조제1항 단서 <개정 2020.12.29>"
-                   + (")" if year >= 2022 else " — 2021년분 이전에 이 단서가 있었는지는 대조하지 않음, 확인 필요)"))
+                   + (")" if select_rate("vat_local.license_prepayment", int(year)) else " — 2021년분 이전에 이 단서가 있었는지는 대조하지 않음, 확인 필요)"))
         else:
             시점 += ". 한 번만 과세하므로 다음 해 정기분이 없음(제35조제2항·제3항)"
     주의 = ["면허의 종은 시행령 제39조 별표 1로 정한다 — 이 도구는 넣은 종을 그대로 쓴다",

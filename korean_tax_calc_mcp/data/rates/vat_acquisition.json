@@ -1,0 +1,167 @@
+{
+  "house": {
+    "basis": "취득일(acquisition_date)",
+    "kind": "date",
+    "through": "2028-12-31",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": {
+          "low_price": 600000000,
+          "high_price": 900000000,
+          "low_rate": 100,
+          "high_rate": 300,
+          "other_real_estate": 400,
+          "surcharge_base": 200,
+          "rural_base": 200
+        },
+        "source": "지방세법 제11조·제13조의2·제151조, 법률 제16855호·제17473호, 농어촌특별세법 제5조제1항제6호(2025년 대조본도 같은 세율)"
+      }
+    ]
+  },
+  "house_relief": {
+    "basis": "취득일(acquisition_date)",
+    "kind": "date",
+    "through": "2028-12-31",
+    "rows": [
+      {
+        "start": "2025-01-01",
+        "value": [1200000000, 2000000, 3000000, 5000000],
+        "source": "지방세특례제한법 제36조의3·제36조의5, 법률 제21309호 부칙 제1조·제5조·제6조(2026년 자격 변경, 한도 동일)"
+      }
+    ]
+  },
+  "house_relief_eligibility": {
+    "basis": "취득일(acquisition_date)",
+    "kind": "date",
+    "through": "2028-12-31",
+    "rows": [
+      {
+        "start": "2026-01-01",
+        "value": true,
+        "source": "지방세특례제한법 제36조의3·제36조의5, 법률 제21309호 부칙 제5조·제6조(취득분별 감면 자격)"
+      }
+    ]
+  },
+  "house_surcharge": {
+    "basis": "취득일(acquisition_date)",
+    "kind": "date",
+    "through": "2028-12-31",
+    "rows": [
+      {
+        "start": "2020-08-12",
+        "value": true,
+        "source": "지방세법 제13조의2, 법률 제17473호 부칙 제1조·제6조(시행 이후 취득분)"
+      }
+    ]
+  },
+  "house_transition": {
+    "basis": "취득일(acquisition_date)",
+    "kind": "date",
+    "through": "2022-12-31",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": "매매·분양",
+        "source": "지방세법 법률 제16855호 부칙 제14조(매매계약은 시행 후 3개월, 공동주택 분양계약은 3년 이내 취득)"
+      },
+      {
+        "start": "2020-04-01",
+        "value": "분양",
+        "source": "지방세법 법률 제16855호 부칙 제14조(공동주택 분양계약의 3년 경과기간)"
+      }
+    ]
+  },
+  "house_contract_alternative": {
+    "basis": "취득일(acquisition_date)",
+    "kind": "date",
+    "through": "2024-12-31",
+    "rows": [
+      {
+        "start": "2020-08-12",
+        "value": true,
+        "source": "지방세법 법률 제17473호 부칙 제6조(계약일 미입력 시 2024년 취득분까지 조건별 금액을 제시하는 계산기 범위)"
+      }
+    ]
+  },
+  "vehicle_scope": {
+    "basis": "차량 취득일(acquired_on)",
+    "kind": "date",
+    "through": "2027-12-31",
+    "rows": [
+      {
+        "start": "2026-01-01",
+        "value": true,
+        "source": "지방세법 제10조·제12조~제17조, 법률 제21308호(2026·2027년 유상승계취득 대조)"
+      }
+    ]
+  },
+  "vehicle_family": {
+    "basis": "차량 취득연도(acquired_on.year)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2026,
+        "value": {
+          "two_child_percent": 50,
+          "two_child_cap": 700000,
+          "three_child_cap": 1400000,
+          "full_exemption_threshold": 2000000,
+          "limited_exemption_percent": 85
+        },
+        "source": "지방세특례제한법 제22조의2제1항·제2항, 제177조의2제1항, 법률 제20632호 부칙 제1조·제2조"
+      }
+    ]
+  },
+  "house_review": {
+    "basis": "주택 매매 표준세율의 대조본(취득일)",
+    "kind": "date",
+    "through": "2028-12-31",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": "종전 대조본",
+        "source": "지방세법 제11조·제13조의2·제151조, 법률 제16855호·제17473호의 주택 취득세 대조본"
+      },
+      {
+        "start": "2025-01-01",
+        "value": "후속 대조본",
+        "source": "지방세법 제11조·제13조의2·제151조, 농어촌특별세법 제5조(2025.1.1. 대조본, 표준세율 동일)"
+      }
+    ]
+  },
+  "house_new_price_contract": {
+    "basis": "매매·분양 계약일(contract_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": true,
+        "source": "지방세법 법률 제16855호 부칙 제14조(2019.12.31. 이전 계약만 종전 제8호)"
+      }
+    ]
+  },
+  "house_new_surcharge_contract": {
+    "basis": "매매·분양 계약일(contract_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2020-07-11",
+        "value": true,
+        "source": "지방세법 법률 제17473호 부칙 제6조(2020.7.10. 이전 계약만 종전 규정)"
+      }
+    ]
+  },
+  "house_new_count_contract": {
+    "basis": "매매·분양 계약일(contract_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2020-08-12",
+        "value": true,
+        "source": "지방세법 법률 제17473호 부칙 제7조(시행 전 계약에 주택 수 경과조치)"
+      }
+    ]
+  }
+}

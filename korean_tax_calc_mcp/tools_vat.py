@@ -6,6 +6,7 @@ from fractions import Fraction
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won
 from . import vocab
 from .engine import calc_vat as V, inputs as _chk, verified2027 as _V27
+from .engine.rate_table import rate_bounds, select_rate, year_values
 from .engine.exact import exact as _exact
 
 
@@ -548,6 +549,12 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
     return 공통_결과
 
 
+_DEEMED_REFERENCE_PERIODS = {
+    f"{year}-{half}": f"{reference}-{half}"
+    for year, reference in year_values("vat.deemed_reference").items() for half in (1, 2)
+}
+
+
 def vat_deemed_input_credit_impl(period, industry, purchase, items, base, individual, sme, purchase_total, freight_included, used_taxable, used_exempt, ending_inventory_common, taxable_supply, exempt_supply, filing) -> dict:
     """server.vat_deemed_input_credit의 본문(서명·설명은 그쪽 참조)."""
     from .server import _USAGE_ERROR_FORMAT, _merge_items_with_same_identity, _neg_err, _normalize_usage, _ok, _rows   # 순환 import 회피 — 호출 시점에 가져옴
@@ -557,8 +564,8 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
     # 시행령 제84조②(한도 특례 2027.12.31.까지)가 2026년 과세기간과 같은 값 — 2026년 표로 계산한다(부가가치세 연도표는 늘리지 않음)
     calc_period = period
     extra_2027 = {}
-    if period in ("2027-1", "2027-2"):
-        calc_period = "2026-" + period[-1]
+    if period in _DEEMED_REFERENCE_PERIODS:
+        calc_period = _DEEMED_REFERENCE_PERIODS[period]
         extra_2027["대조"] = [
             "부가가치세법 제42조제1항 표 — 2027.1.1. 시행본: 음식점 개인사업자 과세표준 2억원 이하 109분의 9의 기한이 2026.12.31. → 2028.12.31.로 연장, "
             f"나머지 율은 2026 시행본과 같음(대조: {_V27.ACTS['부가가치세법']} 2026.12.22. 공포, 대조일 {_V27.VERIFIED_ON_TEXT})",
@@ -756,7 +763,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
     else:
         매입_항목 = "공제대상 매입가액(입력)"
     # 근거 위치: 공제율은 2017년 과세기간까지 시행령 제84조① 표, 2018년부터 법 제42조① 표(2017.12.19. 개정). 한도는 시행령 제84조②(전 기간)
-    _old_law = int(period[:4]) <= 2017
+    _old_law = select_rate("vat.deemed_old_article", int(period[:4])) is not None
     _b_rate = "부가가치세법 시행령 제84조① 표(2017.12.19. 법 개정 전)" if _old_law else "부가가치세법 제42조① 표"
     _b_limit = "부가가치세법 시행령 제84조②" if _old_law else "부가가치세법 제42조① 괄호, 시행령 제84조②"
     _b_all = ("부가가치세법 제42조, 시행령 제81조·제84조(공제율 제84조① 표·한도 제84조②)" if _old_law
@@ -820,17 +827,18 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
         _chk.supported_year("year", year, max_year=2027)
     except ValueError as _e:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(_e)]}
+    regime = select_rate("vat.simplified_mode", year).value
     _splits = {"invoice_purchase": (invoice_purchase_incl_vat, invoice_purchase_before_202107),
                "card_cash_receipt": (card_cash_receipt_supply_incl_vat, card_cash_receipt_before_202107),
                "no_invoice_purchase": (no_invoice_purchase_incl_vat, no_invoice_purchase_before_202107)}
     _문제 = []
     _before = {}
     for _k, (_tot, _b) in _splits.items():
-        if year <= 2020:
+        if regime == "종전":
             _before[_k] = _tot
             if _b is not None:
                 _문제.append(f"{_k}_before_202107는 year=2021일 때만 사용 — {year}년은 전부 2021.6.30. 이전 규정으로 계산")
-        elif year == 2021:
+        elif regime == "반기 구분":
             if _tot and _b is None:
                 _문제.append(f"year=2021 — {_k} 금액 {_tot:,}원 가운데 2021.6.30.까지분을 {_k}_before_202107에 넣어야 함"
                             "(2021.7.1. 전후 산식이 다름: 법률 제17653호 부칙 제8조·제10조·제12조)")
@@ -877,7 +885,7 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
     # 연 한도 500만원(2017 과세기간까지) → 1,000만원(2018.12.31. 개정 부칙 제4조: 시행 이후 신고분 → 간이과세자는 2018 과세기간부터)
     _card_old = _before["card_cash_receipt"]
     _card_rate_old = 0.026 if food_lodging else 0.013
-    _card_cap = 5_000_000 if year <= 2017 else 10_000_000
+    _card_cap = select_rate("vat.simplified_card_cap", year).value
     card_credit = min(_floor_won(_card_old, _card_rate_old) + _floor_won(card_cash_receipt_supply_incl_vat - _card_old, 0.013), _card_cap)
 
     # 세금계산서 미수취 가산세(제68조의2②, 0.5%): 2021.7.1. 이후 공급받은 분만(부칙 제12조)
@@ -942,8 +950,8 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
             {"항목": "전자세금계산서발급세액공제", "금액": invoice_credit, "근거": SIMPLIFIED_E_INVOICE_BASIS},
         ] if electronic else []),
         {"항목": "공제 합계(납부세액 한도)", "금액": total_credits, "근거": "부가가치세법 제63조"},
-        {"항목": "세금계산서 미수취 가산세(0.5%" + (", 2021.7.1. 이후 공급받은 분만)" if year <= 2021 else ")"), "금액": no_invoice_penalty,
-         "근거": "부가가치세법 제68조의2" + ("(2021.7.1. 시행, 법률 제17653호 부칙 제12조)" if year <= 2021 else "")},
+        {"항목": "세금계산서 미수취 가산세(0.5%" + (", 2021.7.1. 이후 공급받은 분만)" if regime != "개정" else ")"), "금액": no_invoice_penalty,
+         "근거": "부가가치세법 제68조의2" + ("(2021.7.1. 시행, 법률 제17653호 부칙 제12조)" if regime != "개정" else "")},
         {"항목": "가산세 합계", "금액": total_penalties, "근거": "부가가치세법 제68조의2"},
         {"항목": "납부세액 − 공제 + 가산세(음수 0)", "금액": net_before_prepaid, "근거": "부가가치세법 제63조"},
         {"항목": "예정부과·예정신고·수시부과 세액 공제", "금액": prepaid_tax, "근거": "부가가치세법 제67조2항"},
@@ -979,10 +987,10 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
     }
     if exempt_reason:
         result["판단"] = exempt_reason
-    if year <= 2021:
+    if regime != "개정":
         result["주의"] = ("2021.6.30.까지 공급분은 종전 규정 — 업종별 부가가치율도 2021.7.1.에 바뀌었으므로(5~30% → 15~40%) 그 과세기간의 율을 넣어야 함. "
                         "종전 규정의 의제매입세액공제(음식점업 등)는 이 도구가 계산하지 않음")
-    return _ok(result, "부가가치세법 제46조·제63조·제67조·제68조의2·제69조" + (", 법률 제17653호 부칙 제8조·제10조·제12조" if year <= 2021 else ""),
+    return _ok(result, "부가가치세법 제46조·제63조·제67조·제68조의2·제69조" + (", 법률 제17653호 부칙 제8조·제10조·제12조" if regime != "개정" else ""),
                산식="과세표준 = 공급대가 − 마일리지, 납부세액 = 과세표준 × 부가가치율 × 10%, 차가감 = max(0, 납부세액 − min(매입공제+카드공제" +
                ("+전자신고공제+전자세금계산서발급공제" if electronic else "") +
                ", 납부세액)) + 가산세 − 예정부과·수시부과세액(음수면 환급)" +
@@ -1333,7 +1341,8 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
                            "매입": {"선택": "매입 항목 목록 [{항목, 금액}]"}}}
 
     # 2016~2020 과세기간·2021 과세기간(상반기 종전 + 하반기 개정, 법률 제17653호 부칙 제8조·제10조~제13조)은 종전 산식 모듈에서 계산
-    if year < 2022:
+    regime = select_rate("vat.simplified_mode", year)
+    if regime is None or regime.value != "개정":
         from .engine.calc_vat_simplified_old import simplified_return_old
         result = simplified_return_old(year, business_type, ledger, bad_debt_confirmed=bad_debt_confirmed, prior_year_supplies=prior_year_supplies,
                                        prepaid_assessed=prepaid_assessed, business_start=business_start, closed_on=closed_on,
@@ -1852,7 +1861,7 @@ def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_val
     # 범위: 제29조⑨1호(구분 불분명)를 전제로 안분 — 2호(실지 구분가액이 안분액과 100분의 30 이상 차이)는 판정하지 않음.
     #   2호는 2022.1.1. 이후 공급분부터(법률 제18577호 부칙 제7조: 시행 전 공급분은 종전) — 그 전 공급분은 2호 사유가 없음.
     _범위 = ("실지거래가액 중 토지·건물 가액 구분이 불분명한 경우(부가가치세법 제29조⑨1호)로 보고 안분 — 실지 구분가액이 안분액과 100분의 30 이상 차이 나는 경우(같은 항 2호)는 판정하지 않음"
-            + ("(2호는 2022.1.1. 이후 공급분부터 — 이 공급은 2호 사유 없음, 법률 제18577호 부칙 제7조)" if supply_date and supply_date < "2022-01-01"
+            + ("(2호는 2022.1.1. 이후 공급분부터 — 이 공급은 2호 사유 없음, 법률 제18577호 부칙 제7조)" if supply_date and supply_date < rate_bounds("vat.bundled_supply")[0].isoformat()
                else "(2호는 2022.1.1. 이후 공급분부터, 법률 제18577호 부칙 제7조)"))
     if other_assets or building_taxable_ratio != 1:
         _r = _bundled_supply_general(total_price, vat_included, appraisal, standard_value, book_value, other_assets or [], building_taxable_ratio, 시점_판단)
