@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from fractions import Fraction
 
+from .rate_table import rate_bounds, select_rate
 from .exact import trunc_won as _trunc_won
 
 _LISTED_INDUSTRY = ("도매업", "금융 및 보험업", "부동산업", "전문·과학·기술 서비스업", "사업시설관리·사업지원·임대서비스업")
@@ -42,16 +43,21 @@ def _기준세율(year: int) -> Fraction:
     """저세율 판정 기준. 2021 사업연도까지 15퍼센트(구 법 제17조①·2021년 시행 법 제27조①),
     2022 사업연도부터 법인세법 제55조 최고세율의 70퍼센트(법 제27조①1호, 2021.12.21. 개정):
     최고세율 2022년 25%, 2023~2025년 24%, 2026년 25%."""
-    if year <= 2021:
-        return Fraction(15, 100)
-    top = Fraction(24, 100) if 2023 <= year <= 2025 else Fraction(25, 100)
-    return top * Fraction(70, 100)
+    first, last = rate_bounds("intl_cfc.low_tax")
+    row = select_rate("intl_cfc.low_tax", min(max(year, first), last))
+    return _저세율(row.value)
+
+
+def _저세율(terms: dict) -> Fraction:
+    if "fixed" in terms:
+        return Fraction(terms["fixed"], 100)
+    return Fraction(terms["top"], 100) * Fraction(terms["share"], 100)
 
 
 # 2026.12.22. 개정(법률 제22146호, 2027.1.1. 시행) 제27조제1항제1호: 실제부담세액이 실제발생소득의 100분의 15 '미만'.
 # 부칙 제2조: 이 법 시행 이후 과세표준 및 세액을 신고하는 경우부터 — 특정외국법인 사업연도가 아니라 내국인의 신고일로 가름.
-_개정_시행일 = date(2027, 1, 1)
-_개정_기준 = Fraction(15, 100)
+_개정_시행일 = rate_bounds("intl_cfc.filing_rate")[0]
+_개정_기준 = Fraction(select_rate("intl_cfc.filing_rate", _개정_시행일).value, 100)
 _개정_근거 = "국제조세조정에 관한 법률 제27조제1항제1호(2026.12.22. 개정, 법률 제22146호) — 실제부담세액이 실제발생소득의 100분의 15 미만, 부칙 제2조(2027.1.1. 이후 과세표준 및 세액을 신고하는 경우부터)"
 
 
@@ -61,14 +67,12 @@ def _개정_적용(year: int, 기준일, 신고일):
     그 날이 속하는 과세연도의 신고가 시행 뒤일 수밖에 없어 개정, 기준일이 2026년 안이면 12월 결산 법인·거주자는 2027년에 신고하지만
     과세연도가 일찍 끝나 2026년 안에 신고했을 수 있어 가를 수 없음, 2025년 이전이면 정기 신고가 시행 전이라 종전."""
     if 신고일 is not None:
-        return 신고일 >= _개정_시행일
+        return select_rate("intl_cfc.filing_rate", 신고일) is not None
     if 기준일 is not None:
-        if 기준일 >= _개정_시행일:
-            return True
-        return None if 기준일.year == 2026 else False
-    if year >= 2027:
-        return True
-    return None if year >= 2025 else False
+        row = select_rate("intl_cfc.attribution_regime", 기준일)
+    else:
+        row = select_rate("intl_cfc.estimated_regime", year)
+    return row.value if row is not None else False
 
 
 def _역년_안내(기준일, 조) -> str:
@@ -80,54 +84,18 @@ def _역년_안내(기준일, 조) -> str:
 
 
 def _근거(year: int) -> str:
-    if year <= 2019:
-        return ("구 국제조세조정에 관한 법률(2019.12.31. 개정 전) 제17조①②③·제18조①④⑤·제18조의2·제19조①, "
-                "구 시행령 제29조·제30조·제31조①·제34조의2·제35조②·제36조·제36조의2·제36조의3")
-    if year == 2020:
-        return ("구 국제조세조정에 관한 법률(2020.12.22. 전부개정 전) 제17조①②·제17조의2·제17조의3①②·제18조①②·제19조, "
-                "구 시행령 제29조·제30조·제32조①·제33조·제34조①·제34조의2")
-    if year == 2021:
-        return ("국제조세조정에 관한 법률 제27조①②·제28조·제29조①②·제30조①②·제31조, "
-                "시행령 제61조·제62조·제64조①·제65조·제66조①·제67조①④ (2021년 시행본: 실제부담세액이 실제발생소득의 15퍼센트 이하)")
-    return ("국제조세조정에 관한 법률 제27조①②·제28조·제29조①②·제30조①②·제31조, "
-            "시행령 제61조·제62조·제64조①·제65조·제66조①·제67조①④, 법인세법 제55조")
+    return select_rate("intl_cfc.basis", year).value
 
 
 def _조문(year: int) -> dict:
     """판정 사유에 쓰는 연도별 조문 이름."""
-    if year <= 2019:
-        return {"특수관계": "구 법 제17조①", "10퍼센트": "구 법 제17조②", "저세율": "구 법 제17조①, 구 영 제30조",
-                "2억": "구 법 제17조③, 구 영 제34조의2", "지주": "구 법 제18조의2", "고정시설": "구 법 제18조①",
-                "업종": "구 법 제18조①1호", "수동사업": "구 법 제18조①2호", "수동소득": "구 법 제18조⑤, 구 영 제36조의3",
-                "유보소득": "구 영 제31조①", "보유비율": "구 영 제34조의2", "배당간주": "구 법 제17조①", "귀속": "구 법 제19조①"}
-    if year == 2020:
-        return {"특수관계": "구 법 제17조①", "10퍼센트": "구 법 제17조②", "저세율": "구 법 제17조①, 구 영 제30조",
-                "2억": "구 법 제17조의2 1호, 구 영 제32조①", "지주": "구 법 제17조의2 3호", "고정시설": "구 법 제17조의2 2호",
-                "업종": "구 법 제17조의3①1호", "수동사업": "구 법 제17조의3①2호", "수동소득": "구 법 제17조의3②, 구 영 제33조④",
-                "유보소득": "구 영 제34조①", "보유비율": "구 영 제34조의2①", "배당간주": "구 법 제18조①②", "귀속": "구 법 제19조"}
-    return {"특수관계": "법 제27조①2호" if year >= 2022 else "법 제27조①", "10퍼센트": "법 제27조②",
-            "저세율": "법 제27조①1호" if year >= 2022 else "법 제27조①, 영 제62조",
-            "2억": "법 제28조1호, 영 제64조①", "지주": "법 제28조3호", "고정시설": "법 제28조2호",
-            "업종": "법 제29조①1호", "수동사업": "법 제29조①2호", "수동소득": "법 제29조②, 영 제65조④",
-            "유보소득": "영 제66조①", "보유비율": "영 제67조①", "배당간주": "법 제30조①②", "귀속": "법 제31조"}
+    return select_rate("intl_cfc.articles", year).value
 
 
 def _연도별_주의(year: int) -> list[str]:
-    out = []
-    if year <= 2020:
-        out.append("수동소득은 주식·채권 보유, 지식재산권 제공, 선박·항공기·장비 임대, 투자신탁·기금 투자에서 생긴 소득만 넣는다. "
-                   "관련 자산의 매각손익은 2021년 이후 개시 사업연도부터 수동소득에 들어간다(법 제29조②2호)")
-    else:
-        out.append("수동소득에는 관련 자산의 매각손익도 넣는다(법 제29조②2호). 금융 및 보험업 수행과 관련해 보유한 주식·채권의 매각손익을 빼는 개정과 해외지주회사 배제(법 제28조3호) 개정은 "
-                   "2023.1.1. 이후 과세표준 및 세액을 신고하는 경우부터(법률 제19191호 부칙 제3조·제4조) — 특정외국법인 2022 사업연도분이라도 2023.1.1. 이후 신고하면 적용")
-    if year == 2016:
-        out.append("수동소득에서 빼는 배당금: 2016년은 다른 외국법인 주식을 10퍼센트 이상 보유한 경우 그 배당금 전부(구 영 제36조의3① 단서, 2017.2.7. 개정 전). "
-                   "개정 적용 시기는 부칙 확인")
-    elif year <= 2020:
-        out.append("수동소득에서 빼는 배당금: 구 법 제18조① 각 호(수동적 업종) 외의 사업을 하는 외국법인 주식을 10퍼센트 이상 보유한 경우의 배당금(2017.2.7. 개정)")
-    else:
-        out.append("수동소득에서 빼는 배당금: 법 제29조① 각 호 외의 사업을 하는 외국법인 또는 같은 국가등 판매 요건을 갖춘 도매업 외국법인의 주식을 10퍼센트 이상 보유한 경우의 배당금(영 제65조④ 단서)")
-    if year >= 2022:
+    out = [select_rate("intl_cfc.passive_proceeds_note", year).value,
+           select_rate("intl_cfc.passive_dividend_note", year).value]
+    if select_rate("intl_cfc.average_income", year) is not None:
         out.append("최근 3개 사업연도에는 법 제29조① 각 호의 업종·행위를 한 사업연도만 넣는다(영 제61조②, 2022.2.15. 신설). "
                    "본점·주사무소 외에 실질적 관리장소가 저세율국에 있어도 대상이다")
     if year in (2019, 2020, 2021, 2022):
@@ -168,7 +136,7 @@ def cfc_deemed_dividend(
     문제: list[str] = []
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
 
-    if not (isinstance(year, int) and not isinstance(year, bool) and 2016 <= year <= 2027):
+    if not (isinstance(year, int) and not isinstance(year, bool) and select_rate("intl_cfc.basis", year) is not None):
         문제.append(f"year={year} — 2016~2027만 지원(연도마다 기준세율·조문이 달라 범위 밖은 계산하지 않음)")
     if not isinstance(pretax_incomes, list) or not 1 <= len(pretax_incomes) <= 3 or not all(num(v) for v in pretax_incomes):
         문제.append("pretax_incomes — 최근 3개 사업연도 이내 세전이익 1~3개(숫자)")
@@ -242,7 +210,7 @@ def cfc_deemed_dividend(
         return _오류(문제)
 
     조 = _조문(year)
-    종전_기준세율 = _기준세율(min(year, 2026))      # 2027 개시 사업연도는 개정 규정만 적용되어 종전 값은 쓰이지 않음
+    종전_기준세율 = _기준세율(year)      # 2027 개시 사업연도는 개정 규정만 적용되어 종전 값은 쓰이지 않음
     개정 = _개정_적용(year, 기준일, 신고일)
     소득합_판정 = sum(Fraction(max(0, int(v))) for v in pretax_incomes)
     세액합_판정 = sum(Fraction(int(v)) for v in taxes_paid)
@@ -265,7 +233,8 @@ def cfc_deemed_dividend(
     세액합 = sum(Fraction(int(v)) for v in taxes_paid)
     월할_2억_정확 = Fraction(200_000_000 * months, 12)               # 비교는 원 미만을 자르지 않은 값으로
     월할_2억 = _trunc_won(월할_2억_정확)                               # 유보소득 차감·표시용(종전과 같음)
-    if year <= 2021:      # 해당 사업연도 실제발생소득(구 영 제34조의2·구 영 제32조①·2021년 시행 영 제64조①)
+    average_income = select_rate("intl_cfc.average_income", year) is not None
+    if not average_income:      # 해당 사업연도 실제발생소득(구 영 제34조의2·구 영 제32조①·2021년 시행 영 제64조①)
         당해 = current_year_income if current_year_income is not None else pretax_incomes[0]
         배제_판정소득 = Fraction(int(당해))
         배제_판정기준 = "해당 사업연도 실제발생소득"
@@ -299,10 +268,10 @@ def cfc_deemed_dividend(
                    "특정외국법인 재무제표·법인세 신고서·유보소득 계산 명세서 등을 신고기한까지 제출(구 법 제20조의2, 구 영 제37조 — 2016.1.1.~2020.6.9. 법률·2016.2.5.~2020.8.12. 시행령 시행본 대조)"]
     else:
         주의[1] = 주의[1].rstrip(")") + ") — cfc_actual_dividend·cfc_share_disposal로 계산"
-    if year <= 2021 and current_year_income is None:
+    if not average_income and current_year_income is None:
         주의.append("2억원 적용배제는 해당 사업연도 실제발생소득으로 판정(2021 사업연도까지 — 구 영 제34조의2·구 영 제32조①·영 제64조①이 가리키는 실제발생소득이 "
                    "해당 사업연도 세전이익) — current_year_income을 넣지 않아 pretax_incomes의 첫 값을 해당 사업연도로 봄")
-    elif year >= 2022 and current_year_income is not None:
+    elif average_income and current_year_income is not None:
         주의.append("2022 개시 사업연도부터 2억원 적용배제는 영 제61조①의 실제발생소득(최근 3개 사업연도 연평균액)으로 판정(영 제64조①) — "
                    "current_year_income은 이 판정에 쓰지 않음")
     if year in (2021, 2022):
@@ -316,7 +285,7 @@ def cfc_deemed_dividend(
                    + ("신고일(filing_date) 기준으로 적용" if 신고일 is not None else
                       "배당간주금액을 익금에 넣는 기준일이 2027.1.1. 이후라 신고가 시행 뒤" if 기준일 is not None else
                       "2027 개시 사업연도분은 신고가 시행 뒤")
-                   + (f" — 종전 기준(최고세율의 70% = {float(종전_기준세율 * 100):g}% 이하)은 쓰지 않음" if 2022 <= year <= 2026 else ""))
+                   + (f" — 종전 기준(최고세율의 70% = {float(종전_기준세율 * 100):g}% 이하)은 쓰지 않음" if select_rate("intl_cfc.prior_rate_note", year) is not None else ""))
         if 신고일 is not None and (기준일.year if 기준일 is not None else year + 1) <= 2025:
             주의.append("익금 귀속 과세연도의 정기 신고기한이 2027.1.1. 전에 지난 뒤 기한 후 신고·수정신고를 하는 경우에도 부칙 제2조의 '신고하는 경우'에 드는지는 "
                        "이 도구가 문언대로 적용한 것 — 해석(서면질의)으로 확인")
@@ -325,15 +294,16 @@ def cfc_deemed_dividend(
         주의.append("2026.12.22. 개정(법률 제22146호)으로 저세율 기준이 '실제발생소득의 100분의 15 미만'으로 바뀌고 2027.1.1. 이후 과세표준 및 세액을 신고하는 경우부터 적용(부칙 제2조). "
                    "신고일(filing_date)을 넣지 않아 어느 기준인지 가르지 못했으나 이 입력은 두 기준의 판정이 같아 종전 기준으로 계산함"
                    + (_역년_안내(기준일, 조) if 기준일 is not None else ""))
-    elif 신고일 is not None and year >= 2025:
+    elif 신고일 is not None and select_rate("intl_cfc.estimated_regime", year) is not None:
         주의.append("신고일(filing_date)이 2027.1.1. 전이라 종전 저세율 기준으로 판정 — 2027.1.1. 이후 신고분은 2026.12.22. 개정 기준(100분의 15 미만, 법률 제22146호 부칙 제2조)")
     if 긴_사업연도:
         주의.append(f"fy_end {fy_end}가 개시연도 year={year}의 다음 해보다 뒤 — 사업연도가 1년을 넘는지 확인. 익금 귀속은 fy_end로, 세율·조문은 year로 계산함")
     # 비역년: 사업연도가 이듬해로 걸치고 두 해의 저세율 기준이 다르면, 종료연도 기준도 함께 판정(2026-11-14 원문·해석 재검색 — 시점 규정 없음)
     if 기준일 is not None and 소득합 > 0 and not 개정:
         종료연도 = date.fromisoformat(fy_end).year
-        if 종료연도 == year + 1 and 종료연도 <= 2026 and _기준세율(종료연도) != 기준세율:
-            대체 = _기준세율(종료연도)
+        closing = select_rate("intl_cfc.alternative_close", 종료연도)
+        대체 = _저세율(closing.value) if closing is not None else None
+        if 종료연도 == year + 1 and 대체 is not None and 대체 != 기준세율:
             결과["종료연도_기준세율_만분율"] = 만분율(대체)
             낮은, 높은 = sorted((기준세율, 대체))
             갈림 = 낮은 < 세액합 / 소득합 <= 높은

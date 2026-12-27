@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine.rate_table import select_rate
 from ..engine import calc_overseas_reporting as _o
 from . import Tool
 from ._common import CalendarDate, Won, _READ_ONLY
@@ -58,7 +59,7 @@ def overseas_reporting_obligations(
         if tax_due_date is not None:
             from ..tools_procedure import assessment_limitation_impl
             lim = assessment_limitation_impl(tax_due_date.isoformat(), tax_case, True, False, False, None)
-            if "error" in lim and tax_due_date.year == 2019:
+            if "error" in lim and select_rate("intl_filings.limitation_transition", tax_due_date.year) is not None:
                 # 법정신고기한이 2019년이면 성립일(2018년인지 2019년인지)로 갈리는데 이 도구는 성립일을 받지 않는다 — 두 경우를 함께 보인다
                 lim = _limitation_2019(tax_due_date.isoformat(), tax_case, assessment_limitation_impl)
             if "error" in lim:

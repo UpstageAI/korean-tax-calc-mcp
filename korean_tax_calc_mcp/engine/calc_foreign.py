@@ -4,6 +4,7 @@
 """
 from datetime import date
 
+from .rate_table import rate_bounds, select_rate
 from .calc_deadline import after_months, due_with_notes, month_end_plus
 from . import verified2027 as V27
 
@@ -56,16 +57,14 @@ def fx_rule(d: date) -> dict:
       (2023.7.4.부터 제9-9조①9호). 2017.12.31.까지는 따로 정한 문구 없음(변경신고 대상).
     - 연간사업실적보고서(제9-9조①5호, 부동산관련업 외): 면제 가능·현지법인 투자현황표 갈음 기준이
       2018.12.31.까지 50만·100만불, 2019.1.1.(제2018-28호)부터 100만·200만불, 2022.1.3.부터 200만·300만불, 2025.2.10.부터 '300만불 초과만 대상'."""
-    return {
-        "retained": "최대주주 아닌 경우만" if d < date(2019, 5, 3) else "사후보고" if d < date(2023, 7, 4) else "3개월",
-        "transfer_post": d >= date(2023, 7, 4),
-        "small": "1개월" if d < date(2023, 7, 4) else "3개월" if d < date(2025, 2, 10) else None,
-        "change": "변경신고" if d < date(2018, 1, 1) else "3개월" if d < date(2023, 7, 4) else "회계기간 후 5월",
-        "sale": None if d < date(2018, 1, 1) else "즉시" if d < date(2021, 6, 18) else "7영업일" if d < date(2022, 1, 3) else "3개월",
-        "sale_basis": "제9-5조②" if d < date(2023, 7, 4) else "제9-9조① 제9호",
-        "annual": ((500_000, 1_000_000) if d < date(2019, 1, 1) else (1_000_000, 2_000_000) if d < date(2022, 1, 3)
-                   else (2_000_000, 3_000_000) if d < date(2025, 2, 10) else (3_000_000, None)),
-    }
+    event = _fx_value("intl_filings.fx_event", d)
+    event["annual"] = tuple(_fx_value("intl_filings.fx_annual", d))
+    return event
+
+
+def _fx_value(name, at):
+    # 첫 시행본 이전 날짜에는 기존 함수처럼 최초 대조본의 규정을 쓴다.
+    return select_rate(name, max(at, rate_bounds(name)[0])).value
 
 
 _DOCS = ["사업계획서(자금조달·운용계획)", "신용정보 채무불이행 미등록 증빙", "조세체납 없음 증빙", "기타 필요 서류"]
@@ -80,7 +79,7 @@ def _reporting_deadline(event: str, event_date: date,
     fdi, _ = _is_fdi(event, ownership_ratio_after, loan_term_months, False)
     if not fdi:
         return {"구분": "해당없음", "기관": "", "기한": "", "서류": []}
-    R = fx_rule(event_date)
+    R = _fx_value("intl_filings.fx_event", event_date)
 
     def post(due, 비고):
         return {"구분": "사후보고", "기관": main_bank_type, "기한": due, "서류": list(_DOCS), "비고": 비고}
@@ -138,7 +137,7 @@ def _aftercare_schedule(event: str, event_date: date, paid_in: bool,
     # 5호 연간사업실적보고서: 회계기간 종료 후 5월 이내. 면제 가능·투자현황표 갈음 기준은 제출기한 당시 규정(fx_rule)
     if fdi:
         due = month_end_plus(fiscal_year_end, 5)
-        exempt_cap, table_cap = fx_rule(due)["annual"]
+        exempt_cap, table_cap = _fx_value("intl_filings.fx_annual", due)
         row = {"보고서": "연간사업실적보고서", "근거": "제9-9조① 제5호"}
         if table_cap is None:                                   # 2025.2.10. 이후: 투자금액 합계 300만불 초과만 대상
             row["기한"] = _fmt(due) if cumulative_usd > exempt_cap else "대상 아님"
@@ -151,7 +150,7 @@ def _aftercare_schedule(event: str, event_date: date, paid_in: bool,
             row["기한"] = "면제 가능"
             row["비고"] = (f"투자금액 합계 미화 {exempt_cap // 10_000:,}만불 이하 — 신고기관의 장이 제출을 면제할 수 있음(부동산관련업 제외). "
                          f"면제받지 못하면 {_fmt(due)}까지")
-        if fx_rule(fiscal_year_end)["annual"] != (exempt_cap, table_cap):
+        if tuple(_fx_value("intl_filings.fx_annual_at_close", fiscal_year_end)) != (exempt_cap, table_cap):
             row["주의"] = "회계기간 종료일과 제출기한 사이에 기준 금액이 개정됨 — 제출기한 당시 규정으로 판단(부칙에 적용례 없음, 신고기관 확인)"
         sched.append(row)
 
@@ -163,7 +162,7 @@ def _aftercare_schedule(event: str, event_date: date, paid_in: bool,
             "근거": "제9-9조① 제6호, 제9-6조",
         })
 
-    R = fx_rule(event_date)
+    R = _fx_value("intl_filings.fx_event", event_date)
     # 신고 내용 변경: 2023.7.4.부터 회계기간 종료 후 5월(제9-9조①8호) / 2018.1.1.~2023.7.3. 변경사유 발생 후 3개월(제9-5조②) / 그 전 변경신고(사전)
     if event == "내용변경" and fdi:
         if R["change"] == "회계기간 후 5월":
@@ -196,8 +195,8 @@ def _tax_connection(event: str, fdi: bool, fiscal_year_end: date,
         # 국조법 제58조①: 사업연도 종료일이 속하는 달의 말일부터 6개월(2021.1.1. 시행).
         # 종전 기한(법인세 신고기한 — 구 법인세법 제121조의2①)이 2021.1.1. 전에 지난 사업연도분은 종전 기한(법률 제17651호 부칙 제17조·제28조)
         종전 = month_end_plus(fiscal_year_end, 3)
-        신법 = 종전 >= date(2021, 1, 1)
-        기한, 알림, 표밖 = due_with_notes(month_end_plus(fiscal_year_end, 6) if 신법 else 종전)
+        신법 = select_rate("intl_filings.fdi_transition", 종전)
+        기한, 알림, 표밖 = due_with_notes(month_end_plus(fiscal_year_end, 신법.value) if 신법 else 종전)
         안내.append((f"국조법 제58조 해외직접투자명세등 — 기한: {기한.isoformat()}(사업연도 종료일 속하는 달 말일 + 6개월)" if 신법 else
                    f"해외현지법인 명세서등 — 기한: {기한.isoformat()}(법인세 신고기한 — 구 법인세법 제121조의2①, 2021.1.1. 전에 종전 기한이 지난 사업연도분: 법률 제17651호 부칙 제28조)")
                   + (f". {알림}" if 알림 else "") + (f". {표밖}" if 표밖 else ""))
@@ -244,7 +243,7 @@ def foreign_exchange_reporting(
         ed = date.fromisoformat(event_date)
     except (ValueError, TypeError):
         raise ValueError(f"event_date 날짜 형식 오류: {event_date!r} (YYYY-MM-DD)")
-    if not (date(2016, 1, 1) <= ed <= V27.YEAR_2027_END):
+    if select_rate("intl_filings.fx_supported", ed) is None:
         raise ValueError(f"event_date={event_date} — 2016.1.1.~2027.12.31.만 지원(외국환거래규정 연혁을 그 범위만 대조, 대조일 {V27.VERIFIED_ON_TEXT})")
     if not fiscal_year_end:
         fy = date(ed.year, 12, 31)

@@ -11,6 +11,7 @@ from ..engine import (
     verified2027 as _V27,
     inputs as _chk,
 )
+from ..engine import tp_era
 from ..tools_cit import (
     cfc_deemed_dividend_impl as _cfc_deemed_dividend_impl,
     foreign_subsidiary_dividend_impl as _foreign_subsidiary_dividend_impl,
@@ -144,7 +145,7 @@ def register(mcp, _guard):
                                    "법인세법 제19조, 시행령 제106조①1호 라목"))
             if it.get("정상가격_조정_익금산입"):
                 세무조정.append(_adj(f"{it.get('이름', '')} 인건비 청구 정상가격 조정", "익금산입", it["정상가격_조정_익금산입"], _TP_DISP,
-                                   ("국제조세조정에 관한 법률 제7조, " if year >= 2021 else "구 국제조세조정에 관한 법률 제4조, ") + _tp_disp(year)[0]))
+                                   ("국제조세조정에 관한 법률 제7조, " if tp_era.era(year) == tp_era.ERA_NEW else "구 국제조세조정에 관한 법률 제4조, ") + _tp_disp(year)[0]))
         if any(a["소득처분"] == _TP_DISP for a in 세무조정):
             주의.append(_tp_disp(year)[1])
         return _ok(r["결과"], r["근거"], 판단=r.get("판단", []), 세무조정=세무조정, **({"주의": 주의} if 주의 else {}))

@@ -33,6 +33,7 @@ import math
 import re
 import csv
 from fractions import Fraction
+from .rate_table import select_rate
 from .. import kst
 
 from .calc_tp import _quantile, quartile_sensitivity, QM_ALL, norm_qm, median_of, method_info
@@ -443,17 +444,7 @@ LAW_CHECKED_YEAR = 2026      # 근거 조문을 법제처 시행본과 대조한
 
 
 def _basis(tested_year):
-    if tested_year >= 2021:
-        b = ("국제조세조정에 관한 법률 제8조①, 시행령 제8조①·제14조·제15조①③④⑤⑥" + ("⑦" if tested_year >= 2022 else "")
-             + ", 시행규칙 제6조①③·제7조①·제9조, 법 제2조①3호·영 제2조②(특수관계 50%)")
-        if tested_year == 2021:
-            b += " — 제15조⑦(2022.2.15. 신설)은 2022.2.15. 이후 신고하거나 결정·경정하는 경우부터라(대통령령 제32423호 부칙 제5조) 2021 사업연도분도 그 뒤에 신고하면 적용"
-        if tested_year >= 2022:
-            b += ", 시행규칙 별지 제1호서식 작성방법 10(정상사분위범위, 2022.3.18. 시행규칙부터)"
-        return b
-    return ("구 국제조세조정에 관한 법률 제5조①, 구 시행령 제4조·제5조·제6조①②④⑤⑨, 구 시행규칙 제2조·제2조의2 "
-            "(2021.1.1. 전 개시 사업연도 — 조문 번호가 현행과 다름. 구 시행령 제6조④⑤를 거주자의 신고에도 쓰게 한 개정(대통령령 제30405호)은 부칙 제2조에 따라 2020.1.1. 이후 개시 과세연도분부터, "
-            "분석절차는 구 시행규칙 제2조의2①(2019.3.20.부터 ②))")
+    return select_rate("intl_tp.screen", tested_year).value["basis"]
 
 
 def _parse(rows):
@@ -885,7 +876,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     if not isinstance(analysis_years, list) or not analysis_years or not all(isinstance(y, int) for y in analysis_years):
         문제.append("analysis_years — 비교대상 분석 연도 목록(예: [2022, 2023, 2024])")
     y_max = max(LAW_CHECKED_YEAR, kst.today().year)      # 상한은 오늘이 속한 해 — 아직 오지 않은 해는 공시 자료가 없음
-    if not isinstance(tested_year, int) or isinstance(tested_year, bool) or tested_year < 2016:
+    if not isinstance(tested_year, int) or isinstance(tested_year, bool) or select_rate("intl_tp.screen", tested_year) is None:
         문제.append("tested_year — 검토 대상 사업연도(2016 이후의 정수)")
     elif tested_year > y_max:
         문제.append(f"tested_year={tested_year} — 자료 없음: {y_max}년 뒤 사업연도는 아직 공시 자료가 없어 선별할 수 없음(검토 대상 사업연도는 2016~{y_max})")
@@ -1244,10 +1235,11 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
           "Ⅱ-9_분석대상_선정_이유": tested_party.get("selection_reason") or "입력 필요 — tested_party.selection_reason(분석대상 선정 이유)",
           "개별기업보고서_연결": {"Ⅱ-11": "다년도 분석 사유(multi_year_reason)", "Ⅱ-12": "탐색 조건·단계별 탈락·최종 비교대상 재무 요약(행별 접수번호·연결/별도·회계기준·수집 기준 시점)·사람 판단", "Ⅱ-8": "Ⅱ-8_지표_선정_이유", "Ⅱ-9": "Ⅱ-9_분석대상_선정_이유",
                            "Ⅱ-13": "차이 조정(적용 쪽·조정 전후 값)", "Ⅱ-15": "범위·분석대상 값·판정"}}
-    판단 = [{"항목": "선정", "결론": f"후보 {len(companies)}개 — 확인됨 {len(confirmed)}개, 미확인 {len(unconf)}개, " + (f"판정 갈림 {len(split)}개, " if split else "") + f"제외 {n_excl}개", "근거": "시행규칙 제7조①5호·7호(외부 비교대상 수집·선정)" if tested_year >= 2021 else "구 시행규칙 제2조의2"},
+    citations = select_rate("intl_tp.screen", tested_year).value
+    판단 = [{"항목": "선정", "결론": f"후보 {len(companies)}개 — 확인됨 {len(confirmed)}개, 미확인 {len(unconf)}개, " + (f"판정 갈림 {len(split)}개, " if split else "") + f"제외 {n_excl}개", "근거": citations["selection"]},
           {"항목": "범위", "결론": ("[잠정 — 단정하지 않음] " if why_not else "") + f"{PLI[pli]} 사분위 범위(미확인 포함 {len(final)}개) {_pct(stats['q1'])}% ~ {_pct(stats['q3'])}%, 분석대상 {_pct(tv)}% → " + ("범위 안" if inside else "범위 밖")
            + (f" · 확인됨만 {len(confirmed)}개 {두줄['확인됨만']['제1사분위%']}% ~ {두줄['확인됨만']['제3사분위%']}% → " + ("범위 안" if 두줄['확인됨만']['범위_안'] else "범위 밖") if len(confirmed) >= 2 else f" · 확인됨만은 {len(confirmed)}개라 산정하지 않음"),
-           "근거": ("시행령 제15조⑤⑥, 시행규칙 별지 제1호서식 작성방법 10(정상사분위범위)" if tested_year >= 2022 else "시행령 제15조⑤⑥" if tested_year >= 2021 else "구 시행령 제6조④⑤")}]
+           "근거": citations["range"]}]
     return {"결과": 결과, "탈락_매트릭스": _matrix(companies, rows_res, analysis_years), "최종_비교대상": final_rows, "민감도": 시나리오,
             "arm_length_range_입력": alr, "보고서_부록": 부록, "영업이익_대사": 대사, "경고": 경고, "판단": 판단, "근거": _basis(tested_year),
             "주의": ["데이터베이스 검색(모집단·업종·키워드)과 회사별 기능·거래단계 비교는 이 도구가 하지 않음 — 정성 판단은 manual_decisions에 사유와 함께",

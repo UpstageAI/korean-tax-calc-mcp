@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 from datetime import date
+from .rate_table import rate_bounds, select_rate
 from .periods import month_end_months_later as _month_end_plus
 from . import calc_deadline as _DL
 
@@ -72,7 +73,8 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
               loss_cumulative_5y=None, financials=None) -> dict:
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
     문제: list[str] = []
-    if not (isinstance(year, int) and not isinstance(year, bool) and 2016 <= year <= 2027):
+    term = select_rate("intl_filings.sub_months", year) if isinstance(year, int) and not isinstance(year, bool) else None
+    if term is None:
         문제.append(f"year={year} — 2016~2027")
     if filer not in ("법인", "개인"):
         문제.append(f"filer='{filer}' — 법인 또는 개인")
@@ -127,12 +129,12 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
     손실 = None
     if loss_single_year is not None or loss_cumulative_5y is not None:
         손실 = 나목 and ((loss_single_year or 0) >= 단일 or (loss_cumulative_5y or 0) >= 누적)
-    기한 = _month_end_plus(end, 6)
     # 2020년까지 개시분: 종전 기한(법인 — 법인세 신고기한, 개인 — 종합소득세 신고기한)이 2021.1.1. 전에 지났으면 종전 규정(법률 제17651호 부칙 제28조)
     종전기한 = _month_end_plus(end, 3) if filer == "법인" else date(end.year + 1, 5, 31)
-    종전 = year <= 2020 and 종전기한 < date(2021, 1, 1)
-    if 종전:
-        기한 = 종전기한
+    transition = select_rate("intl_filings.sub_transition", 종전기한)
+    months = term.value or (transition.value if transition else None)
+    종전 = months is None
+    기한 = 종전기한 if 종전 else _month_end_plus(end, months)
 
     항등식, 우변 = [], {}
     for lhs, terms, 설명 in IDENTITIES:
@@ -153,9 +155,11 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
     }
     결과["적용_규정"] = "종전" if 종전 else "현행"
     # 재무상황표 서식 판(현행 규정 적용분): 제출기한이 2022.3.18. 전이면 2021.3.16. 전부개정본, 이후면 <개정 2022. 3. 18.>판. 종전 규정은 구 법인칙 별지 제82호(0)
-    서식판 = 0 if 종전 else (20220318 if 기한 >= date(2022, 3, 18) else 20210316)
     if 종전:
         return _종전(결과, filer, 재무, 사유, 손실, 단일, 누적, 기한, end, direct, total, invest, related_party, 불일치, fin)
+    # 현행 규정을 쓰는 짧은 과세기간도 첫 서식판을 적용한다.
+    first_form, _ = rate_bounds("intl_filings.sub_form")
+    서식판 = select_rate("intl_filings.sub_form", max(기한, first_form)).value
     판단 = [
         "해외현지법인 명세서(별지 제47호서식): 「외국환거래법」 제3조제1항제18호가목의 해외직접투자를 한 거주자·내국법인 모두(영 제98조제1항제1호) — 이 도구는 해외직접투자를 전제로 함",
         ("해외현지법인 재무상황표(별지 제48호서식) 제출 대상: " + "·".join(사유)) if 재무 else
@@ -176,7 +180,7 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
         "제출하지 않거나 거짓 제출이면 과태료 대상(10% 이상 직접·간접 소유한 경우, 5천만원 이하 — 2021·2022년 시행본 법 제63조제1항, 2023.1.1. 시행본부터 제91조제1항: 2021.1.1.~2026.1.1. 법률 시행본 대조) — 이 도구는 과태료를 계산하지 않음",
         "재무상황표 금액은 원화 환산액: 재무상태표·잉여금은 현지법인 사업연도 종료일 매매기준율(⑩), 손익은 평균환율(⑪)",
     ] + _표밖(기한)
-    if year <= 2020:
+    if term.value is None:
         주의.insert(0, f"{year}년 개시분이지만 종전 제출기한({종전기한.isoformat()})이 2021.1.1. 전에 지나지 않아 제58조제1항의 기한(6개월)과 새 서식을 적용(법률 제17651호 부칙 제28조) — "
                       "엑셀 서식 틀은 제출기한 날 시행 중인 판(별지 제47호서식 2021.3.16. 전부개정본, 별지 제48호서식은 2022.3.18. 전이면 2021판·이후면 2022판)")
     return {"결과": 결과, "근거": _근거, "판단": 판단, "주의": 주의, "fin": fin, "end": end, "종전": False, "서식판": 서식판}

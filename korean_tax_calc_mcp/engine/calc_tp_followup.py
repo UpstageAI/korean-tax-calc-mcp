@@ -6,15 +6,16 @@
 from datetime import date, timedelta
 from fractions import Fraction
 
+from .rate_table import rate_bounds, rate_rows, select_rate
 from . import calc_deadline as DL
 from .inputs import need
 
 BASIS = ("신고", "결정·경정")
 PARTY = ("출자한 법인", "주주", "그 밖")
 EXCLUSIONS = ("", "처분 요청서 제출", "폐업", "부과제척기간 4개월 내 만료", "신고 때 바로 처분 선택")
-_FIRST, _LAST = date(2021, 1, 1), date(2027, 12, 31)
-DECREE_2021 = date(2021, 2, 17)   # 시행령 전부개정(대통령령 제31448호)
-DECREE_2023 = date(2023, 2, 28)   # 제25조제1항제4호·제4항 개정(대통령령 제33272호, 공포일 시행)
+_FIRST, _LAST = rate_bounds("intl_tp.adjustment")
+DECREE_2021 = rate_rows("intl_tp.adjustment")[1].start   # 시행령 전부개정(대통령령 제31448호)
+DECREE_2023 = rate_rows("intl_tp.adjustment")[2].start   # 제25조제1항제4호·제4항 개정(대통령령 제33272호, 공포일 시행)
 _NOTE_2027 = "국제조세조정에 관한 법률 제6조·제12조·제13조는 2027.1.1. 시행본(2026.12.22. 개정)에서 바뀌지 않음, 시행령 제21조~제25조는 2026.12.26. 현재 시행예정 개정이 없음(조문 이력 대조) — 2027년에 시행령 개정이 공포되면 그 적용례를 조문 MCP에서 확인"
 
 
@@ -40,10 +41,11 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
     need(basis in BASIS, f"basis는 {' | '.join(BASIS)}")
     need(counterparty in PARTY, f"counterparty는 {' | '.join(PARTY)}")
     need(exclusion in EXCLUSIONS, f"exclusion은 {' | '.join(e or '(없음)' for e in EXCLUSIONS)}")
-    need(_FIRST <= start_date <= _LAST, f"start_date={start_date.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원")
+    rule = select_rate("intl_tp.adjustment", start_date)
+    need(rule is not None, f"start_date={start_date.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원")
     need(type(returned) is int and 0 <= returned <= adjustment, "returned(반환받는 금액, 원)는 0 이상 익금산입액 이하의 정수")
     need(exclusion != "신고 때 바로 처분 선택" or basis == "신고", "exclusion='신고 때 바로 처분 선택'은 basis='신고'일 때만(시행령 제25조제1항제4호)")
-    need(exclusion != "신고 때 바로 처분 선택" or start_date >= DECREE_2023,
+    need(exclusion != "신고 때 바로 처분 선택" or rule.value["immediate"],
          f"start_date={start_date.isoformat()} — 시행령 제25조제1항제4호(신고 때 바로 처분 선택)는 2023.2.28. 신설(대통령령 제33272호, 공포일 시행, 이 호의 적용례 없음) — 그 전 신고에는 이 사유가 없음")
     need(exclusion != "부과제척기간 4개월 내 만료" or basis == "결정·경정", "exclusion='부과제척기간 4개월 내 만료'는 basis='결정·경정'일 때만(시행령 제25조제1항제3호)")
     need(map_notice_date is None or map_notice_date >= start_date, "map_notice_date(상호합의 결과 통보일)가 start_date보다 앞섬")
@@ -70,7 +72,7 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
                      "근거": "국제조세조정에 관한 법률 시행령 제25조제1항, " + 처분[1]})
         주의.append(_NOTE_25_2)
         if 처분[0] == "배당":
-            if start_date >= DECREE_2023:
+            if rule.value["immediate"]:
                 판단.append({"항목": "배당 지급시기", "결론": "내국법인이 처분한 경우 과세표준 및 세액을 신고한 날, 과세당국이 처분한 경우 이전소득금액통지서를 받은 날에 지급한 것으로 봄", "근거": "시행령 제25조제4항"})
             else:
                 판단.append({"항목": "배당 지급시기", "결론": "이전소득금액통지서를 받은 날에 지급한 것으로 봄(2023.2.28. 개정 전 문언 — 처분한 쪽에 따라 나누지 않음)", "근거": "시행령 제25조제4항(2023.2.28. 개정 전)"})
@@ -141,18 +143,18 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
     # start_date는 2021.1.1.부터만 받으므로 2020.2.11. 전 구 시행본은 쓰이지 않음.
     # 2023.2.28.~2026.2.26.은 2025.12.29.본과 양끝 시행본 비교로 같다고 봄(그 사이 시행본은 보지 않음). 2023.2.28.(대통령령 제33272호, 공포일 시행, 이 조문들 적용례 없음) 제23조제3항 문구,
     # 제25조제1항제4호 신설, 제25조제4항 배당 지급시기 구분. 2025.12.30. 개정은 부령 이름(기획재정부령→재정경제부령)만 바뀜.
-    if start_date < DECREE_2021:
+    if not rule.value["current_articles"]:
         주의.append("start_date가 2021.2.17.(시행령 전부개정, 대통령령 제31448호) 전 — 그때는 구 시행령 제15조(임시유보·배제 사유 3개·재처분)·제15조의2(반환 확인 90일·반환이자·반환 순서)·제16조(처분 구분·15일 통지·배당 지급시기·통지서 받은 날부터 90일)가 적용됨. "
                   "2020.8.12. 시행본과 대조해 기한·계산식·처분 구분이 같아 값은 같고 조문 번호만 다름(구 제15조 → 제24조·제25조제1항·제2항, 구 제15조의2 → 제22조, 구 제16조 → 제23조·제25조제3항~제5항). 2020.8.12. 시행본은 2021.2.16.까지 그대로임(2021.2.16. 기준 조회)")
-    elif start_date < DECREE_2023:
+    elif not rule.value["immediate"]:
         주의.append("start_date가 2023.2.28. 전 — 그때 시행본(제22조~제25조는 2021.2.17. 시행본과 2023.2.27.까지의 시행본 문언 같음)으로 계산: 제25조제1항제4호(신고 때 바로 처분 선택) 없음, 배당 지급시기는 이전소득금액통지서를 받은 날. "
                   "2023.2.28. 개정 부칙(대통령령 제33272호)에 이 조문들 적용례가 없어 신고·결정·경정한 날(start_date)로 시행본을 고름")
-    if fiscal_year_end is None or fiscal_year_end < date(2021, 12, 31):
+    if fiscal_year_end is None or select_rate("intl_tp.adjustment_full_year", fiscal_year_end) is None:
         주의.append("조정 대상 과세연도가 2021.1.1. 전에 개시했으면 법 제6조·제12조·제13조 대신 구 국제조세조정에 관한 법률(2020.12.22. 전부개정 전), 시행령 제22조~제25조 대신 구 시행령이 적용됨"
                   "(법률 제17651호 부칙 제2조·대통령령 제31448호 부칙 제3조: 2021.1.1. 이후 개시 과세연도분부터, 같은 영 부칙 제15조 일반적 경과조치) — "
                   "시행령 쪽 기한·계산식·처분 구분은 구 시행령 제15조~제16조와 같아 값은 같음. 근거 조문 번호는 그때 것으로 바꿔 읽음"
                   + (" 다만 구 시행령에는 제25조제1항제4호(신고 때 바로 처분 선택)와 제25조제4항의 처분한 쪽별 배당 지급시기 구분(2023.2.28. 신설)이 없음 — "
-                     "구 시행령이면 4호는 고를 수 없고 배당은 이전소득금액통지서를 받은 날에 지급한 것으로 봄(구 제16조제2항)" if start_date >= DECREE_2023 else ""))
+                     "구 시행령이면 4호는 고를 수 없고 배당은 이전소득금액통지서를 받은 날에 지급한 것으로 봄(구 제16조제2항)" if rule.value["immediate"] else ""))
     쓴날 = [start_date, map_notice_date, map_start_date, return_date, transfer_notice_date, assessment_period_end] + [date.fromisoformat(v["기한"]) for v in out.values() if isinstance(v, dict) and v.get("기한")]
     if max(d for d in 쓴날 if d is not None).year > 2026:
         주의.append(_NOTE_2027)
@@ -161,9 +163,11 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
 
 
 def correlative_adjustment_due(notice_date: date) -> dict:
-    need(_FIRST <= notice_date <= _LAST, f"notice_date는 {_FIRST.isoformat()}~{_LAST.isoformat()}")
+    first, last = rate_bounds("intl_tp.notice")
+    months = select_rate("intl_tp.notice", notice_date)
+    need(months is not None, f"notice_date는 {first.isoformat()}~{last.isoformat()}")
     주의 = []
-    r = _due(DL.after_months(notice_date, 3), "대응조정 수정신고·경정청구 기한", 주의)
+    r = _due(DL.after_months(notice_date, months.value), "대응조정 수정신고·경정청구 기한", 주의)
     r["계산"] = "상호합의 종결 통보를 받은 날부터 3개월"
     if max(notice_date.year, int(r["기한"][:4])) > 2026:
         주의.append(_NOTE_2027)

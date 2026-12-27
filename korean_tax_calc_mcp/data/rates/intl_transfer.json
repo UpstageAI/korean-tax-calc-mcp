@@ -1,0 +1,219 @@
+{
+  "withholding": {
+    "basis": "국내원천 양도소득 지급연도(year)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2016,
+        "value": {
+          "property": 4,
+          "securities": 5,
+          "old_numbers": true
+        },
+        "source": "소득세법 제156조제1항·법인세법 제98조제1항(종전)"
+      },
+      {
+        "start": 2019,
+        "value": {
+          "property": 5,
+          "securities": 7,
+          "old_numbers": false
+        },
+        "source": "소득세법 제156조제1항·법인세법 제98조제1항(2019.1.1. 시행)"
+      }
+    ]
+  },
+  "corporate_prepaid": {
+    "basis": "국내원천 양도소득 지급연도(year)",
+    "kind": "year",
+    "rows": [
+      {"start": 2021, "value": true, "source": "법인세법 제97조제1항 후단(2020.12.22. 개정)"}
+    ]
+  },
+  "nonresident_deduction_note": {
+    "basis": "국내원천 양도소득 지급연도(year)",
+    "kind": "year",
+    "rows": [
+      {"start": 2027, "value": true, "source": "소득세법 제121조제2항, 법률 제22151호"}
+    ]
+  },
+  "corporate_disposal_note": {
+    "basis": "국내원천 양도소득 지급연도(year)",
+    "kind": "year",
+    "rows": [
+      {"start": 2027, "value": true, "source": "법인세법 제92조제2항제1호가목, 법률 제17652호"}
+    ]
+  },
+  "estate_supported": {
+    "basis": "상속개시일 또는 증여일의 연도(event_date)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {"start": 2016, "value": true, "source": "상속세 및 증여세법 제67조~제69조, 법률 제22150호 부칙 제10조~제12조"}
+    ]
+  },
+  "gift_foreign_deposits": {
+    "basis": "증여연도(event_date)",
+    "kind": "year",
+    "through": 2016,
+    "rows": [
+      {"start": 2016, "value": true, "source": "구 상속세 및 증여세법 제4조의2제1항제2호, 법률 제14388호 부칙 제2조"}
+    ]
+  },
+  "gift_joint": {
+    "basis": "증여연도(event_date)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2016,
+        "value": {
+          "article": "제4조의2제5항제3호",
+          "paragraph": "⑤3호"
+        },
+        "source": "상속세 및 증여세법 제4조의2제5항제3호"
+      },
+      {
+        "start": 2019,
+        "value": {
+          "article": "제4조의2제6항제3호",
+          "paragraph": "⑥3호"
+        },
+        "source": "상속세 및 증여세법 제4조의2제6항제3호, 법률 제16102호"
+      }
+    ]
+  },
+  "foreign_gift": {
+    "basis": "국외 재산 증여일(gift_date)",
+    "kind": "date",
+    "through": "2027-12-31",
+    "rows": [
+      {"start": "2021-01-01", "value": true, "source": "국제조세조정에 관한 법률 제35조, 법률 제17651호 부칙 제1조"}
+    ]
+  },
+  "gift_credit": {
+    "basis": "국외 재산 증여일(gift_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2021-02-17", "value": true, "source": "국제조세조정에 관한 법률 시행령 제72조(2021.2.17. 시행본부터 대조)"}
+    ]
+  },
+  "gift_marriage": {
+    "basis": "증여연도(gift_date)",
+    "kind": "year",
+    "rows": [
+      {"start": 2024, "value": true, "source": "국제조세조정에 관한 법률 제35조제6항(2023.12.31. 개정), 상속세 및 증여세법 제53조의2"}
+    ]
+  },
+  "branch_labels": {
+    "basis": "국내사업장 사업연도(year)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2016,
+        "value": {
+          "세율 인용": "법인세법 제98조제1항제3호(100분의 20)",
+          "과소자본 손금불산입": "「국제조세조정에 관한 법률」 제14조",
+          "자본금상당액": "대차대조표"
+        },
+        "source": "법인세법 제96조·제98조제1항제3호, 시행령 제134조"
+      },
+      {
+        "start": 2019,
+        "value": {
+          "세율 인용": "법인세법 제98조제1항제2호(100분의 20)",
+          "과소자본 손금불산입": "「국제조세조정에 관한 법률」 제14조",
+          "자본금상당액": "대차대조표"
+        },
+        "source": "법인세법 제98조제1항제2호(2019.1.1. 시행)"
+      },
+      {
+        "start": 2021,
+        "value": {
+          "세율 인용": "법인세법 제98조제1항제2호(100분의 20)",
+          "과소자본 손금불산입": "「국제조세조정에 관한 법률」 제22조",
+          "자본금상당액": "재무상태표"
+        },
+        "source": "국제조세조정에 관한 법률 제22조·법인세법 시행령 제134조"
+      }
+    ]
+  },
+  "exit_supported": {
+    "basis": "출국일(departure_date)",
+    "kind": "date",
+    "through": "2027-12-31",
+    "rows": [
+      {"start": "2018-01-01", "value": true, "source": "소득세법 제118조의9~제118조의18, 법률 제14389호 부칙 제9조"}
+    ]
+  },
+  "exit_progressive": {
+    "basis": "출국일(departure_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2019-01-01",
+        "value": {
+          "threshold": 300000000,
+          "base_tax": 60000000,
+          "lower_pct": 20,
+          "upper_pct": 25
+        },
+        "source": "소득세법 제118조의11·제118조의15, 법률 제16104호 부칙 제1조·제13조제1항"
+      }
+    ]
+  },
+  "exit_sme_progressive": {
+    "basis": "출국일(departure_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2020-01-01", "value": true, "source": "소득세법 제118조의11·제118조의15, 법률 제16104호 부칙 제1조·제13조제1항 단서"}
+    ]
+  },
+  "exit_foreign": {
+    "basis": "출국일(departure_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2027-01-01",
+        "value": {
+          "floor": 500000000,
+          "sme_pct": 10,
+          "other_pct": 20
+        },
+        "source": "소득세법 제118조의9·제118조의11, 법률 제21221호 부칙 제8조·대통령령 제36129호"
+      }
+    ]
+  },
+  "exit_penalty": {
+    "basis": "출국일(departure_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2019-01-01", "value": 2, "source": "소득세법 제118조의11·제118조의15, 법률 제16104호 부칙 제1조·제13조제1항"}
+    ]
+  },
+  "exit_manager": {
+    "basis": "출국일(departure_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2019-01-01", "value": true, "source": "소득세법 제118조의15제3항, 법률 제16104호 부칙 제13조제1항"}
+    ]
+  },
+  "exit_flat": {
+    "basis": "출국일(departure_date)",
+    "kind": "date",
+    "through": "2019-12-31",
+    "rows": [
+      {"start": "2018-01-01", "value": 20, "source": "소득세법 제118조의11(종전 단일세율), 법률 제16104호 부칙 제1조 단서·제13조"}
+    ]
+  },
+  "branch_rate": {
+    "basis": "국내사업장 사업연도(year)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {"start": 2016, "value": 0.2, "source": "법인세법 제96조제3항·제98조제1항(2018년까지 제3호, 2019년 이후 제2호)"}
+    ]
+  }
+}

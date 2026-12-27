@@ -14,14 +14,16 @@
 from datetime import date, timedelta
 from fractions import Fraction
 
+from .rate_table import rate_bounds, rate_rows, select_rate
 from .inputs import need
 
-NEW_FROM = date(2021, 1, 1)          # 법률 제17651호 시행
-RATE_25_FROM = date(2019, 2, 12)     # 1일 10만분의 25(대통령령 제29525호)
-RATE_22_FROM = date(2022, 2, 15)     # 1일 10만분의 22(대통령령 제32423호)
-_FIRST, _LAST = date(2018, 1, 1), date(2027, 12, 31)
-OLD_FROM = date(2018, 1, 1)         # 구 제15조의3 신설(법률 제15221호 부칙 제1조·제2조)
-DECREE_FROM = date(2018, 2, 13)      # 구 시행령 제28조의4 신설(대통령령 제28643호)
+NEW_FROM = rate_rows("intl_tp.hybrid_payment")[-1].start          # 법률 제17651호 시행
+_DAILY_30, _DAILY_25, _DAILY_22 = rate_rows("intl_tp.daily_rate")
+RATE_25_FROM = _DAILY_25.start     # 1일 10만분의 25(대통령령 제29525호)
+RATE_22_FROM = _DAILY_22.start     # 1일 10만분의 22(대통령령 제32423호)
+_FIRST, _LAST = rate_bounds("intl_tp.hybrid_payment")
+OLD_FROM = rate_bounds("intl_tp.hybrid_period")[0]         # 구 제15조의3 신설(법률 제15221호 부칙 제1조·제2조)
+DECREE_FROM = rate_rows("intl_tp.hybrid_payment")[1].start      # 구 시행령 제28조의4 신설(대통령령 제28643호)
 OLD = "구 제15조의3(2021.1.1. 전 지급분 — 법률 제17651호 부칙 제24조)"
 NEW = "제25조제2항(2021.1.1. 이후 개시 사업연도 지급분)"
 
@@ -47,29 +49,31 @@ def _untaxed_ratio(dividend, untaxed):
 def _interest_charge(regime, tax_difference, fiscal_end, inclusion_fy_end, payment_date):
     """이자 상당액. → (금액 | None, 계산 dict, 확인할 것 list). 구 제도에서 2022.2.15. 이후 기간이 있으면 두 율을 함께 보인다."""
     start, end = fiscal_end + timedelta(days=1), inclusion_fy_end
+    payment_rate = select_rate("intl_tp.interest_payment", payment_date)
+    split_2019 = payment_rate is not None and payment_rate.value["split_2019"]
     if start < RATE_25_FROM:
         # 원문(2026-12-26 대조): 구 시행령 제28조의4제7항제2호(2018.2.13.·2019.1.1. 시행본)는 1일 1만분의 3.
         # 대통령령 제29525호 부칙 제7조: 이 영 시행(2019.2.12.) 이후 납부 또는 부과하는 경우 제28조의4제7항 이자상당액 기간 중 시행일 전일까지는
         # 같은 항 제2호의 개정규정에도 불구하고 종전 규정(1만분의 3). 그 전에 납부했으면 개정 전이라 전 기간 1만분의 3.
         cut = min(end, RATE_25_FROM - timedelta(days=1))
-        if payment_date < RATE_25_FROM:
-            segs = [(start, end, 30)]
+        if not split_2019:
+            segs = [(start, end, _DAILY_30.value)]
         else:
-            segs = [(start, cut, 30)] + ([(RATE_25_FROM, end, 25)] if end >= RATE_25_FROM else [])
+            segs = [(start, cut, _DAILY_30.value)] + ([(RATE_25_FROM, end, _DAILY_25.value)] if end >= RATE_25_FROM else [])
         total = sum(Fraction(tax_difference * ((b - a).days + 1) * r, 100_000) for a, b, r in segs)
         return int(total), {"기간": f"{start.isoformat()}~{end.isoformat()}(손금에 산입한 사업연도의 다음 사업연도 개시일 ~ 익금에 산입한 사업연도 종료일)",
                             "구간": [{"기간": f"{a.isoformat()}~{b.isoformat()}", "일수": (b - a).days + 1, "율": f"1일 10만분의 {r}",
                                      "금액": f"{tax_difference:,} × {(b - a).days + 1} × {r}/100,000"} for a, b, r in segs],
                             "납부일": payment_date.isoformat(),
-                            "근거": ("납부일이 2019.2.12. 전 — 대통령령 제29525호 개정 전이라 전 기간 1일 1만분의 3(구 시행령 제28조의4제7항제2호)" if payment_date < RATE_25_FROM
+                            "근거": ("납부일이 2019.2.12. 전 — 대통령령 제29525호 개정 전이라 전 기간 1일 1만분의 3(구 시행령 제28조의4제7항제2호)" if not split_2019
                                    else "2019.2.11.까지 1일 1만분의 3, 2019.2.12.부터 10만분의 25 — 대통령령 제29525호 부칙 제7조")}, []
     segs = []
-    if regime == "신" and payment_date >= RATE_22_FROM and end >= RATE_22_FROM:
+    if regime == "신" and payment_rate and payment_rate.value["split_2022"] and end >= RATE_22_FROM:
         if start < RATE_22_FROM:
-            segs.append((start, RATE_22_FROM - timedelta(days=1), 25))
-        segs.append((max(start, RATE_22_FROM), end, 22))
+            segs.append((start, RATE_22_FROM - timedelta(days=1), _DAILY_25.value))
+        segs.append((max(start, RATE_22_FROM), end, _DAILY_22.value))
     else:
-        segs.append((start, end, 25))
+        segs.append((start, end, _DAILY_25.value))
     total = sum(Fraction(tax_difference * ((b - a).days + 1) * r, 100_000) for a, b, r in segs)
     계산 = {"기간": f"{start.isoformat()}~{end.isoformat()}(손금에 산입한 사업연도의 다음 사업연도 개시일 ~ 익금에 산입한 사업연도 종료일)",
            "구간": [{"기간": f"{a.isoformat()}~{b.isoformat()}", "일수": (b - a).days + 1, "율": f"1일 10만분의 {r}",
@@ -82,9 +86,11 @@ def _interest_charge(regime, tax_difference, fiscal_end, inclusion_fy_end, payme
 def hybrid_instrument_interest(paid_on: date, fiscal_start: date, fiscal_end: date, interest_paid: int, dividend_untaxed: int,
                                dividend_received: int | None = None, period_end: date | None = None, inclusion_fy_end: date | None = None,
                                already_deducted: bool = False, tax_difference: int | None = None, payment_date: date | None = None) -> dict:
-    need(_FIRST <= paid_on <= _LAST, f"paid_on은 {_FIRST.isoformat()}~{_LAST.isoformat()} — 구 제15조의3은 2018.1.1. 시행(법률 제15221호)이라 그 전 지급분은 대상 아님")
+    payment = select_rate("intl_tp.hybrid_payment", paid_on)
+    need(payment is not None, f"paid_on은 {_FIRST.isoformat()}~{_LAST.isoformat()} — 구 제15조의3은 2018.1.1. 시행(법률 제15221호)이라 그 전 지급분은 대상 아님")
     need(fiscal_start <= paid_on <= fiscal_end, "paid_on은 fiscal_start~fiscal_end(이자를 지급한 사업연도) 안")
-    need(fiscal_start >= OLD_FROM, "fiscal_start가 2018.1.1. 전 — 구 제15조의3은 2018.1.1. 이후 개시하는 과세연도분부터 적용(법률 제15221호 부칙 제2조)이라 그 전 개시 사업연도의 지급이자는 대상 아님")
+    period = select_rate("intl_tp.hybrid_period", fiscal_start)
+    need(period is not None, "fiscal_start가 2018.1.1. 전 — 구 제15조의3은 2018.1.1. 이후 개시하는 과세연도분부터 적용(법률 제15221호 부칙 제2조)이라 그 전 개시 사업연도의 지급이자는 대상 아님")
     need((fiscal_end - fiscal_start).days <= 365, "fiscal_start~fiscal_end는 1년 이하")
     need(type(interest_paid) is int and interest_paid > 0, "interest_paid(지급한 이자등, 원)는 양의 정수")
     dividend = interest_paid if dividend_received is None else dividend_received
@@ -133,12 +139,12 @@ def hybrid_instrument_interest(paid_on: date, fiscal_start: date, fiscal_end: da
         확 += c
         return r, 주, 확
 
-    if paid_on < DECREE_FROM:
+    if not payment.value["decree"]:
         주의.append("구 시행령 제28조의4는 2018.2.13. 공포·시행(대통령령 제28643호, 이 조의 적용례 없음) — 그 전 지급분도 지급 사업연도 소득금액을 그 영으로 계산함(해석). 조문 MCP에서 확인")
-    if paid_on < NEW_FROM:
+    if payment.value["old"]:
         regimes = ["구"]
         판단.append({"항목": "적용 조문", "결론": f"지급일 {paid_on.isoformat()} — 2021.1.1. 전에 지급한 이자분이라 종전 법률 제15조의3", "근거": "법률 제17651호 부칙 제24조"})
-    elif fiscal_start >= NEW_FROM:
+    elif period.value == "신":
         regimes = ["신"]
         판단.append({"항목": "적용 조문", "결론": f"사업연도 개시일 {fiscal_start.isoformat()} — 2021.1.1. 이후 개시 사업연도라 제25조", "근거": "법률 제17651호 부칙 제2조"})
     else:
