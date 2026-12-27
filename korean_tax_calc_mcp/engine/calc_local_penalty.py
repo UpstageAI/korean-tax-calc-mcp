@@ -17,12 +17,13 @@ from .verified_note import after_verified_note
 
 # 법률 제16854호 부칙 제1조·제5조·제14조, 제17768호 부칙 제1조제5호·제6조.
 FIRST_DATE = rate_rows("proc_local.filing_due")[0].start
-VERIFIED_THROUGH = date(2026, 12, 26)       # 제53조~제57조·시행령 제34조를 이 날 기준 시행본(2026.10.2.)으로 대조
+_VERIFICATION = rate_rows("proc_local.penalty_verification")[-1]
+VERIFIED_THROUGH = date.fromisoformat(_VERIFICATION.value["verified_through"])
 # 공포됐지만 시행 전인 개정: PENDING_CHECKED_ON에 제53조~제57조·시행령 제34조를 2027-01-01과 PENDING_CHECKED_UNTIL 기준으로 조회해
 # 같은 시행본(2026.10.2.)이 나와 없음(None). 새 개정이 공포되면 사람이 그 시행일을 PENDING_FROM에 넣는다(자동으로 알아내지 않음) —
 # 그날부터는 무신고·과소신고가산세와 신고 감면을 계산하지 않는다. 넣을 때 부칙 적용례를 보고 막는 기준 날짜(신고일인지 부과 시점인지)를 정한다.
-PENDING_CHECKED_ON = date(2026, 12, 26)
-PENDING_CHECKED_UNTIL = date(2028, 12, 31)
+PENDING_CHECKED_ON = _VERIFICATION.start
+PENDING_CHECKED_UNTIL = date.fromisoformat(_VERIFICATION.value["pending_checked_until"])
 PENDING_FROM: date | None = None
 _CHECKED_ARTICLES = "지방세기본법 제53조~제57조·시행령 제34조"
 # (본세 성립일, 제55조 제1·2호 한도, 고지 후 정률, 월 이율, 기간 한도, 소액 제외 기준)

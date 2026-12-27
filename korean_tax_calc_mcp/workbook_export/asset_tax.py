@@ -4,8 +4,9 @@ import re
 from datetime import date
 
 from .. import vocab
-from ..engine.calc_branch_exit import BASIC_DED, _FOREIGN_FLOOR
+from ..engine.calc_branch_exit import BASIC_DED
 from ..engine.calc_inhgift import _rate_table, _parse_legal_share, _인적공제
+from ..engine.rate_table import rate_applies, select_rate
 from ..engine.rounding import PAY_KEY
 from .tax_rates import bracket_formulas, write_brackets
 
@@ -107,7 +108,8 @@ def _inheritance(ws, cells, args, raw):
                   args.get("disabled") or [], args.get("sole_spouse_heir", False))
         late = args.get("late_filed_on")
         timely_amount, timely_lump = _인적공제(*family, True)
-        late_amount, late_lump = _인적공제(*family, bool(late and date.fromisoformat(late) >= date(2020, 1, 1)))
+        late_choice = bool(late and rate_applies("adj_inhgift.late_filing", date.fromisoformat(late)))
+        late_amount, late_lump = _인적공제(*family, late_choice)
         personal = put("인적공제_적용액", f"IF({filed},{timely_amount},{late_amount})")
         put("일괄공제_적용", f"IF({filed},{int(timely_lump)},{int(late_lump)})")
         put("그밖의인적공제", f"{personal}-{cells['기초공제']}")
@@ -185,7 +187,11 @@ def _foreign_gift(ws, cells, args, raw):
 
 
 def _exit(ws, cells, args, prefix):
-    year = int(args["departure_date"][:4])
+    # 서식은 입력한 출국연도로 판을 고른다. 출국일 표의 해당 연도 첫날 값을 읽는다.
+    year_start = date(int(args["departure_date"][:4]), 1, 1)
+    flat = select_rate("intl_transfer.exit_flat", year_start)
+    progressive = select_rate("intl_transfer.exit_progressive", year_start)
+    foreign_rule = select_rate("intl_transfer.exit_foreign", year_start)
     table = write_brackets(ws, [(300_000_000, 0.20), (None, 0.25)], "국내주식 누진세율", column=16)
     # 엔진과 같은 순서로 차손을 통산하고 기본공제를 배분한다. 2019년 중소·2027년 국외는 단일세율.
     groups = []
@@ -197,8 +203,8 @@ def _exit(ws, cells, args, prefix):
         return f"{column}{first_holding}:{column}{last_holding}"
 
     ws["K2"] = (
-        f'=SUMIF({column_range("I")},"국외",{column_range("J")})>{_FOREIGN_FLOOR}'
-        if year >= 2027 and not args.get("foreign_worker_exempt")
+        f'=SUMIF({column_range("I")},"국외",{column_range("J")})>{foreign_rule.value["floor"]}'
+        if foreign_rule is not None and not args.get("foreign_worker_exempt")
         else "=0"
     )
     for col, label in enumerate(("소재지", "출국일 시가", "과세 시가", "필요경비", "세율 구분", "양도손익"), 9):
@@ -209,7 +215,7 @@ def _exit(ws, cells, args, prefix):
         group = (
             ("국외중소" if h.get("sme") else "국외일반")
             if foreign
-            else ("중소" if year == 2019 and h.get("sme") else "국내")
+            else ("중소" if flat and progressive and h.get("sme") else "국내")
         )
         groups.append(group)
         ws[f"I{row}"] = "국외" if foreign else "국내"
@@ -244,7 +250,7 @@ def _exit(ws, cells, args, prefix):
         ws[f"D{row}"] = f"=MIN(C{row},{BASIC_DED}-{used})"
         ws[f"E{row}"] = f"=ROUNDDOWN(C{row}-D{row},0)"
         rate, deduct = bracket_formulas(f"E{row}", table)
-        if year == 2018 or kind != "국내":
+        if (flat and not progressive) or kind != "국내":
             rate, deduct = (0.10 if kind == "국외중소" else 0.20), 0
         ws[f"G{row}"], ws[f"H{row}"] = rate, deduct
         ws[f"G{row}"].number_format = "0%"

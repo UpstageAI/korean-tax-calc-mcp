@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from . import calc_deadline as DL
 from .inputs import need
 from .rate_table import rate_applies, rate_bounds
+from .verified2027 import YEAR_2027_START
 
 # 세목 → (필요한 날짜의 뜻, 성립시기 문구, 근거 호)
 _END = "과세기간(사업연도)이 끝나는 날"
@@ -160,9 +161,9 @@ def accrual(tax: str, base_date: date) -> dict:
     if tax in _AFTER_DESIGNATED:
         판단.append("지정납부기한이 2026.7.1. 이후인 경우의 규정(법률 제21212호 부칙 제1조 단서, 세액 계산 경과조치는 부칙 제3조·제4조)으로 계산 — "
                   "원천징수분 금액은 withholding_late_payment_penalty(그 밖의 국세의 지정납부기한 후분 금액을 내는 도구는 없음)")
-    if base_date.year > 2026 or 성립일.year > 2026:
+    if base_date >= YEAR_2027_START or 성립일 >= YEAR_2027_START:
         판단.append(_NOTE_2027)
-    if base_date < date(2020, 1, 1):
+    if not rate_applies("adj_accrual.current_wording", base_date):
         판단.append("현행 국세기본법 제21조 문구로 계산함 — 2020년 전의 날짜는 그때 시행되던 조문(가산세 성립시기 등)이 다를 수 있으니 조문 MCP에서 그날 시행본 확인")
     out = {"세목": tax, "성립일": 성립일.isoformat(), "성립시기": 문구, "입력한 날의 뜻": 뜻, "근거": f"국세기본법 {호}",
            "확정": confirmation(tax)}
@@ -299,7 +300,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     ]
     if outside:
         주의.append(DL.outside_note(sorted(set(outside))))
-    if due.year > 2026:
+    if due >= YEAR_2027_START:
         주의.append(_NOTE_2027)
     결과 = {"시효기간(년)": years, "기산일": DL.fmt(기산일), "새 기산일(중단 반영)": DL.fmt(새기산) if 새기산 != 기산일 else None,
             "정지 일수": 정지일수, "완성일": 만료["날짜"].isoformat(), "완성일(역법)": DL.fmt(만료전)}
