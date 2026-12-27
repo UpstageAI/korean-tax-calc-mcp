@@ -1,6 +1,6 @@
 """신고·납부 가산세, 부과제척기간, 환급과 경정청구를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
@@ -12,6 +12,7 @@ from ..engine import (
     inputs as _chk,
 )
 from ..engine.exact import floor_won as _floor_won
+from ..engine.rate_table import rate_applies, select_rate
 from ..engine.offshore_scope import KIND_DESC as _OFFSHORE_KIND_DESC
 from ..tools_procedure import (
     assessment_limitation_impl as _assessment_limitation_impl,
@@ -38,14 +39,15 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
     문제 = []
     if d1 < d0:
         문제.append(f"until={until} — 법정납부기한 due={due}보다 앞 날짜(기한 안 납부면 가산세 없음 — 기한 당일 납부는 until=due로 넣으면 가산세 0)")
-    if d0 < date(2016, 1, 1):
+    if not rate_applies("proc_local.withholding_due", d0):
         문제.append(f"due={due} — 2016.1.1. 이후 법정납부기한만 지원(그 전 시행본은 확인하지 못함 — 계산하지 않음)")
-    pre2024 = d0 <= date(2024, 1, 10)
-    성립일_추정 = accrued_on is None and date(2023, 12, 31) < d0 <= date(2024, 1, 10)
+    estimate = select_rate("proc_local.withholding_due_estimate", d0)
+    pre2024 = estimate is None or estimate.value == "종전 추정"
+    성립일_추정 = accrued_on is None and estimate is not None and pre2024
     if accrued_on is not None:
         try:
             ad = _chk.to_date("accrued_on", accrued_on)
-            pre2024 = ad < LWP.NEW_LAW_DATE
+            pre2024 = select_rate("proc_local.withholding_accrued", ad) is None
             if ad > d0:
                 문제.append(f"accrued_on={accrued_on} — 납세의무 성립일(원천징수한 날)이 법정납부기한 due={due}보다 뒤일 수 없음")
         except ValueError as e:
@@ -132,7 +134,7 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
     else:
         근거.append("지방세기본법 시행령 제34조(1일 이율)")
     근거.append("지방세법 제103조의14·제103조의29제4항(특별징수 의무불이행 가산세는 지방세기본법 제56조에 따라 산출 — 비거주자·외국법인분은 제103조의18제2항·제103조의52제2항으로 준용)")
-    if d0 == date(2018, 12, 31):
+    if d0 == LWP.RATE_2019 - timedelta(days=1):
         주의.append("법정납부기한이 2018.12.31. — 가산세 부과 사유가 2019.1.1.(대통령령 제29436호 시행일)에 발생한 것으로 보아 10만분의 25로 계산. "
                   "시행 전 사유 발생으로 보면 종전 1만분의 3(부칙 제2조) — 해석례는 확인하지 못함")
     if 성립일_추정:

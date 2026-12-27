@@ -42,19 +42,22 @@ from datetime import date, timedelta
 
 from .calc_income import _civil_months_elapsed
 from .exact import exact as _x, floor_won as _floor
+from .rate_table import rate_rows, select_rate
 from .rounding import LOCAL_ROUNDING_BASIS
 
-NEW_LAW_DATE = date(2024, 1, 1)       # 법률 제17768호 부칙 제1조제5호
-ITEM_2_2_DATE = date(2025, 1, 1)      # 법률 제20629호 부칙 제1조
-RATE_2019 = date(2019, 1, 1)          # 대통령령 제29436호 부칙 제1조
-RATE_2022 = date(2022, 6, 7)          # 대통령령 제32665호 부칙 제1조
-MONTHLY_RATE = "0.0066"               # 시행령 제34조제2항(월 1만분의 66), 법 제56조제1항제2호의2(1만분의 66)
-SMALL_NOTICE = 450_000                # 제56조제2항
+_withholding = rate_rows("proc_local.withholding_accrued")[0]
+NEW_LAW_DATE = _withholding.start
+ITEM_2_2_DATE = rate_rows("proc_local.withholding_notice")[0].start
+_first_cause, _revised_cause = rate_rows("proc_local.daily_cause")[:2]
+_period_rates = rate_rows("proc_local.daily_period")
+RATE_2019 = _revised_cause.start
+RATE_2022 = _period_rates[0].start
+MONTHLY_RATE = _withholding.value["monthly"]
+SMALL_NOTICE = _withholding.value["small_notice"]
 ROUNDING = "가산세는 원 미만을 버리고, 납부할 때 10원 미만 끝수는 버림 — " + LOCAL_ROUNDING_BASIS
 
-_R3 = ("1만분의 3", "0.0003", "지방세기본법 시행령 제34조(2017.3.27.까지 제33조)")
-_R25 = ("10만분의 25", "0.00025", "지방세기본법 시행령 제34조(대통령령 제29436호, 2019.1.1. 시행)")
-_R22 = ("10만분의 22", "0.00022", "지방세기본법 시행령 제34조제1항(대통령령 제32665호, 2022.6.7. 시행)")
+_R3, _R25 = tuple(_first_cause.value), tuple(_revised_cause.value)
+_R22 = tuple(_period_rates[0].value)
 
 
 def cause_before_2019(due: date) -> bool:
@@ -68,9 +71,11 @@ def daily_rate_segments(due: date, days: int) -> list[dict]:
     end = start + timedelta(days=days)          # 끝 다음 날
     if cause_before_2019(due):
         old = (_R3[0], _R3[1], _R3[2] + " — 대통령령 제29436호 부칙 제2조(시행 전 사유 발생분은 종전 이율)")
-        cuts = [(date(1900, 1, 1), old), (RATE_2022, _R22)]
+        cuts = [(_first_cause.start, old)]
     else:
-        cuts = [(date(1900, 1, 1), _R3), (RATE_2019, _R25), (RATE_2022, _R22)]
+        cause = select_rate("proc_local.daily_cause", start)
+        cuts = [(cause.start, cause.value)]
+    cuts.extend((row.start, row.value) for row in _period_rates)
     out = []
     for i, (c, (label, rate, basis)) in enumerate(cuts):
         nxt = cuts[i + 1][0] if i + 1 < len(cuts) else date(9999, 12, 31)
@@ -107,21 +112,22 @@ def local_withholding_penalty(unpaid: int, due: date, until: date, notice_due: d
     post = _x(0)
     if noticed and paid_on is not None and paid_on > notice_due:
         out["고지후_규정"] = "개정"
-        out["2호의2_적용"] = notice_due >= ITEM_2_2_DATE
-        p22 = u * _x(MONTHLY_RATE) if out["2호의2_적용"] else _x(0)
+        item_2_2 = select_rate("proc_local.withholding_notice", notice_due)
+        out["2호의2_적용"] = item_2_2 is not None
+        p22 = u * _x(item_2_2.value) if item_2_2 else _x(0)
         고지세액 = notice_amount if notice_amount is not None else unpaid + _floor(pre)
         out["납세고지서_세액"] = 고지세액
         p3 = _x(0)
         if 고지세액 < SMALL_NOTICE:
             out["소액_제외"] = True
         else:
-            months = _civil_months_elapsed(notice_due + timedelta(days=1), paid_on - timedelta(days=1), cap=60)
+            months = _civil_months_elapsed(notice_due + timedelta(days=1), paid_on - timedelta(days=1), cap=_withholding.value["months"])
             out["경과_개월"] = months
             p3 = u * _x(MONTHLY_RATE) * months
         out["2호의2분"], out["3호분"] = _floor(p22), _floor(p3)
         post = p22 + p3
         out["고지후분"] = _floor(post)
-    cap50 = u * _x("0.5")
+    cap50 = u * _x(_withholding.value["total_cap"])
     out["한도_50%"] = _floor(cap50)
     out["50%한도_적용"] = pre + post > cap50
     out["가산세"] = _floor(min(pre + post, cap50))

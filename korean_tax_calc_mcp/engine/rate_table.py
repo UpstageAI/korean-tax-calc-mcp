@@ -71,3 +71,15 @@ def select_rate(name: str, at: int | date) -> RateRow | None:
         return None
     index = bisect_right(rows, at, key=attrgetter("start")) - 1
     return deepcopy(rows[index]) if index >= 0 else None
+
+
+def rate_bounds(name: str) -> tuple[int | date, int | date | None]:
+    """호환용 범위 상수에 쓸 첫 start와 through(포함). 끝 제한이 없으면 None."""
+    rows, through = _series(name)
+    return rows[0].start, through
+
+
+def rate_applies(name: str, at: int | date) -> bool:
+    """적용 여부 표에서 true인 구간만 적용한다. 범위 밖이나 false인 행은 제외한다."""
+    row = select_rate(name, at)
+    return row is not None and row.value is True

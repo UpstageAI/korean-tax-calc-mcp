@@ -10,12 +10,13 @@ from fractions import Fraction
 
 from .calc_deadline import CIVIL_161_FROM, add_months, nonbusiness, roll
 from .calc_income import _civil_months_elapsed
-from .calc_local_withholding_penalty import NEW_LAW_DATE, daily_rate_segments
+from .calc_local_withholding_penalty import daily_rate_segments
 from .exact import exact, floor_won
+from .rate_table import rate_applies, rate_rows, select_rate
 from .verified_note import after_verified_note
 
 # 법률 제16854호 부칙 제1조·제5조·제14조, 제17768호 부칙 제1조제5호·제6조.
-FIRST_DATE = date(2020, 1, 1)
+FIRST_DATE = rate_rows("proc_local.filing_due")[0].start
 VERIFIED_THROUGH = date(2026, 12, 26)       # 제53조~제57조·시행령 제34조를 이 날 기준 시행본(2026.10.2.)으로 대조
 # 공포됐지만 시행 전인 개정: PENDING_CHECKED_ON에 제53조~제57조·시행령 제34조를 2027-01-01과 PENDING_CHECKED_UNTIL 기준으로 조회해
 # 같은 시행본(2026.10.2.)이 나와 없음(None). 새 개정이 공포되면 사람이 그 시행일을 PENDING_FROM에 넣는다(자동으로 알아내지 않음) —
@@ -25,10 +26,8 @@ PENDING_CHECKED_UNTIL = date(2028, 12, 31)
 PENDING_FROM: date | None = None
 _CHECKED_ARTICLES = "지방세기본법 제53조~제57조·시행령 제34조"
 # (본세 성립일, 제55조 제1·2호 한도, 고지 후 정률, 월 이율, 기간 한도, 소액 제외 기준)
-PAYMENT_RULES = (
-    (FIRST_DATE, "0.75", None, None, None, None),
-    (NEW_LAW_DATE, "0.75", "0.03", "0.0066", 60, 450_000),
-)
+PAYMENT_RULES = tuple((r.start, *r.value) for r in rate_rows("proc_local.payment"))
+NEW_LAW_DATE = PAYMENT_RULES[1][0]
 LATE_RELIEF = ((1, 50, "가"), (3, 30, "나"), (6, 20, "다"))
 AMENDED_RELIEF = ((1, 90, "가"), (3, 75, "나"), (6, 50, "다"), (12, 30, "라"),
                   (18, 20, "마"), (24, 10, "바"))
@@ -134,7 +133,8 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
             verified_payment += value if verified is None else verified
         items[name] = {"금액": floor_won(value), "산식": formula, "근거": basis, "한도_적용": capped}
 
-    if any(d < FIRST_DATE for d in (payment_due, filing_due) if d is not None):
+    if ((payment_due is not None and not rate_applies("proc_local.payment_due", payment_due))
+            or (filing_due is not None and not rate_applies("proc_local.filing_due", filing_due))):
         raise ValueError("신고·납부기한 2020-01-01 이후분을 지원합니다")
     for label, due in (("신고기한", filing_due), ("납부기한", payment_due), ("고지서 납부기한", notice_due)):
         if due and nonbusiness(due):
@@ -200,8 +200,8 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
         if accrued_on is None or notice_due is None:
             incomplete = True
 
-    regime = PAYMENT_RULES[1] if accrued_on and accrued_on >= NEW_LAW_DATE else PAYMENT_RULES[0]
-    _, cap_rate, post_rate, monthly_rate, month_cap, small_notice = regime
+    rule = select_rate("proc_local.payment", accrued_on) if accrued_on else None
+    cap_rate, post_rate, monthly_rate, month_cap, small_notice = rule.value if rule else PAYMENT_RULES[0][1:]
     portions = [(paid_tax, paid_on), (principal - paid_tax, end)]
 
     if filing_due is not None:

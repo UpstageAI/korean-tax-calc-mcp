@@ -6,6 +6,7 @@
 import json
 import os
 from datetime import date, timedelta
+from .rate_table import rate_rows, select_rate
 from .periods import month_end_months_later, period_end_counting_first_day, period_end_excluding_first_day, same_day_months_later
 
 _WD = "월화수목금토일"
@@ -41,7 +42,8 @@ def fmt(d: date) -> str:
 
 def labor_day_name(d: date) -> str:
     # 국세기본법 제5조제1항제3호: 2025.11.11. 개정 전 「근로자의 날 제정에 관한 법률」의 근로자의 날, 이후 「노동절 제정에 관한 법률」의 노동절
-    return "노동절" if d >= date(2025, 11, 11) else "근로자의 날"
+    row = select_rate("proc_deadline.labor_day", d)
+    return row.value if row else "근로자의 날"
 
 
 # 토·일요일과 겹치면 대체공휴일이 생기는 날짜 고정 공휴일(관공서의 공휴일에 관한 규정 제3조제1항제1호 — 국경일, 노동절, 어린이날, 기독탄신일).
@@ -55,11 +57,9 @@ def _fixed_holidays(y: int) -> dict:
     노동절·제헌절은 2026년부터 공휴일이다. 2007년 이전의 제헌절·식목일은 당시 규정을 확인하지 못해 넣지 않는다."""
     fx = {(1, 1): "1월 1일", (3, 1): "3·1절", (5, 5): "어린이날", (6, 6): "현충일", (8, 15): "광복절",
           (10, 3): "개천절", (12, 25): "기독탄신일"}
-    if y >= 2013:
-        fx[(10, 9)] = "한글날"
-    if y >= 2026:
-        fx[(5, 1)] = "노동절"
-        fx[(7, 17)] = "제헌절"
+    row = select_rate("proc_deadline.fixed_holidays", y)
+    if row:
+        fx.update({(m, d): name for m, d, name in row.value})
     return fx
 
 
@@ -114,7 +114,7 @@ def roll(d: date, labor_day: bool = True) -> dict:
     return {"날짜": cur, "건너뜀": skipped, "표_밖_연도": sorted(set(outside))}
 
 
-CIVIL_161_FROM = date(2009, 8, 9)   # 민법 제161조 '토요일 또는 공휴일'을 확인한 가장 이른 시행본(2009.1.1. 기준 시행본은 '공휴일'만) — 그 전 말일은 늘리지 않음
+CIVIL_161_FROM = rate_rows("proc_deadline.civil_saturday")[0].start   # 민법 제161조 '토요일 또는 공휴일'을 확인한 가장 이른 시행본(2009.1.1. 기준 시행본은 '공휴일'만) — 그 전 말일은 늘리지 않음
 
 
 def span_outside_note(raws, day: date) -> str | None:

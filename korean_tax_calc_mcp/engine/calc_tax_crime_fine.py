@@ -14,11 +14,11 @@ from fractions import Fraction
 
 from .calc_deadline import period_last_day
 from .inputs import is_number
+from .rate_table import rate_applies, rate_rows, select_rate
 from .rounding import num_text
 
 M = 10_000
-T2_FROM = datetime.date(2019, 2, 12)
-T3_FROM = datetime.date(2026, 2, 27)
+T2_FROM, T3_FROM = (r.start for r in rate_rows("proc_crime.notice")[1:3])
 GROUP1 = {"제7조제1항·제2항", "제7조제3항", "제8조", "제9조제1항", "제9조제2항", "제11조제1항", "제11조제2항", "제15조제1항", "제16조제1항"}   # 바목1) — T1은 제15·16조 없음
 
 # 목, 처벌법 조문, 필요한 금액 키
@@ -43,8 +43,14 @@ LIQUOR = [(50, (50, 200, 100)), (100, (100, 300, 200)), (500, (200, 700, 400)), 
           (5000, (1000, 3000, 2000)), (10000, (2000, 3000, 3000)), (None, (3000, 3000, 3000))]   # 만원, (탁주, 위스키·브랜디, 그 밖)
 
 
+def _edition(d, name):
+    # 최초 대조본보다 이른 입력에도 종전과 같이 첫 별표를 사용한다.
+    row = select_rate(name, d)
+    return row.value if row else rate_rows(name)[0].value
+
+
 def _table(d):
-    return "T3" if d >= T3_FROM else "T2" if d >= T2_FROM else "T1"
+    return _edition(d, "proc_crime.notice")["edition"]
 
 
 TABLE_LABEL = {"T1": "별표 <개정 2014.6.30.>", "T2": "별표 <개정 2019.2.12.>", "T3": "별표 <개정 2026.2.27.>"}
@@ -199,19 +205,22 @@ def settlement(offenses, notice_date, act_date=None, table_basis="통고일", _a
         문제.append("offenses — [{offense, count, base, ...}] 하나 이상")
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
-    tdate = nd if table_basis == "통고일" else ad
-    tbl = _table(tdate)
+    notice_rule = _edition(nd, "proc_crime.notice")
+    act_rule = _edition(ad, "proc_crime.act") if ad else None
+    tdate, rule = (nd, notice_rule) if table_basis == "통고일" else (ad, act_rule)
+    tbl = rule["edition"]
+    different_editions = act_rule is not None and act_rule["edition"] != notice_rule["edition"]
     경고 = []
-    if ad and _table(ad) != _table(nd):
-        경고.append(f"행위일({ad}) 기준 표는 {TABLE_LABEL[_table(ad)]}, 통고일({nd}) 기준 표는 {TABLE_LABEL[_table(nd)]} — 개정 부칙에 적용례가 없음(이 계산은 {table_basis} 기준, 다른 기준 결과는 '다른_기준_결과')")
-    if ad and datetime.date(2019, 1, 1) <= ad < T2_FROM and any(o.get("offense") in ("제15조제1항", "제16조제1항") for o in offenses if isinstance(o, dict)):
+    if different_editions:
+        경고.append(f"행위일({ad}) 기준 표는 {TABLE_LABEL[act_rule['edition']]}, 통고일({nd}) 기준 표는 {TABLE_LABEL[notice_rule['edition']]} — 개정 부칙에 적용례가 없음(이 계산은 {table_basis} 기준, 다른 기준 결과는 '다른_기준_결과')")
+    if ad and rate_applies("proc_crime.missing_offenses", ad) and any(o.get("offense") in ("제15조제1항", "제16조제1항") for o in offenses if isinstance(o, dict)):
         경고.append("2019.1.1.~2.11. 행위: 처벌법 제15·16조는 범칙행위였지만 별표에는 2019.2.12. 개정 전까지 기준(저·처목)이 없었음")
     rows = []
     for idx, o in enumerate(offenses):
         if not isinstance(o, dict) or o.get("offense") not in OFFENSES:
             문제.append(f"offenses[{idx}].offense — {', '.join(OFFENSES)} 중 하나"); continue
         key = o["offense"]
-        if tbl == "T1" and key in ("제15조제1항", "제16조제1항"):
+        if not rule["articles_15_16"] and key in ("제15조제1항", "제16조제1항"):
             문제.append(f"offenses[{idx}] — {TABLE_LABEL[tbl]}에는 처벌법 {key}의 기준이 없음"); continue
         n = o.get("count", 1)
         if not isinstance(n, int) or isinstance(n, bool) or n < 1:
@@ -276,7 +285,7 @@ def settlement(offenses, notice_date, act_date=None, table_basis="통고일", _a
         rows.append(row)
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
-    g1keys = GROUP1 - ({"제15조제1항", "제16조제1항"} if tbl == "T1" else set())
+    g1keys = GROUP1 - ({"제15조제1항", "제16조제1항"} if not rule["articles_15_16"] else set())
     g1 = [r["벌금상당액"] for r in rows if r["offense"] in g1keys]
     g2 = [r["벌금상당액"] for r in rows if r["offense"] not in g1keys]
     경합 = []
@@ -294,7 +303,7 @@ def settlement(offenses, notice_date, act_date=None, table_basis="통고일", _a
     if g1 and g2:
         경합.append(f"바목3): 두 그룹을 각각 산정해 합산 {t1:,} + {t2:,} = {total:,}")
     다른_기준 = None
-    if _alt and ad and _table(ad) != _table(nd):      # 개정 별표의 기준일에 적용례가 없어 다른 기준의 결과도 함께 낸다
+    if _alt and different_editions:      # 개정 별표의 기준일에 적용례가 없어 다른 기준의 결과도 함께 낸다
         other = "행위일" if table_basis == "통고일" else "통고일"
         o2 = settlement(offenses, notice_date, act_date, other, _alt=False)
         다른_기준 = ({"기준": other, "계산 불가": o2.get("문제")} if "error" in o2 else
