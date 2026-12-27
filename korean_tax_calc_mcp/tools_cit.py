@@ -1,5 +1,6 @@
 """퇴직급여충당금·퇴직연금충당금 세무조정(retirement_allowance_adjustment) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
 from datetime import date, timedelta
+from typing import Any, cast
 from .engine import errors
 from . import vocab
 from .engine import calc as K, calc_cit as C, calc_foreign as F, inputs as _chk, tp_era as TPE, verified2027 as _V27
@@ -50,7 +51,7 @@ def retirement_allowance_adjustment_impl(year, allowance, prior_disallowed, esti
     # ── 어휘 규칙 ──
     rule_h = vocab.rule("퇴직급여충당금_한도", year)
     급여_비율 = rule_h.get("총급여_비율")
-    적립비율 = rule_h.get("추계액_적립비율")
+    적립비율: Any = rule_h.get("추계액_적립비율")
     if 급여_비율 is None:
         return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["vocab '퇴직급여충당금_한도'에 총급여_비율이 없음"],
@@ -70,7 +71,9 @@ def retirement_allowance_adjustment_impl(year, allowance, prior_disallowed, esti
     dc_산식, dc_related, dc_paid, dc_used = None, 0, 0, 0
     if dcc:
         _문제 = []
-        _amt, _tot, _dc = dcc.get("amount"), dcc.get("prior_estimate_total"), dcc.get("prior_estimate_dc")
+        _amt: Any = dcc.get("amount")
+        _tot: Any = dcc.get("prior_estimate_total")
+        _dc: Any = dcc.get("prior_estimate_dc")
         if dc_transferred and (_amt is not None or _tot is not None):
             _문제.append("pension.dc_transferred_allowance와 allowance.dc_conversion을 함께 넣을 수 없음 — 한쪽만")
         if _amt is not None:
@@ -235,7 +238,7 @@ def retirement_allowance_adjustment_impl(year, allowance, prior_disallowed, esti
         }
 
     # ── 세무조정 조립 ──
-    settlements = []
+    settlements: list[dict[str, Any]] = []
     # 1. 한도초과(손금불산입·유보)
     if 한도초과액 > 0:
         settlements.append({"구분": "퇴직급여충당금 한도초과",
@@ -616,8 +619,8 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
     gupum_jeoksu = 0
     offset_blocked_jeoksu = 0
     if deposits:
-        gupum_moves = {}
-        blocked_moves = {}
+        gupum_moves: dict[str, list] = {}
+        blocked_moves: dict[str, list] = {}
         for d in deposits:
             who = d.name or "동일인"
             if d.offset_blocked:
@@ -660,7 +663,7 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
     # ── 이자율 결정 ──
     overdraft_split = None
     종전이율, 개정이율 = rate_rows("cit_expense.overdraft")
-    _CUT = 개정이율.start
+    _CUT = cast(date, 개정이율.start)
     if rate_mode == "당좌선택":
         rate_used = Fraction(K.RATE_OVERDRAFT).limit_denominator(10**7)
         note = "선택한 사업연도와 이후 2개 사업연도 적용(영 제89조③2호, 규칙 제43조②)"
@@ -794,11 +797,11 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
     if 임대법인_400:
         한도_기준 = "부동산임대업 주업 등 법인 — 연 400만원(제27조의2⑤, 취득·임차일·차량 구분과 무관)"
     elif acq is not None:
-        if acq >= C.CAR_CAP_NEW_FROM and vehicle_type is None:
+        if acq >= cast(date, C.CAR_CAP_NEW_FROM) and vehicle_type is None:
             return errors.input_error(f"acquired_on={acquired_on} — 2027.1.1. 이후 취득·임차한 업무용승용차는 감가상각비 연 한도가 전기·수소차 1,000만원, 그 밖 700만원으로 갈림"
                              "(법인세법 제27조의2③2호, 법률 제22148호). vehicle_type('전기'|'수소'|'그밖') 필요")
         dep_cap, 한도_기준 = C.car_depreciation_cap(acq, vehicle_type)
-        if acq >= C.CAR_CAP_NEW_FROM and year == C.CAR_CAP_NEW_FROM.year - 1:
+        if acq >= cast(date, C.CAR_CAP_NEW_FROM) and year == cast(date, C.CAR_CAP_NEW_FROM).year - 1:
             주의.append("2026 개시 사업연도에 2027.1.1. 이후 취득·임차한 차량 — 개정 한도를 적용했음(법률 제22148호 부칙 제1조 시행일·제7조: 시행 전 취득·임차 차량만 종전). "
                       "사업연도가 2027년까지 걸치는 경우에만 해당하므로 fy_start·fy_end를 확인")
     elif 취득일필수:
@@ -806,7 +809,7 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
                          "그 뒤 차량은 전기·수소차 1,000만원·그 밖 700만원(법인세법 제27조의2③2호). acquired_on(취득일 또는 임차 개시일)과, 2027.1.1. 이후 차량이면 vehicle_type 필요")
     _cap_now = 4_000_000 if 임대법인_400 else (dep_cap if dep_cap is not None else 8_000_000)
     _산식_한도 = f"감가상각 업무사용분 연 {_cap_now // 10_000:,}만원 한도"
-    _extra27 = {}
+    _extra27: dict[str, Any] = {}
     if 한도_기준 and (취득일필수 or acq is not None):
         _extra27["감가상각한도_기준"] = 한도_기준
     if year == _V27.YEAR_2027_START.year:
@@ -829,7 +832,7 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
     elif not plate_ok and plate_applies:
         주의.append("번호판 부착 대상은 2024.1.1. 이후 등록하거나 임차한 차량(국토교통부 고시 제2023-954호 부칙 제2조) — "
                   "그 전 차량이면 registered_on을 넣어 다시 계산(그 차량은 미부착이어도 업무사용비율 그대로)")
-    지출시행일 = rate_bounds("cit_expense.plate_spending")[0]
+    지출시행일 = cast(date, rate_bounds("cit_expense.plate_spending")[0])
     if not plate_ok and plate_applies and (fy_start is not None or fy_end is not None):
         from .engine import date_basis as DB
         fs, fe, _ = DB.fiscal_year(year, fy_start, fy_end)
@@ -870,7 +873,7 @@ def donation_limit_impl(year, base_income, special, general, carried_loss, speci
     from .engine import date_basis as DB
     # 2027 사업연도: 제24조제2항제2호·제3항제2호 한도 계산식과 제5항·제6항이 그대로 — 2026 연도표 값으로 계산(법인세 연도표는 늘리지 않음)
     table_year = min(year, VERIFIED_2027_TABLE_YEAR)
-    over = {}
+    over: dict[str, Any] = {}
     주의, 기준 = [], None
     if fy_start is not None or fy_end is not None or filing_date is not None:
         fs, fe, _ = DB.fiscal_year(year, fy_start, fy_end)
@@ -903,7 +906,7 @@ def donation_limit_impl(year, base_income, special, general, carried_loss, speci
             주의.append("사회적기업 20%는 2019.1.1. 이후 신고분부터(법률 제16008호 부칙 제4조①) — 역년 사업연도로 보고 판정. 사업연도가 역년과 다르면 fy_start·fy_end 또는 filing_date를 넣는다")
     _alt_d = over.pop("_alt", None)
     r = C.donation(base_income, carried_loss, special, general, special_carry, general_carry, sme, social_enterprise, year=table_year, **over)
-    extra = {k: v for k, v in (("기준", 기준), ("주의", 주의)) if v}
+    extra: dict[str, Any] = {k: v for k, v in (("기준", 기준), ("주의", 주의)) if v}
     if _alt_d:
         extra["신고기한기준_결과"] = _alt_d
     if year == _V27.YEAR_2027_START.year:
@@ -919,7 +922,7 @@ def missing_receipt_disallowance_impl(year, items, fy_start, fy_end) -> dict:
     """server.missing_receipt_disallowance의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     from .engine import date_basis as DB
-    receipt_change = rate_rows("cit_expense.receipt")[1].start
+    receipt_change = cast(date, rate_rows("cit_expense.receipt")[1].start)
     span = (year == receipt_change.year - 1)
     if fy_start is not None or fy_end is not None:
         fs, fe, _ = DB.fiscal_year(year, fy_start, fy_end)
@@ -1282,7 +1285,7 @@ def minimum_tax_adjustment_impl(year, sme, grace_year, months, *, net_income, in
         판단목록.append({"항목": "적용제외 공제감면",
                           "결론": "산출세액을 넘음 — 법인세법 제59조 순서·이월공제 확인 필요",
                           "근거": "법인세법 제59조"})
-    extra = {k: v for k, v in (("기준", 기준), ("주의", 주의_기준)) if v}
+    extra: dict[str, Any] = {k: v for k, v in (("기준", 기준), ("주의", 주의_기준)) if v}
     if 기준 is not None and carry10_due is not None:
         _alt = min_tax_adjust(
             year=year, sme=sme, grace_year=grace_year, months=months,
@@ -1406,7 +1409,7 @@ def cfc_deemed_dividend_impl(year, pretax_incomes, taxes_paid, ownership_chains,
         *_31)]
     세무조정, 주의 = [], list(r.get("주의", []))
     if res.get("배당간주_적용") and res.get("배당간주금액"):
-        _cfc_b = select_rate("intl_cfc.adjustment_basis", year).value
+        _cfc_b = cast(Any, select_rate("intl_cfc.adjustment_basis", year)).value
         세무조정.append(_adj("특정외국법인 배당간주금액", "익금산입", res["배당간주금액"], "유보", _cfc_b + ", 법인세법 시행령 제106조①2호"))
         주의.append("세무조정의 유보: 배당간주금액은 사외로 나간 금액이 아니어서 법인세법 시행령 제106조①2호(사외에 유출되지 않은 금액)에 따라 유보로 둠 — 이 처분을 직접 다룬 해석례는 근거 없음(국세법령정보시스템 해석·판례 검색 '특정외국법인 배당간주 유보 소득처분' 등, 2026-11-14·11-15), 서면질의 필요. 가까운 회신: 국업46017-76(2000.2.10., 요지 — 실제 배당 전 주식을 매각해도 이미 과세된 간주배당분은 세무조정 없이 비망계정으로 관리). "
                   "실제 배당을 받는 해에 그 금액을 익금불산입(국조법 제32조① — cfc_actual_dividend). 익금에 넣는 사업연도는 특정외국법인 사업연도 종료일의 다음 날부터 60일이 되는 날이 속하는 사업연도(제31조)")

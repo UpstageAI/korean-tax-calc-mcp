@@ -1,6 +1,6 @@
 """금융소득 종합과세, 배당세액공제와 기타소득을 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field
 
@@ -75,12 +75,14 @@ def _high_dividend_tax(x: int) -> int:
     for upper, base, r, over in _HIGH_DIV_BRACKETS:
         if upper is None or x <= upper:
             return base + _trunc_won(x - over, r)
+    raise AssertionError("마지막 구간의 상한이 None이라 도달하지 않음")
 
 
 def _high_dividend_formula(x: int) -> str:
     for upper, base, r, over in _HIGH_DIV_BRACKETS:
         if upper is None or x <= upper:
             return (f"{x:,} × {r:.0%}" if not base else f"{base:,} + ({x:,} − {over:,}) × {r:.0%}") + f" = {_high_dividend_tax(x):,}원"
+    raise AssertionError("마지막 구간의 상한이 None이라 도달하지 않음")
 
 
 # ── 배당세액공제(소득세법 제56조)와 비교과세(제62조) ─────────────────────────────
@@ -190,9 +192,9 @@ def register(mcp, _guard):
                 it["kind"] = _kind_별칭[k]
                 _해석.append(f"kind '{k}' → '{it['kind']}'" + ("(내국법인 현금배당은 상장·비상장 계산이 같음)" if it["kind"] == "상장법인현금배당" else ""))
 
-        _extra = [f"항목 {i+1}(저축성보험차익): 계약 {year - int(it.get('contract_year'))}년 유지 — 비과세 요건(시행령 제25조: 납입 한도·월적립식 등) 충족 여부를 'exempt_conditions_met'(true/false)로 입력 필요"
+        _extra = [f"항목 {i+1}(저축성보험차익): 계약 {year - int(cast(Any, it.get('contract_year')))}년 유지 — 비과세 요건(시행령 제25조: 납입 한도·월적립식 등) 충족 여부를 'exempt_conditions_met'(true/false)로 입력 필요"
                   for i, it in enumerate(items or []) if isinstance(it, dict) and it.get("kind") == "저축성보험차익" and it.get("contract_year")
-                  and year - int(it.get("contract_year")) >= 10 and it.get("exempt_conditions_met") is None]
+                  and year - int(cast(Any, it.get("contract_year"))) >= 10 and it.get("exempt_conditions_met") is None]
         _excl = tuple(k for k, v in vocab.rule("의제배당_잉여금자본전입", year)["재원별"].items() if v == "의제배당 아님")
         _extra += [f"항목 {i+1}(의제배당_잉여금자본전입, {it.get('source')}): 과세 제외 재원이라 무상주 자체는 의제배당이 아니지만, 법인이 자기주식을 보유해 다른 주주의 지분율이 오른 부분은 의제배당(소득세법 제17조②5호, Gross-up 비대상) — 그 금액을 'self_stock_shift'로 입력 필요(없으면 0)"
                    for i, it in enumerate(items or []) if isinstance(it, dict) and it.get("kind") == "의제배당_잉여금자본전입"
@@ -416,7 +418,7 @@ def register(mcp, _guard):
             합산 = cond_total + grossup + partner_div
             분리과세 = False
         # ── 조특법 제104조의27 특례배당소득 분리 산출세액(제2항 세율표) ──────────────
-        특례_결과 = {}
+        특례_결과: dict[str, Any] = {}
         if 특례배당:
             특례세액 = _high_dividend_tax(특례배당)
             # 기준금액(2천만원) 판정에 특례배당소득을 넣는지: 소득세법 제14조제3항제6호는 "제3호부터 제5호까지의 규정 외의" 이자·배당의 합계로

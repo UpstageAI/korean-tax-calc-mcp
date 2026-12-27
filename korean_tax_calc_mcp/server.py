@@ -339,7 +339,7 @@ async def _call_tool_with_history(name, arguments, context=None):
         _CALL_HISTORY.reset(reset)
 
 
-mcp.call_tool = _call_tool_with_history
+setattr(mcp, "call_tool", _call_tool_with_history)
 
 
 def _unknown_arg_message(name, arguments, allowed):
@@ -397,7 +397,7 @@ async def _call_tool_strict(name, arguments, context=None):
 _CALL_DEPTH = ContextVar("call_depth", default=0)
 
 
-mcp.call_tool = _call_tool_strict
+setattr(mcp, "call_tool", _call_tool_strict)
 
 
 def _reset_call_memo() -> None:
@@ -982,7 +982,7 @@ def _find_tool(q: str, n: int) -> dict:
             scores[name] = scores.get(name, 0) + 3.0 - rank * 0.5
             why.setdefault(name, []).append(f"'{alias}'")
     ql = q.lower()
-    words = {_en_stem(w) for w in re.findall(r"[a-z]+", ql) if len(w) > 2 and w not in _EN_STOP}
+    en_words = {_en_stem(w) for w in re.findall(r"[a-z]+", ql) if len(w) > 2 and w not in _EN_STOP}
     for name, desc in tools.items():
         if name == "calc_acquisition_house" and not house_purchase and any(
             word in qn for word in _HOUSE_PURCHASE_EXCLUSIONS + _NOT_SUPPORTED_EXEMPT
@@ -991,14 +991,14 @@ def _find_tool(q: str, n: int) -> dict:
         if name.lower() in ql or name.replace("_", " ") in ql:
             scores[name] = scores.get(name, 0) + 5.0
             why.setdefault(name, []).append("도구 이름")
-        if words:
+        if en_words:
             # 도구 이름·영문 첫 줄의 낱말은 무겁게, 나머지 설명문 낱말은 가볍게 센다
             head, body = _en_words(name, desc)
-            hit_head = words & head
-            hit_body = (words & body) - hit_head
+            hit_head = en_words & head
+            hit_body = (en_words & body) - hit_head
             if hit_head or hit_body:
                 sc = 2.0 * len(hit_head) + 0.5 * len(hit_body)
-                if hit_head == words:  # 질의 낱말이 모두 이름·영문 첫 줄에 있음
+                if hit_head == en_words:  # 질의 낱말이 모두 이름·영문 첫 줄에 있음
                     sc += 1.5
                 scores[name] = scores.get(name, 0) + sc
                 why.setdefault(name, []).append("영어 낱말 " + ", ".join(sorted(hit_head | hit_body)))

@@ -1,6 +1,6 @@
 """자산 양도와 상속·증여, 연금계좌 인출 시 과세를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
@@ -177,7 +177,7 @@ def register(mcp, _guard):
         if death_date is not None:
             _dd = _chk.to_date("death_date", death_date)
             _chk.need(_dd.year == year, f"death_date={death_date} — 상속개시일의 연도가 year={year}와 다름. year에는 상속개시일이 속하는 연도를 넣으세요")
-        original_args = dict(
+        original_args: dict[str, Any] = dict(
             year=year, estate_value=estate_value, deemed_estate=deemed_estate,
             presumed_items=presumed_items, nontaxable=nontaxable, excluded=excluded,
             public_charges=public_charges, funeral_cost=funeral_cost, enshrinement_cost=enshrinement_cost,

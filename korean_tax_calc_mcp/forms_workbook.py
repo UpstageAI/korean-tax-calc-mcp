@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re as _re
 from datetime import date as _date
-from typing import Any
+from typing import Any, cast
 
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.pagebreak import Break
@@ -774,8 +774,8 @@ def nonbusiness_form_sources(data: dict | None) -> dict[str, list[dict]]:
     - `26_업무무관자산`(을 1.): 직접 입력한 업무무관자산 적수가 있으면 한 행(부동산·동산 구분 입력 없음).
     - `26_가지급금`·`26_가수금`(을 3. ⑧·⑨): 계산.적수표 행. ⑤잔액은 사람별 첫 행부터 이어지는 수식.
     """
-    calc = (data or {}).get("계산") or {}
-    names = {i.get("이름"): i.get("값") for i in (data or {}).get("계산식_입력") or [] if isinstance(i, dict)}
+    calc: Any = (data or {}).get("계산") or {}
+    names: dict[Any, Any] = {i.get("이름"): i.get("값") for i in (data or {}).get("계산식_입력") or [] if isinstance(i, dict)}
     loans: list[dict] = []
     for row in calc.get("차입금", []) or []:
         kind = row.get("구분", "일반")
@@ -813,7 +813,7 @@ def nonbusiness_form_sources(data: dict | None) -> dict[str, list[dict]]:
     def _d(ref: str) -> str:
         return f"DATE(VALUE(LEFT({ref},4)),VALUE(MID({ref},6,2)),VALUE(RIGHT({ref},2)))"
 
-    def _ledger(rows: list[dict], deposit: bool) -> list[dict]:
+    def _ledger(rows: list[dict] | None, deposit: bool) -> list[dict]:
         out, prev = [], None
         rows = list(rows or [])
         for k, r in enumerate(rows):
@@ -890,9 +890,9 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
     if not isinstance(data, dict) or "error" in data or data.get("계산식_입력"):
         return data
     a = args or {}
-    res = data.get("결과") or {}
-    calc = data.get("계산") or {}
-    판단 = data.get("판단") if isinstance(data.get("판단"), dict) else {}
+    res: Any = data.get("결과") or {}
+    calc: Any = data.get("계산") or {}
+    판단: Any = data.get("판단") if isinstance(data.get("판단"), dict) else {}
     out: list[dict] = []
     steps: list[dict] = []
     if tool == "vat_deemed_rent":
@@ -917,7 +917,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
         prior = a.get("prior_year_supply")
         ok = a.get("individual", True) and not (prior is not None and prior > vocab.rule("직전연도_공급가액_한도", y)["한도"])
         caps = rate_rows("vat.card_cap")
-        cap = next((r.value for r in reversed(caps) if (y, on) >= (r.start.year, r.start.isoformat())), caps[0].value)
+        cap = next((r.value for r in reversed(caps) if (y, on) >= (cast(_date, r.start).year, cast(_date, r.start).isoformat())), caps[0].value)
         out = [_inp("발행금액", a.get("amount", 0), "(20) 금액 — 신용카드매출전표등 발행금액"),
                _inp("공제율_천분율", 13, "13/1,000"),
                _inp("연간한도", cap, "연간 한도"),
@@ -1028,7 +1028,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
                          "설명": "납부고지 전 — min(1호 + 2호, 10% 한도), 원 미만 절사(국세기본법 제47조의5①). 납부고지 후분·전체 50% 한도를 더한 가산세는 결과의 '가산세'(도구 값)"}
     elif tool == "donation_limit":
         from .engine.calc_cit import loss_limit_ratio, YEAR
-        y = a.get("year")
+        y = cast(Any, a.get("year"))
         year = int(y) if y is not None else None
         sme = a.get("sme", True)
         social = a.get("social_enterprise", False)
@@ -1113,7 +1113,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
         ]
     elif tool == "entertainment_limit":
         from .engine.calc_cit import YEAR, ent_term
-        y = a.get("year")
+        y = cast(Any, a.get("year"))
         year = int(y) if y is not None else 2026
         ytbl = YEAR[min(year, 2026)]
         base_sme = ytbl["접대비_기본"]["중소"]
@@ -1211,13 +1211,13 @@ def form_cell_inputs(tool: str, args: dict | None, data: dict | None) -> dict | 
     if not isinstance(data, dict) or "error" in data:
         return data
     a = args or {}
-    res = data.get("결과") if isinstance(data.get("결과"), dict) else {}
-    calc = data.get("계산") if isinstance(data.get("계산"), dict) else {}
+    res: Any = data.get("결과") if isinstance(data.get("결과"), dict) else {}
+    calc: Any = data.get("계산") if isinstance(data.get("계산"), dict) else {}
     add: list[dict] = []
     new_data = dict(data)
     if tool in ("corporate_tax", "minimum_tax_adjustment"):
         from .engine.calc_cit import YEAR as _CY
-        y = a.get("year")
+        y: Any = a.get("year")
         table_year = _LINKED_TAX_YEARS.get(y, y)
         if table_year in _CY:
             if tool == "corporate_tax":
@@ -1236,7 +1236,7 @@ def form_cell_inputs(tool: str, args: dict | None, data: dict | None) -> dict | 
                 sr = res.get("세율") if isinstance(res.get("세율"), dict) else {}
                 add += [_inp("세율_감면후", sr.get("감면후"), "121② 세율(과세표준에 걸린 가장 높은 구간)"),
                         _inp("세율_최저한세", sr.get("최저한세"), "121③ 최저한세율")]
-                배제 = {}
+                배제: dict[Any, Any] = {}
                 for b in res.get("배제_내역") or []:
                     배제.setdefault(b.get("코드"), b.get("배제액", 0))       # 도구와 같게 코드별 첫 배제액
                 for code, v in (res.get("별지8") or {}).items():

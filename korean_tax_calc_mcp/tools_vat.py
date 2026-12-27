@@ -1,6 +1,7 @@
 """겸영사업자 공통매입세액 안분·정산(common_input_tax) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
 import re
 from datetime import date
+from typing import Any, cast
 from fractions import Fraction
 
 from .engine import errors
@@ -509,7 +510,7 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
         {"이름": "공통사용재화매입세액공제", "값": 공통사용재화_매입세액_공제, "설명": f"공통사용재화 매입세액 공제 = {공통사용재화_매입세액_공제:,}원"},
     ])
 
-    공통_결과 = {
+    공통_결과: dict[str, Any] = {
         "판단": 판단_목록,
         "계산": {
             "면세비율_예정": 면세비율_예정,
@@ -540,7 +541,7 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
         공통_결과["서식_표"] = {"22_정산": 정산_행}
     # 별지 제22호서식은 안분계산(3.)·정산(4.)·재계산(5.)을 따로 적는다 — 한 금액으로 합쳐 읽는 일이 되풀이돼 줄별로 나눠 보인다(2026-11-26)
     안분_불공제 = 불공제_예정 if filing == "예정" else 불공제_확정
-    구분 = {"3_공통매입세액_안분계산분": 안분_불공제}
+    구분: dict[str, Any] = {"3_공통매입세액_안분계산분": 안분_불공제}
     if 정산_행:
         구분["4_공통매입세액_정산분"] = 정산_합계
     구분["5_납부세액_재계산분"] = "이 도구는 계산하지 않음 — input_tax_recalculation 결과를 따로 적는다"
@@ -585,7 +586,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
         return errors.input_error("items와 purchase/purchase_total을 동시에 입력할 수 없음 — 둘 중 하나만 사용")
 
     # items 기반 계산
-    품목별_결과 = None
+    품목별_결과: list[dict[str, Any]] | None = None
     if items is not None:
         try:
             items = _merge_items_with_same_identity(items)
@@ -823,7 +824,7 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
         _chk.supported_year("year", year, max_year=2027)
     except ValueError as _e:
         return errors.input_error(str(_e), kind=errors.exception_kind(_e))
-    regime = select_rate("vat.simplified_mode", year).value
+    regime = cast(Any, select_rate("vat.simplified_mode", year)).value
     _splits = {"invoice_purchase": (invoice_purchase_incl_vat, invoice_purchase_before_202107),
                "card_cash_receipt": (card_cash_receipt_supply_incl_vat, card_cash_receipt_before_202107),
                "no_invoice_purchase": (no_invoice_purchase_incl_vat, no_invoice_purchase_before_202107)}
@@ -880,7 +881,7 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
     # 연 한도 500만원(2017 과세기간까지) → 1,000만원(2018.12.31. 개정 부칙 제4조: 시행 이후 신고분 → 간이과세자는 2018 과세기간부터)
     _card_old = _before["card_cash_receipt"]
     _card_rate_old = 0.026 if food_lodging else 0.013
-    _card_cap = select_rate("vat.simplified_card_cap", year).value
+    _card_cap = cast(Any, select_rate("vat.simplified_card_cap", year)).value
     card_credit = min(_floor_won(_card_old, _card_rate_old) + _floor_won(card_cash_receipt_supply_incl_vat - _card_old, 0.013), _card_cap)
 
     # 세금계산서 미수취 가산세(제68조의2②, 0.5%): 2021.7.1. 이후 공급받은 분만(부칙 제12조)
@@ -925,7 +926,7 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
     refund = max(0, -net_tax)
 
     # 판단 문구
-    exempt_reason = "납부의무 면제 — 납부세액 0, 가산세는 남음(제69조①②, 재고납부세액은 별도)" if exempt else None
+    exempt_reason: Any = "납부의무 면제 — 납부세액 0, 가산세는 남음(제69조①②, 재고납부세액은 별도)" if exempt else None
     if exempt and prepaid_tax > 0:
         exempt_reason += f"; 자진 납부한 예정부과세액 {prepaid_tax:,}원은 환급(제69조④)" + (f" — 남은 가산세 {total_penalties:,}원 충당 뒤 {refund:,}원" if total_penalties else "")
 
@@ -1020,7 +1021,7 @@ def vat_bad_debt_credit_impl(bad_debt_incl_vat, supply_receivable, recovered, re
     if period is not None:
         _m = re.fullmatch(r"(\d{4})-([12])", str(period))
         _chk.need(_m is not None, f"period={period!r} — 과세기간은 'YYYY-1'(1기) 또는 'YYYY-2'(2기)로 넣으세요(예: 2025-2)")
-        errors.require_range(int(_m.group(1)) >= _chk.YEAR_MIN, f"period={period} — {_chk.YEAR_MIN}년 이후 과세기간만 지원(그 전 과세기간은 계산하지 않음)")
+        errors.require_range(int(cast(re.Match[str], _m).group(1)) >= _chk.YEAR_MIN, f"period={period} — {_chk.YEAR_MIN}년 이후 과세기간만 지원(그 전 과세기간은 계산하지 않음)")
     _chk.to_date("reason_date", reason_date)
     if supply_date:
         _chk.need(_chk.to_date("supply_date", supply_date) <= _chk.to_date("reason_date", reason_date),
@@ -1285,7 +1286,7 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
             판단.append({"항목": "면세비율", "결론": f"면세 공급가액 {exempt:,} / 총 {total:,} = {면세비율*100:.1f}% ≥ 5%",
                          "근거": "부가령 제66조③"})
 
-    계산 = {"자산별": 자산별}
+    계산: dict[str, Any] = {"자산별": 자산별}
     if mode == "일부":
         계산["면세비율"] = 면세비율
 
@@ -1294,7 +1295,7 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
                계산=계산,
                판단=판단,
                산식=("전부: 간주시가 합 = " + f"{간주시가_합:,}원" if mode == "전부" else
-                     f"간주시가 합 {간주시가_합:,} × 면세비율 {면세비율*100:.1f}% = {과세표준:,}원"))
+                     f"간주시가 합 {간주시가_합:,} × 면세비율 {cast(float, 면세비율)*100:.1f}% = {과세표준:,}원"))
 
 
 _SIMPLIFIED_SUPPLY_DATES = _chk.input_path_tree(("공급[].공급일", "매입[].공급일"))
@@ -1855,7 +1856,7 @@ def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_val
     # 범위: 제29조⑨1호(구분 불분명)를 전제로 안분 — 2호(실지 구분가액이 안분액과 100분의 30 이상 차이)는 판정하지 않음.
     #   2호는 2022.1.1. 이후 공급분부터(법률 제18577호 부칙 제7조: 시행 전 공급분은 종전) — 그 전 공급분은 2호 사유가 없음.
     _범위 = ("실지거래가액 중 토지·건물 가액 구분이 불분명한 경우(부가가치세법 제29조⑨1호)로 보고 안분 — 실지 구분가액이 안분액과 100분의 30 이상 차이 나는 경우(같은 항 2호)는 판정하지 않음"
-            + ("(2호는 2022.1.1. 이후 공급분부터 — 이 공급은 2호 사유 없음, 법률 제18577호 부칙 제7조)" if supply_date and supply_date < rate_bounds("vat.bundled_supply")[0].isoformat()
+            + ("(2호는 2022.1.1. 이후 공급분부터 — 이 공급은 2호 사유 없음, 법률 제18577호 부칙 제7조)" if supply_date and supply_date < cast(date, rate_bounds("vat.bundled_supply")[0]).isoformat()
                else "(2호는 2022.1.1. 이후 공급분부터, 법률 제18577호 부칙 제7조)"))
     if other_assets or building_taxable_ratio != 1:
         _r = _bundled_supply_general(total_price, vat_included, appraisal, standard_value, book_value, other_assets or [], building_taxable_ratio, 시점_판단)
@@ -1868,8 +1869,8 @@ def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_val
     산식_목록 = []
 
     # 기준 선택: 우선순위 따라
-    기준_건물 = 0
-    기준_토지 = 0
+    기준_건물: float = 0
+    기준_토지: float = 0
     기준_명칭 = ""
 
     if appraisal and appraisal.get("building") and appraisal.get("land"):

@@ -1,6 +1,6 @@
 """주식 양도·평가와 주가 조회를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 import asyncio
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.types import ToolAnnotations
 from pydantic import Field
@@ -29,7 +29,7 @@ def _stock_2027(transfer_date, tax: bool, out):
 
 
 # ── 세무조정 계산기 결과 → 비상장주식 평가 순손익액 입력 연결(영 제56조④) ────────────────────────
-_VAL_LINK = {   # 도구 → [(구분, 항목, 결과 키 또는 키 목록)]; 구분 '각사업연도소득'은 기준값
+_VAL_LINK: dict[str, Any] = {   # 도구 → [(구분, 항목, 결과 키 또는 키 목록)]; 구분 '각사업연도소득'은 기준값
     "income_adjustment_total": [("각사업연도소득", "", "각사업연도소득금액")],
     "corporate_tax": [("차감", "법인세", "산출세액")],
     "entertainment_adjustment": [("차감", "접대비 한도초과", "손금불산입_합계")],

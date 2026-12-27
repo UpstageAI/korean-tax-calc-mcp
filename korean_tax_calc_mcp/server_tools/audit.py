@@ -1,7 +1,7 @@
 """특수관계·일감몰아주기 판정과 신고서 사전검토를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 import functools
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -95,7 +95,7 @@ def _host_ai_response(pdf_path: str, tool_name: str | None = None) -> dict:
     scanned = len(text) < 200  # 텍스트 거의 없음 → 스캔 PDF
 
     extraction_text = text[:20000] if text else ""
-    next_tool_fn = _NEXT_TOOLS.get(tool_name, "해당 도구")
+    next_tool_fn = _NEXT_TOOLS.get(cast(str, tool_name), "해당 도구")
 
     if scanned:
         guidance = _SCAN_GUIDE + "\n\n" + _cleanup_guide(tool_name)
@@ -113,7 +113,7 @@ def _host_ai_response(pdf_path: str, tool_name: str | None = None) -> dict:
     }
 
 
-def _cleanup_guide(tool_name: str) -> str:
+def _cleanup_guide(tool_name: str | None) -> str:
     """도구별 정리 안내 텍스트(다음 도구 입력 형식 + 예시)."""
     common = "※ 이 결과는 설치한 컴퓨터의 pypdf가 추출한 것입니다 — 사용자에게 보여 줄 때 AI가 추출한 것임을 표시하세요.\n"
     if tool_name == "extract_relations":

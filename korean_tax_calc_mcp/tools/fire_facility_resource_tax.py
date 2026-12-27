@@ -8,7 +8,7 @@
 - 제150조(지방교육세 납세의무자)에 지역자원시설세가 없음(2026.7.1. 시행본).
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from mcp.types import ToolAnnotations
 from pydantic import Field, StrictInt
@@ -23,7 +23,7 @@ from . import Tool
 
 # 제146조제3항제1호 표 — (초과 하한, 하한까지 세액, 한계세율)
 _BRACKETS = tuple(map(tuple, rate_rows("vat_local.fire_brackets")[0].value))
-_FIRST_YEAR, _LAST_YEAR = rate_bounds("vat_local.fire_brackets")
+_FIRST_YEAR, _LAST_YEAR = cast(tuple[int, int], rate_bounds("vat_local.fire_brackets"))   # 이 표는 연도(int) 기준
 _YEARS = range(_FIRST_YEAR, _LAST_YEAR + 1)
 _NONHOUSE_RATIO = year_values("vat_local.fire_nonhouse")
 _BASIS = ["지방세법 제146조제3항·제4항(2020.1.1. 전에는 제146조제2항·제3항)", "지방세법 시행령 제138조, 시행규칙 제75조",
@@ -66,6 +66,8 @@ def fire_facility_resource_tax(
         문제.append("fire_risk_value + large_fire_risk_value가 standard_value보다 큼")
     if house and one_household_one_home and official_price is None and fair_market_ratio is None:
         문제.append("1세대 1주택이면 official_price(주택 공시가격)도 — 공정시장가액비율 구간(시행령 제109조제1항제2호 단서)")
+    ratio: Any
+    ratio_src: Any
     if fair_market_ratio is not None:
         ratio, ratio_src = str(fair_market_ratio), "입력"
     elif house:
@@ -88,7 +90,9 @@ def fire_facility_resource_tax(
         return errors.input_error(*문제)
 
     base = floor_won(standard_value, ratio)
-    x, 식 = _tax(base, select_rate("vat_local.fire_brackets", int(year)).value)
+    x, 식 = _tax(base, cast(Any, select_rate("vat_local.fire_brackets", int(year))).value)
+    f_share: Any
+    l_share: Any
     if fire_risk == "화재위험":
         f_share, l_share = 1, 0
     elif fire_risk == "대형 화재위험":

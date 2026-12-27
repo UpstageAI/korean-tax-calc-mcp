@@ -248,11 +248,11 @@ def normalize_extra(extra_sheets: Any) -> tuple[list[dict] | None, dict | None]:
                 if not isinstance(cols_in, list):
                     return None, _err(f"extra_sheets[{n}].total.columns는 머리글 또는 1부터 세는 열 번호 목록")
                 for x in cols_in:
-                    j = (x - 1 if isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= ncols
+                    cj = (x - 1 if isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= ncols
                          else headers.index(str(x)) if str(x) in headers else None)
-                    if j is None or j == 0:
+                    if cj is None or cj == 0:
                         return None, _err(f"extra_sheets[{n}].total.columns의 '{x}'는 합계를 낼 수 없는 열(첫 열은 합계 이름 자리)")
-                    cols.append(j)
+                    cols.append(cj)
             else:       # 금액 열, 서식이 없으면 숫자·수식만 든 열
                 for j in range(1, ncols):
                     kinds = [r["cells"][j][0] for r in rows if "cells" in r and j < len(r["cells"]) and r["cells"][j][0] != "blank"]

@@ -1,5 +1,5 @@
 """충당금·결손금 이월 장부와 세무조정 명세를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -47,7 +47,7 @@ def register(mcp, _guard):
         r = PV.provision_reserve_ledger(grants, valid_years, usage_pattern, expected_usage_rate, cost_ratio, kind)
         if "error" in r:
             return r
-        extra = {}
+        extra: dict[str, Any] = {}
         if year is not None:
             row = next((x for x in r["계산"]["연도별"] if x.get("year") == year), None)
             if row is None:

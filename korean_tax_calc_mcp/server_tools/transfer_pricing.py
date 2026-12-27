@@ -1,6 +1,6 @@
 """정상가격·비교기업과 국제거래명세서를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field
 
@@ -61,14 +61,15 @@ def register(mcp, _guard):
         r = ALR.arm_length_range(comparables, tested_value, base_amount, range_type, point, point_value, tested_is_resident, higher_is_more_income, quartile_method, year)
         if "error" in r:
             return r
-        res, 주의 = r["결과"], list(r["주의"])
+        res: Any = r["결과"]
+        주의 = list(r["주의"])
         if year is None:
             주의.insert(0, "year(사업연도 개시연도)를 넣지 않아 현행 조문(2021년 이후 개시 사업연도 — 국제조세조정에 관한 법률 시행령 제15조)으로 근거와 세무조정을 적음. "
                         "계산값은 같고, 2020년까지 개시한 사업연도면 year를 넣어야 구 시행령 제6조 근거로 나옴")
         세무조정 = []
         if res.get("조정_필요") and res.get("조정액") and res.get("거주자_소득") == "과소":
             _db, _dn = _tp_disp(year)
-            세무조정.append(_adj("정상가격 조정(국외특수관계인 거래)", "익금산입", res["조정액"], _TP_DISP, TPE.RANGE[TPE.era(year)]["법"] + ", " + _db))
+            세무조정.append(_adj("정상가격 조정(국외특수관계인 거래)", "익금산입", res["조정액"], _TP_DISP, cast(Any, TPE.RANGE)[TPE.era(year)]["법"] + ", " + _db))
             주의.append(_dn)
         elif res.get("조정_필요") and res.get("거주자_소득") == "과다":
             주의.append("거주자 소득이 정상가격보다 많은 경우(감액)는 세무조정 항목을 내지 않음 — 감액은 요건·절차(경정청구, 상호합의 등)를 따로 확인")

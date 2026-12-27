@@ -1,5 +1,5 @@
 """기업업무추진비 한도와 가지급금 인정이자를 계산한다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
@@ -161,7 +161,7 @@ def _ent_2027():
 def _ent_dates(year, fy_start, fy_end, filing_date, market_used: bool, revenue_used: bool) -> dict:
     """기업업무추진비 도구 공통 — 날짜가 있으면 신고일·지출일로 전통시장등 비율·대상과 2020 일할을 고르고, 없으면 종전(사업연도 표) 그대로 + 경계 연도 주의."""
     from ..engine import date_basis as DB
-    out = {"주의": [], "기준": None, "regime": None, "days_2020": None}
+    out: dict[str, Any] = {"주의": [], "기준": None, "regime": None, "days_2020": None}
     if fy_start is None and fy_end is None and filing_date is None:
         if market_used and 2022 <= year <= 2026:
             out["주의"].append(f"전통시장등 추가한도 비율·대상을 {year} 사업연도 표로 골랐음 — 부칙은 신고일(2024.1.1.·2026.1.1. 이후 신고분)과 "
@@ -183,7 +183,7 @@ def _ent_dates(year, fy_start, fy_end, filing_date, market_used: bool, revenue_u
                              + f" — 신고기한 기준 전통시장등 비율 {reg_d['비율']}·대상 {', '.join(reg_d['대상']) or '없음'}({reg_d['부칙']})")
     out["기준"] = {"사업연도": f"{fs.isoformat()}~{fe.isoformat()}", "신고일": filed.isoformat() + (" (신고기한 추정)" if est else ""),
                  "전통시장등_비율": reg["비율"], "전통시장등_대상": list(reg["대상"]), "전통시장등_부칙": reg["부칙"]}
-    d20 = DB.days_overlap(fs, fe, *rate_bounds("cit_expense.revenue_proration"))
+    d20 = DB.days_overlap(fs, fe, *cast(Any, rate_bounds("cit_expense.revenue_proration")))
     if d20:
         out["days_2020"] = (d20, (fe - fs).days + 1)
         out["기준"]["2020년_일수"] = f"{d20}/{(fe - fs).days + 1}"

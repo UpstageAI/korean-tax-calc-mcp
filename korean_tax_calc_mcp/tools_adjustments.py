@@ -1,6 +1,7 @@
 """server.py에서 옮긴 세무조정(사실관계·원장 → 조정) 도구 본문 — 도구 등록(스키마·설명·_guard)은 server.py의 얇은 래퍼가 맡는다."""
 import math
 from datetime import date, timedelta
+from typing import Any, cast
 
 from .engine import errors
 from . import vocab
@@ -99,7 +100,7 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
             확정일 = w.get("date")           # 화해·확정판결 항목의 date = 재판상 화해 등이 확정된 날
             연도행 = select_rate("adj.settlement_year", year)
             시기 = 연도행.value if 연도행 else "시행 전"
-            시행일 = rate_bounds("adj.settlement")[0]
+            시행일 = cast(date, rate_bounds("adj.settlement")[0])
             if 확정일 is None and 시기 == "시행 연도":
                 return errors.input_error("화해·확정판결 대손(영 제19조의2①10호)은 2019.2.12. 이후 확정분부터 — 2019 사업연도는 writeoffs 항목에 date(확정일 YYYY-MM-DD) 필요")
             # 대통령령 제29529호 부칙 제7조는 '확정되는 분'(확정일) 기준 — 사업연도 개시일과 관계없음. 2018 개시 사업연도도 그 사업연도 안에서 2019.2.12. 이후 확정되면 10호.
@@ -201,7 +202,7 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
                 guar_note = f" — 영 제19조의2⑥{gi}호({요지}{보증인})는 {시행} 시행({부칙}), 대손일 {기준일}에는 적용 안 됨"
         if excl == "특수관계인업무무관가지급금":
             lent = w.get("lent_on")
-            if lent and lent >= rate_bounds("adj.related_at_loan")[0].isoformat():
+            if lent and lent >= cast(date, rate_bounds("adj.related_at_loan")[0]).isoformat():
                 특수관계 = bool(w.get("related_at_lending", True))
                 시점 = f"2021.1.1. 이후 대여분({lent}) — 특수관계는 대여시점 기준(법 제19조의2②2호 후단, 법률 제17652호 부칙 제5조)"
             else:
@@ -592,7 +593,7 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
             기준_경조금 = _기준["경조금"]
             limit_amount = 기준_경조금 if 성격 == "경조금" else 기준_일반
             if not _지출일 and 성격 != "경조금" and 건당기준초과:
-                시행일 = rate_bounds("adj.receipt_change")[0]
+                시행일 = cast(date, rate_bounds("adj.receipt_change")[0])
                 _span = (_fs_fe[0] < 시행일 <= _fs_fe[1]) if _fs_fe else rate_applies("adj.receipt_review_year", year)
                 _lo = vocab.rule_on("기업업무추진비_적격증빙미수취", ymd(시행일 - timedelta(days=1))).get("기준", {}).get("일반")
                 _hi = vocab.rule_on("기업업무추진비_적격증빙미수취", ymd(시행일)).get("기준", {}).get("일반")
@@ -1507,7 +1508,8 @@ def income_adjustment_total_impl(net_income, items, donation_excess, donation_ca
     """server.income_adjustment_total의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok, _세무조정_종류_별칭, _소득처분_가산만, _소득처분_별칭, _소득처분_허용, _조정_근거, _조정_방향   # 순환 import 회피 — 호출 시점에 가져옴
     kinds = vocab.INCOME_ADJUSTMENT_KINDS
-    문제, _모름, 정리 = [], [], []
+    문제, _모름 = [], []
+    정리: list[dict[str, Any]] = []
     for i, it in enumerate(items or []):
         if not isinstance(it, dict):
             문제.append(f"항목 {i+1}: {{항목, 종류, 금액, …}} 형태여야 함"); continue
@@ -1532,7 +1534,7 @@ def income_adjustment_total_impl(net_income, items, donation_excess, donation_ca
             소득처분_입력 = _소득처분_별칭.get(str(소득처분_입력).strip(), str(소득처분_입력).strip())
             if 소득처분_입력 not in _소득처분_허용 and not (방향_입력 == "없음" and 소득처분_입력 in ("—", "-", "")):
                 문제.append(f"{라벨}: 소득처분 '{it.get('소득처분')}' — {'·'.join(_소득처분_허용)} 중 하나(귀속자는 항목 이름에)"); continue
-        kd = kinds.get(종류)
+        kd: Any = kinds.get(종류)
         if kd is None and 조정_입력 is None and 방향_입력 is None:
             _모름.append(f"'{항목명}'(종류 '{종류}')"); continue
         if kd is not None and kd["방향"] == "차가감 이후":

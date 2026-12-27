@@ -533,7 +533,7 @@ def judge_all(case, a, b, on="2099-12-31"):
 
 
 # ── 사실관계 시점의 법: 기준일에 시행 중이던 특수관계인 조문 위치 ──
-_CITE_CACHE = {}
+_CITE_CACHE: dict = {}
 
 
 def _clean_quote(text, limit=200):

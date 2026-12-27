@@ -30,7 +30,7 @@ _DATE_FIELDS = input_path_tree((
 ))
 
 
-REGISTRY = []
+REGISTRY: "list[Rule]" = []
 
 
 class Missing(Exception):

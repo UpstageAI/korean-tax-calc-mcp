@@ -35,3 +35,12 @@ exclude = ["/tests", "/docs/demo.gif"]
 
 [tool.pytest.ini_options]
 pythonpath = ["tests"]
+
+[tool.mypy]
+files = ["korean_tax_calc_mcp"]
+# @mcp.tool 인자 주석(Annotated[list, Field(...)] = None)을 바꾸면 공개 JSON 스키마가 달라져서 기본값 None 허용은 설정으로 둔다
+implicit_optional = true
+
+[[tool.mypy.overrides]]
+module = ["openpyxl", "openpyxl.*", "requests", "requests.*", "pykrx", "pykrx.*", "korean_tax_calc_mcp.audit.agents.vat_common"]
+ignore_missing_imports = true

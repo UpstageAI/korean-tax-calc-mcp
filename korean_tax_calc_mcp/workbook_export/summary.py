@@ -122,29 +122,29 @@ def write_steps_summary(book: WorkbookState, title):
         r = 첫데이터행 + i
         ws_sum.cell(r, 1, cd["label"])
         ws_sum.cell(r, 2, cd["tool"])
-        c = 3
+        cc = 3
         if cd["error"]:
-            write_call_error(ws_sum, r, c, cd["error"])
+            write_call_error(ws_sum, r, cc, cd["error"])
         else:
             for k, v in _numeric_items(cd["result"] or {}):
-                kc = ws_sum.cell(r, c, k); kc.font = book.bold
-                vc = ws_sum.cell(r, c + 1)
+                kc = ws_sum.cell(r, cc, k); kc.font = book.bold
+                vc = ws_sum.cell(r, cc + 1)
                 write_scalar(vc, v)
-                c += 2
+                cc += 2
             if cd["basis"]:
                 if isinstance(cd["basis"], list) and (_is_basis_list(cd["basis"]) or _is_wrapped_basis_list(cd["basis"])):
-                    ws_sum.cell(r, c, _format_basis_short(cd["basis"]))
+                    ws_sum.cell(r, cc, _format_basis_short(cd["basis"]))
                 else:
-                    ws_sum.cell(r, c, _cell_value(cd["basis"]))
-                c += 1
+                    ws_sum.cell(r, cc, _cell_value(cd["basis"]))
+                cc += 1
 
     고지행 = 첫데이터행 + len(book.results) + 1
     write_disclaimer(ws_sum, 고지행)
 
     ws_sum.column_dimensions["A"].width = 20
     ws_sum.column_dimensions["B"].width = 28
-    for c in range(3, 20):
-        ws_sum.column_dimensions[get_column_letter(c)].width = 16
+    for cc in range(3, 20):
+        ws_sum.column_dimensions[get_column_letter(cc)].width = 16
     ws_sum.freeze_panes = "A5"
 
     book.sheet_names.append("요약")

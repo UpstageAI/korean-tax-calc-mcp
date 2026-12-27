@@ -1,6 +1,7 @@
 """통합 문서를 새 파일에 저장하고 수식 캐시를 채운 뒤 내보내기 결과와 경고를 조립한다."""
 
 import os
+from typing import Any
 from .state import WorkbookState
 
 
@@ -41,7 +42,7 @@ def save_workbook(book: WorkbookState, output_dir, filename, title):
 
 def export_result(book: WorkbookState, fpath, _통합, _detail, _자유, _자유_경고, _캐시_경고):
     failures = [(number, call) for number, call in enumerate(book.results, 1) if call["error"]]
-    out = {
+    out: dict[str, Any] = {
         "결과": {
             "파일": os.path.abspath(fpath),
             "시트": book.sheet_names,

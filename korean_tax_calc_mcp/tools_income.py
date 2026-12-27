@@ -1,5 +1,5 @@
 """근로소득 총급여(earned_income_gross_pay) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
-from typing import Any
+from typing import Any, cast
 from datetime import date
 from .engine import errors
 from .engine import calc_income as I
@@ -390,7 +390,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                     대상자녀수 = 0 if (child_age is not None and int(child_age) > 6) else 1
                 if 대상자녀수 == 0:
                     과세액 = amount; 비과세액 = 0
-                    _나이 = child_ages if child_ages else f"{int(child_age)}세"
+                    _나이 = child_ages if child_ages else f"{int(cast(Any, child_age))}세"
                     사유 = f"자녀 나이 {_나이}(과세기간 개시일 기준) — 6세 이하 아님, 전액 과세"
                     비과세_성격 = "과세(연령 초과)"
                 else:
@@ -717,6 +717,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
             계산식_입력.append({"이름": f"항목{idx}", "값": 과세액, "설명": f"{item['kind']} 과세액 = {과세액:,}원"})
             continue
         # 연장근로수당: 월정액급여(영 제17조① 후단)를 같은 입력 항목으로 산정 → 비과세 요건 → 과세액까지 식으로
+        월정액_식 = cast(dict, 월정액_식)   # item이 연장_entry면 월정액_식이 있어 연장_entry가 정해짐(위 711행)
         산정 = 월정액_식["산정"]
         refs = []
         for m, (j, x) in enumerate(zip(산정["포함_i"], 산정["포함"]), 1):
@@ -988,7 +989,7 @@ def foreign_expert_income_reduction_impl(year, first_work_date, gross_pay, categ
 
 def dividend_tax_credit_impl(year, items, other_base, taxable_base, grossup, financial_14, financial_25, partner_dividend) -> dict:
     """server.dividend_tax_credit의 본문(서명·설명은 그쪽 참조)."""
-    from .server import _DTC_비영업대금, _fin_2027, _ok, _rate_year, financial_income_aggregate   # 순환 import 회피 — 호출 시점에 가져옴
+    from .server import _DTC_비영업대금, _fin_2027, _ok, _rate_year, financial_income_aggregate  # type: ignore[attr-defined]  # server.py가 globals().update로 등록한 도구 — 순환 import 회피 — 호출 시점에 가져옴
     M = 20_000_000
     숫자입력 = {"grossup": grossup, "financial_14": financial_14, "financial_25": financial_25, "partner_dividend": partner_dividend}
     문제 = []
@@ -1690,14 +1691,14 @@ def capital_gains_tax_impl(base, asset_type, acquisition_date, transfer_date, re
             _V27.same("소득세법", "제55조·제104조제1항·제4항(기본세율·자산별 세율)"),
             "과세표준은 입력값 — 2027.1.1. 이후 양도하는 장기거주주택(1세대 1주택·거주 10년 이상·양도가액 30억원 이하)의 기본공제는 연 2,500만원(제103조제1항 단서 신설, 세부는 대통령령 미공포)"], "2027년 양도분 적용 규정"))
     중과사실 = houses_count is not None or exclusion_reason is not None or (adjusted_area is not None and asset_type != "분양권")
-    중과 = None
+    중과: Any = None
     if heavy_multi_home or 중과사실:
         if asset_type != "주택":
             return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"heavy_multi_home·houses_count·adjusted_area·exclusion_reason은 주택에만 입력(asset_type={asset_type})"],
                     "필요 입력": {"heavy_multi_home": "false 또는 비워 둠(주택이 아닌 자산)"}})
         if (heavy_multi_home and not 중과사실 and designated_area
-                and _chk.parse_named_date("transfer_date", transfer_date) < rate_bounds("wht_capgains.multi_house")[0]):
+                and _chk.parse_named_date("transfer_date", transfer_date) < cast(date, rate_bounds("wht_capgains.multi_house")[0])):
             return errors.with_kind({"error": "지원하지 않음 — 지정지역 다주택 가산(제104조④1호·2호, 2018.4.1. 전 양도)",
                     "문제": ["heavy_multi_home=True·designated_area=True, 2018.4.1. 전 양도: 지정지역 1세대 3주택 이상 등 +10%p(제104조④1호·2호) — 지원하지 않음"],
                     "지원하지 않음": "지정지역 다주택 가산(제104조④1호·2호)"}, errors.OUT_OF_RANGE)
@@ -1828,15 +1829,15 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
     월세합 = sum(r["월세"] for r in 주택별)
     총수입 = 월세합 + 간주액
     결과: dict[str, Any] = {"주택_수": 주택수, "총수입금액": 총수입, "월세_합계": 월세합, "간주임대료": 간주액}
-    계산 = {"주택별": [{k: v for k, v in r.items() if k != "_h"} for r in 주택별]}
+    계산: dict[str, Any] = {"주택별": [{k: v for k, v in r.items() if k != "_h"} for r in 주택별]}
 
     # ── 계산식 단계: 월세(주택별) + 간주임대료(적수 단계) → 총수입금액 → (분리과세) ──
     식입력: list[dict] = []
     식단계: list[dict] = []
     월세이름 = {}
-    for k, r in enumerate(주택별, 1):
-        식입력.append({"이름": f"월세{k}", "값": r["월세"], "설명": f"{r['주택']} 그 해 본인 귀속 월세·사용료"})
-        월세이름[r["주택"]] = f"월세{k}"
+    for hk, r in enumerate(주택별, 1):
+        식입력.append({"이름": f"월세{hk}", "값": r["월세"], "설명": f"{r['주택']} 그 해 본인 귀속 월세·사용료"})
+        월세이름[r["주택"]] = f"월세{hk}"
     식단계.append({"이름": "월세_합계", "식": "+".join(월세이름.values()), "값": 월세합, "설명": "주택별 월세 합계"})
     if 간주.get("계산식"):
         식입력 += 간주["계산식_입력"]
@@ -1912,15 +1913,15 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
     소득금액 = max(0, 총수입 - 경비 - 공제)
     세액 = _floor_won(소득금액, 0.14)
     등록이름 = []
-    for k, r in enumerate(주택별, 1):
+    for hk, r in enumerate(주택별, 1):
         if "등록기간_수입금액" not in r:
             continue
-        식입력 += [{"이름": f"간주배분{k}", "값": 간주별.get(r["주택"], 0),
+        식입력 += [{"이름": f"간주배분{hk}", "값": 간주별.get(r["주택"], 0),
                    "설명": f"{r['주택']} 간주임대료 배분액(적수 비율 안분, 원 미만 끝수는 적수 큰 주택)"},
-                  {"이름": f"등록월수{k}", "값": r["_h"]["등록_월수"], "설명": f"{r['주택']} 그 해 등록임대로 임대한 월수"}]
-        식단계.append({"이름": f"등록수입{k}", "식": f"ROUNDDOWN((월세{k}+간주배분{k})*등록월수{k}/12,0)", "값": r["등록기간_수입금액"],
+                  {"이름": f"등록월수{hk}", "값": r["_h"]["등록_월수"], "설명": f"{r['주택']} 그 해 등록임대로 임대한 월수"}]
+        식단계.append({"이름": f"등록수입{hk}", "식": f"ROUNDDOWN((월세{hk}+간주배분{hk})*등록월수{hk}/12,0)", "값": r["등록기간_수입금액"],
                      "설명": f"{r['주택']} 등록임대 기간 수입금액(시행령 제122조의2 안분)"})
-        등록이름.append(f"등록수입{k}")
+        등록이름.append(f"등록수입{hk}")
     if not 등록이름:
         식입력.append({"이름": "등록임대없음", "값": 0, "설명": "등록임대주택(시행령 제122조의2①) 수입금액 없음"})
         등록이름.append("등록임대없음")
@@ -2011,8 +2012,8 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
     배율_근거 = "소득세법 시행규칙 제67조(입력값)"
     if multiplier is None:
         row = select_rate("income_business.estimate_multiplier", year)
-        multiplier = row.value[장부구분]
-        배율_근거 = row.source
+        multiplier = cast(Any, row).value[장부구분]
+        배율_근거 = cast(Any, row).source
 
     # 수입금액
     매출 = sum(int(r.get("금액", 0) or 0) for r in revenues if r.get("구분") == "매출")
@@ -2270,7 +2271,7 @@ def other_income_aggregate_impl(year, items) -> dict:
             if income_value("income.gaming_midyear", year):
                 if not it.get("occurred_on"):
                     return errors.input_error("승마투표권환급금: 2016년은 과세최저한(제84조1호)이 2016.7.1.에 바뀜 — occurred_on(환급금 지급 원인 발생일 YYYY-MM-DD) 필요")
-                종전84 = str(it["occurred_on"]) < 개정.start.isoformat()
+                종전84 = str(it["occurred_on"]) < cast(date, 개정.start).isoformat()
             # 제84조1호 가·나목: 권면 합계 요건을 빼고 먼저 본다
             기준 = 종전.value if 종전84 else 개정.value
             가목 = 기준["정액기준"] is not None and 개별환급금 <= 기준["정액기준"]
@@ -2309,7 +2310,7 @@ def other_income_aggregate_impl(year, items) -> dict:
             if income_value("income.gaming_midyear", year):
                 if not it.get("occurred_on"):
                     return errors.input_error("슬롯머신당첨금: 2016년은 과세최저한(제84조2호)이 2016.7.1.에 바뀜(500만원 미만 → 200만원 이하) — occurred_on(당첨일 YYYY-MM-DD) 필요")
-                종전84 = str(it["occurred_on"]) < 개정.start.isoformat()
+                종전84 = str(it["occurred_on"]) < cast(date, 개정.start).isoformat()
             과세최저한 = 종전.value if 종전84 else 개정.value
             if (amount < 과세최저한) if 종전84 else (amount <= 과세최저한):
                 소득, 원천징수세액, 과세구분표시 = 0, 0, "과세최저한"
