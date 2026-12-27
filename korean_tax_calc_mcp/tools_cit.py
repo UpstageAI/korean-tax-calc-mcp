@@ -498,12 +498,153 @@ _DEEMED_DISPOSITIONS = {
     "귀속 불분명": ("상여", "단서(대표자 귀속)·나목"),
 }
 
+# 법인세법 시행령 연혁의 (시행일, 법령 일련번호). 다음 시행일 전날까지 적용한다.
+# 제106조가 그대로이거나 일련번호가 같아도 시행일이 다르면 별도 판이다.
+_DISPOSITION_EDITIONS = (
+    (date(2014, 1, 1), "132504"),
+    (date(2014, 2, 21), "151425"),
+    (date(2014, 3, 24), "152393"),
+    (date(2014, 7, 22), "151425"),
+    (date(2014, 10, 1), "159762"),
+    (date(2014, 11, 19), "163132"),
+    (date(2014, 12, 31), "165890"),
+    (date(2015, 2, 3), "168083"),
+    (date(2015, 6, 4), "171436"),
+    (date(2015, 7, 1), "172604"),
+    (date(2015, 7, 21), "173078"),
+    (date(2015, 10, 25), "175719"),
+    (date(2015, 12, 29), "177861"),
+    (date(2016, 1, 1), "168083"),
+    (date(2016, 1, 25), "180007"),
+    (date(2016, 2, 12), "181075"),
+    (date(2016, 3, 11), "181710"),
+    (date(2016, 4, 1), "181075"),
+    (date(2016, 4, 29), "182833"),
+    (date(2016, 6, 23), "184006"),
+    (date(2016, 7, 25), "184535"),
+    (date(2016, 8, 12), "185478"),
+    (date(2016, 9, 1), "185919"),
+    (date(2016, 9, 30), "183434"),
+    (date(2016, 11, 29), "187746"),
+    (date(2017, 1, 1), "181075"),
+    (date(2017, 2, 3), "191521"),
+    (date(2017, 2, 4), "191521"),
+    (date(2017, 3, 30), "193047"),
+    (date(2017, 5, 30), "193967"),
+    (date(2017, 7, 26), "195494"),
+    (date(2018, 2, 13), "202174"),
+    (date(2018, 4, 1), "202174"),
+    (date(2018, 7, 17), "204066"),
+    (date(2018, 7, 31), "204153"),
+    (date(2018, 11, 1), "205126"),
+    (date(2019, 1, 1), "205126"),
+    (date(2019, 2, 12), "207806"),
+    (date(2019, 7, 1), "209115"),
+    (date(2019, 9, 16), "209009"),
+    (date(2020, 1, 1), "207806"),
+    (date(2020, 2, 11), "214263"),
+    (date(2020, 4, 1), "216465"),
+    (date(2020, 7, 30), "220207"),
+    (date(2020, 8, 5), "220411"),
+    (date(2020, 8, 7), "220751"),
+    (date(2020, 8, 12), "220797"),
+    (date(2020, 8, 19), "221015"),
+    (date(2020, 8, 28), "221175"),
+    (date(2020, 10, 7), "222271"),
+    (date(2020, 12, 10), "223717"),
+    (date(2021, 1, 1), "214263"),
+    (date(2021, 1, 5), "227497"),
+    (date(2021, 2, 17), "229325"),
+    (date(2021, 5, 4), "231967"),
+    (date(2021, 7, 1), "231967"),
+    (date(2021, 7, 13), "233865"),
+    (date(2021, 9, 10), "234893"),
+    (date(2021, 12, 30), "238549"),
+    (date(2022, 1, 1), "229325"),
+    (date(2022, 2, 15), "240247"),
+    (date(2022, 2, 18), "240663"),
+    (date(2022, 4, 14), "240247"),
+    (date(2022, 8, 2), "244071"),
+    (date(2022, 8, 23), "244397"),
+    (date(2022, 10, 27), "245089"),
+    (date(2023, 1, 1), "247531"),
+    (date(2023, 1, 12), "247641"),
+    (date(2023, 2, 28), "248223"),
+    (date(2023, 3, 1), "248223"),
+    (date(2023, 7, 1), "248223"),
+    (date(2023, 7, 10), "252417"),
+    (date(2023, 9, 26), "254951"),
+    (date(2023, 9, 29), "255043"),
+    (date(2023, 12, 14), "256415"),
+    (date(2023, 12, 21), "257099"),
+    (date(2024, 1, 1), "248223"),
+    (date(2024, 2, 29), "260949"),
+    (date(2024, 5, 17), "262405"),
+    (date(2024, 7, 1), "260949"),
+    (date(2024, 7, 10), "263649"),
+    (date(2024, 7, 31), "264239"),
+    (date(2024, 11, 12), "266373"),
+    (date(2025, 1, 1), "267755"),
+    (date(2025, 2, 28), "269543"),
+    (date(2025, 6, 4), "269543"),
+    (date(2025, 10, 1), "277607"),
+    (date(2025, 11, 28), "279963"),
+    (date(2026, 1, 1), "269543"),
+    (date(2026, 1, 2), "280853"),
+    (date(2026, 2, 27), "283635"),
+    (date(2026, 10, 1), "290843"),
+    (date(2026, 12, 3), "292121"),
+)
+# 제106조제1항제1호 다목 단서와 라목은 위 모든 판에서 같다.
+_DISPOSITION_DA_PROVISO = (
+    "다만, 그 분여된 이익이 내국법인 또는 외국법인의 국내사업장의 각 사업연도의 소득이나 "
+    "거주자 또는 「소득세법」 제120조에 따른 비거주자의 국내사업장의 사업소득을 구성하는 경우에 한한다."
+)
+_DISPOSITION_RA = "귀속자가 가목 내지 다목외의 자인 경우에는 그 귀속자에 대한 기타소득"
 
-def deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related, recipient=None) -> dict:
+_RECIPIENT_INCOME = {
+    "내국법인": ("법인", "내국법인의 각 사업연도 소득"),
+    "외국법인": ("법인", "외국법인 국내사업장의 각 사업연도 소득"),
+    "거주자 개인사업자": ("개인사업자", "거주자의 사업소득"),
+    "비거주자 개인사업자": ("개인사업자", "비거주자 국내사업장의 사업소득"),
+    "법인": ("법인", "내국법인 또는 외국법인 국내사업장의 각 사업연도 소득"),
+    "개인사업자": ("개인사업자", "거주자 또는 비거주자 국내사업장의 사업소득"),
+}
+
+
+def _disposition_edition(event_on):
+    for effective, mst in reversed(_DISPOSITION_EDITIONS):
+        if effective <= event_on:
+            return effective, mst
+    raise ValueError(f"원문 필요 — {event_on}에 시행 중인 법인세법 시행령 제106조제1항제1호 다목·라목을 확인하세요")
+
+
+def _business_disposition(recipient, facts, amount, event_on, edition):
+    kind = facts.kind or recipient
+    _chk.need(kind in _RECIPIENT_INCOME, "recipient_income.kind 또는 recipient에 법인·개인사업자 구분이 필요합니다")
+    category, income = _RECIPIENT_INCOME[kind]
+    _chk.need(recipient in (None, category), f"recipient_income의 {kind} 구분과 recipient={recipient}가 맞지 않습니다")
+    effective, mst = edition
+    source = f"법인세법 시행령 제106조제1항제1호 ({effective} 시행, MST {mst})"
+    out = {"귀속자": kind, "금액": amount, "사건일": event_on.isoformat(), "원문 기준일": event_on.isoformat()}
+    outflow = {"처분": "기타사외유출", "근거": f"{source} 다목 단서 — {_DISPOSITION_DA_PROVISO}"}
+    other = {"처분": "기타소득", "근거": f"{source} 다목 단서·라목 — {_DISPOSITION_RA}", "원천징수": "기타소득 원천징수 대상 여부 확인 필요"}
+    if not amount:
+        return {**out, "처분": "해당 없음", "근거": source}
+    if facts.included is None:
+        return {**out, "처분": "경우별", "근거": other["근거"],
+                "경우별": {"소득 구성": outflow, "소득 미구성": other},
+                "확인할 것": [f"분여된 이익이 {income}을 구성하는지 확인하세요"]}
+    return {**out, **(outflow if facts.included else other)}
+
+
+def deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related, recipient=None, recipient_income=None) -> dict:
     """server.deemed_interest의 본문(서명·설명은 그쪽 참조)."""
     from .server import _TP_DISP, _adj, _ok, _tp_disp, _weighted_average_rate   # 순환 import 회피 — 호출 시점에 가져옴
     from datetime import date as _date
     from fractions import Fraction
+    if recipient_income is not None and foreign_related:
+        return {"error": "recipient_income은 법인세법상 소득처분에 사용합니다. 국외특수관계인 대여에는 국제조세조정에 관한 법률을 적용합니다"}
     if recipient is not None and foreign_related:
         return {"error": "recipient는 국내 사외유출의 귀속자입니다. 국외특수관계인 대여는 국제조세조정에 관한 법률의 소득처분을 적용합니다"}
     if received_interest is not None and charged_rate != 0.0:
@@ -511,6 +652,9 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
                 "문제": ["received_interest와 charged_rate를 함께 입력할 수 없음 — 둘 중 하나만 사용"]}
     mv = [(m.date, int(m.amount)) for m in movements]
     y_end = _chk.to_date("year_end", year_end)
+    if recipient_income is not None:
+        event_on = recipient_income.event_on or y_end
+        edition = _disposition_edition(event_on)
     _chk.supported_year("year_end", year_end)
     if foreign_related:
         문제 = []
@@ -527,6 +671,8 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
         fiscal_start = year_start_from_end(y_end).isoformat()
     fs = _date.fromisoformat(fiscal_start)
     _chk.need(fs <= y_end, f"fiscal_start={fiscal_start}가 year_end={year_end}보다 뒤")
+    if recipient_income is not None:
+        _chk.need(fs <= event_on <= y_end, f"recipient_income.event_on={event_on}은 사업연도({fs}~{y_end}) 안의 사건 날짜여야 합니다")
     _tp_era = TPE.era(fs.year) if foreign_related else None      # 국조법령은 과세연도 개시일 기준(대통령령 제31448호 부칙 제3조, 제30405호 부칙 제2조)
     _deemed_gap = False
     if foreign_related and rate_mode == "당좌선택":      # 2021년 이후 개시분도 2017.2.7. 전 자금거래분은 구 시행령 제6조⑦(대통령령 제31448호 부칙 제17조)
@@ -702,12 +848,17 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
                    주의=_주의)
     if all_notes:
         result["판단"] = "; ".join(all_notes)
-    if recipient is not None:
+    basis = "법인세법 제52조, 시행령 제88조③·제89조③, 시행규칙 제43조(이자율)"
+    if recipient_income is not None:
+        disposition = _business_disposition(recipient, recipient_income, result["익금산입"], event_on, edition)
+        result["소득처분"] = disposition
+        basis += ", " + disposition["근거"]
+    elif recipient is not None:
         kind, clause = _DEEMED_DISPOSITIONS[recipient]
         amount = result["익금산입"]
         result["소득처분"] = {"귀속자": recipient, "처분": kind if amount else "해당 없음", "금액": amount,
                             "근거": f"법인세법 시행령 제89조제3항·제106조제1항제1호 {clause}", "원문 기준일": "2025-01-01"}
-    return _ok(result, "법인세법 제52조, 시행령 제88조③·제89조③, 시행규칙 제43조(이자율)")
+    return _ok(result, basis)
 
 
 def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, log_kept, business_ratio, months, rental_corp, plate_ok, acquisition_cost, fy_start, fy_end, share_from_2024, registered_on, acquired_on, vehicle_type) -> dict:
