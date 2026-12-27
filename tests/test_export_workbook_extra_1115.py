@@ -251,8 +251,9 @@ def test_description_and_guidance_put_build_then_verify_first():
     for name in ("scenarios", "sources", "issues", "actions", "key_figures", "extra_sheets", "labels", "detail"):
         assert name in " ".join(lines[opt:opt + 4]) and name not in " ".join(lines[:opt]).replace("labels에", ""), name
     assert len(doc) < 4000                                                                            # 0.56.1에서는 9,000자 남짓
+    S._reset_call_log()
     tail = S.corporate_tax(base=123_000_000, year=2024)["엑셀"]
-    assert "계산 근거·보고용 Excel은 직접 짠다" in tail and "verify_workbook" in tail and "대조하지 않은 금액은 사용자에게 밝힌다" in tail
+    assert "엑셀은 직접 만들어 저장" in tail and "verify_workbook" in tail and "대조하지 않은 금액은 밝힌다" in tail
     hint = S.find_tool(query="excel workings")["결과"]["엑셀 문서"]
     assert "직접 짠다" in hint and "verify_workbook" in hint and "법정서식(별지 서식) 엑셀은 export_workbook" in hint
     for text in (doc, tail, hint, S.mcp.instructions, S.mcp._tool_manager._tools["verify_workbook"].description):
