@@ -13473,6 +13473,14 @@
      "type": "object",
      "additionalProperties": true
     },
+    "detail": {
+     "type": "string",
+     "enum": [
+      "전체",
+      "요약"
+     ],
+     "default": "전체"
+    },
     "tax": {
      "default": null,
      "anyOf": [

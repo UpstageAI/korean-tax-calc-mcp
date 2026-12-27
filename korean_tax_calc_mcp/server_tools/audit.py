@@ -268,6 +268,17 @@ def _infer_unit(desc: str) -> str:
     return "문맥 참조"
 
 
+def _precheck_summary(out):
+    """return_precheck detail='요약': 같은 칸을 두고 '이상 없음'·'자료 부족' 목록만 비운다.
+    건수는 '요약', 무엇을 받으면 판정되는지는 '자료 부족 안내'(주제별)에 그대로 있다."""
+    short = dict(out)
+    short["이상 없음"] = []
+    short["자료 부족"] = []
+    short["세부"] = (f"요약 — 이상 없음 {len(out['이상 없음'])}건·자료 부족 {len(out['자료 부족'])}건의 규칙별 목록은 뺐습니다. "
+                   "건수는 '요약', 받을 자료는 '자료 부족 안내'에 있습니다. 규칙별 목록은 같은 입력에 detail='전체'로.")
+    return short
+
+
 def register(mcp, _guard):
     # ───────── 세무조사 판정 도구 10개 ─────────
     @mcp.tool(annotations=CALC_OPEN, description="""Related party test between two persons under national tax, corporate tax and gift tax acts (특수관계 판정).
@@ -450,10 +461,12 @@ def register(mcp, _guard):
     @mcp.tool(annotations=CALC, description="""Tax return precheck: list of suspected errors before a tax audit (신고서 사전검토).
 신고서 사전검토(조사 착수 전 오류 의심 목록). 언제: 세무조사 착수 전에 신고서 값으로 오류 의심 항목을 미리 점검할 때. 입력: data={입력키: 값}, tax=법인|부가|소득(생략 시 전체) — 입력키는 precheck_schema로 먼저 확인.
 연도: 소득은 "귀속연도"(2016~2027 — 2027은 시행본과 대조한 규칙만, 중소기업 취업자 감면 등은 자료 부족), 부가는 "신고.과세기간"('YYYY-1'|'YYYY-2', 2016-1~2027-2 — 2027은 간주임대료 제외)을 넣어야 그 연도 시행 규정(세율·공제·비과세 한도·감면 요건·공제율·이자율)으로 판정 — 없거나 범위 밖이면 연도에 따라 달라지는 규칙은 자료 부족.
-결과: 오류 의심·이상 없음·자료 부족·사실 확인 필요.""")
+결과: 오류 의심·이상 없음·자료 부족·사실 확인 필요. detail='요약'이면 '이상 없음'·'자료 부족' 목록은 건수와 주제별 '자료 부족 안내'로만 주어 응답이 약 1/3로 줄어든다(오류 의심·사실 확인 필요는 그대로).""")
     @_guard
-    def return_precheck(data: Annotated[dict, Field(description='신고서 입력키·값 사전(dictionary). 입력키는 precheck_schema로 확인')], tax: Annotated[str | None, Field(description="세목('법인'|'부가'|'소득'), 생략 시 전체")] = None) -> dict:
-        return _precheck_run(data, tax)
+    def return_precheck(data: Annotated[dict, Field(description='신고서 입력키·값 사전(dictionary). 입력키는 precheck_schema로 확인')], tax: Annotated[str | None, Field(description="세목('법인'|'부가'|'소득'), 생략 시 전체")] = None,
+                        detail: Annotated[Literal["전체", "요약"], Field(description="'전체'(기본) | '요약' — 요약은 '이상 없음'·'자료 부족' 목록을 건수·주제별 안내로 줄임", json_schema_extra={"x-opt-in": True})] = "전체") -> dict:
+        out = _precheck_run(data, tax)
+        return _precheck_summary(out) if detail == "요약" else out
 
     @mcp.tool(annotations=CALC, description="""Tax return precheck input schema: keys, units and required fields (사전검토 입력스키마).
 신고서 사전검토 입력스키마. 언제: return_precheck·영어로 된 신고서 PDF 도구 입력 전에 어떤 키를 넣어야 하는지 확인할 때. 입력: tax=법인|부가|소득. 결과: 각 입력키의 의미·단위·필수 여부를 목록으로 반환한다.""")
