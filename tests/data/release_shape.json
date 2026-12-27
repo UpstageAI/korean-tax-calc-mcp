@@ -1,8 +1,8 @@
 {
- "release": "1.4.0",
- "commit": "9c443552ab05e43f1e03cb89e8e70dc542bfd53b",
+ "release": "1.5.0",
+ "commit": "deef3b059d10eea59ec2dfc17434ede03cf5000d",
  "연도_상수": {
-  "합": 115,
+  "합": 92,
   "파일": {
    "korean_tax_calc_mcp/audit/agents/precheck/corp.py": 2,
    "korean_tax_calc_mcp/audit/agents/precheck/income.py": 2,
@@ -18,7 +18,6 @@
    "korean_tax_calc_mcp/engine/calc_foreign_gift.py": 1,
    "korean_tax_calc_mcp/engine/calc_foreign_worker.py": 1,
    "korean_tax_calc_mcp/engine/calc_hybrid_interest.py": 2,
-   "korean_tax_calc_mcp/engine/calc_incentive.py": 13,
    "korean_tax_calc_mcp/engine/calc_inhgift.py": 2,
    "korean_tax_calc_mcp/engine/calc_intl_statement.py": 1,
    "korean_tax_calc_mcp/engine/calc_local_income.py": 1,
@@ -47,7 +46,6 @@
    "korean_tax_calc_mcp/server_tools/corporate_ledgers.py": 2,
    "korean_tax_calc_mcp/server_tools/corporate_limits.py": 2,
    "korean_tax_calc_mcp/server_tools/corporate_reliefs.py": 2,
-   "korean_tax_calc_mcp/server_tools/employment_income.py": 4,
    "korean_tax_calc_mcp/server_tools/financial_income.py": 1,
    "korean_tax_calc_mcp/server_tools/personal_deductions.py": 2,
    "korean_tax_calc_mcp/server_tools/withholding.py": 1,
@@ -59,7 +57,7 @@
    "korean_tax_calc_mcp/tools/nonresidential_property_tax.py": 1,
    "korean_tax_calc_mcp/tools_adjustments.py": 2,
    "korean_tax_calc_mcp/tools_cit.py": 6,
-   "korean_tax_calc_mcp/tools_income.py": 7,
+   "korean_tax_calc_mcp/tools_income.py": 1,
    "korean_tax_calc_mcp/tools_procedure.py": 2,
    "korean_tax_calc_mcp/workbook_export/asset_tax.py": 4
   }
@@ -10018,6 +10016,10 @@
       },
       "기타친족_범위": "string",
       "납세의무": {
+       "결론": "string",
+       "근거": "string"
+      },
+      "다른 증여와 합산": {
        "결론": "string",
        "근거": "string"
       },
