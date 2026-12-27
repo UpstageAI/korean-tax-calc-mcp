@@ -1,18 +1,19 @@
 {
-  "CORE_VERSION": "4",
+  "CORE_VERSION": "5",
   "files": {
-    "__init__.py": "5d065c44d499ec6ed7e1ff37fe906a79aa96db003363b9c21783dbdd4309eb77",
-    "addenda.py": "660329ed2635b6fc331c3ce5e235c1dfc4053f72567850f3c04580c4485f4c79",
-    "calls.py": "38de5849cfb7312dc4aa0689f33bc7d07b49a057fd5dd4a2290d5fa0a22dc04f",
-    "edition.py": "cbb85cb8fc99b715a67c3ee7eb352c06fe26087bfedb97ea04d8d59a9133a4d6",
+    "__init__.py": "dfe07ed876fb608ea45d319bc6525357d557c089d027dd1c22a1b67d5a86f2d8",
+    "addenda.py": "597fb09d913b8e075211972d9acd4efcdf5fc0eb1926f1d62cedeb02a3f67670",
+    "calls.py": "fa1af3ad7a0f5c96e3119f4e05715b3431b1c96d0282487f2bce7a3861d37ef4",
+    "edition.py": "0ac49c57c62a5d116b14b5545175fc17a2d0bc645d93188ac710bf7dba23c3a7",
     "find.py": "44a78db5d2e89e215ff4f5c27b1807783dd45fb8812efe28c52d0c31a8d5656f",
     "law_article.py": "4c30e3238ead8ee479760110d06e70d7bb9124331b7adcfb09c04d01d5ea936a",
     "law_text.py": "ddb6639bf89dcd68b20b4fdefffd857dde3ba2f5aab78cd37c6f974fbcb5a21a",
     "law_toc.py": "05d20e31d6a547e9f0b16eefb80d64a2a19a46fbaf332475ff3725f82900b6f1",
-    "links.py": "9dd08a7c06ae3886b422a9f729ba97a4b9dbe86f9541b7e04b1ee0c12f02f6a7",
+    "links.py": "c05aa07279330dc853f92d887eaec310025e2201a388b2c5bc1cc60e9fd80375",
+    "memo.py": "c3f3b8f4405387ec348c2c79abc8b5371882277f3738832418ea4bce57a9bbe1",
     "reading.py": "80bc5831521ca00318b349693f812a0f09c302513764960abdf0bf31601faa62",
-    "runtime.py": "b6adda12dc04ffdbe066c61d8eb5d19a9f234a3c96278f9e8304aa49a1984912",
-    "source.py": "49581035687aa4ccd68ef5d688a42ba3bb191b557d9930ed5b7e65c3a50b41fb",
-    "text.py": "d237977fae136be80961caa59eba521a0d57f6759ef989f67f26c4b48ed0477b"
+    "runtime.py": "0e033b3612e71e335dea4a8fa7dfe337f451428a349a35092fed9c95cdafba44",
+    "source.py": "8a331fda0f93a42f6f24e784f5b7ff3443bd835134ec542fa1f561435664b9f9",
+    "text.py": "1b3c0cd8de9f2f55083bebf3ae5bc795fc0bb2d373f0f2897951b93edad745af"
   }
 }

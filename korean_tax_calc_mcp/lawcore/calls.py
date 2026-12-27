@@ -108,12 +108,12 @@ def _identifiers(site: str, request: Request | str) -> dict[str, str]:
 
 def _write_log(path: str, stamp: float, site: str, request: Request | str, blocked: bool) -> None:
     global _warned
-    row = {"time": datetime.fromtimestamp(stamp, _KST).isoformat(), "site": site,
-           **_identifiers(site, request), "attempt": _attempts, "blocked": blocked}
     try:
+        row = {"time": datetime.fromtimestamp(stamp, _KST).isoformat(), "site": site,
+               **_identifiers(site, request), "attempt": _attempts, "blocked": blocked}
         with open(path, "a", encoding="utf-8") as stream:
             stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-    except (OSError, ValueError):
+    except Exception:
         if not _warned:
             _warned = True
             print("LAWCORE_CALL_LOG에 기록할 수 없습니다. 로그 경로와 쓰기 권한을 확인하세요.", file=sys.stderr)

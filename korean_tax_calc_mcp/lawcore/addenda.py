@@ -56,6 +56,7 @@ def history(law, article_no, last=8, *, compare_editions=False):
     jo = jo6(norm)
     def body(v):
         try:
+            # 연혁은 편·장·절 머리도 비교한다. 한쪽에만 있는 머리는 전문만 보고 알 수 없다.
             d = _jo(v["법령일련번호"], v["시행일자"], jo)
             return re.sub(r"\s+", "", "".join(_texts(d.get("법령", d))))
         except (CallBudgetExceeded, *runtime.interrupted):
@@ -266,7 +267,7 @@ def edition_addenda(edition, norm, event_date=""):
     try:
         raw = _eflaw(mst, effective)
     except CallBudgetExceeded as error:
-        return unverified(str(error))
+        return {**unverified(str(error)), "부분 결과": str(error)}
     except (OSError, RuntimeError, ValueError, AttributeError):
         # 부칙 조회 실패는 이미 받은 조문 응답에 영향을 주지 않는다.
         return unverified("부칙 원문 조회 실패. 받은 조문 본문은 그대로 볼 수 있습니다.")
@@ -305,7 +306,7 @@ def edition_addenda(edition, norm, event_date=""):
             try:
                 own = _own_article_addenda(edition, units, norm, raw)
             except CallBudgetExceeded as error:
-                return unverified(str(error))
+                return {**unverified(str(error)), "부분 결과": str(error)}
             except (OSError, RuntimeError, ValueError):
                 return unverified("타법개정과 이 조의 자체 개정 연혁을 대조하지 못했습니다.")
         if own:
