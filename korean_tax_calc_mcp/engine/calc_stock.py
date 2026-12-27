@@ -11,7 +11,7 @@ from typing import Any
 
 from .calc_capgains import held_years
 from .exact import floor_won
-from .inputs import parse_ymd as _d
+from .inputs import parse_named_date, parse_ymd as _d
 from .rate_table import rate_applies, rate_row_from_first
 from .rounding import pct_text
 from .periods import same_day_months_later as _add_months
@@ -112,7 +112,7 @@ def major_shareholder(transfer_date: str, market: str, own_ratio=None, own_mcap=
                       post_acquisition_ratio=None, total_shares=None, own_shares=None, holders=None, price=None,
                       lent_shares: int = 0, pef_shares: int = 0) -> dict[str, Any]:
     R = _rules()
-    td = _d(transfer_date)
+    td = parse_named_date("transfer_date", transfer_date, _d)
     해석: list[str] = []
     std, note = normalize_market(market)
     if std is None:
@@ -393,7 +393,7 @@ def stock_gains_tax(transfer_date: str, market: str, major_shareholder: bool | N
                     otc_trade: bool = False, transfer_price=None, acquisition_price=None, expenses: int = 0, gain=None,
                     acquisition_date: str = "", prior_basic_deduction: int = 0) -> dict[str, Any]:
     R = _rules()
-    td = _d(transfer_date)
+    td = parse_named_date("transfer_date", transfer_date, _d)
     해석: list[str] = []
     std, note = normalize_market(market)
     if std is None:

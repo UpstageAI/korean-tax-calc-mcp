@@ -1322,7 +1322,7 @@ def religious_income_impl(year, amount, scholarship, meals_in_kind, meal_allowan
 def capital_gains_income_impl(asset_type, acquisition_date, transfer_date, transfer_price, acquisition_price, acquisition_tax, acquisition_brokerage, holding_tax_paid, capital_expenditure, transfer_expenses, registered, non_business_land, acquisition_standard_price, transfer_standard_price, one_house, exempt_met, residence_years, residence_start, residence_end, residence_periods, heavy_multi_home, houses_count, adjusted_area, exclusion_reason, exclusion_basis, designated_area, apply_basic_deduction, burdened_gift, presale_flat_rate_excluded) -> dict:
     """server.capital_gains_income의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok, _residence_note, _자본이득_기간키_설명   # 순환 import 회피 — 호출 시점에 가져옴
-    양도일_dt = date.fromisoformat(transfer_date)
+    양도일_dt = _chk.parse_named_date("transfer_date", transfer_date)
     양도일_int = 양도일_dt.year * 10_000 + 양도일_dt.month * 100 + 양도일_dt.day
 
     def _vocab_on(name: str, yyyymmdd: int) -> dict:
@@ -1705,7 +1705,7 @@ def capital_gains_tax_impl(base, asset_type, acquisition_date, transfer_date, re
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"heavy_multi_home·houses_count·adjusted_area·exclusion_reason은 주택에만 입력(asset_type={asset_type})"],
                     "필요 입력": {"heavy_multi_home": "false 또는 비워 둠(주택이 아닌 자산)"}}
-        if heavy_multi_home and not 중과사실 and designated_area and date.fromisoformat(transfer_date) < date(2018, 4, 1):
+        if heavy_multi_home and not 중과사실 and designated_area and _chk.parse_named_date("transfer_date", transfer_date) < date(2018, 4, 1):
             return {"error": "지원하지 않음 — 지정지역 다주택 가산(제104조④1호·2호, 2018.4.1. 전 양도)",
                     "문제": ["heavy_multi_home=True·designated_area=True, 2018.4.1. 전 양도: 지정지역 1세대 3주택 이상 등 +10%p(제104조④1호·2호) — 지원하지 않음"],
                     "지원하지 않음": "지정지역 다주택 가산(제104조④1호·2호)"}

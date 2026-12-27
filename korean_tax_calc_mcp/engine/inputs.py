@@ -175,6 +175,20 @@ def is_impossible_ymd(value, *, allow_time=True) -> bool:
     return bool(_ISO_HEAD.fullmatch(day)) and not is_ymd(day)
 
 
+class ImpossibleDateError(ValueError):
+    """실제 달력에 없는 YYYY-MM-DD 입력."""
+
+
+def parse_named_date(name: str, value: str, parser=date.fromisoformat) -> date:
+    """기존 파서의 허용 범위를 유지하고 달력 오류에만 입력 칸 이름을 붙인다."""
+    try:
+        return parser(value)
+    except ValueError:
+        if is_impossible_ymd(value, allow_time=False):
+            raise ImpossibleDateError(ymd_error(name, value)) from None
+        raise
+
+
 def impossible_date_issue(value, fields, path=""):
     """등록한 날짜 값과 월별 사전의 키({key})에서 첫 달력 오류의 경로를 찾는다."""
     if None in fields and is_impossible_ymd(value, allow_time=False):

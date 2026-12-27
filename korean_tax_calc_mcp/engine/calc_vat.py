@@ -1661,6 +1661,8 @@ def vat_reverse_charge(year, items, taxable_supply=None, exempt_supply=None):
         else:
             세액 = 0
 
+        if _chk.is_impossible_ymd(지급일, allow_time=False):
+            raise ValueError(_chk.ymd_error(f"items[{idx}].지급일", 지급일))
         기한_법정, 기한_적용 = _신고납부기한(지급일)
         from .calc_deadline import outside_note_for as _표밖
         if _표밖(date.fromisoformat(기한_법정)) and _표밖(date.fromisoformat(기한_법정)) not in 주의:

@@ -669,7 +669,7 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
     if fiscal_start is None:
         from .engine.date_basis import year_start_from_end
         fiscal_start = year_start_from_end(y_end).isoformat()
-    fs = _date.fromisoformat(fiscal_start)
+    fs = _chk.parse_named_date("fiscal_start", fiscal_start)
     _chk.need(fs <= y_end, f"fiscal_start={fiscal_start}가 year_end={year_end}보다 뒤")
     if recipient_income is not None:
         _chk.need(fs <= event_on <= y_end, f"recipient_income.event_on={event_on}은 사업연도({fs}~{y_end}) 안의 사건 날짜여야 합니다")

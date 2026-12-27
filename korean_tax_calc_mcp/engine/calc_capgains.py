@@ -6,7 +6,7 @@ from typing import Any
 
 from . import verified2027 as V27
 from .exact import floor_won as _floor
-from .inputs import parse_ymd as _parse_date
+from .inputs import parse_named_date, parse_ymd as _parse_date
 from .rate_table import rate_applies, rate_bounds, rate_rows, rate_row_from_first, select_rate
 from .periods import full_years_counting_first_day, full_years_excluding_first_day, same_day_years_later
 
@@ -631,7 +631,8 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
     heavy_surcharge>0(다주택_중과_판정 결과 가산세율)이면 기본세율+가산 후보를 더한다 — 단기 보유 주택은 제104조⑦ 후단에 따라
     제1항제2호·제3호 세액과 비교(이미 후보에 있음)해 큰 세액.
     designated_area=True(지정지역, 제104조의2②)인 비사업용 토지는 2018.1.1. 이후 양도분 기본세율+20%p(제104조④3호)."""
-    acq, tr = _parse_date(acquisition_date), _parse_date(transfer_date)
+    acq = parse_named_date("acquisition_date", acquisition_date, _parse_date)
+    tr = parse_named_date("transfer_date", transfer_date, _parse_date)
     if tr < acq:
         raise ValueError("transfer_date가 acquisition_date보다 앞섬")
     yr = tr.year
@@ -819,7 +820,8 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
 
     반환: {"error": ...} 또는 {"적용": bool, "가산세율": float, "구분": str|None, "판단": [...], "근거": str|None, "사실입력": bool}.
     houses_count·adjusted_area가 없으면 heavy_multi_home만으로 판정할 수 있는 경우(flag_only_ok=True: 2018.4.1. 전, 한시 배제)만 계산."""
-    acq, tr = _parse_date(acquisition_date), _parse_date(transfer_date)
+    acq = parse_named_date("acquisition_date", acquisition_date, _parse_date)
+    tr = parse_named_date("transfer_date", transfer_date, _parse_date)
     보유년 = held_years(acq, tr)   # 법 제95조④ 보유기간(취득일~양도일)
     사실 = houses_count is not None or adjusted_area is not None or exclusion_reason is not None
     없음 = {"적용": False, "가산세율": 0.0, "구분": None, "판단": [], "근거": None, "사실입력": 사실}
