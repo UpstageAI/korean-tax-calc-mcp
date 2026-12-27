@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from ..engine.rate_table import rate_applies
 from ..audit.agents.related_intake import norm_name
 from ..engine import calc_cit as C, calc_income as I, calc_nonprofit as NP, verified2027 as _V27
 from ..engine.errors import NoYearTable as _NoYearTable
@@ -100,7 +101,7 @@ def _thin_cap_by_loans(equity, borrowings, total_interest, ratio, year, country,
             문제.append(f"total_interest={total_interest:,} — loans의 interest 합계 {sum(ints):,}와 다름")
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
-    old = year <= 2020
+    old = not rate_applies("cit.thin_cap_apportion", year)
     주의.insert(0, C.thin_cap_order_note(year))
     주의.append(("정상적인 차입 규모·조건임을 증명한 차입금의 이자는 이 규정을 적용하지 않음(" +
                ("구 국제조세조정에 관한 법률 제14조제3항" if old else "국제조세조정에 관한 법률 제22조제4항, 시행령 제51조") +

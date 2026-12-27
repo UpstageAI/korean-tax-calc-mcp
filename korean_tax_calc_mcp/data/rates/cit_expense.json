@@ -1,0 +1,290 @@
+{
+  "employee_housing": {
+    "basis": "사업연도 개시일(fs)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": true,
+        "source": "법인세법 시행규칙 제44조제7호의2, 제774호 부칙 제2조"
+      }
+    ]
+  },
+  "mine_units": {
+    "basis": "신고·결정·경정일(tax_action_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2026-02-27",
+        "value": true,
+        "source": "법인세법 시행령 제26조제2항제3호, 대통령령 제36130호 부칙 제4조"
+      }
+    ]
+  },
+  "other_intangible": {
+    "basis": "상각 사업연도 종료일(fy_end)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2025-02-28",
+        "value": true,
+        "source": "법인세법 시행령 제24조·제26조, 대통령령 제35350호 부칙 제6조(시행일이 속하는 사업연도부터)"
+      }
+    ]
+  },
+  "car_cap": {
+    "basis": "취득일 또는 임차 개시일(acquired_on)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2016-01-01",
+        "value": 8000000,
+        "source": "법인세법 제27조의2제3항(종전 취득·임차분)"
+      },
+      {
+        "start": "2027-01-01",
+        "value": {
+          "전기": 10000000,
+          "수소": 10000000,
+          "그밖": 7000000
+        },
+        "source": "법인세법 제27조의2제3항제2호, 법률 제22148호 부칙 제7조"
+      }
+    ]
+  },
+  "car_requires_acquisition": {
+    "basis": "사업연도 개시연도(year)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2027,
+        "value": true,
+        "source": "법인세법 제27조의2제3항, 법률 제22148호 부칙 제7조(2027 사업연도 입력 요건)"
+      }
+    ]
+  },
+  "plate_registration": {
+    "basis": "차량 등록일 또는 임차일(registered_on)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2024-01-01",
+        "value": true,
+        "source": "자동차 등록번호판 등의 기준에 관한 고시 제2023-954호 부칙 제2조"
+      }
+    ]
+  },
+  "plate_spending": {
+    "basis": "사업연도 중 지출일(fy_start~fy_end 일수 안분)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2024-01-01",
+        "value": true,
+        "source": "법인세법 시행령 제50조의2제4항, 대통령령 제34266호 부칙 제7조"
+      }
+    ]
+  },
+  "receipt": {
+    "basis": "지출일(지출일 또는 spent_on)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2016-01-01",
+        "value": 10000,
+        "source": "법인세법 시행령 제41조제1항(종전 지출분)"
+      },
+      {
+        "start": "2021-01-01",
+        "value": 30000,
+        "source": "법인세법 시행령 제41조제1항, 대통령령 제31443호 부칙 제9조"
+      }
+    ]
+  },
+  "revenue_proration": {
+    "basis": "사업연도 중 지출일(fy_start~fy_end 일수 안분)",
+    "kind": "date",
+    "through": "2020-12-31",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": true,
+        "source": "조세특례제한법 제136조제4항·제5항(2020년 지출분)"
+      }
+    ]
+  },
+  "market_filed": {
+    "basis": "신고일(filed)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2024-01-01",
+        "value": {
+          "rate": 0.1,
+          "year_key": 2023,
+          "kinds": [
+            "전통시장"
+          ]
+        },
+        "source": "법률 제19936호 부칙 제35조"
+      },
+      {
+        "start": "2026-01-01",
+        "value": {
+          "rate": 0.2,
+          "year_key": 2026,
+          "kinds": [
+            "전통시장",
+            "지역사랑상품권"
+          ]
+        },
+        "source": "법률 제21223호 부칙 제31조"
+      }
+    ]
+  },
+  "market_due": {
+    "basis": "법정신고기한(기한후 신고 대안)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2024-01-01",
+        "value": {
+          "rate": 0.1,
+          "year_key": 2023,
+          "kinds": [
+            "전통시장"
+          ]
+        },
+        "source": "법률 제19936호 부칙 제35조"
+      },
+      {
+        "start": "2026-01-01",
+        "value": {
+          "rate": 0.2,
+          "year_key": 2026,
+          "kinds": [
+            "전통시장",
+            "지역사랑상품권"
+          ]
+        },
+        "source": "법률 제21223호 부칙 제31조"
+      }
+    ]
+  },
+  "market_onnuri": {
+    "basis": "사업연도 종료일(fy_end)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2026-05-12",
+        "value": true,
+        "source": "조세특례제한법 제136조제6항, 법률 제21612호 부칙 제4조"
+      }
+    ]
+  },
+  "market_spending_end": {
+    "basis": "사업연도 종료일(fy_end)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2029-01-01",
+        "value": true,
+        "source": "조세특례제한법 제136조제6항(2028.12.31.까지 지출분만 추가한도)"
+      }
+    ]
+  },
+  "donation_carry_filed": {
+    "basis": "신고일(실제 또는 추정 신고일)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": true,
+        "source": "법인세법 제24조제6항, 법률 제16833호 부칙 제4조"
+      }
+    ]
+  },
+  "donation_social_filed": {
+    "basis": "신고일(실제 또는 추정 신고일)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2019-01-01",
+        "value": 0.2,
+        "source": "법인세법 제24조, 법률 제16008호 부칙 제4조제1항"
+      }
+    ]
+  },
+  "credit_carry_filed": {
+    "basis": "신고일(실제 또는 추정 신고일)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2021-01-01",
+        "value": true,
+        "source": "조세특례제한법 제144조제1항, 법률 제17759호 부칙 제35조"
+      }
+    ]
+  },
+  "donation_carry_due": {
+    "basis": "법정신고기한(기한후 신고 대안)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": true,
+        "source": "법인세법 제24조제6항, 법률 제16833호 부칙 제4조"
+      }
+    ]
+  },
+  "donation_social_due": {
+    "basis": "법정신고기한(기한후 신고 대안)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2019-01-01",
+        "value": 0.2,
+        "source": "법인세법 제24조, 법률 제16008호 부칙 제4조제1항"
+      }
+    ]
+  },
+  "credit_carry_due": {
+    "basis": "법정신고기한(기한후 신고 대안)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2021-01-01",
+        "value": true,
+        "source": "조세특례제한법 제144조제1항, 법률 제17759호 부칙 제35조"
+      }
+    ]
+  },
+  "overdraft": {
+    "basis": "이자 발생일(사업연도 내 적수 구간)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2016-01-01",
+        "value": "0.069",
+        "source": "법인세법 시행규칙 제43조제2항(2016.3.6.까지 발생분)"
+      },
+      {
+        "start": "2016-03-07",
+        "value": "0.046",
+        "source": "법인세법 시행규칙 제43조제2항, 2016.3.7. 개정 부칙 제4조"
+      }
+    ]
+  },
+  "social_by_opening_year": {
+    "basis": "사업연도 개시연도(year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2026,
+        "value": true,
+        "source": "법인세법 제24조제3항제2호, 법률 제21217호 부칙 제3조"
+      }
+    ]
+  }
+}

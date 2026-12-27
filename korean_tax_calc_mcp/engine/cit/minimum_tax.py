@@ -3,10 +3,11 @@
 import math
 from dataclasses import dataclass
 
+from ..rate_table import rate_applies, rate_bounds, rate_row_from_first
 from ..calc import won
 from ..exact import floor_won as _floor
 from ..exact import tier
-from .rates import _MIN_TAX, YEAR, _tier, corp_tax, require_year
+from .rates import _MIN_TAX, VERIFIED_2027_TABLE_YEAR, YEAR, _tier, corp_tax, require_year
 
 
 def min_tax(base_before_incentives, sme=True, grace_year=0, year=None):
@@ -64,16 +65,18 @@ def _code_table_for_year(year):
     tbl = _load_code_table()
     바뀜 = []
     out = {}
+    종전감면 = not rate_applies("cit_minimum.revised_reliefs", year)
+    종전창업 = not rate_applies("cit_minimum.startup_full_exemption", year)
     for code, e in tbl.items():
         art = tuple(e.get("조문순서", [0, 0])[:2])
         묶음 = e.get("묶음")
         new = 묶음
         if 묶음 in ("대상감면", "제외감면"):
-            if year <= 2019 and art in _MINTAX_NOT_SUBJECT_TO_2019:
+            if 종전감면 and art in _MINTAX_NOT_SUBJECT_TO_2019:
                 new = "제외감면"
-            elif year <= 2019 and art in _MINTAX_ALL_SUBJECT_TO_2019:
+            elif 종전감면 and art in _MINTAX_ALL_SUBJECT_TO_2019:
                 new = "대상감면"
-            elif year <= 2018 and art == (6, 0):
+            elif 종전창업 and art == (6, 0):
                 new = "대상감면"
         if new != 묶음:
             out[code] = {**e, "묶음": new}
@@ -183,7 +186,7 @@ def _check_income_adjustments(amounts, 문제, sme, grace_year, months):
 
 
 def _adjust_credit_codes_for_2027(코드표, year, reductions, 문제, 코드표_연도변경, credits):
-    if year >= 2027:
+    if rate_applies("cit_minimum.revised_codes", year):
         # 조세특례제한법 제132조① 개정(법률 제22152호, 부칙 제34조①: 2027.1.1. 이후 개시하는 과세연도부터)
         코드표 = dict(코드표)
         for rd in reductions:
@@ -261,13 +264,13 @@ def _check_credit_codes(reductions, 코드표, 문제, credits, year, carry10, s
                     # 개정 후 10년. 부칙 제35조: 2021.1.1. 이후 신고분부터 / 제51조: 시행 전에 종전 기간이 지난 세액은 종전 규정
                     # (서면-2022-법인-1779: 12월 결산 2015년 발생분은 10년). period=종전 규정의 기간(5·7·10, 기본 5).
                     old = cf.get("period", 5)
-                    new_period = (year >= 2020) if carry10 is None else carry10   # 부칙 제35조: 2021.1.1. 이후 신고분 — 도구가 신고일로 정해 넘김
+                    new_period = rate_applies("cit_minimum.credit_carry", year) if carry10 is None else carry10   # 부칙 제35조: 2021.1.1. 이후 신고분 — 도구가 신고일로 정해 넘김
                     if old not in (5, 7, 10):
                         문제.append(f"carryforward.period={old} — 종전 이월공제기간은 5·7·10 중 하나(2020.12.29. 개정 전 조세특례제한법 제144조①)")
                     elif not new_period and cy < year - old:
                         문제.append(f"이월공제기간 경과 — {cy} 사업연도 발생분은 {year} 사업연도에 공제할 수 없음(당시 조세특례제한법 제144조①: {old}년, {cy + old} 사업연도까지). "
                                     "창업 중소기업의 제5조(7년)·제10조(10년), 제10조①1호(10년) 세액이면 carryforward에 period를 넣는다")
-                    elif new_period and cy + old <= 2019 and cy + old < year:   # 이 사업연도가 종전 기간 안이면(비역년 2019 개시 등) 아직 지나지 않음
+                    elif new_period and cy + old <= rate_bounds("cit_minimum.unexpired_carry")[0] - 1 and cy + old < year:   # 이 사업연도가 종전 기간 안이면(비역년 2019 개시 등) 아직 지나지 않음
                         문제.append(f"이월공제기간 경과 — {cy} 사업연도 발생분은 종전 {old}년이 2021.1.1. 전에 지나 10년으로 늘어나지 않음"
                                     f"(조세특례제한법 법률 제17759호 부칙 제51조, {cy + old} 사업연도까지). 종전 기간이 7·10년인 세액이면 carryforward에 period를 넣는다")
         # current 음수 검증은 아래에서
@@ -362,7 +365,7 @@ def _ordered_exclusions(year, credits, reductions, 코드표, exclusion_order):
               "114": "최저한세 적용대상 익금불산입·손금산입",
               "113": "최저한세 적용대상 비과세소득", "117": "최저한세 적용대상 소득공제"}
     # 2019년 이전 개시 사업연도: 영 제126조⑤2호(준비금)가 2의2호(특별상각 등)보다 앞 — 2호는 2020.2.11. 삭제
-    소득순서 = ["105", "106", "114", "117", "113"] if year <= 2019 else ["106", "105", "114", "117", "113"]
+    소득순서 = rate_row_from_first("cit_minimum.income_order", year).value
     # 대상 공제·감면 정렬
     대상공제목록 = [cr for cr in credits
                     if 코드표.get(cr.get("code", ""), {}).get("묶음") == "대상공제"]
@@ -691,7 +694,7 @@ def min_tax_adjust(
     문제 = []
     _check_income_adjustments(amounts, 문제, sme, grace_year, months)
     # 2027 사업연도: 법인세법 제55조·조세특례제한법 제132조① 각 호 외의 부분(최저한세율)·시행령 제126조가 2027.1.1. 시행본에서 그대로 — 세율표는 늘리지 않고 2026 표로 계산
-    세율연도 = min(year, 2026)
+    세율연도 = min(year, VERIFIED_2027_TABLE_YEAR)
     코드표, 코드표_연도변경 = _code_table_for_year(year)
     reductions = reductions or []
     credits = credits or []
@@ -704,7 +707,7 @@ def min_tax_adjust(
     if 문제:
         out = {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
         if any("코드표에 없는 코드" in x for x in 문제):     # 다시 부를 때 한 번에 맞히도록 이 연도 코드표를 함께
-            빼기 = set(MINTAX_2027_UNSETTLED) if year >= 2027 else set()     # 2027에 계산을 거절하는 코드는 싣지 않음
+            빼기 = set(MINTAX_2027_UNSETTLED) if rate_applies("cit_minimum.revised_codes", year) else set()     # 2027에 계산을 거절하는 코드는 싣지 않음
             out["허용값"] = {"reductions": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외감면", "대상감면") and k not in 빼기},
                           "credits": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외공제", "대상공제") and k not in 빼기}}
         return out

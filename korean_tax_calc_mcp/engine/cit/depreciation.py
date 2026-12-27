@@ -2,9 +2,9 @@
 
 import math
 from dataclasses import dataclass
-from datetime import date
 from fractions import Fraction
 
+from ..rate_table import rate_bounds, rate_rows
 from ..calc import won
 from ..exact import exact as _x
 from ..exact import floor_won as _floor
@@ -25,14 +25,15 @@ def depreciation_recover(prior_disallowed, limit, booked):
 
 # 법인세법 제27조의2③2호(법률 제22148호, 2026.12.22. 공포·2027.1.1. 시행) — 감가상각비(상당액) 연 한도.
 #   부칙 제7조: 시행 전에 취득하거나 임차한 업무용승용차는 종전(800만원). 부동산임대업 주업 등 법인은 400만원(같은 조 ⑤, 종전과 같음).
-CAR_CAP_NEW_FROM = date(2027, 1, 1)
-CAR_CAP_NEW = {"전기": 10_000_000, "수소": 10_000_000, "그밖": 7_000_000}
+_CAR_CAP_OLD, _CAR_CAP_REVISED = rate_rows("cit_expense.car_cap")
+CAR_CAP_NEW_FROM = _CAR_CAP_REVISED.start
+CAR_CAP_NEW = _CAR_CAP_REVISED.value
 
 
 def car_depreciation_cap(acquired_on, vehicle_type):
     """취득·임차일과 차량 구분 → (연 한도, 설명). 2027.1.1. 전 취득·임차 차량은 종전 800만원."""
     if acquired_on < CAR_CAP_NEW_FROM:
-        return 8_000_000, f"취득·임차일 {acquired_on.isoformat()} — 2027.1.1. 전 차량은 종전 800만원(법률 제22148호 부칙 제7조)"
+        return _CAR_CAP_OLD.value, f"취득·임차일 {acquired_on.isoformat()} — 2027.1.1. 전 차량은 종전 800만원(법률 제22148호 부칙 제7조)"
     cap = CAR_CAP_NEW[vehicle_type]
     kind = "전기자동차·수소전기자동차 1,000만원(제27조의2③2호가목)" if cap == 10_000_000 else "그 밖의 업무용승용차 700만원(제27조의2③2호나목)"
     return cap, f"취득·임차일 {acquired_on.isoformat()} — 2027.1.1. 이후 취득·임차 차량: {kind}"
@@ -73,7 +74,7 @@ _LIFE_CHANGE_LIMITS = {
     "KIFRS최초": 25, "기준내용연수변경": 25,
 }
 # 사업연도가 아닌 신고·결정·경정일의 연도표. 대통령령 제36130호 부칙 제4조.
-_MINE_REMAINING_UNITS_FROM = date(2026, 2, 27)      # 이날 이후 신고·결정·경정분. 시행령 제26조는 2027.1.1. 시행본에서 그대로
+_MINE_REMAINING_UNITS_FROM = rate_bounds("cit_expense.mine_units")[0]      # 이날 이후 신고·결정·경정분. 시행령 제26조는 2027.1.1. 시행본에서 그대로
 
 
 def _depreciation_error(field, problem):
@@ -238,7 +239,7 @@ def _check_intangible_method(기타무형, fy_e, fy_s, 적용방법, rate, metho
     # 무신고: 제26조④6호 — 5년 동안 매년 균등액. 내용연수범위(제28조①2호)·별표4 상각률은 적용하지 않음.
     if 기타무형:
         문제 = []
-        if fy_e < "2025-02-28":
+        if fy_e < rate_bounds("cit_expense.other_intangible")[0].isoformat():
             문제.append(f"사업연도 {fy_s}~{fy_e} — 영 제24조①2호차목(기타 무형자산)은 2025.2.28.이 속하는 사업연도부터(대통령령 제35350호 부칙 제6조). "
                       "그 전 사업연도에는 차목이 없어 감가상각자산 목록 밖 — 이 도구 범위 밖(확인 필요)")
         if 적용방법 in ("정률법", "생산량비례법"):

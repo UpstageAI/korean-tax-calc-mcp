@@ -3,12 +3,14 @@
 from datetime import date
 
 from ..calc import won
+from ..rate_table import rate_bounds, rate_rows, select_rate
 from .rates import _REV_2020, YEAR, _tier
 
 
 def ent_term(year):
     """법인세법 제25조 명칭 — 2024.1.1. 이후 개시 사업연도부터 '기업업무추진비'(법률 제19193호, 2022.12.31.), 그 전 '접대비'."""
-    return "기업업무추진비" if year >= 2024 else "접대비"
+    old, revised = rate_rows("cit_year.접대비_명칭")
+    return revised.value if year >= revised.start else old.value
 
 
 # 조특법 제136조⑥ 전통시장등 추가한도 — 적용 시기는 부칙마다 기준이 다르다(사업연도 개시일이 아님).
@@ -17,21 +19,25 @@ def ent_term(year):
 #   제136조⑥ 시행본 대조(2026-11-15): 2026.1.1. 시행본 = 전통시장 + 지역사랑상품권 <신설 2023.12.31, 2025.12.23>,
 #   2026.5.12. 시행본 = 전통시장 + 온누리상품권 + 지역사랑상품권 <… 2026.5.12> — 지역사랑상품권은 제21223호, 온누리상품권은 제21612호에서 들어감
 #   법률 제21612호(2026.5.12.) 부칙 제4조: 시행일(2026.5.12.)이 속하는 과세연도에 지출하는 분부터(온누리상품권 추가)
-# 비율 값은 연도표(YEAR)에서 읽는다 — 각 구간의 비율을 가진 대표 사업연도 키(2023: 19936 구간, 2026: 21223 구간).
-_MARKET_BY_FILING = ((date(2026, 1, 1), 2026, ("전통시장", "지역사랑상품권"), "법률 제21223호 부칙 제31조"),
-                     (date(2024, 1, 1), 2023, ("전통시장",), "법률 제19936호 부칙 제35조"))
-_ONNURI_FROM = date(2026, 5, 12)          # 법률 제21612호 시행일 — 이 날이 속하는 사업연도의 지출분부터
+_MARKET_BY_FILING = tuple(
+    (row.start, row.value["year_key"], tuple(row.value["kinds"]), row.source)
+    for row in reversed(rate_rows("cit_expense.market_filed"))
+)
+_ONNURI_FROM = rate_bounds("cit_expense.market_onnuri")[0]
+_RECEIPT_OLD, _RECEIPT_REVISED = rate_rows("cit_expense.receipt")
 
 
-def market_regime(filed: date, fy_end: date) -> dict:
-    """신고일·사업연도 종료일 → {비율, 대상(성격 목록), 부칙}. 신고일이 2024.1.1. 전이면 추가한도 없음."""
-    for since, ykey, kinds, basis in _MARKET_BY_FILING:
-        if filed >= since:
-            kinds = kinds + (("온누리상품권",) if fy_end >= _ONNURI_FROM else ())
-            if "온누리상품권" in kinds:
-                basis += "·법률 제21612호 부칙 제4조"
-            return {"비율": YEAR[ykey]["전통시장등_비율"], "대상": kinds, "부칙": basis}
-    return {"비율": 0, "대상": (), "부칙": "법률 제19936호 부칙 제35조(2024.1.1. 전 신고분은 추가한도 없음)"}
+def market_regime(filed: date, fy_end: date, *, statutory_due=False) -> dict:
+    """신고일(기한후 대안은 법정기한)과 사업연도 종료일로 전통시장등 추가한도를 고른다."""
+    name = "cit_expense.market_due" if statutory_due else "cit_expense.market_filed"
+    row = select_rate(name, filed)
+    if row is None:
+        return {"비율": 0, "대상": (), "부칙": "법률 제19936호 부칙 제35조(2024.1.1. 전 신고분은 추가한도 없음)"}
+    kinds, basis = tuple(row.value["kinds"]), row.source
+    if fy_end >= _ONNURI_FROM:
+        kinds += ("온누리상품권",)
+        basis += "·법률 제21612호 부칙 제4조"
+    return {"비율": row.value["rate"], "대상": kinds, "부칙": basis}
 
 
 def entertain(year, sme, general_revenue, related_revenue, expensed, asset_part=0, no_card_over=0, culture=0, months=12,
@@ -91,7 +97,7 @@ def receipt_check(items):
     out, total = [], 0
     for it in items:
         amt, day = it["금액"], it["지출일"]
-        base = 200_000 if it.get("경조금") else (10_000 if day < "2021-01-01" else 30_000)
+        base = 200_000 if it.get("경조금") else (_RECEIPT_OLD.value if day < _RECEIPT_REVISED.start.isoformat() else _RECEIPT_REVISED.value)
         kind = it.get("증빙", "없음")
         if amt <= base:
             r, why = "인정", f"1회 {amt:,}원 ≤ 기준 {base:,}원(영 §41①)"

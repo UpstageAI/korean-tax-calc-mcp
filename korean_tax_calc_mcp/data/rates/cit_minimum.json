@@ -1,0 +1,85 @@
+{
+  "revised_reliefs": {
+    "basis": "사업연도 개시연도(year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2020,
+        "value": true,
+        "source": "조세특례제한법 제132조제1항제4호, 법률 제16835호 부칙 제2조제1항"
+      }
+    ]
+  },
+  "startup_full_exemption": {
+    "basis": "사업연도 개시연도(year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2019,
+        "value": true,
+        "source": "조세특례제한법 제132조제1항제4호, 법률 제16009호 부칙 제2조제1항"
+      }
+    ]
+  },
+  "revised_codes": {
+    "basis": "사업연도 개시연도(year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2027,
+        "value": true,
+        "source": "조세특례제한법 제132조제1항, 법률 제22152호 부칙 제34조"
+      }
+    ]
+  },
+  "credit_carry": {
+    "basis": "사업연도 개시연도(year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2020,
+        "value": true,
+        "source": "조세특례제한법 제144조제1항, 법률 제17759호 부칙 제35조(역년 사업연도 신고분)"
+      }
+    ]
+  },
+  "unexpired_carry": {
+    "basis": "종전 공제기간의 마지막 사업연도(발생 사업연도 + 종전 기간)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2020,
+        "value": true,
+        "source": "조세특례제한법 제144조제1항, 법률 제17759호 부칙 제51조"
+      }
+    ]
+  },
+  "income_order": {
+    "basis": "사업연도 개시연도(year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2016,
+        "value": [
+          "105",
+          "106",
+          "114",
+          "117",
+          "113"
+        ],
+        "source": "조세특례제한법 시행령 제126조제5항제2호·제2호의2"
+      },
+      {
+        "start": 2020,
+        "value": [
+          "106",
+          "105",
+          "114",
+          "117",
+          "113"
+        ],
+        "source": "조세특례제한법 시행령 제126조제5항(2020.2.11. 제2호 삭제)"
+      }
+    ]
+  }
+}

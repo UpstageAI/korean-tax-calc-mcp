@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from ..engine.rate_table import select_rate
 from ..engine import calc_cit as C, verified2027 as _V27, inputs as _chk
 
 from ._common import CALC, WON, _ok
@@ -53,22 +54,23 @@ def register(mcp, _guard):
 
         _chk.int_range("months", months, 1, 12, "사업연도 월수 ")
         extra = {}
-        table_year = year
-        if year == 2027:
+        linked = select_rate("cit.linked_tax_year", year)
+        table_year = linked.value if linked else year
+        if linked:
             # 제55조·제60조의2는 2027.1.1. 시행본이 2026 시행본과 같다 — 2026 세율표로 계산(법인세 연도표 자체는 늘리지 않음)
-            table_year = 2026
             extra["대조"] = _cit_2027("제55조(세율)" + ("·제60조의2제1항제1호" if small_rental_corp else ""),
                                     "제97조의4(성실신고확인대상 소규모 법인)" if small_rental_corp else None)
         결과 = {"산출세액": C.corp_tax(base, table_year, months, small_rental=small_rental_corp), "과세표준": base, "사업연도": year, "월수": months}
+        소규모세율 = "세율_소규모" in C.YEAR[table_year]
         citation = ("법인세법 제55조①2호(성실신고확인대상 소규모 법인 세율)·제55조②(1년 미만)·제60조의2①1호"
-                    if small_rental_corp and year >= 2025 else "법인세법 제55조(세율)·제55조②(1년 미만)")
+                    if small_rental_corp and 소규모세율 else "법인세법 제55조(세율)·제55조②(1년 미만)")
         if credit is not None:
             결과["사실과다른회계처리_경정공제"] = credit
             citation += f" / {credit_basis}"
         if not small_rental_corp:
             return _ok(결과, citation, **extra)
-        결과["소규모법인_세율"] = year >= 2025
-        주의 = (["법인세법 제55조①2호 세율(200억원 이하 19%, 2026년부터 20%) 적용 — 제60조의2①1호 요건(부동산임대업 주된 사업 등, 시행령 제97조의4②)은 호출자 판정"] if year >= 2025
+        결과["소규모법인_세율"] = 소규모세율
+        주의 = (["법인세법 제55조①2호 세율(200억원 이하 19%, 2026년부터 20%) 적용 — 제60조의2①1호 요건(부동산임대업 주된 사업 등, 시행령 제97조의4②)은 호출자 판정"] if 소규모세율
                 else ["성실신고확인대상 소규모 법인의 별도 세율(제55조①2호)은 2025.1.1. 이후 개시 사업연도부터 — 이 사업연도는 일반 세율로 계산"])
         return _ok(결과, citation, 주의=주의, **extra)
 

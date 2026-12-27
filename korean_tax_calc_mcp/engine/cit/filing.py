@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from ..rate_table import rate_applies, rate_row_from_first, rate_years, select_rate
 from .. import calc_deadline as _DLN
 from ..calc_deadline import add_months
 from ..date_basis import corp_filing_due, month_end_plus
@@ -86,29 +87,30 @@ def _external_audit(args, revenue_prev, fs, corp_type, assets, liabilities, empl
     listed = bool(args.get("listed", False))
     매출 = revenue_prev
     충족조건 = []
-    구기준 = fs < date(2019, 11, 1)          # 대통령령 제29269호 부칙 제2조(코드 근거): 신기준은 2019.11.1. 이후 시작하는 사업연도부터
+    한도 = rate_row_from_first("cit.audit", fs).value
+    구기준 = not 한도["복수요건"]
     if 구기준:
         if corp_type == "주식회사":
-            if assets >= 12_000_000_000: 충족조건.append("직전 사업연도 말 자산 120억 원 이상")
+            if assets >= 한도["단독자산"]: 충족조건.append("직전 사업연도 말 자산 120억 원 이상")
             if listed: 충족조건.append("주권상장법인")
-            if liabilities >= 7_000_000_000 and assets >= 7_000_000_000: 충족조건.append("직전 사업연도 말 부채 70억 원 이상 + 자산 70억 원 이상")
-            if employees >= 300 and assets >= 7_000_000_000: 충족조건.append("직전 사업연도 말 종업원 300명 이상 + 자산 70억 원 이상")
+            if liabilities >= 한도["부채"] and assets >= 한도["복합자산"]: 충족조건.append("직전 사업연도 말 부채 70억 원 이상 + 자산 70억 원 이상")
+            if employees >= 한도["종업원"] and assets >= 한도["복합자산"]: 충족조건.append("직전 사업연도 말 종업원 300명 이상 + 자산 70억 원 이상")
         외감대상 = bool(충족조건)
     else:
         요건수 = 0
-        자산500억 = assets >= 50_000_000_000
-        매출500억 = 매출 >= 50_000_000_000
+        자산500억 = assets >= 한도["단독자산"]
+        매출500억 = 매출 >= 한도["단독매출"]
         if listed: 충족조건.append("주권상장법인")
         if 자산500억: 충족조건.append("직전 사업연도 말 자산 500억 원 이상")
         if 매출500억: 충족조건.append("직전 사업연도 매출액 500억 원 이상")
-        for ok_, 문구 in ((assets >= 12_000_000_000, "직전 사업연도 말 자산 120억 원 이상"), (liabilities >= 7_000_000_000, "직전 사업연도 말 부채 70억 원 이상"),
-                         (매출 >= 10_000_000_000, "직전 사업연도 매출액 100억 원 이상"), (employees >= 100, "직전 사업연도 말 종업원 100명 이상")):
+        for ok_, 문구 in ((assets >= 한도["복합자산"], "직전 사업연도 말 자산 120억 원 이상"), (liabilities >= 한도["부채"], "직전 사업연도 말 부채 70억 원 이상"),
+                         (매출 >= 한도["매출"], "직전 사업연도 매출액 100억 원 이상"), (employees >= 한도["종업원"], "직전 사업연도 말 종업원 100명 이상")):
             if ok_:
                 요건수 += 1
                 if not ((문구.endswith("120억 원 이상") and 자산500억) or (문구.endswith("100억 원 이상") and 매출500억)): 충족조건.append(문구)
-        if corp_type == "유한회사" and members is not None and members >= 50:
+        if corp_type == "유한회사" and members is not None and members >= 한도["사원"]:
             요건수 += 1; 충족조건.append("직전 사업연도 말 사원 50명 이상")
-        외감대상 = listed or 자산500억 or 매출500억 or 요건수 >= (2 if corp_type == "주식회사" else 3)
+        외감대상 = listed or 자산500억 or 매출500억 or 요건수 >= (한도["주식회사요건수"] if corp_type == "주식회사" else 한도["유한회사요건수"])
     외감근거 = ("구 주식회사의 외부감사에 관한 법률 제2조·시행령 제2조①(2019.10.31. 이전 개시 사업연도, 대통령령 제29269호 부칙 제2조)" if 구기준
                else "주식회사 등의 외부감사에 관한 법률 제4조·시행령 제5조")
 
@@ -182,14 +184,16 @@ def _foreign_investment_deadline(foreign_direct_investment, fe, fs):
     #   비역년 사업연도는 종전 기한(법인세 신고기한 = 종료일이 속하는 달의 말일부터 3개월)이 2021.1.1. 현재 지나지 않았는지로 나눈다(부칙 제17조·제28조).
     해외직접 = {"대상": foreign_direct_investment}
     종전기한 = corp_filing_due(fe)
-    해외_6개월 = fs >= date(2021, 1, 1) or 종전기한 >= date(2021, 1, 1)
+    개시일규정 = select_rate("cit.filing_six_months", fs)
+    기한규정 = 개시일규정 or select_rate("cit.filing_six_months_due", 종전기한)
+    해외_6개월 = 기한규정 is not None
     # 기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항). 경과규정 판정(해외_6개월)은 이월 전 날짜로 한다
-    _국조기한 = month_end_plus(fe, 6) if 해외_6개월 else 종전기한
+    _국조기한 = month_end_plus(fe, 기한규정.value) if 해외_6개월 else 종전기한
     _국조적용, _국조알림, _국조표밖 = _DLN.due_with_notes(_국조기한)
     해외직접["기한"] = _국조적용.isoformat() if foreign_direct_investment else None
     if foreign_direct_investment:
         해외직접["기한(이월 전)"] = _국조기한.isoformat()
-    해외근거 = ("국제조세조정에 관한 법률 제58조①(사업연도 종료일이 속하는 달의 말일부터 6개월)" + ("" if fs >= date(2021, 1, 1) else ", 법률 제17651호 부칙 제17조(종전 기한이 2021.1.1. 현재 지나지 않은 분)") if 해외_6개월
+    해외근거 = ("국제조세조정에 관한 법률 제58조①(사업연도 종료일이 속하는 달의 말일부터 6개월)" + ("" if 개시일규정 else ", 법률 제17651호 부칙 제17조(종전 기한이 2021.1.1. 현재 지나지 않은 분)") if 해외_6개월
                else "구 법인세법 제121조의2①(법인세 신고기한까지), 법률 제17651호 부칙 제28조(2021.1.1. 전에 종전 기한이 지난 분)")
     return 해외직접, 해외근거, _FilingDeadline(해외_6개월, _국조기한, _국조적용, _국조알림, _국조표밖)
 
@@ -204,21 +208,27 @@ def _international_filing_obligations(
     # 2022년까지: 국제거래명세서는 국외특수관계인과 국제거래가 있으면 제출(면제 금액 기준 없음 — 구 법 제11조①, 2021·2022년 영 제36조),
     #   요약손익계산서는 재화 10억·용역 2억 이하면 생략(구 시행규칙 제6조② → 2021년 영 제36조1호), 정상가격 신고서는 재화·용역 기준만(구 영 제7조① → 영 제36조2호).
     국제거래합계 = transactions.관련물품 + transactions.관련용역 + transactions.관련무형
-    무형포함 = year >= 2023
+    한도 = rate_row_from_first("cit.transaction_limits", year).value
+    무형포함 = 한도["무형포함"]
     if 무형포함:
-        국제거래명세서 = (transactions.관련물품 > 500_000_000) or (transactions.관련용역 > 100_000_000) or (transactions.관련무형 > 100_000_000)
+        물품, 용역, 무형 = 한도["국제거래명세서"]
+        국제거래명세서 = (transactions.관련물품 > 물품) or (transactions.관련용역 > 용역) or (transactions.관련무형 > 무형)
     else:
         국제거래명세서 = 국제거래합계 > 0
-    요약손익 = (transactions.관련물품 > 1_000_000_000 or transactions.관련용역 > 200_000_000 or (무형포함 and transactions.관련무형 > 200_000_000))
+    요약한도 = 한도["요약손익"]
+    요약손익 = (transactions.관련물품 > 요약한도[0] or transactions.관련용역 > 요약한도[1] or (무형포함 and transactions.관련무형 > 요약한도[2]))
     # 정상가격 산출방법 신고서 면제 가목(전체 50억·10억, 2023년부터 무형 10억)은 '해당 사업연도의 국제거래' 전체 금액 —
     #   국외특수관계 없는 자와의 국제거래도 들어감(사전-2022-법규국조-0527, 2022.5.27. — 2021·2022년 영 제36조제2호가목에 대한 회신).
     #   문언: 구 영 제7조①1호(2016.2.5.·2020.2.11. 시행본) "전체 재화거래 금액의 합계", 영 제36조2호가목(2021.2.17.), 제3호가목(2023.2.28.~) "해당 사업연도의 국제거래".
     #   나목(국외특수관계인별)·요약손익계산서·국제거래명세서 면제는 '국외특수관계인과의' 거래라 더하지 않음.
     전체물품, 전체용역, 전체무형 = transactions.관련물품 + transactions.제3자물품, transactions.관련용역 + transactions.제3자용역, transactions.관련무형 + transactions.제3자무형
-    전체모두이하 = (전체물품 <= 5_000_000_000 and 전체용역 <= 1_000_000_000 and (not 무형포함 or 전체무형 <= 1_000_000_000))
-    상대모두이하 = (transactions.상대최대물품 <= 1_000_000_000 and transactions.상대최대용역 <= 200_000_000 and (not 무형포함 or transactions.상대최대무형 <= 200_000_000))
+    전체한도 = 한도["정상가격_전체"]
+    전체모두이하 = (전체물품 <= 전체한도[0] and 전체용역 <= 전체한도[1] and (not 무형포함 or 전체무형 <= 전체한도[2]))
+    상대한도 = 한도["정상가격_상대"]
+    상대모두이하 = (transactions.상대최대물품 <= 상대한도[0] and transactions.상대최대용역 <= 상대한도[1] and (not 무형포함 or transactions.상대최대무형 <= 상대한도[2]))
     정상가격신고서 = 국제거래합계 > 0 and not 전체모두이하 and not 상대모두이하
-    if year >= 2021:
+    현행국조법 = year >= 2021
+    if 현행국조법:
         국조근거 = "국제조세조정에 관한 법률 제16조·시행령 제34조·제36조" + ("(2023.1.1. 이후 개시 과세연도, 대통령령 제33272호 부칙 제2조)" if 무형포함 else "(2022년까지 — 재화·용역 기준만, 국제거래명세서 면제 없음)")
     else:
         국조근거 = "구 국제조세조정에 관한 법률 제11조, 구 시행령 제7조①·제21조의2(2020년은 제21조의3), 구 시행규칙 제6조②(2020.12.22. 전부개정 전)"
@@ -247,16 +257,17 @@ def _international_filing_obligations(
     #   지나지 않았으면 2021.1.1. 전 개시 사업연도에도 적용 → 12월 결산 2020 사업연도분부터)
     # 2024~: 괄호 삭제(법률 제19928호, 부칙: 2024.1.1. 전 개시 사업연도분은 종전 규정) → 함께 제출
     if 통합보고서 and (국제거래명세서 or 요약손익 or 정상가격신고서):
-        if deadline.six_months and year <= 2023:      # 법률 제17651호 부칙 제5조②: 종전 국제거래명세서 기한(=종전기한)이 2021.1.1. 현재 지나지 않은 분부터
+        별도제출 = rate_applies("cit.separate_reports", year)
+        if deadline.six_months and not 별도제출:      # 법률 제17651호 부칙 제5조②: 종전 국제거래명세서 기한(=종전기한)이 2021.1.1. 현재 지나지 않은 분부터
             결과["통합보고서_제출자_제외"] = True
             판단.append({"항목": "통합·개별기업보고서 제출자", "결론": "통합·개별기업보고서 제출 대상이라 국제거래명세서·요약손익계산서·정상가격 산출방법 신고서 제출 대상에서 제외(법 제16조② 괄호)",
                          "근거": "국제조세조정에 관한 법률 제16조②(법률 제17651호, 2021.1.1. 시행 — 부칙에 따라 12월 결산 2020 사업연도분부터), 2023.12.31. 개정 전"})
             국제거래명세서 = 요약손익 = 정상가격신고서 = False
             결과.update({"국제거래명세서": False, "요약손익계산서": False, "정상가격산출방법신고서": False})
-        elif year >= 2024:
+        elif 별도제출:
             판단.append({"항목": "통합·개별기업보고서 제출자", "결론": "통합·개별기업보고서와 별도로 국제거래명세서 등도 제출해야 함 — 2023.12.31. 개정으로 제출자 제외 괄호 삭제",
                          "근거": "국제조세조정에 관한 법률 제16조②(법률 제19928호, 2024.1.1. 시행 — 부칙: 시행 전 개시 사업연도분은 종전 규정)"})
-        elif fs >= date(2020, 1, 1):
+        elif rate_applies("cit.filing_substitution", fs):
             결과["국제거래명세서_갈음_가능"] = True
             판단.append({"항목": "통합·개별기업보고서 제출자", "결론": "통합·개별기업보고서를 제출하면 국제거래명세서 제출을 갈음할 수 있음(선택) — 갈음하지 않으면 국제거래명세서도 제출",
                          "근거": "구 국제조세조정에 관한 법률 제11조① 단서(법률 제16843호, 2020.1.1. 시행 — 부칙 제2조: 시행 이후 개시하는 과세연도분부터)"})
@@ -272,7 +283,7 @@ def _international_filing_obligations(
         판단.append({"항목": "국제거래명세서", "결론": ("국제거래명세서 제출 대상 — 국외특수관계인 거래 재화 5억·용역 1억·무형자산 1억 중 하나 초과(영 제36조 1호)" if 무형포함
                                                     else "국제거래명세서 제출 대상 — 국외특수관계인과 국제거래가 있음(금액 기준 면제는 2023.1.1. 이후 개시 과세연도부터)")
                                                    + f" — 기한 {결과['제출기한']}",
-                     "근거": 국조근거 + (", 법률 제17651호 부칙 제5조①(종전 기한이 2021.1.1. 현재 지나지 않은 분도 6개월)" if deadline.six_months and fs < date(2021, 1, 1) else "")})
+                     "근거": 국조근거 + (", 법률 제17651호 부칙 제5조①(종전 기한이 2021.1.1. 현재 지나지 않은 분도 6개월)" if deadline.six_months and select_rate("cit.filing_six_months", fs) is None else "")})
     elif 국제거래합계 > 0 and not 결과.get("통합보고서_제출자_제외"):
         판단.append({"항목": "국제거래명세서", "결론": "국제거래명세서 제출 면제 — 재화 5억·용역 1억·무형자산 1억 모두 이하(영 제36조 1호)", "근거": 국조근거})
     if 요약손익:
@@ -294,7 +305,7 @@ def _international_filing_obligations(
                      "근거": 국조근거})
     if 통합보고서:
         판단.append({"항목": "국제거래정보통합보고서", "결론": "국제거래정보 통합보고서 제출 대상 — 매출 1,000억↑ & 국외특수관계인 거래 500억↑",
-                     "근거": "국제조세조정에 관한 법률 제16조·시행령 제34조" if year >= 2021 else "구 국제조세조정에 관한 법률 제11조②, 구 시행령 제21조의2(2020년 제21조의3)"})
+                     "근거": "국제조세조정에 관한 법률 제16조·시행령 제34조" if 현행국조법 else "구 국제조세조정에 관한 법률 제11조②, 구 시행령 제21조의2(2020년 제21조의3)"})
     if 해외직접["대상"]:
         판단.append({"항목": "해외직접투자명세", "결론": f"해외현지법인 명세서등 제출 대상 — 기한: {해외직접['기한']}" + ("" if fy_given else "(12월 결산 기준)"), "근거": 해외근거})
 
@@ -371,7 +382,7 @@ def corporate_filing_obligations(args: dict):
     )
 
     # 2027: 외부감사법 시행령 제5조, 법인세법 제60조⑨·시행령 제97조의2, 국조법 제16조·제58조·시행령 제34조·제36조가 2027.1.1. 기준 시행본에서 그대로(대조일 2026-12-24)
-    if not isinstance(year, int) or isinstance(year, bool) or year < 2016 or year > 2027:
+    if not isinstance(year, int) or isinstance(year, bool) or year not in rate_years("cit.filing_years"):
         return {"error": "입력 오류: year은 2016~2027"}
     from ..date_basis import fiscal_year
     fs, fe, fy_given = fiscal_year(year, args.get("fy_start"), args.get("fy_end"))

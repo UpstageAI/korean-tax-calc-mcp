@@ -3,6 +3,7 @@
 import re
 from datetime import date, timedelta
 
+from ..rate_table import rate_bounds, rate_years
 from ..errors import NoYearTable
 from ..exact import trunc_won
 
@@ -42,7 +43,7 @@ def nonbusiness_interest(loans, unknown_creditor=None):
 #  · 영 제53조②산식(지급이자 × 자산가액 합계(총차입금 한도) ÷ 총차입금), ③적수·동일인 가수금 상계, ④차입금 제외
 #    (1호 금융회사 등 차입금, 2호 기업구매자금대출) — 2016~2026 문언 같음. 규칙 제28조②(약정 있어 상계 불가) 같음.
 #  · 적수의 초일·말일: 영 제53조③은 "적수로 계산"만 정함 — 대여일 산입·회수일 불산입·사업연도 말일 산입(실무 관행)으로 계산하고 판단에 표시.
-_NB_RULE_7_2_FROM = date(2020, 1, 1)
+_NB_RULE_7_2_FROM = rate_bounds("cit_expense.employee_housing")[0]
 
 _NB_LOAN_KIND = {  # 입력 표기 → (구분, 영 제55조 순위)
     None: ("일반", 6), "일반": ("일반", 6), "차입금": ("일반", 6),
@@ -297,7 +298,7 @@ def _nonbusiness_fiscal_period(advances, deposits, year, fiscal_start, fiscal_en
         raise ValueError("사업연도 기간 확인 필요(1년 이내)")
     if year is not None and fs.year != year:
         raise ValueError(f"year({year})와 fiscal_start({fs})의 연도가 다름 — year는 사업연도 개시일이 속하는 연도")
-    if not (2016 <= fs.year <= 2027):
+    if fs.year not in rate_years("cit.nonbusiness_years"):
         raise NoYearTable(f"{fs.year} 사업연도 — 2016~2027만 지원(추정 계산 안 함)")
     ydays = (fe - fs).days + 1
     return fs, fe, ydays

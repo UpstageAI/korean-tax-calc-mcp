@@ -1,8 +1,10 @@
 """퇴직급여충당금·퇴직연금충당금 세무조정(retirement_allowance_adjustment) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
-from datetime import date
+from datetime import date, timedelta
 from . import vocab
 from .engine import calc as K, calc_cit as C, calc_foreign as F, inputs as _chk, tp_era as TPE, verified2027 as _V27
+from .engine.rate_table import rate_applies, rate_bounds, rate_rows, select_rate
 from .engine.exact import exact as _exact, trunc_won as _trunc_won
+from .engine.cit.rates import VERIFIED_2027_TABLE_YEAR
 from .engine.calc_cit import min_tax_adjust
 from .engine import calc_cfc as CF
 
@@ -603,7 +605,8 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
     net_jeoksu = max(0, j - gupum_jeoksu)
     # ── 이자율 결정 ──
     overdraft_split = None
-    _CUT = _date(2016, 3, 7)      # 당좌대출이자율 6.9% → 4.6%(시행규칙 제43조②, 2016.3.7. 개정, 부칙 제4조: 시행 이후 발생하는 분부터)
+    종전이율, 개정이율 = rate_rows("cit_expense.overdraft")
+    _CUT = 개정이율.start
     if rate_mode == "당좌선택":
         rate_used = Fraction(K.RATE_OVERDRAFT).limit_denominator(10**7)
         note = "선택한 사업연도와 이후 2개 사업연도 적용(영 제89조③2호, 규칙 제43조②)"
@@ -614,7 +617,7 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
                         "문제": ["사업연도에 2016.3.6. 이전 기간이 있어 당좌대출이자율이 6.9%(~2016.3.6.)와 4.6%(2016.3.7.~)로 나뉨 — 가수금 상계와 함께는 계산하지 않음. "
                                "가수금을 반영한 순 잔액으로 movements를 넣거나 기간을 나눠 계산"]}
             before = [(d_, a_) for d_, a_ in fy_movements if _date.fromisoformat(d_) < _CUT]
-            j_before = C.jeoksu(before, "2016-03-06") if before else 0
+            j_before = C.jeoksu(before, (_CUT - timedelta(days=1)).isoformat()) if before else 0
             overdraft_split = (j_before, j - j_before)
             note += "; 2016.3.6.까지 발생분은 6.9%, 2016.3.7.부터 4.6%(시행규칙 제43조②, 2016.3.7. 개정 부칙 제4조). 2016.3.7. 전에 약정한 기간부 대여금은 약정 만료일까지 6.9%(부칙 제11조) — 해당하면 rate_mode='입력'으로 따로 계산"
     elif rate_mode == "가중평균":
@@ -629,7 +632,7 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
     if rate_mode == "가중평균":
         market_exact = Fraction(market)
     elif overdraft_split is not None:
-        market_exact = (Fraction(overdraft_split[0]) * Fraction(69, 1000) + Fraction(overdraft_split[1]) * Fraction(46, 1000)) / days
+        market_exact = (Fraction(overdraft_split[0]) * Fraction(종전이율.value) + Fraction(overdraft_split[1]) * Fraction(개정이율.value)) / days
     elif received_interest is not None:
         market_exact = Fraction(net_jeoksu) * rate_used / days
     else:
@@ -719,17 +722,18 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
     plate_applies = (acquisition_cost is None) or (acquisition_cost >= 80_000_000)
     주의, 기준 = [], None
     # ── 감가상각비 연 한도(제27조의2③): 취득·임차일과 차량 구분으로 ──
-    table_year = min(year, 2026)   # 2027 사업연도: 업무사용비율 기준금액(영 제50조의2⑦)·번호판 요건은 그대로 — 2026 연도표(법인세 연도표는 늘리지 않음)
+    table_year = min(year, VERIFIED_2027_TABLE_YEAR)   # 2027 사업연도: 업무사용비율 기준금액(영 제50조의2⑦)·번호판 요건은 그대로 — 2026 연도표(법인세 연도표는 늘리지 않음)
     dep_cap, 한도_기준 = None, None
-    임대법인_400 = rental_corp and year >= 2017
+    임대법인_400 = rental_corp and year >= rate_bounds("cit_year.승용차_상각한도_임대")[0]
     acq = None
     if acquired_on is not None:
         try:
             acq = date.fromisoformat(acquired_on)
         except ValueError:
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"acquired_on='{acquired_on}' — YYYY-MM-DD 형식"]}
-        if acq.year > year + 1 or (acq >= C.CAR_CAP_NEW_FROM and year <= 2025):
+        if acq.year > year + 1:
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"acquired_on={acquired_on} — {year} 사업연도가 끝난 뒤의 날짜"]}
+    취득일필수 = rate_applies("cit_expense.car_requires_acquisition", year)
     if 임대법인_400:
         한도_기준 = "부동산임대업 주업 등 법인 — 연 400만원(제27조의2⑤, 취득·임차일·차량 구분과 무관)"
     elif acq is not None:
@@ -741,14 +745,14 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
         if acq >= C.CAR_CAP_NEW_FROM and year == 2026:
             주의.append("2026 개시 사업연도에 2027.1.1. 이후 취득·임차한 차량 — 개정 한도를 적용했음(법률 제22148호 부칙 제1조 시행일·제7조: 시행 전 취득·임차 차량만 종전). "
                       "사업연도가 2027년까지 걸치는 경우에만 해당하므로 fy_start·fy_end를 확인")
-    elif year == 2027:
+    elif 취득일필수:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["2027 사업연도는 감가상각비 연 한도가 차량마다 다름 — 2027.1.1. 전에 취득·임차한 차량은 800만원(법률 제22148호 부칙 제7조), "
                          "그 뒤 차량은 전기·수소차 1,000만원·그 밖 700만원(법인세법 제27조의2③2호). acquired_on(취득일 또는 임차 개시일)과, 2027.1.1. 이후 차량이면 vehicle_type 필요"]}
     _cap_now = 4_000_000 if 임대법인_400 else (dep_cap if dep_cap is not None else 8_000_000)
     _산식_한도 = f"감가상각 업무사용분 연 {_cap_now // 10_000:,}만원 한도"
     _extra27 = {}
-    if 한도_기준 and (year == 2027 or acq is not None):
+    if 한도_기준 and (취득일필수 or acq is not None):
         _extra27["감가상각한도_기준"] = 한도_기준
     if year == 2027:
         _extra27["대조"] = [
@@ -765,7 +769,7 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
             reg = date.fromisoformat(registered_on)
         except ValueError:
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"registered_on='{registered_on}' — YYYY-MM-DD 형식"]}
-        if reg < date(2024, 1, 1) and plate_applies:
+        if not rate_applies("cit_expense.plate_registration", reg) and plate_applies:
             plate_applies, 등록_전차량 = False, True
     elif not plate_ok and plate_applies:
         주의.append("번호판 부착 대상은 2024.1.1. 이후 등록하거나 임차한 차량(국토교통부 고시 제2023-954호 부칙 제2조) — "
@@ -773,12 +777,13 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
     if not plate_ok and plate_applies and (fy_start is not None or fy_end is not None):
         from .engine import date_basis as DB
         fs, fe, _ = DB.fiscal_year(year, fy_start, fy_end)
-        if fe < date(2024, 1, 1):
+        지출시행일 = rate_bounds("cit_expense.plate_spending")[0]
+        if fe < 지출시행일:
             share = 0.0
-        elif fs >= date(2024, 1, 1):
+        elif fs >= 지출시행일:
             share = 1.0
         else:
-            share = share_from_2024 if share_from_2024 is not None else DB.days_overlap(fs, fe, date(2024, 1, 1), fe) / ((fe - fs).days + 1)
+            share = share_from_2024 if share_from_2024 is not None else DB.days_overlap(fs, fe, 지출시행일, fe) / ((fe - fs).days + 1)
         기준 = {"사업연도": f"{fs.isoformat()}~{fe.isoformat()}", "번호판요건_적용분": round(share, 6),
                "안분": "share_from_2024 입력" if share_from_2024 is not None and 0 < share < 1 else ("사업연도 일수" if 0 < share < 1 else "전부" if share == 1 else "없음(2024.1.1. 전 지출)")}
         base = C.business_car(table_year, upkeep, depreciation, booked_depreciation, log_kept, business_ratio, months, rental_corp, True, dep_cap=dep_cap)
@@ -809,24 +814,26 @@ def donation_limit_impl(year, base_income, special, general, carried_loss, speci
     from .server import _LATE_NOTE, _late_due, _ok   # 순환 import 회피 — 호출 시점에 가져옴
     from .engine import date_basis as DB
     # 2027 사업연도: 제24조제2항제2호·제3항제2호 한도 계산식과 제5항·제6항이 그대로 — 2026 연도표 값으로 계산(법인세 연도표는 늘리지 않음)
-    table_year = min(year, 2026)
+    table_year = min(year, VERIFIED_2027_TABLE_YEAR)
     over = {}
     주의, 기준 = [], None
     if fy_start is not None or fy_end is not None or filing_date is not None:
         fs, fe, _ = DB.fiscal_year(year, fy_start, fy_end)
         filed, est = DB.filing_day(fe, filing_date)
-        over["carry_first"] = filed >= date(2020, 1, 1)                         # 법률 16833 부칙§4
-        if year <= 2025:                                                          # 30%는 개시 사업연도(21217 부칙§3) — 연도표 그대로
-            over["social_ratio"] = C.YEAR[2018]["기부금_사회적기업_비율"] if filed >= date(2019, 1, 1) else 0   # 법률 16008 부칙§4①, 0 = 종전 10%
+        over["carry_first"] = rate_applies("cit_expense.donation_carry_filed", filed)
+        if not rate_applies("cit_expense.social_by_opening_year", year):  # 30%는 개시 사업연도(21217 부칙§3) — 연도표 그대로
+            row = select_rate("cit_expense.donation_social_filed", filed)
+            over["social_ratio"] = row.value if row else 0   # 법률 16008 부칙§4①, 0 = 종전 10%
         기준 = {"사업연도": f"{fs.isoformat()}~{fe.isoformat()}", "신고일": filed.isoformat() + (" (신고기한 추정)" if est else ""),
                "이월분_먼저": over["carry_first"]}
         if "social_ratio" in over and social_enterprise:
             기준["사회적기업_비율"] = over["social_ratio"] or None
         _due = _late_due(fe, filing_date)
         if _due is not None:
-            over_d = dict(over, carry_first=_due >= date(2020, 1, 1))
+            over_d = dict(over, carry_first=rate_applies("cit_expense.donation_carry_due", _due))
             if "social_ratio" in over:
-                over_d["social_ratio"] = C.YEAR[2018]["기부금_사회적기업_비율"] if _due >= date(2019, 1, 1) else 0
+                row = select_rate("cit_expense.donation_social_due", _due)
+                over_d["social_ratio"] = row.value if row else 0
             _matters = (over_d["carry_first"] != over["carry_first"] and (special_carry or general_carry)) or \
                        (social_enterprise and over_d.get("social_ratio") != over.get("social_ratio"))
             if _matters:
@@ -857,13 +864,15 @@ def missing_receipt_disallowance_impl(year, items, fy_start, fy_end) -> dict:
     """server.missing_receipt_disallowance의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     from .engine import date_basis as DB
-    span = (year == 2020)
+    receipt_change = rate_rows("cit_expense.receipt")[1].start
+    span = (year == receipt_change.year - 1)
     if fy_start is not None or fy_end is not None:
         fs, fe, _ = DB.fiscal_year(year, fy_start, fy_end)
-        span = DB.spans(fs, fe, date(2021, 1, 1))
-    lo = vocab.rule_on("기업업무추진비_적격증빙미수취", 20201231)["기준"]
-    hi = vocab.rule_on("기업업무추진비_적격증빙미수취", 20210101)["기준"]
-    yr = vocab.rule("기업업무추진비_적격증빙미수취", min(year, 2026))["기준"]
+        span = DB.spans(fs, fe, receipt_change)
+    lo = vocab.rule_on("기업업무추진비_적격증빙미수취", DB.ymd(receipt_change - timedelta(days=1)))["기준"]
+    hi = vocab.rule_on("기업업무추진비_적격증빙미수취", DB.ymd(receipt_change))["기준"]
+    yr = vocab.rule("기업업무추진비_적격증빙미수취", min(year, VERIFIED_2027_TABLE_YEAR))["기준"]
+    대조한_연말 = DB.ymd(date(VERIFIED_2027_TABLE_YEAR, 12, 31))
     total, 미정, 밖 = 0, [], []
     _fs, _fe, _ = DB.fiscal_year(year, fy_start, fy_end)
     for n, i in enumerate(items):
@@ -872,7 +881,7 @@ def missing_receipt_disallowance_impl(year, items, fy_start, fy_end) -> dict:
             _chk.supported_year(f"items[{n}].spent_on", i.spent_on, 2027)     # 기준금액 표 밖 지출일은 계산하지 않음(0.59.1). 2027: 영 제41조제1항이 그대로라 2026 표
             if not (_fs <= d <= _fe):
                 밖.append(f"items[{n}].spent_on {d.isoformat()}")
-            std = vocab.rule_on("기업업무추진비_적격증빙미수취", min(DB.ymd(d), 20261231))["기준"]
+            std = vocab.rule_on("기업업무추진비_적격증빙미수취", min(DB.ymd(d), 대조한_연말))["기준"]
         else:
             std = yr
             if span and not i.congratulatory and not i.qualified and lo["일반"] < int(i.amount) <= hi["일반"]:
@@ -1122,9 +1131,12 @@ def minimum_tax_adjustment_impl(year, sme, grace_year, months, *, net_income, in
         from .engine import date_basis as DB
         _fs, _fe, _ = DB.fiscal_year(year, fy_start, fy_end)
         _filed, _est = DB.filing_day(_fe, filing_date)
-        carry10 = _filed >= date(2021, 1, 1)          # 조특법 법률 제17759호 부칙 제35조: 2021.1.1. 이후 신고분부터 10년
+        carry10 = rate_applies("cit_expense.credit_carry_filed", _filed)  # 조특법 법률 제17759호 부칙 제35조: 2021.1.1. 이후 신고분부터 10년
         _due = _late_due(_fe, filing_date)
-        carry10_due = None if _due is None or (_due >= date(2021, 1, 1)) == carry10 else (_due >= date(2021, 1, 1))
+        if _due is not None:
+            due_rule = rate_applies("cit_expense.credit_carry_due", _due)
+            if due_rule != carry10:
+                carry10_due = due_rule
         기준 = {"사업연도": f"{_fs.isoformat()}~{_fe.isoformat()}", "신고일": _filed.isoformat() + (" (신고기한 추정)" if _est else ""),
                "이월공제기간_10년": carry10}
     elif year in (2019, 2020) and any((c or {}).get("carryforward") for c in credits if isinstance(c, dict)):
@@ -1206,7 +1218,7 @@ def minimum_tax_adjustment_impl(year, sme, grace_year, months, *, net_income, in
                                   "근거": "조세특례제한법 제132조①2호"})
     if r["조정"] and any(v for k, v in r["조정감"].items() if k == "세액공제"):
         총이월 = sum(x["금액"] for x in r["이월_미공제"])
-        _new10 = (year >= 2020) if carry10 is None else carry10
+        _new10 = rate_applies("cit_minimum.credit_carry", year) if carry10 is None else carry10
         if 총이월 > 0:
             판단목록.append({"항목": "이월공제",
                               "결론": (f"{총이월:,}원 다음 사업연도부터 10년 이월" if _new10 else

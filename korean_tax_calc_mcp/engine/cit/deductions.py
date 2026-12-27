@@ -1,5 +1,6 @@
 """법인세 신고에 쓰는 퇴직연금·대손충당금·기부금·결손금 한도와 가산세·세액공제를 계산한다."""
 
+from ..rate_table import rate_applies, rate_bounds, rate_rows
 from ..calc import won
 from ..exact import exact as _x
 from ..exact import round_won as _round
@@ -66,10 +67,12 @@ def loss_limit_ratio(year, sme):
     """이월결손금 공제 한도(법인세법 제13조① 단서, 사업연도 개시일 기준): 중소기업 등 100%.
     그 외 — 2017 이전 80%, 2018 70%, 2019~2022 60%, 2023 이후 80% (법제처 efYd 2016~2025 원문 대조, 2026-09-30)."""
     if sme: return 1.0
-    if year <= 2017: return 0.8
-    if year == 2018: return 0.7
-    if year <= 2022: return 0.6
-    return 0.8
+    early, transition, reduced, restored = rate_rows("cit.loss_ratio")
+    if year <= transition.start - 1:
+        return early.value
+    if year == transition.start:
+        return transition.value
+    return reduced.value if year <= restored.start - 1 else restored.value
 
 
 def late_payment_penalty(tax, due, until, notice=False, pre2020=None):
@@ -93,13 +96,13 @@ def late_payment_penalty(tax, due, until, notice=False, pre2020=None):
     if b < d0:
         raise ValueError(f"until={until}이 법정납부기한 due={due}보다 앞섬 — 납부일·고지일은 납부기한 이후 날짜")
     if pre2020 is None:
-        pre2020 = d0 < _d(2020, 1, 1)
+        pre2020 = not rate_applies("cit.penalty_accrual_proxy", d0)
     a = d0 + timedelta(days=1)
     days = max(0, (b - a).days + 1)
-    if d0 >= _d(2027, 1, 1):
+    if rate_applies("cit.penalty_notice_day", d0):
         if notice:
             days = max(0, days - 1)
-    elif not pre2020 and (b >= _d(2026, 7, 1) or notice):
+    elif not pre2020 and (rate_applies("cit.penalty_exclude_last", b) or notice):
         days = max(0, days - 1)
     seg = late_payment_rate_segments(a.isoformat(), days) if days else []
     n = {r: k for k, r in seg}
@@ -114,7 +117,8 @@ def late_payment_penalty(tax, due, until, notice=False, pre2020=None):
 def accounting_correction_credit(correction_year, overpaid_tax, available_tax,
                                 prior_amended_tax=0):
     """제58조의3 대상 과납액 한 건의 수정신고 우선공제와 사업연도별 이월."""
-    if not 2021 <= correction_year <= 2026:
+    first, last = rate_bounds("cit.correction_years")
+    if not first <= correction_year <= last:
         raise ValueError("경정 사업연도는 2021~2026년 지원")
     if not available_tax:
         raise ValueError("경정 사업연도부터 연속된 공제 전 법인세액을 입력")
