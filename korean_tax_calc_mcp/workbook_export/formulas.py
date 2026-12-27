@@ -35,14 +35,13 @@ def _sanitize_dname(raw: str, *, wb) -> str:
     if _CELL_A1_RE.match(s) or _CELL_R1C1_RE.match(s):
         s = "_" + s
     s = s[:255]
-    key = s.lower()
-    if key in wb.defined_names:
-        base, ext = s, ""
-        i = 2
-        while f"{base}{ext}".lower() in wb.defined_names:
-            ext = f"_{i}"
-            i += 1
-        s = f"{base}{ext}"
+    existing = {name.lower() for name in wb.defined_names}
+    base = s
+    i = 2
+    while s.lower() in existing:
+        suffix = f"_{i}"
+        s = base[:255 - len(suffix)] + suffix
+        i += 1
     return s
 
 

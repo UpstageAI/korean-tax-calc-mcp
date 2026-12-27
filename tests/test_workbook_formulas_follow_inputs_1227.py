@@ -767,3 +767,147 @@ def test_compact_blend_keeps_tool_values_only(tmp_path):
     detail = book[book.sheetnames[-1]]
     assert not any(detail.cell(r, 1).value == "call" and detail.cell(r, 2).value == "경로"
                    for r in range(1, detail.max_row + 1))
+
+
+@pytest.mark.parametrize("layout", ["steps", "forms"])
+@pytest.mark.parametrize("tool,args,key,name,value,fields", [
+    ("entertainment_limit", ENTERTAINMENT, "general_revenue", "일반수입금액", 20000 * M,
+     {"수입금액한도": "수입금액한도", "한도초과": "한도초과(기타사외유출)"}),
+    ("donation_limit", SAMPLES["donation_limit"], "base_income", "소득금액계", 80 * M,
+     {"한도초과": "한도초과(기타사외유출)"}),
+    ("business_car_expense", SAMPLES["business_car_expense"], "upkeep", "유지비", 41 * M,
+     {"유지비_업무외사용": "유지비 손금불산입(상여)"}),
+    ("business_car_expense", dict(year=2027, acquired_on="2027-01-02", vehicle_type="전기", upkeep=18 * M,
+                                  depreciation=20 * M, booked_depreciation=20 * M, log_kept=False),
+     "upkeep", "유지비", 25 * M, {"유지비_업무외사용": "유지비 손금불산입(상여)", "감가상각_한도초과": "감가상각 한도초과(유보)"}),
+    ("capital_gains_income", dict(HOUSE, transfer_price=1000 * M), "transfer_price", "양도가액", 1300 * M,
+     {"양도소득금액": "양도소득금액", "과세표준": "양도소득_과세표준", "산출세액": "산출세액"}),
+])
+def test_step_amounts_after_edit(tmp_path, layout, tool, args, key, name, value, fields):
+    book = openpyxl.load_workbook(build(tmp_path, [{"tool": tool, "args": args}], layout=layout))
+    values = edit_and_read(tmp_path, book, [(1, name, value)])["계산 1"]
+    want = call(tool, dict(args, **{key: value}))["결과"]
+    for label, key in fields.items():
+        rows = [b for a, b in book["계산 1"].iter_rows(max_col=2) if a.value == label]
+        assert rows
+        assert all(b.data_type == "f" and values[b.coordinate] == want[key] for b in rows)
+
+
+@pytest.mark.parametrize("year,filed,foreign", [(2016, True, False), (2018, True, True),
+                                               (2026, True, False), (2026, False, True)])
+def test_inheritance_payable_after_edit(tmp_path, year, filed, foreign):
+    args = dict(year=year, estate_value=3000 * M, spouse={"actual": 1000 * M, "legal_share": "3/5"},
+                children=2, filed=filed)
+    if foreign:
+        args.update(gift_tax_credit=20 * M, generation_skip_surcharge=12 * M, other_credits=1 * M,
+                    foreign_tax_imposed=100 * M, foreign_tax_base=200 * M)
+    tool = "inheritance_tax"
+    book = openpyxl.load_workbook(build(tmp_path, [{"tool": tool, "args": args}]))
+    cells = {a.value: b.coordinate for a, b in book["계산 1"].iter_rows(max_col=2)}
+    for estate in (3100 * M + 523, 400 * M):
+        values = edit_and_read(tmp_path, book, [(1, "estate_value", estate)])["계산 1"]
+        want = call(tool, dict(args, estate_value=estate))["결과"]
+        for key in ("산출세액", "증여세액공제", "외국납부세액공제", "신고세액공제", "납부할세액"):
+            assert values[cells[key]] == want[key]
+
+
+@pytest.mark.parametrize("filed,prior_base", [(True, None), (False, 295 * M)])
+def test_foreign_gift_payable_after_edit(tmp_path, filed, prior_base):
+    args = dict(gift_date="2025-05-01", gift_value=2000 * M, relation="직계존속", recipient_minor=True,
+                generation_skip=True, prior_gifts_same_donor=300 * M, prior_deduction_same_donor=20 * M,
+                prior_gift_tax_paid=80 * M, foreign_tax_paid=65 * M, foreign_tax_base=400 * M, filed=filed,
+                prior_tax_base_same_donor=prior_base)
+    tool = "foreign_gift_tax"
+    book = openpyxl.load_workbook(build(tmp_path, [{"tool": tool, "args": args}]))
+    cells = {a.value: b.coordinate for a, b in book["계산 1"].iter_rows(max_col=2)}
+    for gift in (100 * M + 13, 1200 * M, 2001 * M):
+        values = edit_and_read(tmp_path, book, [(1, "gift_value", gift)])["계산 1"]
+        want = call(tool, dict(args, gift_value=gift))["결과"]
+        for branch in ("증여재산공제_적용", "증여재산공제_미적용"):
+            for key in ("할증세액", "기납부세액공제", "외국납부세액공제_한도", "외국납부세액공제", "신고세액공제", "납부할세액"):
+                assert values[cells[f"{branch}.{key}"]] == want[branch][key]
+
+
+@pytest.mark.parametrize("kind", ["credits", "income", "filing_order"])
+def test_minimum_tax_exclusions_after_edit(tmp_path, kind):
+    from test_form_4_8 import CASE_A, CASE_B, S4, S8
+
+    args = dict(CASE_A if kind == "income" else CASE_B)
+    if kind == "filing_order":
+        args.update(exclusion_order=["112"], months=7)
+    tool = "minimum_tax_adjustment"
+    book = openpyxl.load_workbook(build(tmp_path, [{"tool": tool, "args": args}]))
+    for income in (100 * M, 200 * M + 191, 520 * M, 1000 * M):
+        values = edit_and_read(tmp_path, book, [(1, "당기순이익", income)])
+        want = call(tool, dict(args, net_income=income))["결과"]
+        for addr, key in (("F11", "특별상각"), ("F28", "감면세액"), ("F29", "세액공제")):
+            assert values[S4][addr] == (want["조정감"][key] if want["최저한세_미달"] else "")
+        assert values[S4]["G30"] == (want["차감세액"] if want["최저한세_미달"] else "")
+        assert values[S8]["G160"] == want["별지8"]["13W"]["공제세액"]
+        assert values[S8]["G171"] == want["공제감면세액_총계"]
+
+
+@pytest.mark.parametrize("initial,price", [(2400, 1000 * M), (1000, 2400 * M), (1000, 1300 * M),
+                                           (2400, 1200 * M), (1000, 1_300_006_889)])
+def test_one_house_threshold_after_edit(tmp_path, initial, price):
+    args = dict(HOUSE, transfer_price=initial * M)
+    tool = "capital_gains_income"
+    book = openpyxl.load_workbook(build(tmp_path, [{"tool": tool, "args": args}]))
+    values = edit_and_read(tmp_path, book, [(1, "양도가액", price)])
+    want = call(tool, dict(args, transfer_price=price))
+    calc, result = want["계산"], want["결과"]
+    form = values[TEMPLATES["별지84부표1"]["sheet"]]
+    for col in "DE":
+        assert form[col + "26"] == calc["비과세_양도차익"]
+        assert form[col + "27"] == result["과세대상_양도차익"]
+    assert form["F28"] == result["장기보유특별공제액"]
+    assert form["E8"] == f"( {calc['자산종류_코드']} )"
+    assert form["E28"] == f"( {calc['장기보유특별공제_코드']} )"
+    assert form["E29"] == f"{calc.get('장기공제_거주기간_이상', '')}년 이상"
+    main = values[TEMPLATES["별지84"]["sheet"]]
+    for col in "CDE":
+        for row, name in [(7, "양도소득금액"), (10, "양도소득_기본공제"), (11, "양도소득_과세표준"), (13, "산출세액")]:
+            assert main[f"{col}{row}"] == result[name]
+
+
+@pytest.mark.parametrize("layout", ["forms", "steps"])
+def test_converted_acquisition_reselects_expenses(tmp_path, layout):
+    tool = "capital_gains_income"
+    args = dict(HOUSE, acquisition_price=0, acquisition_standard_price=400 * M, transfer_standard_price=800 * M,
+                transfer_price=1000 * M, capital_expenditure=840 * M)
+    book = openpyxl.load_workbook(build(tmp_path, [{"tool": tool, "args": args}], layout=layout))
+    cells = {a.value: b.coordinate for a, b in book["계산 1"].iter_rows(max_col=2)}
+    for price in (1300 * M, 2400 * M):
+        values = edit_and_read(tmp_path, book, [(1, "양도가액", price)])["계산 1"]
+        result = call(tool, dict(args, transfer_price=price))["결과"]
+        for k in ("과세대상_양도차익", "장기보유특별공제액", "양도소득금액", "산출세액"):
+            assert values[cells[k]] == result[k]
+
+
+def test_inheritance_filing_flag_changes_personal_and_filing_deductions(tmp_path):
+    tool = "inheritance_tax"
+    args = dict(year=2026, estate_value=1000 * M, children=8, filed="false")
+    book = openpyxl.load_workbook(build(tmp_path, [{"tool": tool, "args": args}]))
+    cells = {a.value: b.coordinate for a, b in book["계산 1"].iter_rows(max_col=2)}
+    values = edit_and_read(tmp_path, book, [(1, "filed", True)])["계산 1"]
+    assert "다시 내보내야 맞음" in book["계산 1"][cells["신고세액공제율"]].offset(column=1).value
+    result = call(tool, dict(args, filed=True))["결과"]
+    for k in ("과세표준", "신고세액공제", "납부할세액"):
+        assert values[cells[k]] == result[k]
+
+
+@pytest.mark.parametrize("base", ["Abc", "Long" * 64])
+def test_defined_name_collisions_ignore_case(tmp_path, base):
+    from korean_tax_calc_mcp.workbook_export.formulas import _sanitize_dname, define_row_name
+
+    book = openpyxl.Workbook()
+    for row, candidate in enumerate((base, base.lower(), base.upper()), 1):
+        name = _sanitize_dname(candidate, wb=book)
+        assert len(name) <= 255
+        if row > 1:
+            assert name.endswith(f"_{row}")
+        define_row_name(book, name, book.active.title, row)
+    path = tmp_path / "이름.xlsx"
+    book.save(path)
+    names = openpyxl.load_workbook(path).defined_names
+    assert len({name.lower() for name in names}) == len(names) == 3

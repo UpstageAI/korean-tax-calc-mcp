@@ -12,6 +12,8 @@ from ..forms_workbook import (
 )
 from .depreciation import form_formulas
 from .form_templates import DEPRECIATION_FORMS
+from .minimum_tax import link_minimum_tax
+from .step_links import link_form_steps
 from .state import WorkbookState
 from .tax_rates import link_form_rates
 
@@ -169,6 +171,15 @@ def render_form_sheets(book: WorkbookState, plan, company, period, biz_no, sourc
             # market은 세 종류의 합계이다. 구분별 금액을 추정하지 않는다.
             formulas.update(dict.fromkeys(("⑪", "⑫", "⑬"), '=""'))
             formulas["⑭"] = "=MIN([입력.전통시장등금액],{⑧}*[입력.전통시장등비율])"
+            if book.retain_forms:
+                for slot, tier in (("⑤-1", 1), ("⑤-2", 2), ("⑤-3", 3), ("⑥-1", 1), ("⑥-2", 2), ("⑥-3", 3)):
+                    original = next(s["f"] for s in tpl["slots"] if s["id"] == slot)
+                    formulas[slot] = original.rsplit("*", 1)[0] + f"*[입력.수입구간{tier}_비율]"
+        if book.retain_forms and tkey == "별지29":
+            # 원 단위 반올림은 업무 외 사용액과 상각 한도초과액 각각의 마지막에서 한다.
+            formulas.update({"㉜": "=ROUND({⑯}*(1-{⑨}*{⑫}),0)",
+                             "㉝": "=ROUND(({㉔}-{⑯})*(1-{⑨}*{⑫}),0)",
+                             "㉟": "=ROUND(MAX(0,{⑯}*{⑨}*{⑫}-[입력.상각한도]*{⑭}/12),0)"})
         if formulas:
             tpl = {**tpl, "slots": [
                 {**slot, "f": formulas[slot["id"]]} if slot["id"] in formulas else slot
@@ -190,6 +201,10 @@ def render_form_sheets(book: WorkbookState, plan, company, period, biz_no, sourc
         if tkey == "별지23갑" and tinfo["tool"] == "entertainment_limit":
             ws["E25"] = "⑪~⑬ 합계 입력"
             ws.column_dimensions["E"].width = 20
+        if book.retain_forms and tkey == "별지4":
+            link_minimum_tax(book.wb, ws, tinfo["call_idx"] + 1, _args, cd["result"])
+        if book.retain_forms:
+            link_form_steps(ws, tkey, cd, tinfo["call_idx"] + 1, book.wb)
         if book.retain_forms and tkey in ("별지84", "별지84세액", "증여10"):
             link_form_rates(book, ws, tkey, tinfo["call_idx"], form_res)
         if advance and tkey == "별지26을":

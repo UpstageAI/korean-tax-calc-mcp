@@ -8,6 +8,7 @@ import openpyxl
 import pytest
 
 from test_form_templates import build, recalc, c
+from korean_tax_calc_mcp.workbook_cache import evaluate_workbook
 from tests._recalc import recalc_available
 
 
@@ -89,8 +90,10 @@ def test_sheets_and_formulas(wb):
     assert b["E20"].value == "=호출1_양도가액" and b["E25"].value == "=MAX(0,E20-E21-E23-E24)"
     assert "호출1_고가주택_기준" in b["E27"].value and "호출1_공제율" in b["F28"].value
     assert b["E30"].value == "=MAX(0,E27-F28)"
-    assert (b["E5"].value, b["E8"].value, b["E28"].value) == ("( 1-10 )", "( 2 )", "( 01 )")
-    assert (b["E17"].value, b["F17"].value, b["E29"].value) == ("10년 이상", "11년 미만", "10년 이상")
+    values, skipped = evaluate_workbook(raw)
+    assert not skipped
+    assert (b["E5"].value, values[B1]["E8"], values[B1]["E28"]) == ("( 1-10 )", "( 2 )", "( 01 )")
+    assert (b["E17"].value, b["F17"].value, values[B1]["E29"]) == ("10년 이상", "11년 미만", "10년 이상")
     assert raw[B1_2]["E28"].value == "( 03 )" and raw[B1_2]["E17"].value == "년 이상"
     assert "배제" in raw[B1_2]["A41"].value
     t = raw[S84T]

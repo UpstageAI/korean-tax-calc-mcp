@@ -86,11 +86,12 @@ def link_depreciation_results(wb, index, args, data):
 
 
 def move_step_inputs(book, ws, row):
-    """단계별 엑셀의 감가상각 입력 이름을 입력·가정으로 옮기고 계산 시트의 원래 칸도 연결한다."""
+    """계산 단계의 입력 이름을 입력·가정으로 옮겨 두 시트가 같은 값을 읽게 한다."""
     from .formulas import define_row_name
+    from .step_links import TOOLS
 
     for i, cd in enumerate(book.results, 1):
-        if cd["error"] or cd["tool"] != "depreciation_adjustment":
+        if cd["error"] or cd["tool"] not in TOOLS | {"depreciation_adjustment"}:
             continue
         prefix = f"호출{i}_"
         data = cd["data"]
@@ -105,6 +106,8 @@ def move_step_inputs(book, ws, row):
             ws.cell(row, 3, item["설명"])
             define_row_name(book.wb, name, ws.title, row)
             source.value = "=" + name
+        if cd["tool"] != "depreciation_adjustment":
+            continue
         calc = data["계산"]
         if (
             calc["상각방법"] == "정액법"
