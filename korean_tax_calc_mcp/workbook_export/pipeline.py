@@ -13,6 +13,7 @@ from .postprocess import _labels_as_text, add_blended_sheets, add_extra_sheets, 
 from .request import execute_calls, prepare_request
 from .save import export_result, save_workbook
 from .summary import write_forms_summary, write_steps_summary
+from . import step_links
 from .state import WorkbookState
 
 
@@ -29,7 +30,9 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
         return prepared
     calls, output_dir, extra, blend, detail, labels = prepared
 
-    executed = execute_calls(mcp, calls)
+    calls = list(calls)
+    values_only = blend is not None and detail == "compact"
+    executed = execute_calls(mcp, calls, link_inputs=not values_only)
     if isinstance(executed, dict):
         return executed
     results, errors = executed
@@ -45,7 +48,11 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
 
     book = WorkbookState(wb, calls, results, bold, header_fill, labels, translator,
                          retain_forms=layout == "forms" and (blend is None or detail != "compact"),
-                         values_only=blend is not None and detail == "compact")
+                         values_only=values_only)
+    if not book.values_only:
+        for i, cd in enumerate(results):
+            if not cd["error"] and cd["tool"] in step_links.TOOLS:
+                step_links.prepare_steps(cd, calls[i]["args"])
     if layout == "steps":
         write_steps_summary(book, title)
         write_calculation_sheets(book, form_layout=False)

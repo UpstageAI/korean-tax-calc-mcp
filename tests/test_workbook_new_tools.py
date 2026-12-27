@@ -9,6 +9,7 @@ import openpyxl
 import pytest
 from test_export_workbook_c import c, evaluate
 from test_excel_defined_names import VALID, CELL_A1, CELL_R1C1, _names
+from korean_tax_calc_mcp.workbook_cache import evaluate_workbook
 from tests._recalc import recalc as recalculate_file
 
 
@@ -141,44 +142,9 @@ def test_tax_priority_stage_balances_chain():
 
 # ── 엑셀: 정의 이름만으로 수식 칸을 다시 계산 ─────────────────────────────────────
 
-_FUNCS = {"MIN", "MAX", "IF", "ROUNDDOWN", "TRUE", "FALSE"}
-_TOK = re.compile(r"[가-힣A-Za-z_][가-힣A-Za-z0-9_.]*")
-
-
-class Book:
-    """openpyxl로 연 통합 문서의 정의 이름 → 셀, 수식은 + - * / MIN MAX IF ROUNDDOWN 비교만 계산."""
-
-    def __init__(self, path):
-        self.wb = openpyxl.load_workbook(path)
-        self.ref = {}
-        for nm, dn in self.wb.defined_names.items():
-            m = re.fullmatch(r"'?([^'!]+)'?!\$([A-Z]+)\$(\d+)", dn.attr_text)
-            if m:
-                self.ref[nm] = (m.group(1), f"{m.group(2)}{m.group(3)}")
-        self.over = {}
-        self.memo = {}
-
-    def value(self, name):
-        if name in self.over:
-            return self.over[name]
-        if name in self.memo:
-            return self.memo[name]
-        sh, cell = self.ref[name]
-        v = self.wb[sh][cell].value
-        if isinstance(v, str) and v.startswith("="):
-            v = self.calc(v[1:])
-        self.memo[name] = v
-        return v
-
-    def calc(self, f):
-        def sub(m):
-            t = m.group(0)
-            return t if t in _FUNCS else f"V({t!r})"
-        expr = _TOK.sub(sub, f).replace("ROUNDDOWN(", "RD(")
-        assert not re.search(r"(?<![<>])=", expr), f
-        env = {"V": self.value, "MIN": min, "MAX": max, "IF": lambda c_, a, b: a if c_ else b,
-               "RD": lambda x, n=0: int(x), "TRUE": True, "FALSE": False}
-        return eval(expr, {"__builtins__": {}}, env)
+def named_cell(wb, name):
+    sheet, address = next(wb.defined_names[name].destinations)
+    return wb[sheet][address]
 
 
 CALLS = [{"label": f"{t}-{i}", "tool": t, "args": a} for i, (t, a, _) in enumerate(CASES)]
@@ -196,34 +162,39 @@ def _formula_rows(ws):
     for row in ws.iter_rows(min_col=1, max_col=4):
         a, b, cc, d = (x.value for x in row)
         if isinstance(b, str) and b.startswith("=") and isinstance(d, str) and d.startswith("=IF(B"):
-            out.append((a, b, cc))
+            out.append((a, row[1].coordinate, cc))
     return out
 
 
 def test_steps_workbook_formulas_recompute_to_tool_values(tmp_path):
     path = _book(tmp_path)
-    bk = Book(path)
+    book = openpyxl.load_workbook(path)
+    values, skipped = evaluate_workbook(book)
+    assert not skipped
     for i, (tool, args, expect) in enumerate(CASES, 1):
-        ws = bk.wb[f"계산 {i}"]
+        ws = book[f"계산 {i}"]
         rows = _formula_rows(ws)
         assert rows, (i, tool)
-        for 단계, 수식, 도구값 in rows:
-            got = bk.calc(수식[1:])
-            assert abs(got - 도구값) < 1, (tool, 단계, 수식, got, 도구값)
+        for 단계, 주소, 도구값 in rows:
+            got = values[ws.title][주소]
+            assert abs(got - 도구값) < 1, (tool, 단계, 주소, got, 도구값)
         for name, want in expect.items():
-            assert abs(bk.value(f"호출{i}_{name}") - want) < 1, (tool, name)
+            cell = named_cell(book, f"호출{i}_{name}")
+            assert abs(values[cell.parent.title][cell.coordinate] - want) < 1, (tool, name)
 
 
 def test_forms_workbook_calc_sheets_have_formulas(tmp_path):
     path = _book(tmp_path, "forms")
-    bk = Book(path)
-    sheets = [ws for ws in bk.wb.worksheets if ws.title.startswith("계산 ")]
+    book = openpyxl.load_workbook(path)
+    values, skipped = evaluate_workbook(book)
+    assert not skipped
+    sheets = [ws for ws in book.worksheets if ws.title.startswith("계산 ")]
     assert len(sheets) >= len({t for t, _, _ in CASES} - {"earned_income_gross_pay"})
     for ws in sheets:
         rows = _formula_rows(ws)
         assert rows, ws.title
-        for 단계, 수식, 도구값 in rows:
-            assert abs(bk.calc(수식[1:]) - 도구값) < 1, (ws.title, 단계)
+        for 단계, 주소, 도구값 in rows:
+            assert abs(values[ws.title][주소] - 도구값) < 1, (ws.title, 단계)
 
 
 @pytest.mark.parametrize("layout", ["steps", "forms"])
@@ -257,9 +228,12 @@ STEP_OF = {"총수입금액_산입액": "간주임대료"}
 @pytest.mark.parametrize("tool, args, inp, new, new_args, key", LIVE, ids=[x[0] for x in LIVE])
 def test_changing_input_cell_recomputes(tmp_path, tool, args, inp, new, new_args, key):
     path = _book(tmp_path, calls=[{"label": tool, "tool": tool, "args": args}])
-    bk = Book(path)
-    bk.over[f"호출1_{inp}"] = new
-    got = bk.value(f"호출1_{STEP_OF.get(key, key)}")
+    book = openpyxl.load_workbook(path)
+    named_cell(book, f"호출1_{inp}").value = new
+    cell = named_cell(book, f"호출1_{STEP_OF.get(key, key)}")
+    values, skipped = evaluate_workbook(book)
+    assert not skipped
+    got = values[cell.parent.title][cell.coordinate]
     if new_args is None:      # 자녀 4명(8세 이상) → 55만 + 40만 × 2 = 135만 + 출산 70만
         assert got == 2_050_000
         return

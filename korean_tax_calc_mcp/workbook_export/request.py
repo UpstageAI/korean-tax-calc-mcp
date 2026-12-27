@@ -74,7 +74,10 @@ def prepare_request(calls, output_dir, extra_sheets, actions, key_figures, scena
     return calls, output_dir, _extra, _blend, _detail, _labels
 
 
-def execute_calls(mcp, calls):
+def execute_calls(mcp, calls, *, link_inputs=False):
+    from ..workbook_blend import _tool_args
+    from .step_links import TOOLS
+
     오류_call: list[str] = []
     결과들: list[dict] = []  # 각 call의 (label, tool, result_or_error, basis)
 
@@ -129,6 +132,9 @@ def execute_calls(mcp, calls):
                            "data": data})
             continue
         else:
+            if link_inputs and tool in TOOLS | {"inheritance_tax", "foreign_gift_tax", "minimum_tax_adjustment"}:
+                args = _tool_args(tool, args)
+                calls[i] = {**call, "args": args}
             # 부가·증여·원천징수 도구: 서식 칸 수식이 가리킬 '입력·가정' 이름을 내보내기에서만 덧붙임(도구 출력은 그대로)
             data = export_form_inputs(tool, args, data)
             data = form_cell_inputs(tool, args, data)   # 서식 금액 칸이 가리킬 이름(세율 구간·별지8 코드별 금액 등)

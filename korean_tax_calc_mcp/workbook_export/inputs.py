@@ -5,9 +5,9 @@ from typing import Any
 
 from openpyxl.workbook.defined_name import DefinedName
 
-from . import asset_tax
+from . import asset_tax, step_links
 from .cells import _set_money, write_input_value, write_scalar
-from .formulas import define_row_name, _sanitize_dname
+from .formulas import define_row_name, _sanitize_dname, _이름_치환
 from .state import WorkbookState
 
 
@@ -57,12 +57,16 @@ def write_input_rows(book: WorkbookState, ws_inp, *, steps=False):
             ws_inp.cell(행, 2, 경로)
             vc = ws_inp.cell(행, 3)
             write_scalar(vc, 값)
-            if cd["tool"] in asset_tax.TOOLS and 값 is not None and not book.values_only:
+            if 값 is not None and not book.values_only:
                 name = asset_tax.input_name(cd["tool"], 경로)
+                if 경로 in step_links.raw_inputs(cd):
+                    name = 경로
                 if name:
-                    vc.value = int(Decimal(str(값)))
+                    vc.value = 값 if isinstance(값, bool) else int(Decimal(str(값)))
                     name = f"호출{i + 1}_{name}"
                     book.wb.defined_names[name] = DefinedName(name, attr_text=f"'입력·가정'!$C${행}")
+                elif cd["tool"] in ("inheritance_tax", "foreign_gift_tax"):
+                    ws_inp.cell(행, 4, "이 조건을 바꾸면 다시 내보내야 맞음")
             if cd.get("상각범위액_참조") or (steps and cd["tool"] == "depreciation_adjustment"):
                 name = {"acquisition_cost": "취득가액", "booked_depreciation": "장부상각비",
                         "accumulated_dep_begin": "기초감가상각누계", "prior_disallowed": "전기부인누계",
@@ -78,14 +82,17 @@ def write_input_rows(book: WorkbookState, ws_inp, *, steps=False):
     return 행
 
 
-def _write_named_inputs(wb, ws_inp, 행, 호출접두사, inputs):
+def _write_named_inputs(wb, ws_inp, 행, 호출접두사, inputs, names):
+    for row, inp in enumerate(inputs, 행):
+        name = _sanitize_dname(호출접두사 + inp["이름"], wb=wb)
+        define_row_name(wb, name, ws_inp.title, row)
+        names[inp["이름"]] = name
     for inp in inputs:
         ws_inp.cell(행, 1, 호출접두사 + inp["이름"])
         vc = ws_inp.cell(행, 2)
-        v = inp["값"]
-        write_input_value(vc, v)
-        _nm = _sanitize_dname(f"{호출접두사}{inp['이름']}", wb=wb)
-        define_row_name(wb, _nm, "입력·가정", 행)
+        write_input_value(vc, inp["값"])
+        if "입력식" in inp:
+            vc.value = "=" + _이름_치환(inp["입력식"], names)
         ws_inp.cell(행, 3, inp.get("설명", ""))
         행 += 1
     return 행
@@ -98,8 +105,10 @@ def write_form_input_names(book: WorkbookState, ws_inp, 행):
         if cd["error"]:
             continue
         호출접두사 = f"호출{i + 1}_"
+        cd["입력_이름"] = {name: 호출접두사 + name for name in step_links.raw_inputs(cd)}
         for key in ("계산식_입력", "계산식"):
-            행 = _write_named_inputs(book.wb, ws_inp, 행, 호출접두사, (cd.get("data") or {}).get(key, []) or [])
+            names = cd["입력_이름"] if key == "계산식_입력" else {}
+            행 = _write_named_inputs(book.wb, ws_inp, 행, 호출접두사, (cd.get("data") or {}).get(key, []) or [], names)
         # 결과 dict 항목도 정의된 이름으로 등록 (템플릿 [결과.경로] 참조용)
         res = cd.get("result", {}) or {}
         for k, v in res.items():

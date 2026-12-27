@@ -1,10 +1,12 @@
 """별도 신고서 틀이 없는 상속·국외증여·국외전출의 과표와 산출세액을 계산 시트에 쓴다."""
 
 import re
+from datetime import date
 
 from .. import vocab
 from ..engine.calc_branch_exit import BASIC_DED, _FOREIGN_FLOOR
-from ..engine.calc_inhgift import _rate_table, _parse_legal_share
+from ..engine.calc_inhgift import _rate_table, _parse_legal_share, _인적공제
+from ..engine.rounding import PAY_KEY
 from .tax_rates import bracket_formulas, write_brackets
 
 TOOLS = {"inheritance_tax", "foreign_gift_tax", "emigration_exit_tax"}
@@ -30,8 +32,14 @@ def input_name(tool, path):
             "bequest_to_non_heirs",
             "renounced_to_next",
             "prior_gift_deductions",
+            "gift_tax_credit", "generation_skip_surcharge", "other_credits",
+            "foreign_tax_imposed", "foreign_tax_base", "filed",
         ),
-        "foreign_gift_tax": ("gift_value", "prior_gifts_same_donor", "assumed_debt", "prior_deduction_same_donor"),
+        "foreign_gift_tax": (
+            "gift_value", "prior_gifts_same_donor", "assumed_debt", "prior_deduction_same_donor",
+            "prior_tax_base_same_donor", "prior_gift_tax_paid", "foreign_tax_paid", "foreign_tax_base",
+            "filed", "generation_skip", "recipient_minor",
+        ),
     }
     return path if path in editable.get(tool, ()) else None
 
@@ -47,8 +55,31 @@ def _tax(ws, base, tax_cell, table, minimum=0):
     ws[tax_cell] = f"=IF({base}<{minimum},0,ROUNDDOWN(ROUND({base}*E{row},4),0)-F{row})"
 
 
+def _credit_limit(tax, part, base):
+    return f"IF({base}>0,INT({tax}*{part}/{base}),0)"
+
+
+def _payable(ws, cells, subtotal, filing_rate):
+    credit = cells["신고세액공제"]
+    payable = cells["납부할세액"]
+    ws[credit] = f"=INT(MAX(0,{subtotal})*{filing_rate})"
+    ws[payable] = f"=MAX(0,{subtotal}-{credit})"
+    if PAY_KEY in cells:
+        ws[cells[PAY_KEY]] = f"=ROUNDDOWN({payable},-1)"
+
+
 def _inheritance(ws, cells, args, raw):
     year = args["year"]
+    for key, sources in {
+        "신고세액공제율": ("year",),
+        "장례비용": ("funeral_cost", "enshrinement_cost"),
+        "추정상속재산": ("presumed_items",),
+        "금융재산상속공제": ("net_financial_assets",),
+        "동거주택상속공제": ("cohabiting_house",),
+        "감정평가수수료": ("appraisal_fee", "share_appraisal_fee", "share_appraisal_count"),
+    }.items():
+        if any(source in args for source in sources):
+            ws[cells[key]].offset(column=1).value = "해당 조건을 바꾸면 다시 내보내야 맞음"
 
     def put(key, expr):
         ws[cells[key]] = "=" + expr
@@ -70,6 +101,16 @@ def _inheritance(ws, cells, args, raw):
             "배우자공제_한도", f"MAX(0,INT({share}*{n}/{d})-{int(spouse.get('prior_gift_tax_base') or 0)})"
         )
         put("배우자상속공제", f"MAX({rule['최소']},MIN({int(spouse['actual'])},{limit},{rule['최대']}))")
+    filed = raw("filed", "1")
+    if "filed" in args:
+        family = (year, args.get("children", 0), args.get("minors") or [], args.get("seniors", 0),
+                  args.get("disabled") or [], args.get("sole_spouse_heir", False))
+        late = args.get("late_filed_on")
+        timely_amount, timely_lump = _인적공제(*family, True)
+        late_amount, late_lump = _인적공제(*family, bool(late and date.fromisoformat(late) >= date(2020, 1, 1)))
+        personal = put("인적공제_적용액", f"IF({filed},{timely_amount},{late_amount})")
+        put("일괄공제_적용", f"IF({filed},{int(timely_lump)},{int(late_lump)})")
+        put("그밖의인적공제", f"{personal}-{cells['기초공제']}")
     farm = put("가업영농상속공제", raw("business_farm_deduction"))
     total = put(
         "상속공제_한도전",
@@ -86,6 +127,18 @@ def _inheritance(ws, cells, args, raw):
     table = write_brackets(ws, _rate_table(), f"{year}년 상속세율")
     _tax(ws, base, cells["산출세액"], table, vocab.rule("상증_과세최저한", year)["금액"])
 
+    tax = cells["산출세액"]
+    gift_credit = put("증여세액공제", raw("gift_tax_credit"))
+    surcharge = put("세대생략할증", raw("generation_skip_surcharge"))
+    limit = _credit_limit(tax, raw("foreign_tax_base"), base)
+    if "외국납부세액공제_계산식" in cells:
+        limit = put("외국납부세액공제_계산식", limit)
+        put("외국_부과세액", raw("foreign_tax_imposed"))
+        put("외국_과세표준", raw("foreign_tax_base"))
+    foreign = put("외국납부세액공제", f"MAX(0,MIN({limit},{raw('foreign_tax_imposed')},{tax}-{gift_credit}))")
+    rate = f"IF({filed},{cells['신고세액공제율']},0)"
+    _payable(ws, cells, f"{tax}+{surcharge}-{gift_credit}-{foreign}-{raw('other_credits')}", rate)
+
 
 def _foreign_gift(ws, cells, args, raw):
     date = int(args["gift_date"].replace("-", ""))
@@ -95,17 +148,40 @@ def _foreign_gift(ws, cells, args, raw):
     combined = f"AND({prior}>0,{gift}+{prior}>=10000000)"
     net = f"(MAX(0,{gift}-{raw('assumed_debt')})+IF({combined},{prior},0))"
     relation = args.get("relation", "기타")
-    if relation == "직계존속" and args.get("recipient_minor"):
-        relation = "직계존속_미성년"
-    ceiling = vocab.rule_on("증여재산공제", date).get(relation, 0)
+    rules = vocab.rule_on("증여재산공제", date)
+    minor = raw("recipient_minor")
+    ceiling = rules.get(relation, 0)
+    if relation == "직계존속":
+        ceiling = f"IF({minor},{rules['직계존속_미성년']},{ceiling})"
     for case in ("증여재산공제_적용", "증여재산공제_미적용"):
         deduction = cells[case + ".증여재산공제"]
         allowed = ceiling if case.endswith("_적용") else 0
         ws[deduction] = f"=MIN({net},MAX(0,{allowed}-IF({combined},0,{raw('prior_deduction_same_donor')})))"
         base = cells[case + ".과세표준"]
         fee = cells[case + ".감정평가수수료"]
+        if "appraisal_fee" in args:
+            ws[fee].offset(column=1).value = "감정평가수수료를 바꾸면 다시 내보내야 맞음"
         ws[base] = f"=MAX(0,{net}-{deduction}-{fee})"
         _tax(ws, base, cells[case + ".산출세액"], table, vocab.rule("상증_과세최저한", year)["금액"])
+
+        branch = {key[len(case) + 1:]: addr for key, addr in cells.items()
+                  if isinstance(key, str) and key.startswith(case + ".")}
+        tax, extra = branch["산출세액"], branch["할증세액"]
+        rate = f"IF(AND({minor},{gift}+IF({combined},{prior},0)>2000000000),0.4,0.3)"
+        ws[extra] = f"=IF({raw('generation_skip')},INT({tax}*{rate}),0)"
+        prior_base = raw("prior_tax_base_same_donor")
+        if args.get("prior_tax_base_same_donor") is None:
+            used = raw("prior_deduction_same_donor") if case.endswith("_적용") else 0
+            prior_base = f"MAX(0,{prior}-{used})"
+        prior_credit = branch["기납부세액공제"]
+        ws[prior_credit] = (f"=IF({combined},MIN({raw('prior_gift_tax_paid')},"
+                            f"{_credit_limit(tax, prior_base, base)},{tax}+{extra}),0)")
+        limit, foreign = branch["외국납부세액공제_한도"], branch["외국납부세액공제"]
+        paid = raw("foreign_tax_paid")
+        ws[limit] = f"=IF({paid}>0,MIN({tax},{_credit_limit(tax, raw('foreign_tax_base'), base)}),0)"
+        ws[foreign] = f"=MIN({paid},{limit},MAX(0,{tax}+{extra}-{prior_credit}))"
+        rate = vocab.rule_on("상증_신고세액공제율", date)["율"]
+        _payable(ws, branch, f"{tax}+{extra}-{prior_credit}-{foreign}", f"IF({raw('filed', '1')},{rate},0)")
 
 
 def _exit(ws, cells, args, prefix):
@@ -182,11 +258,12 @@ def write_asset_tax(ws, cd, args, index):
     if "산출세액" not in res and "증여재산공제_적용" not in res:
         return
     cells = {a.value: b.coordinate for a, b in ws.iter_rows(max_col=2) if a.value is not None}
-    ws["D1"] = "과세표준·산출세액은 수식입니다. 세액공제·납부할 세액은 내보낼 때의 도구 값입니다."
+    ws["D1"] = ("과세표준·산출세액은 수식입니다. 세액공제·납부할 세액은 내보낼 때의 도구 값입니다."
+                if tool == "emigration_exit_tax" else "과세표준부터 공제와 납부할 세액까지 입력 금액으로 계산합니다.")
     prefix = f"호출{index}_"
 
-    def raw(key):
-        return prefix + key if args.get(key) is not None else "0"
+    def raw(key, default="0"):
+        return prefix + key if args.get(key) is not None else default
 
     if tool == "inheritance_tax":
         _inheritance(ws, cells, args, raw)

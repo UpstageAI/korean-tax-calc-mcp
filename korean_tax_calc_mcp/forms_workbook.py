@@ -1029,7 +1029,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
         sme = a.get("sme", True)
         social = a.get("social_enterprise", False)
         if year is not None:
-            ytbl = YEAR[year]
+            ytbl = YEAR[min(year, 2026)]
             loss_ratio = loss_limit_ratio(year, sme) if ytbl.get("기부금_결손금한도") else 1.0
             carry_first = ytbl.get("기부금_이월우선", False)
             social_ratio = ytbl.get("기부금_사회적기업_비율")
@@ -1078,7 +1078,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
         else:
             plate_text = "미부착"
         from .engine.calc_cit import YEAR
-        ytbl = YEAR[a.get("year", 2026)]
+        ytbl = YEAR[min(a.get("year", 2026), 2026)]
         cap = ytbl.get("승용차_상각한도_임대" if a.get("rental_corp") and "승용차_상각한도_임대" in ytbl else "승용차_상각한도", 8_000_000)
         out = [_inp("업무사용비율", res.get("업무사용비율"), "운행기록부 기준 업무사용비율(미작성 시 기준비율)"),
                _inp("취득가액", acc if acc is not None else "", "차량 취득가액(임차는 기준가액)"),
