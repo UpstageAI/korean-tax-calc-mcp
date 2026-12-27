@@ -464,7 +464,7 @@ def register(mcp, _guard):
 결과: 오류 의심·이상 없음·자료 부족·사실 확인 필요. detail='요약'이면 '이상 없음'·'자료 부족' 목록은 건수와 주제별 '자료 부족 안내'로만 주어 응답이 약 1/3로 줄어든다(오류 의심·사실 확인 필요는 그대로).""")
     @_guard
     def return_precheck(data: Annotated[dict, Field(description='신고서 입력키·값 사전(dictionary). 입력키는 precheck_schema로 확인')], tax: Annotated[str | None, Field(description="세목('법인'|'부가'|'소득'), 생략 시 전체")] = None,
-                        detail: Annotated[Literal["전체", "요약"], Field(description="'전체'(기본) | '요약' — 요약은 '이상 없음'·'자료 부족' 목록을 건수·주제별 안내로 줄임")] = "전체") -> dict:
+                        detail: Annotated[Literal["전체", "요약"], Field(description="'전체'(기본) | '요약' — 요약은 '이상 없음'·'자료 부족' 목록을 건수·주제별 안내로 줄임", json_schema_extra={"x-opt-in": True})] = "전체") -> dict:
         out = _precheck_run(data, tax)
         return _precheck_summary(out) if detail == "요약" else out
 
