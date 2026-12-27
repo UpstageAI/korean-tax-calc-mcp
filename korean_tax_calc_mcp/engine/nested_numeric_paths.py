@@ -159,7 +159,8 @@ GUARDED_PATHS = {
     "inheritance_tax": (
         "cohabiting_house.secured_debt", "cohabiting_house.value", "disabled[]", "minors[]",
         "presumed_items[].amount", "presumed_items[].unexplained", "spouse.actual", "spouse.legal_share",
-        "spouse.prior_gift_tax_base",
+        "spouse.prior_gift_tax_base", "recapture.confirmed_rules", "recapture.determined_tax",
+        "recapture.disposal_ratio",
     ),
     "input_tax_recalculation": (
         "ratios[].exempt_ratio", "acquired.period", "acquired.year", "bundle.appraisal.building",

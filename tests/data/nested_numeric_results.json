@@ -47,7 +47,7 @@
     "acquisitions[0].unit_cost": "b14a8a4885fd565d d9d1367b06389d2f d9d1367b06389d2f d9d1367b06389d2f d9d1367b06389d2f"
   },
   "deemed_interest": {
-    "movements[0].amount": "b06cd572a737e9e1 f2f0fba856ae00f0 f2f0fba856ae00f0 dbc701ae802228ed 66e8a66cbb302585"
+    "movements[0].amount": "b1e736ee3a2c6002 f2f0fba856ae00f0 f2f0fba856ae00f0 dbc701ae802228ed 66e8a66cbb302585"
   },
   "deemed_interest/weighted": {
     "borrowings[0].amount": "74bf46478454307b 93cff99bf20d5017 93cff99bf20d5017 183416ba202eba52 8f4325d0a83911e7",
@@ -294,5 +294,8 @@
   "vat_supply_timing": {
     "transactions[0].대가[0].금액": "ba6c131c57d2501f 96b89b5df781a68f 96b89b5df781a68f 47a430a395edb611 47a430a395edb611",
     "transactions[0].세금계산서[0].금액": "ba6c131c57d2501f 93ee40282709189e 93ee40282709189e 8baefde25c88ac0f 8baefde25c88ac0f"
+  },
+  "inheritance_tax": {
+    "recapture.disposal_ratio": "aa214c704a5fd89a 08a60689415344a9 1f0548aabc51ecfd d50b4b1767e28f60 d50b4b1767e28f60"
   }
 }
