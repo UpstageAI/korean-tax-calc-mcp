@@ -648,3 +648,8 @@ Anthropic의 BM25 도구 검색(`tool_search_tool_bm25_20251119`)으로 에이�
 ## 라이선스
 
 MIT © 2026 Upstage · Created by Mia(윤승미)
+
+## 만든 사람·문의
+
+만든 사람·문의: 윤승미(업스테이지) · seungmi.yoon@upstage.ai  
+버그·기능 요청은 GitHub 이슈, 업무 협의는 메일

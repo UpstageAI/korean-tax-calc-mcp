@@ -646,3 +646,8 @@ The caps on related-party sales and purchase shares (`related_max`, `related_pur
 ## License
 
 MIT © 2026 Upstage · Created by Mia (Seungmi Yoon)
+
+## Maintainer / Contact
+
+Maintainer / Contact: Seungmi Yoon (Upstage) · seungmi.yoon@upstage.ai  
+Bug reports and feature requests: GitHub Issues; business inquiries: email
