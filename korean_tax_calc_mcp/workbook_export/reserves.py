@@ -1,6 +1,8 @@
 """별지50(을) 유보 과목의 기초·증감을 모아 서식 행과 입력·가정의 합계 근거를 쓴다."""
 
-from ..engine.inputs import is_number, numeric_bool_issue
+import json
+
+from ..engine.inputs import NumericBoolError, is_number, nested_numeric_bool_issue, numeric_path_tree
 from .cells import _set_money, write_header
 
 
@@ -33,24 +35,25 @@ def _유보_과목(s: dict, tool: str) -> str | None:
     return None
 
 
+_RESERVE_NUMERIC_FIELDS = {
+    "bad_debt_adjustment": numeric_path_tree(("prior_excess",)),
+    "retirement_allowance_adjustment": numeric_path_tree(("prior_disallowed", "pension.prior_deducted")),
+    "tax_adjustment_schedule": numeric_path_tree(("opening_reserves[].amount",)),
+}
+
+
 def check_reserve_inputs(tool, args, i):
     """기초잔액이 참거짓이면 하위 도구 호출과 서식 작성을 멈춘다."""
-    if not isinstance(args, dict):
+    if not isinstance(tool, str) or tool not in _RESERVE_NUMERIC_FIELDS:
         return
-    path = f"calls[{i}].args"
-    issue = None
-    if tool == "bad_debt_adjustment":
-        issue = numeric_bool_issue(args, ("prior_excess",), path)
-    elif tool == "retirement_allowance_adjustment":
-        issue = (numeric_bool_issue(args, ("prior_disallowed",), path) or
-                 numeric_bool_issue(args.get("pension"), ("prior_deducted",), f"{path}.pension"))
-    elif tool == "tax_adjustment_schedule" and isinstance(args.get("opening_reserves"), list):
-        for j, row in enumerate(args["opening_reserves"]):
-            issue = numeric_bool_issue(row, ("amount",), f"{path}.opening_reserves[{j}]")
-            if issue:
-                break
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except (ValueError, RecursionError):
+            return  # JSON 형식 오류는 기존 하위 호출 검증이 처리한다.
+    issue = nested_numeric_bool_issue(args, _RESERVE_NUMERIC_FIELDS[tool], f"calls[{i}].args")
     if issue:
-        raise ValueError(issue)
+        raise NumericBoolError(issue)
 
 
 def _유보_기초(last_call, calls: list, 결과들: list) -> dict[str, int]:

@@ -1,0 +1,298 @@
+{
+  "bundled_supply_split": {
+    "book_value.building": "ffae58c31e870ba3 ffae58c31e870ba3 ffae58c31e870ba3 ffae58c31e870ba3 ffae58c31e870ba3",
+    "book_value.land": "ffae58c31e870ba3 ffae58c31e870ba3 ffae58c31e870ba3 ffae58c31e870ba3 ffae58c31e870ba3",
+    "standard_value.building": "ffae58c31e870ba3 9fa958080a9c629a 599108ee086d197b 9fa958080a9c629a 9fa958080a9c629a",
+    "standard_value.land": "ffae58c31e870ba3 9fa958080a9c629a 145a87bbbdf68934 9fa958080a9c629a 9fa958080a9c629a"
+  },
+  "cfc_actual_dividend": {
+    "ledger[0].used": "33a3257d8d24425a 33a3257d8d24425a f4d3b85ff731c335 33a3257d8d24425a 33a3257d8d24425a",
+    "ledger[0].year": "33a3257d8d24425a 539cb39cae0ee038 568cc5ccc93f213e 568cc5ccc93f213e 568cc5ccc93f213e"
+  },
+  "child_tax_credit": {
+    "children[0].age": "d2a7237933a40eef 67657e5a46761fdd 67657e5a46761fdd 2ace1aeb0287e8cf 2ace1aeb0287e8cf"
+  },
+  "child_tax_credit/birth": {
+    "children[0].birth_year": "ced7ef9b72304841 e26a971865d628a6 e26a971865d628a6 2ace1aeb0287e8cf 2ace1aeb0287e8cf",
+    "children[0].order": "ced7ef9b72304841 b3f07a058a21b3fa cecbc5458551c471 a786ba1cc4d29092 a786ba1cc4d29092"
+  },
+  "common_input_tax": {
+    "common_asset_sales[0].input_tax": "3990751af1ed9385 3990751af1ed9385 3990751af1ed9385 b0a23cc751bda105 3990751af1ed9385",
+    "common_asset_sales[0].sale_price": "3990751af1ed9385 1c87004fd87a89f6 1c87004fd87a89f6 b0a23cc751bda105 1c87004fd87a89f6",
+    "ledger[0].매입세액": "3990751af1ed9385 3990751af1ed9385 3990751af1ed9385 b52a914f3505b68e b52a914f3505b68e",
+    "prior_period_supplies.exempt": "3990751af1ed9385 eb6b5f501f6e0ab1 eb6b5f501f6e0ab1 b0a23cc751bda105 eb6b5f501f6e0ab1",
+    "prior_period_supplies.taxable": "3990751af1ed9385 5ba4cfd8861e3629 5ba4cfd8861e3629 b0a23cc751bda105 5ba4cfd8861e3629",
+    "supplies.확정.exempt": "3990751af1ed9385 905abfba80a89a32 905abfba80a89a32 6ada9ce271d62d60 6ada9ce271d62d60",
+    "supplies.확정.taxable": "3990751af1ed9385 78d9f59ba57356d8 78d9f59ba57356d8 6ada9ce271d62d60 6ada9ce271d62d60"
+  },
+  "corporate_deemed_rent_income": {
+    "rentals[0].건설비": "446f18733c572354 fda735169d038cab fda735169d038cab fda735169d038cab fda735169d038cab",
+    "rentals[0].보증금": "446f18733c572354 a868f43dc19f0fd2 a868f43dc19f0fd2 a868f43dc19f0fd2 a868f43dc19f0fd2",
+    "rentals[0].임대면적비율": "446f18733c572354 9d045f7f331cad9c 9d045f7f331cad9c 873c7a9374602dd7 873c7a9374602dd7"
+  },
+  "corporate_local_income_tax/sites": {
+    "sites[0].employees": "165350fba0feb76f 3f165db1b5fd5f4c 3f165db1b5fd5f4c 3b2281406b92688a 3f165db1b5fd5f4c",
+    "sites[0].floor_area": "165350fba0feb76f f553d22820c11956 f553d22820c11956 bfa0a11bbe0731ae f553d22820c11956"
+  },
+  "corporate_tax/correction": {
+    "accounting_correction.available_tax[0]": "83b1d369bdc60508 e0f0a665f2746709 e0f0a665f2746709 875357c3b7c917ea bbe0377f06bb7073",
+    "accounting_correction.overpaid_tax": "83b1d369bdc60508 4d9bc718718f14a8 4d9bc718718f14a8 e5ada5132f693bfc f2e7cc60e938d383",
+    "accounting_correction.prior_amended_tax": "83b1d369bdc60508 e44c6b2bc42b0999 e44c6b2bc42b0999 2c795deb848bf76c e44c6b2bc42b0999"
+  },
+  "deemed_dividend_bonus_shares": {
+    "shareholders[0].shares": "8183d965a443883d a3a0b8f0df2ce2a9 a3a0b8f0df2ce2a9 b0a23cc751bda105 776c7719963b9788"
+  },
+  "deemed_dividend_capital_reduction": {
+    "acquisitions[0].shares": "b14a8a4885fd565d 6ea09dde274f9290 115ec3a98da5603a 5ed58afa26bc8a3c 5ed58afa26bc8a3c",
+    "acquisitions[0].unit_cost": "b14a8a4885fd565d d9d1367b06389d2f d9d1367b06389d2f d9d1367b06389d2f d9d1367b06389d2f"
+  },
+  "deemed_interest": {
+    "movements[0].amount": "b06cd572a737e9e1 f2f0fba856ae00f0 f2f0fba856ae00f0 dbc701ae802228ed 66e8a66cbb302585"
+  },
+  "deemed_interest/weighted": {
+    "borrowings[0].amount": "74bf46478454307b 93cff99bf20d5017 93cff99bf20d5017 183416ba202eba52 8f4325d0a83911e7",
+    "borrowings[0].rate": "74bf46478454307b a562cb9cee88659e a562cb9cee88659e c76e1fe6e7886adf 1d2546eb15f525b3",
+    "deposits[0].amount": "74bf46478454307b 6cb29a2ba708cf77 6cb29a2ba708cf77 f7260bf0bf269b30 d8f2f09c4b553b51"
+  },
+  "disaster_loss_credit": {
+    "assets[0].상실액": "b85c2419450833d5 e20febc60827ad02 e20febc60827ad02 b0a23cc751bda105 e20febc60827ad02"
+  },
+  "dividend_received_deduction": {
+    "investees[0].book_value_jeoksu": "bddecbcf29bee6c8 9f35964ccff251ac ffe4bebb97009f03 9b7db199727b3d06 87381f05a57cded5",
+    "investees[0].ratio": "bddecbcf29bee6c8 00789b8b432ce4df e9f6effa85223d1d ba720e1fcb259b65 8ed2dff6e5db0779"
+  },
+  "dividend_tax_credit": {
+    "items[0].amount": "81cd72b2e621c4c5 b8cf6f7f2473ea91 b8cf6f7f2473ea91 1451825f0ee6efc3 1451825f0ee6efc3"
+  },
+  "earned_income_gross_pay": {
+    "items[0].amount": "cef49f48fb3aa4a1 1a26cfcccb4217e5 1a26cfcccb4217e5 4278bf4d12894d3f 4278bf4d12894d3f",
+    "items[2].facts.work_year": "cef49f48fb3aa4a1 cef49f48fb3aa4a1 cef49f48fb3aa4a1 cef49f48fb3aa4a1 cef49f48fb3aa4a1",
+    "items[3].facts.months": "cef49f48fb3aa4a1 cef49f48fb3aa4a1 cef49f48fb3aa4a1 2f81e79aa7c62d40 2f81e79aa7c62d40"
+  },
+  "emigration_exit_tax": {
+    "holdings[0].acquisition_cost": "8aa6451317241c0e 8796bf94a4e4b92d 8796bf94a4e4b92d 7606bd99111cffec 7606bd99111cffec",
+    "holdings[0].market_value": "8aa6451317241c0e 6ee00c57f71d97c4 6ee00c57f71d97c4 7606bd99111cffec 7606bd99111cffec"
+  },
+  "emigration_exit_tax_after_sale": {
+    "holdings[0].acquisition_cost": "71213a96472c89de f242406bb51109b0 f242406bb51109b0 7606bd99111cffec 7606bd99111cffec",
+    "holdings[0].foreign_tax": "71213a96472c89de 4feb3b2cb66e85d5 4feb3b2cb66e85d5 4feb3b2cb66e85d5 4feb3b2cb66e85d5",
+    "holdings[0].market_value": "71213a96472c89de cf8b2ecff6247dff cf8b2ecff6247dff 7606bd99111cffec 7606bd99111cffec",
+    "holdings[0].sale_price": "71213a96472c89de 38e3354451865b6f 38e3354451865b6f d6db31aabe12bac5 d6db31aabe12bac5"
+  },
+  "entertainment_adjustment": {
+    "ledger[0].금액": "1cecca5448350fdf 024c4d5f1294f11d 024c4d5f1294f11d b0a23cc751bda105 024c4d5f1294f11d",
+    "ledger[3].시가": "1cecca5448350fdf 1562b4a25685de96 1562b4a25685de96 5e90e9e4da8a9652 5e90e9e4da8a9652",
+    "ledger[3].장부가액": "1cecca5448350fdf eb2396c10cd0adc0 eb2396c10cd0adc0 8d76fb5a1995aa40 8d76fb5a1995aa40",
+    "revenue.특수관계매출": "1cecca5448350fdf 674e60197a271f5b 674e60197a271f5b b0a23cc751bda105 674e60197a271f5b"
+  },
+  "estimated_business_income": {
+    "revenues[0].금액": "0c5b1303303489ab 0fef11d2b3a506e6 0fef11d2b3a506e6 0fef11d2b3a506e6 0fef11d2b3a506e6"
+  },
+  "expat_cost_recharge": {
+    "items[0].공통비율": "a8249f14d24ae87e 9874dd154ae15636 9874dd154ae15636 87ddc50c61409cdc 87ddc50c61409cdc",
+    "items[0].국외근로_개월": "a8249f14d24ae87e cda84eb8cdda5768 cc9495a79c66a45b cda84eb8cdda5768 cda84eb8cdda5768",
+    "items[0].급여": "a8249f14d24ae87e 187ed0f9aba1371f e85db3211fe9c76c 187ed0f9aba1371f 187ed0f9aba1371f",
+    "items[0].마크업": "a8249f14d24ae87e a87c5594b4577dcc ba4907b1cfadedbd a87c5594b4577dcc a8249f14d24ae87e",
+    "items[0].사회보험": "a8249f14d24ae87e 1b558e61198f6c3d 5353c4d017b31484 1b558e61198f6c3d 1b558e61198f6c3d",
+    "items[0].청구액": "a8249f14d24ae87e a8249f14d24ae87e c594bc8c6c1d325d a8249f14d24ae87e a8249f14d24ae87e",
+    "items[0].체재비": "a8249f14d24ae87e a7fbc7c80372ed19 a4658640739a4674 a7fbc7c80372ed19 a7fbc7c80372ed19"
+  },
+  "export_workbook/bad_debt_adjustment": {
+    "calls[0].args.prior_excess": "7977449df92cb1dd 7977449df92cb1dd 7977449df92cb1dd baeac87a1722f532 7977449df92cb1dd"
+  },
+  "export_workbook/retirement_allowance_adjustment": {
+    "calls[0].args.pension.prior_deducted": "18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451",
+    "calls[0].args.prior_disallowed": "18b886a0d55e3451 18b886a0d55e3451 18b886a0d55e3451 baeac87a1722f532 baeac87a1722f532"
+  },
+  "export_workbook/tax_adjustment_schedule": {
+    "calls[0].args.opening_reserves[0].amount": "f75d0b9d7d257cf5 f75d0b9d7d257cf5 baeac87a1722f532 baeac87a1722f532 baeac87a1722f532"
+  },
+  "financial_income_aggregate": {
+    "items[0].amount": "5ceaa3df7e8e299a aba5135e584d26e7 aba5135e584d26e7 abda1d71b90de3cf abda1d71b90de3cf"
+  },
+  "foreign_tax_credit": {
+    "countries[0].direct_tax": "783bef1ac2e10b77 134bbcd2a3258bc5 b1dfe93ba166ee3f 134bbcd2a3258bc5 134bbcd2a3258bc5",
+    "countries[0].foreign_income": "783bef1ac2e10b77 af42a9c8ddbf1a0f b4d866ea3790c7b7 af42a9c8ddbf1a0f af42a9c8ddbf1a0f"
+  },
+  "housing_deemed_rent_income": {
+    "houses[0].기준시가": "ebaf7a71dbe5931a ebaf7a71dbe5931a ebaf7a71dbe5931a b0a23cc751bda105 ebaf7a71dbe5931a",
+    "houses[0].면적": "ebaf7a71dbe5931a ebaf7a71dbe5931a ebaf7a71dbe5931a ebaf7a71dbe5931a ebaf7a71dbe5931a",
+    "houses[0].보증금": "ebaf7a71dbe5931a 322e61b1bfa75053 322e61b1bfa75053 322e61b1bfa75053 322e61b1bfa75053"
+  },
+  "housing_holding_tax": {
+    "assessment.property_tax_credit": "660e67737a38ca8b 477d9d1ca54904d5 22efe1adb39c1ae4 39b00513314dc913 39b00513314dc913"
+  },
+  "housing_holding_tax/assessment": {
+    "assessment.assessed_property_tax": "745d2f7a7a017d37 ba69ae3610072087 ae3992f86665659a 9087074f678cca49 9087074f678cca49",
+    "assessment.tax_base": "745d2f7a7a017d37 d1fe9fc1abab5440 a05d8cebe59daa93 350b67259f92b1f7 350b67259f92b1f7"
+  },
+  "housing_holding_tax/homes": {
+    "assessment.cap_deduction": "09e9682a583f43a9 b41f3cb60252b13b 3ab7a61df8e850e8 c4679e8881840dbd c4679e8881840dbd",
+    "assessment.overlap_standard_tax": "09e9682a583f43a9 bcac6f575a0a58f1 14ccf6e8133beb00 f94541359c93712e f94541359c93712e",
+    "assessment.total_standard_tax": "09e9682a583f43a9 a6bb123df8447264 aedd9e0d6e38942f 3c60a2c2ac0f5ef5 3c60a2c2ac0f5ef5",
+    "assessment.year": "09e9682a583f43a9 b4ead83fc3fb8283 06afc6cbafc32ae0 06afc6cbafc32ae0 285b4c4cbbcb1487",
+    "homes[0].assessed_property_tax": "09e9682a583f43a9 37cadac341ea349d 0ccf7e14d4be8c1d 35cea0771db397e6 35cea0771db397e6",
+    "homes[0].official_price": "09e9682a583f43a9 31e2016236fe66e3 474748d33281b3f1 25dff4f37719c407 25dff4f37719c407",
+    "homes[0].year": "09e9682a583f43a9 18b6e73b41a3840c 6e00990d6ac6815b 6e00990d6ac6815b 9632846c77ddf9d3",
+    "homes[1].attributed_price": "09e9682a583f43a9 0137955923f08a8d de0211b348cde33c 25dff4f37719c407 25dff4f37719c407"
+  },
+  "housing_rental_income": {
+    "houses[0].기준시가": "c2a5cea93faa3921 97b67a3ca3ee8059 97b67a3ca3ee8059 b92d9b69a7522aa0 b92d9b69a7522aa0"
+  },
+  "income_loss_offset": {
+    "business.book_income": "c04368a17f2794fb 532efb16e7062d4e 532efb16e7062d4e b0a23cc751bda105 532efb16e7062d4e",
+    "incomes.근로": "c04368a17f2794fb 108a02cc84c1dbaa 6d973baf947508d6 f0a6d4b02a91b851 108a02cc84c1dbaa",
+    "incomes.기타": "c04368a17f2794fb a90bcd10719cd362 6d973baf947508d6 f0a6d4b02a91b851 a90bcd10719cd362",
+    "incomes.배당": "c04368a17f2794fb b1b39b6f4cac0e63 6d973baf947508d6 f0a6d4b02a91b851 b1b39b6f4cac0e63",
+    "incomes.연금": "c04368a17f2794fb 5889e255216d8f15 6d973baf947508d6 f0a6d4b02a91b851 5889e255216d8f15",
+    "incomes.이자": "c04368a17f2794fb 29824e5de7445d23 6d973baf947508d6 f0a6d4b02a91b851 29824e5de7445d23"
+  },
+  "individual_donation_expense": {
+    "in_kind[0].book": "2b4d6ef06eaf9653 2b4d6ef06eaf9653 2b4d6ef06eaf9653 2b4d6ef06eaf9653 2b4d6ef06eaf9653",
+    "in_kind[0].market": "2b4d6ef06eaf9653 b64e43ff620a2d05 e9f6effa85223d1d b64e43ff620a2d05 b64e43ff620a2d05",
+    "volunteer.fuel": "2b4d6ef06eaf9653 b1811676e053a070 b1811676e053a070 b1811676e053a070 b1811676e053a070",
+    "volunteer.hours": "2b4d6ef06eaf9653 218646ae7db53153 218646ae7db53153 218646ae7db53153 218646ae7db53153",
+    "volunteer.materials": "2b4d6ef06eaf9653 cfa9d89b7e735473 cfa9d89b7e735473 cfa9d89b7e735473 cfa9d89b7e735473",
+    "volunteer.transport_fuel": "2b4d6ef06eaf9653 f6328c1642d52fe9 f6328c1642d52fe9 f6328c1642d52fe9 f6328c1642d52fe9"
+  },
+  "individual_foreign_tax_credit": {
+    "countries[0].foreign_income": "4c198bd52e57175d 8b127672388d5c17 e9f6effa85223d1d ba720e1fcb259b65 4bce1278f6d39919",
+    "countries[0].foreign_tax": "4c198bd52e57175d 05b1c45d46964185 e9f6effa85223d1d ba720e1fcb259b65 05b1c45d46964185"
+  },
+  "input_tax_recalculation": {
+    "ratios[0].exempt_ratio": "b05d1ba0cd3a9220 6ea781efcd623227 6ea781efcd623227 b92f346a366b2568 ecc972d8d227afd3"
+  },
+  "inventory_valuation_adjustment": {
+    "items[0].valuations.선입선출법": "3053a38282aaf662 3053a38282aaf662 3053a38282aaf662 3053a38282aaf662 3053a38282aaf662",
+    "items[0].valuations.총평균법": "3053a38282aaf662 1c1cdfb761fe6f8c b4d866ea3790c7b7 3093bdcd672b1cdf de659b6385a985b3"
+  },
+  "kr_comparable_candidates": {
+    "years[0]": "0c1d7b1c2338fec6 e8db81551b79fb5a e8db81551b79fb5a b8812a40aa07399c bee8206c947118d2"
+  },
+  "local_tax_refund_interest": {
+    "payments[0].amount": "357c9a0005f69c31 25ec352ec3118590 55eee8ef1bf3b60a 55eee8ef1bf3b60a be1d3cd773fe9c14"
+  },
+  "loss_carryback_vs_carryforward/options": {
+    "carryback_options[0]": "6377f50deae7583c 2266c2e4ae537d80 4f500d2c00d2d890 4f500d2c00d2d890 2266c2e4ae537d80",
+    "future_bases[0]": "6377f50deae7583c 507ad9625f881fc2 f81b543386d3603b f81b543386d3603b a1f8d76d3d43cce9"
+  },
+  "minimum_tax_adjustment": {
+    "credits[0].current": "a53175a927bc6059 b4f39791e60fd7c5 e9f6effa85223d1d ba720e1fcb259b65 b4f39791e60fd7c5",
+    "reductions[0].amount": "a53175a927bc6059 e1960a42e7d9ecce e9f6effa85223d1d ba720e1fcb259b65 e1960a42e7d9ecce"
+  },
+  "missing_receipt_disallowance": {
+    "items[0].amount": "b7ee1353159d891c b7ee1353159d891c b7ee1353159d891c 2ecb4d5e156eb328 c8aec7742b4cb7b3"
+  },
+  "national_tax_refund_interest": {
+    "payments[0].amount": "fe011885718fba73 25ec352ec3118590 55eee8ef1bf3b60a 55eee8ef1bf3b60a be1d3cd773fe9c14"
+  },
+  "nonbusiness_interest_disallowance": {
+    "advances[0].movements[0].증감": "21a6088c13eb1304 8dd4b5a0d947e813 8dd4b5a0d947e813 5422286b9bc06502 5422286b9bc06502",
+    "deposits[0].금액": "21a6088c13eb1304 64433dfdfbd248db 64433dfdfbd248db 9cb3f6fe64cc74df 9cb3f6fe64cc74df",
+    "loans[0].days": "21a6088c13eb1304 c74c08c862b35ead c74c08c862b35ead 19648f819122678a 19648f819122678a",
+    "loans[0].interest": "21a6088c13eb1304 c9db1c62928a4548 c9db1c62928a4548 75ae673ca6735d5d fbcc406da88596ac",
+    "loans[0].principal": "21a6088c13eb1304 c74c08c862b35ead c74c08c862b35ead 19648f819122678a 19648f819122678a"
+  },
+  "nonbusiness_interest_disallowance/jeoksu": {
+    "loans[0].jeoksu": "88a57df9ba660522 c74c08c862b35ead c74c08c862b35ead 19648f819122678a 19648f819122678a"
+  },
+  "nonbusiness_interest_disallowance/rate": {
+    "loans[0].rate": "3669708c0c832704 19648f819122678a 19648f819122678a 19648f819122678a 19648f819122678a"
+  },
+  "nonbusiness_interest_disallowance/withholding": {
+    "loans[0].withholding": "3d74cb4a038823a9 61e22b9e25482a4b 61e22b9e25482a4b 7224dcbb8a2bb8cf 7224dcbb8a2bb8cf"
+  },
+  "overseas_account_reporting": {
+    "month_end_totals_krw[0]": "38553a62c59e5489 7b8c710b3d72afae 0cf89d4160029980 364556f17ca43a9b 8e211c7ea55f2658"
+  },
+  "pension_income": {
+    "public_pension_detail.과세제외기여금": "9f7cd71f79f0175f e2025c897712ca8b e2025c897712ca8b b0a23cc751bda105 e2025c897712ca8b",
+    "public_pension_detail.수령액": "9f7cd71f79f0175f cdd2ed519e2afac8 cdd2ed519e2afac8 b0a23cc751bda105 ba496aa8b49c7515",
+    "public_pension_detail.환산소득_2002이후": "9f7cd71f79f0175f cdd2ed519e2afac8 cdd2ed519e2afac8 b0a23cc751bda105 2b724c9d978380dc",
+    "public_pension_detail.환산소득_전체": "9f7cd71f79f0175f e63bab599195fab3 e63bab599195fab3 b0a23cc751bda105 52cde570ab443bfc"
+  },
+  "personal_deduction": {
+    "persons[0].birth_year": "38902acd3512a40b 38902acd3512a40b 6198dd967289223f 13a585668979fd90 e348608812de1f63",
+    "persons[0].income_items[0].amount": "38902acd3512a40b bd1ed681c1a8f5cc bd1ed681c1a8f5cc b0a23cc751bda105 0ffa790a0911b3a2",
+    "taxpayer.birth_year": "38902acd3512a40b e2ea528ea27608e7 6198dd967289223f 13a585668979fd90 cd4f8218c6048463",
+    "taxpayer.comprehensive_income": "38902acd3512a40b 0afef642a84d2fb2 e9f6effa85223d1d ba720e1fcb259b65 0afef642a84d2fb2"
+  },
+  "qualified_merger_asset_adjustment": {
+    "assets[0].계상액": "2dd567ffcc044450 b82c529f14ce67a8 b82c529f14ce67a8 828014398b12cf9c 828014398b12cf9c",
+    "assets[0].세무상장부가액": "2dd567ffcc044450 2cd6776364165756 2cd6776364165756 8f8e4752ea7962f4 8f8e4752ea7962f4",
+    "assets[0].시가": "2dd567ffcc044450 89ec011d920d1726 89ec011d920d1726 8f8e4752ea7962f4 8f8e4752ea7962f4"
+  },
+  "refund_claim_benefit/local": {
+    "local_payments[0].amount": "1ea486a78f91b29d 50cd1a524f014b62 2352aa6f3003ca3b 2352aa6f3003ca3b 23ffb12451b36685",
+    "payments[0].amount": "1ea486a78f91b29d 25ec352ec3118590 55eee8ef1bf3b60a 55eee8ef1bf3b60a be1d3cd773fe9c14"
+  },
+  "retirement_allowance_adjustment": {
+    "estimate.lump_sum": "51bfa7177e1d733a d9409480bc1c88db d9409480bc1c88db d9409480bc1c88db d9409480bc1c88db",
+    "salary.dc_members": "51bfa7177e1d733a feab377920b3ed13 feab377920b3ed13 feab377920b3ed13 feab377920b3ed13",
+    "salary.total": "51bfa7177e1d733a 8fee832ea2372b2c 8fee832ea2372b2c 8fee832ea2372b2c 8fee832ea2372b2c"
+  },
+  "simplified_vat_return": {
+    "ledger.공급[0].금액": "f27f8d582ead5731 1b2e05945e595881 1b2e05945e595881 b0a23cc751bda105 1b2e05945e595881",
+    "ledger.매입[0].금액": "f27f8d582ead5731 6dc61dc6494e0245 6dc61dc6494e0245 b0a23cc751bda105 6dc61dc6494e0245"
+  },
+  "special_tax_credit": {
+    "expenses[1].employer_subsidy": "bdc8371cb788d29a 22d6108d49c98150 6d973baf947508d6 f0a6d4b02a91b851 22d6108d49c98150",
+    "persons[0].age": "bdc8371cb788d29a bdc8371cb788d29a bdc8371cb788d29a bdc8371cb788d29a 3cb53fe576706378"
+  },
+  "tax_priority_distribution": {
+    "claims[0].금액": "6ced41d4e251eb1f 4e9ae49a667a9f11 4e9ae49a667a9f11 b0a23cc751bda105 813d7af6fd0837bc",
+    "prior_owner.체납[0].금액": "6ced41d4e251eb1f 45f055aa17e2ddc0 45f055aa17e2ddc0 b0a23cc751bda105 ca90a6cc7b52c2e3"
+  },
+  "thin_capitalization/average_balance": {
+    "loans[0].average_balance": "b737ffef8992ac4f 3bd24806b4c7aed3 3bd24806b4c7aed3 e44aa26016cc1020 e44aa26016cc1020",
+    "loans[0].interest": "b737ffef8992ac4f daeafe5e9b0ff333 daeafe5e9b0ff333 326b25e71cfc0367 326b25e71cfc0367",
+    "loans[0].rate": "b737ffef8992ac4f f709727c23d18352 f709727c23d18352 89b2ebc9663de3d0 1ecccbaf5fd88beb"
+  },
+  "thin_capitalization/balance": {
+    "loans[0].balance": "6694505e36d3cfc6 c491f3db2a284444 c491f3db2a284444 e44aa26016cc1020 e44aa26016cc1020"
+  },
+  "thin_capitalization/jeoksu": {
+    "loans[0].jeoksu": "f9a4ba2b0effab62 df12949f6ffcba76 df12949f6ffcba76 e44aa26016cc1020 e44aa26016cc1020"
+  },
+  "tp_comparable_screen/years": {
+    "analysis_years[0]": "6c4e5f3771a8d16e e23225e6a78104ac e23225e6a78104ac 10f40f4056073639 6b8325fcceb64055",
+    "tested_years[0]": "6c4e5f3771a8d16e fb15c1ed213465c7 fb15c1ed213465c7 be550e0445b92a21 1a1be54897832a66"
+  },
+  "unlisted_stock_valuation": {
+    "incomes[0].각사업연도소득": "a7a0eaef69e79b92 14193d27730d0465 14193d27730d0465 def378591e179ee8 def378591e179ee8",
+    "incomes[0].사업연도": "a7a0eaef69e79b92 395ae2bf2e5b4fe9 5cb966bd7c10b29b 395ae2bf2e5b4fe9 395ae2bf2e5b4fe9",
+    "incomes[0].차감.기업업무추진비 한도초과": "a7a0eaef69e79b92 fff842fc6f5fe86e fff842fc6f5fe86e b92f346a366b2568 407fe7abf45a853c",
+    "incomes[0].차감.벌금": "a7a0eaef69e79b92 6c23ee51a71e6ae2 6c23ee51a71e6ae2 b92f346a366b2568 6ec1f1a913c7b31c",
+    "incomes[0].차감.법인세": "a7a0eaef69e79b92 6d4da8dd4069c6de 6d4da8dd4069c6de b92f346a366b2568 7d744f9044125567",
+    "incomes[0].차감.지방소득세": "a7a0eaef69e79b92 71a7bf8a757fb12f 71a7bf8a757fb12f b92f346a366b2568 49904c8b101c3437",
+    "incomes[1].가산.국세환급금 이자": "a7a0eaef69e79b92 30d800341d6a7c80 30d800341d6a7c80 b92f346a366b2568 7711c16ec24d2c12",
+    "incomes[1].차감.기부금 한도초과": "a7a0eaef69e79b92 c64bc4b36989fddf c64bc4b36989fddf b92f346a366b2568 f43120005cadbce0",
+    "incomes[2].차감.업무용승용차 손금불산입": "a7a0eaef69e79b92 8a11a512dfc9a9a4 8a11a512dfc9a9a4 b92f346a366b2568 84e341d96f2aa445",
+    "net_asset.부채_장부가액": "a7a0eaef69e79b92 a06704fb2fd8172d a06704fb2fd8172d a06704fb2fd8172d a06704fb2fd8172d",
+    "net_asset.자산_장부가액": "a7a0eaef69e79b92 8d0fc483695eb76d 8d0fc483695eb76d 8d0fc483695eb76d 8d0fc483695eb76d",
+    "net_asset.자산_평가차액": "a7a0eaef69e79b92 d4e32ac3c6eb2fab d4e32ac3c6eb2fab 9dc2efc5e5713651 9dc2efc5e5713651"
+  },
+  "vat_deemed_supply_items": {
+    "items[0].감가상각.취득가액": "45754dfdbfb71d85 16cbd11e1106018a e9f6effa85223d1d 9b7db199727b3d06 a7fe44a678004a9d"
+  },
+  "vat_exempt_use_deemed_supply": {
+    "assets[0].취득가액": "baed20d4285e17f1 f845170a82c8f572 f845170a82c8f572 f845170a82c8f572 f845170a82c8f572",
+    "supplies.exempt": "baed20d4285e17f1 3793c96ebb1e53ab 3793c96ebb1e53ab 3793c96ebb1e53ab 756a11ed469adead",
+    "supplies.taxable": "baed20d4285e17f1 04f8c6c76c29c86c 04f8c6c76c29c86c 04f8c6c76c29c86c 756a11ed469adead"
+  },
+  "vat_foreign_currency_base": {
+    "items[0].공급시기_환율": "79f2c48713c9c8b0 f2f9f5ef43b4a862 e9f6effa85223d1d 53f375da4089ecb0 53f375da4089ecb0",
+    "items[0].환가[0].외화금액": "79f2c48713c9c8b0 b08d3a05021e46b5 b6bc9291413857e0 ae4f4ebe1caf5e95 24f6bd1a8ce59e0f",
+    "items[0].환가[0].원화금액": "79f2c48713c9c8b0 30649041223a92ec e9f6effa85223d1d ba720e1fcb259b65 52e3a888779b1ad1"
+  },
+  "vat_input_tax_deduction": {
+    "items[0].공급가액": "672ce1a501868d51 12f6cdada89e41b7 e9f6effa85223d1d dd54babf0a5cc8f4 dd54babf0a5cc8f4"
+  },
+  "vat_reverse_charge": {
+    "items[0].대가": "8dd48b211bdba942 e7f632311457e66b e9f6effa85223d1d ba720e1fcb259b65 47ee5407a106cbba"
+  },
+  "vat_supply_timing": {
+    "transactions[0].대가[0].금액": "ba6c131c57d2501f 96b89b5df781a68f 96b89b5df781a68f 47a430a395edb611 47a430a395edb611",
+    "transactions[0].세금계산서[0].금액": "ba6c131c57d2501f 93ee40282709189e 93ee40282709189e 8baefde25c88ac0f 8baefde25c88ac0f"
+  }
+}

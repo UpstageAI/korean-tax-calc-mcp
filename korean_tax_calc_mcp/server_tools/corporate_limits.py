@@ -73,6 +73,7 @@ def _weighted_average_rate(movements, fs, fe, days, borrowings, gajib_jeoksu_bef
                     if not (b.related or b.unclear_creditor)
                     and _date.fromisoformat(b.borrowed_on) <= lent
                     and (not b.repaid_on or lent < _date.fromisoformat(b.repaid_on))]
+        eligible = [(a, r) for a, r in eligible if a > 0]   # 금액 0인 차입금은 가중평균에 들지 않음(0으로 나누던 것)
         if eligible:
             amt = sum(a for a, _ in eligible)
             rate = sum(a * r for a, r in eligible) / amt

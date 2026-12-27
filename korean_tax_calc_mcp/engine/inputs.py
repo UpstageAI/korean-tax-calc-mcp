@@ -4,11 +4,14 @@ ValueError를 던지면 서버 _guard가 {"error": "입력 오류: …"}로 돌�
 """
 from __future__ import annotations
 
+import json
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date, datetime
 from typing import Any
+
+from .nested_numeric_paths import ENGINE_CHECKED_PATHS, GUARDED_PATHS
 
 YEAR_MIN, YEAR_MAX = 2016, 2026
 
@@ -44,13 +47,87 @@ def is_number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+NUMERIC_BOOL_MESSAGE = "숫자 칸에 참거짓을 넣을 수 없습니다"
+
+
+class NumericBoolError(ValueError):
+    """하위 호출의 숫자 칸에서 원래 입력 경로를 보존해 계산을 중단한다."""
+
+
+# 공개 스키마와 엔진 모두에서 확인한 숫자 경로. 기존 전용 검사는 엔진에 맡긴다.
+_NESTED_NUMERIC_PATHS = {
+    name: GUARDED_PATHS.get(name, ()) + ENGINE_CHECKED_PATHS.get(name, ())
+    for name in GUARDED_PATHS.keys() | ENGINE_CHECKED_PATHS.keys()
+}
+
+
+def numeric_path_tree(paths):
+    tree = {}
+    for path in paths:
+        node = tree
+        for part in re.findall(r"(?:\\\.|[^.\[\]\\])+|\[\d*\]", path):
+            if part == "[]":
+                part = Ellipsis
+            elif part.startswith("["):
+                part = int(part[1:-1])
+            else:
+                part = part.replace(r"\.", ".")
+            node = node.setdefault(part, {})
+        # 한 위치가 숫자이면서 객체의 자리일 수도 있다. 예: comparables[]와 comparables[].값.
+        node[None] = True
+    return tree
+
+
+NESTED_NUMERIC_FIELDS = {name: numeric_path_tree(paths) for name, paths in GUARDED_PATHS.items()}
+
+# 통합 문서 도구는 목록 외에 JSON 문자열과 한 행짜리 객체도 읽는다.
+JSON_ROW_ARGUMENTS = {
+    "export_workbook": ("scenarios", "sources", "extra_sheets", "key_figures"),
+    "verify_workbook": ("checks",),
+}
+
+
+def json_row_list(value):
+    """통합 문서가 지원하는 한 행 또는 JSON 목록을 참거짓 검사에서만 펼친다."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (ValueError, RecursionError):
+            return None  # 형식 오류는 원래 검증에서 처리한다.
+    return [value] if isinstance(value, dict) else value
+
+
+def nested_numeric_bool_issue(value, fields: dict, path: str = "", *, json_rows=()) -> str | None:
+    """등록한 경로만 따라가서 실제 행 번호와 함께 첫 번째 참거짓 오류를 돌려준다."""
+    if isinstance(value, bool) and None in fields:
+        return f"{path} — {NUMERIC_BOOL_MESSAGE}"
+    if isinstance(value, dict):
+        keys = value if "*" in fields else fields
+        for key in keys:
+            if key is None or key not in value:
+                continue
+            children = fields.get(key, fields.get("*"))
+            item = json_row_list(value[key]) if key in json_rows else value[key]
+            issue = nested_numeric_bool_issue(item, children, f"{path}.{key}" if path else str(key))
+            if issue:
+                return issue
+    elif isinstance(value, (list, tuple)):
+        if Ellipsis in fields:
+            indices = range(len(value))
+        else:
+            indices = (i for i in fields if isinstance(i, int) and i < len(value))
+        for i in indices:
+            children = fields.get(i, fields.get(Ellipsis))
+            issue = nested_numeric_bool_issue(value[i], children, f"{path}[{i}]")
+            if issue:
+                return issue
+    return None
+
+
 def numeric_bool_issue(data, fields, path: str) -> str | None:
-    """int() 변환이나 기본값 적용 전에 숫자 칸을 확인한다. 문자열 등의 검증은 호출자가 맡는다."""
+    """엔진에서 한 행의 숫자 칸 이름만 넘기는 경우에도 같은 경로 검사를 쓴다."""
     if isinstance(data, dict):
-        for field in fields:
-            value = data.get(field)
-            if isinstance(value, int) and not is_number(value):
-                return f"{path}.{field} — 숫자 칸에 참거짓을 넣을 수 없습니다"
+        return nested_numeric_bool_issue(data, {field: {None: True} for field in fields}, path)
     return None
 
 
