@@ -403,10 +403,11 @@ def _rename_sheets(wb, form_sheets: set[str]) -> dict[str, str]:
     new_titles = set(ren.values())
     for ws in wb.worksheets:
         is_form = ws.title not in new_titles
+        error_cells = getattr(ws, "_ktc_error_cells", ())
         for row in ws.iter_rows():
             for c in row:
                 v = c.value
-                if not isinstance(v, str):
+                if not isinstance(v, str) or c in error_cells:
                     continue
                 if c.data_type == "f":
                     nv = fix_ref(v)

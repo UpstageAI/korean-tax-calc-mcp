@@ -237,7 +237,7 @@ def test_en_steps_layout_and_error_call(tmp_path):
         {"label": "CIT", "tool": "corporate_tax", "args": CASES["corporate_tax"]},
         {"label": "bad", "tool": "corporate_tax", "args": {"base": 1}}]})
     assert r["결과"]["시트"] == ["Summary (요약)", "Calc 1 (계산 1)", "Calc 2 (계산 2)", "Inputs (입력·가정)", "Judgements (판단·근거)"]
-    assert r["결과"]["오류_call"] == ["bad"]
+    assert [info["label"] for info in r["결과"]["오류_call_정보"]] == ["bad"]
     wb = openpyxl.load_workbook(r["결과"]["파일"])
     s = wb["Summary (요약)"]
     assert s["A1"].value == "Title (제목)" and s["B1"].value == "steps_en"

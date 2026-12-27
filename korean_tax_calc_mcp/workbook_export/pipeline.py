@@ -32,10 +32,9 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
 
     calls = list(calls)
     values_only = blend is not None and detail == "compact"
-    executed = execute_calls(mcp, calls, link_inputs=not values_only)
-    if isinstance(executed, dict):
-        return executed
-    results, errors = executed
+    results = execute_calls(mcp, calls, link_inputs=not values_only)
+    if isinstance(results, dict):
+        return results
 
     wb = Workbook()
     bold = Font(bold=True)
@@ -93,4 +92,4 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
     if translator is not None:
         book.warnings = translation_warnings(translator, book.warnings)
     path, cache_warning = save_workbook(book, output_dir, filename, title)
-    return export_result(book, path, errors, blended, detail, extra_info, extra_warnings, cache_warning)
+    return export_result(book, path, blended, detail, extra_info, extra_warnings, cache_warning)

@@ -46,7 +46,7 @@ def test_workbook_records_tool_error_and_unknown_tool(tmp_path):
     wb = openpyxl.load_workbook(r["결과"]["파일"])
     assert any(isinstance(v, str) and "입력 확인 필요" in v for row in wb["요약"].iter_rows() for v in [c.value for c in row])
     r = build(tmp_path, [{"label": "x", "tool": "no_such_tool", "args": {}}])
-    assert r["결과"]["오류_call"] == ["x"]  # 없는 도구는 그 call만 오류로 기록(SPEC_export_workbook_b 5)
+    assert r["결과"]["오류_call_정보"] == [{"순번": 1, "tool": "no_such_tool", "label": "x"}]
 
 
 def test_workbook_no_overwrite_and_no_recursion(tmp_path):

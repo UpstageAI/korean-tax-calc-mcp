@@ -2,7 +2,7 @@
 
 from openpyxl.styles import Font
 
-from .cells import write_disclaimer, write_header
+from .cells import write_call_error, write_disclaimer, write_header
 from .state import WorkbookState
 
 
@@ -138,7 +138,10 @@ def finish_index(book: WorkbookState, ws_list, 행, plan, _개정일_생략, _�
         ws_list.cell(행, 2, cd.get("label", ""))
         ws_list.cell(행, 3, _calc_sheets.get(_ci, ""))
         _곳 = _서식_곳[_ci]
-        ws_list.cell(행, 4, ", ".join(_곳) or ("오류" if cd["error"] else "서식 틀 없음 — 계산 시트 참고"))
+        if not _곳 and cd["error"]:
+            write_call_error(ws_list, 행, 4, cd["error"])
+        else:
+            ws_list.cell(행, 4, ", ".join(_곳) or "서식 틀 없음 — 계산 시트 참고")
         행 += 1
     행 += 1
     write_disclaimer(ws_list, 행)

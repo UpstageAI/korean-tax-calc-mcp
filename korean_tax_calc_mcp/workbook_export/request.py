@@ -3,8 +3,11 @@
 import asyncio
 import json as _json
 import os
+import re
 
+from ..engine.errors import input_error
 from ..forms_workbook import export_form_inputs, form_cell_inputs
+from ..security import mask_secrets
 from .reserves import check_reserve_inputs
 
 
@@ -74,11 +77,33 @@ def prepare_request(calls, output_dir, extra_sheets, actions, key_figures, scena
     return calls, output_dir, _extra, _blend, _detail, _labels
 
 
+# SDK 검증 오류는 판·환경에 따라 문구가 달라진다(도움말 주소의 pydantic 판, 입력값 표시 여부).
+# 같은 입력이면 같은 오류가 되도록 위치·문구·종류만으로 다시 쓴다. 검증 오류가 아니면 원래 문구 그대로.
+_SDK_HELP = re.compile(r"\n\s*For further information visit https://errors\.pydantic\.dev/\S+")
+
+
+def sdk_message(error):
+    cause = error if hasattr(error, "errors") else getattr(error, "__cause__", None)
+    if cause is not None and hasattr(cause, "errors"):
+        try:
+            items = cause.errors(include_url=False, include_input=False)
+        except TypeError:
+            items = cause.errors()
+        return "; ".join(f"{'.'.join(str(x) for x in item['loc']) or '(인자)'} — {item['msg']} [{item['type']}]"
+                         for item in items)
+    return _SDK_HELP.sub("", mask_secrets(str(error)))
+
+
+def _failed_call(label, tool, error):
+    # 응답에는 하위 도구의 사전을, 엑셀 오류 칸에는 같은 사전의 JSON을 쓴다.
+    return {"label": label, "tool": tool, "data": error, "result": None,
+            "error": _json.dumps(error, ensure_ascii=False), "basis": ""}
+
+
 def execute_calls(mcp, calls, *, link_inputs=False):
     from ..workbook_blend import _tool_args
     from .step_links import TOOLS
 
-    오류_call: list[str] = []
     결과들: list[dict] = []  # 각 call의 (label, tool, result_or_error, basis)
 
     # 뒷행의 기초잔액이 참거짓이어도 앞행의 계산을 시작하기 전에 거부한다.
@@ -94,17 +119,11 @@ def execute_calls(mcp, calls, *, link_inputs=False):
         if isinstance(args, str):
             try:
                 parsed_args = _json.loads(args)
-            except Exception:
-                오류_call.append(label)
-                결과들.append({"label": label, "tool": tool,
-                               "error": "입력 확인 필요 — call args가 올바른 JSON이 아님",
-                               "basis": "", "result": None})
+            except (ValueError, RecursionError):
+                결과들.append(_failed_call(label, tool, input_error("args — 올바른 JSON이 아님")))
                 continue
             if not isinstance(parsed_args, dict):
-                오류_call.append(label)
-                결과들.append({"label": label, "tool": tool,
-                               "error": "입력 확인 필요 — call args는 {인자 이름: 값} 꼴의 JSON 객체로 넣으세요",
-                               "basis": "", "result": None})
+                결과들.append(_failed_call(label, tool, input_error("args — {인자 이름: 값} 꼴의 JSON 객체로 넣으세요")))
                 continue
             args = parsed_args
             call["args"] = args  # 뒷부분의 calls[i].get("args", …)도 dict를 받게 갱신
@@ -117,34 +136,26 @@ def execute_calls(mcp, calls, *, link_inputs=False):
             r = asyncio.run(mcp.call_tool(tool, args))
             raw = r.content[0].text if hasattr(r, "content") else r[0][0].text
             data = _json.loads(raw)
-            if isinstance(data, dict):
-                data.pop("엑셀", None)   # 공통 꼬리(호출자에게 하는 안내)와 호출 번호는 엑셀에 싣지 않음
-                data.pop("호출_id", None)
         except Exception as e:
-            오류_call.append(label)
-            결과들.append({"label": label, "tool": tool,
-                           "error": f"입력 확인 필요 — 호출 오류: {e}",
-                           "basis": "", "result": None})
-            continue
+            data = input_error(sdk_message(e))
+        if not isinstance(data, dict):   # 하위 도구는 모두 dict를 돌려주지만, 아니면 오류로 다룬다(검토 12/27)
+            data = input_error("하위 도구 응답이 JSON 객체가 아님")
 
         if "error" in data:
-            오류_call.append(label)
-            결과들.append({"label": label, "tool": tool,
-                           "error": data.get("error", str(data)),
-                           "basis": data.get("안내") or data.get("문제") and "\n".join(data["문제"]) or "",
-                           "result": data,
-                           "data": data})
+            결과들.append(_failed_call(label, tool, data))
             continue
-        else:
-            if link_inputs and tool in TOOLS | {"inheritance_tax", "foreign_gift_tax", "minimum_tax_adjustment"}:
-                args = _tool_args(tool, args)
-                calls[i] = {**call, "args": args}
-            # 부가·증여·원천징수 도구: 서식 칸 수식이 가리킬 '입력·가정' 이름을 내보내기에서만 덧붙임(도구 출력은 그대로)
-            data = export_form_inputs(tool, args, data)
-            data = form_cell_inputs(tool, args, data)   # 서식 금액 칸이 가리킬 이름(세율 구간·별지8 코드별 금액 등)
-            결과들.append({"label": label, "tool": tool,
-                           "error": "",
-                           "basis": data.get("근거", ""),
-                           "result": data.get("결과", data),
-                           "data": data})
-    return 결과들, 오류_call
+
+        data.pop("엑셀", None)   # 공통 꼬리(호출자에게 하는 안내)와 호출 번호는 엑셀에 싣지 않음
+        data.pop("호출_id", None)
+        if link_inputs and tool in TOOLS | {"inheritance_tax", "foreign_gift_tax", "minimum_tax_adjustment"}:
+            args = _tool_args(tool, args)
+            calls[i] = {**call, "args": args}
+        # 부가·증여·원천징수 도구: 서식 칸 수식이 가리킬 '입력·가정' 이름을 내보내기에서만 덧붙임(도구 출력은 그대로)
+        data = export_form_inputs(tool, args, data)
+        data = form_cell_inputs(tool, args, data)   # 서식 금액 칸이 가리킬 이름(세율 구간·별지8 코드별 금액 등)
+        결과들.append({"label": label, "tool": tool,
+                       "error": "",
+                       "basis": data.get("근거", ""),
+                       "result": data.get("결과", data),
+                       "data": data})
+    return 결과들
