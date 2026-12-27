@@ -1,8 +1,8 @@
 {
- "release": "1.5.0",
- "commit": "deef3b059d10eea59ec2dfc17434ede03cf5000d",
+ "release": "1.6.0",
+ "commit": "22a420a66c989878311b3898baeb91c39fe3135d",
  "연도_상수": {
-  "합": 92,
+  "합": 62,
   "파일": {
    "korean_tax_calc_mcp/audit/agents/precheck/corp.py": 2,
    "korean_tax_calc_mcp/audit/agents/precheck/income.py": 2,
@@ -13,7 +13,6 @@
    "korean_tax_calc_mcp/engine/calc_cfc.py": 2,
    "korean_tax_calc_mcp/engine/calc_corp_local_income.py": 1,
    "korean_tax_calc_mcp/engine/calc_donation_ind.py": 2,
-   "korean_tax_calc_mcp/engine/calc_excess_interest.py": 3,
    "korean_tax_calc_mcp/engine/calc_foreign.py": 2,
    "korean_tax_calc_mcp/engine/calc_foreign_gift.py": 1,
    "korean_tax_calc_mcp/engine/calc_foreign_worker.py": 1,
@@ -21,11 +20,9 @@
    "korean_tax_calc_mcp/engine/calc_inhgift.py": 2,
    "korean_tax_calc_mcp/engine/calc_intl_statement.py": 1,
    "korean_tax_calc_mcp/engine/calc_local_income.py": 1,
-   "korean_tax_calc_mcp/engine/calc_local_penalty.py": 3,
    "korean_tax_calc_mcp/engine/calc_local_procedure.py": 1,
    "korean_tax_calc_mcp/engine/calc_loss_carryback.py": 1,
    "korean_tax_calc_mcp/engine/calc_nofiling_penalty.py": 1,
-   "korean_tax_calc_mcp/engine/calc_nonresident_transfer.py": 3,
    "korean_tax_calc_mcp/engine/calc_overseas_reporting.py": 1,
    "korean_tax_calc_mcp/engine/calc_property_tax.py": 1,
    "korean_tax_calc_mcp/engine/calc_tp_followup.py": 1,
@@ -37,10 +34,8 @@
    "korean_tax_calc_mcp/engine/cit/foreign_credit.py": 2,
    "korean_tax_calc_mcp/engine/cit/minimum_tax.py": 1,
    "korean_tax_calc_mcp/engine/cit/nonbusiness_interest.py": 1,
-   "korean_tax_calc_mcp/engine/tax_accrual.py": 4,
    "korean_tax_calc_mcp/engine/vat_period.py": 1,
    "korean_tax_calc_mcp/engine/verified2027.py": 2,
-   "korean_tax_calc_mcp/forms_workbook.py": 3,
    "korean_tax_calc_mcp/server_tools/_year_rules.py": 1,
    "korean_tax_calc_mcp/server_tools/audit.py": 1,
    "korean_tax_calc_mcp/server_tools/corporate_ledgers.py": 2,
@@ -55,11 +50,7 @@
    "korean_tax_calc_mcp/tools/loss_carryback.py": 1,
    "korean_tax_calc_mcp/tools/loss_choice.py": 1,
    "korean_tax_calc_mcp/tools/nonresidential_property_tax.py": 1,
-   "korean_tax_calc_mcp/tools_adjustments.py": 2,
-   "korean_tax_calc_mcp/tools_cit.py": 6,
-   "korean_tax_calc_mcp/tools_income.py": 1,
-   "korean_tax_calc_mcp/tools_procedure.py": 2,
-   "korean_tax_calc_mcp/workbook_export/asset_tax.py": 4
+   "korean_tax_calc_mcp/tools_income.py": 1
   }
  },
  "tools": {
@@ -14009,7 +14000,8 @@
      "ToolError": "string"
     },
     "없는날짜": {
-     "error": "string"
+     "error": "string",
+     "오류 종류": "string"
     }
    }
   },
@@ -23390,7 +23382,8 @@
      "ToolError": "string"
     },
     "없는날짜": {
-     "error": "string"
+     "error": "string",
+     "오류 종류": "string"
     }
    }
   },
@@ -24914,6 +24907,13 @@
      "data": {
       "type": "object",
       "additionalProperties": true
+     },
+     "detail": {
+      "type": "string",
+      "enum": [
+       "전체",
+       "요약"
+      ]
      },
      "tax": {
       "anyOf": [
@@ -35144,7 +35144,8 @@
      "ToolError": "string"
     },
     "없는날짜": {
-     "error": "string"
+     "error": "string",
+     "오류 종류": "string"
     },
     "r3_vat_return-3": {
      "결과": {
@@ -38230,7 +38231,8 @@
      "error": "string",
      "문제": [
       "string"
-     ]
+     ],
+     "오류 종류": "string"
     },
     "r5_nonresident-7": {
      "결과": {
