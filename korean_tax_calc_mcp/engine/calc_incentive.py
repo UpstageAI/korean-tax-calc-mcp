@@ -30,6 +30,7 @@ import re
 from datetime import date
 
 from . import calc_cit as CC
+from .rate_table import rate_names, rate_rows, select_rate
 from .rounding import num_text
 
 YEAR_MIN, YEAR_MAX = 2016, 2026
@@ -54,26 +55,29 @@ def _won(v, name, 문제, allow_zero=True):
     return True
 
 
+def _rule(name, at):
+    row = select_rate("incentive." + name, at)
+    return row.value if row is not None else None
+
+
 def _startup_rate(founded, region, youth, k):
     """(감면율 또는 None, 근거 문구). k = 감면기간 중 몇 번째 과세연도(1~5)."""
-    outside = region != "수도권과밀억제권역"
-    if founded <= date(2016, 12, 31):
-        return (0.5, "2016년 창업 — 수도권과밀억제권역 밖 50%") if outside else (None, "2016년 창업은 수도권과밀억제권역 밖에서 창업한 경우만 제1항 대상")
-    if founded <= date(2018, 5, 28):      # 2018.1.1.~5.28. 창업: 2018.1.1. 시행 제6조제1항(법률 제15227호) — 율은 2017년 창업과 같음
-        when = "2017년" if founded.year == 2017 else "2018.1.1.~5.28."
-        if not outside:
-            return None, f"{when} 창업은 수도권과밀억제권역 밖에서 창업한 경우만 제1항 대상"
-        if youth:
-            return (0.75, f"{when} 청년창업 — 처음 3개 과세연도 75%") if k <= 3 else (0.5, f"{when} 청년창업 — 4·5번째 과세연도 50%")
-        return 0.5, f"{when} 창업 — 수도권과밀억제권역 밖 50%"
-    if founded <= date(2025, 12, 31):
-        if youth:
-            return (1.0, "과밀억제권역 밖 청년창업 100%") if outside else (0.5, "과밀억제권역 안 청년창업 50%")
-        return (0.5, "과밀억제권역 밖 창업 50%") if outside else (None, "2025.12.31. 이전에 수도권과밀억제권역 안에서 창업한 일반(청년이 아닌) 창업중소기업은 제1항에 감면율이 없음")
-    far = region in ("수도권 밖", "수도권 인구감소지역")
+    rates = _rule("startup_rates", founded)
+    if region == "수도권과밀억제권역":
+        band = rates["과밀"]
+    elif region == "수도권" and "수도권" in rates:
+        band = rates["수도권"]
+    else:
+        band = rates["과밀 밖"]
+    rate = band["일반"]
     if youth:
-        return (1.0, "수도권 밖·수도권 인구감소지역 청년창업 100%") if far else (0.75, "수도권(과밀억제권역·인구감소지역 제외) 청년창업 75%") if outside else (0.5, "과밀억제권역 청년창업 50%")
-    return (0.5, "수도권 밖·수도권 인구감소지역 창업 50%") if far else (0.25, "수도권(과밀억제권역·인구감소지역 제외) 창업 25%") if outside else (None, "2026.1.1. 이후 수도권과밀억제권역 안에서 창업한 일반(청년이 아닌) 창업중소기업은 제1항에 감면율이 없음")
+        rate = band.get("청년", rate)
+        if k <= 3:
+            rate = band.get("청년 1~3년", rate)
+    reason = rate["reason"]
+    if "{when}" in reason:
+        reason = reason.format(when=_rule("startup_early_period", founded)["label"])
+    return rate["rate"], reason
 
 
 # 2027.1.1. 이후 창업: 법률 제22152호(2026.12.22. 공포, 2027.1.1. 시행)가 제6조를 전부 바꿨다(부칙 제40조제1항 — 시행 전 창업은 종전 규정).
@@ -144,10 +148,10 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
     업종_가능, 업종_사유 = True, ""
     if industry in ("도매업", "소매업"):
         업종_가능, 업종_사유 = False, f"{industry}은 제6조제3항 업종에 없음(통신판매업·제조업 등만 대상). 온라인 판매가 주된 사업이면 통신판매업, 위탁생산 요건을 갖추면 제조업으로 판정"
-    elif industry == "통신판매업" and founded < date(2018, 5, 29):
+    elif industry == "통신판매업" and not _rule("startup_mail_order", founded):
         업종_가능, 업종_사유 = False, "통신판매업은 2018.5.29. 이후 창업부터 대상(법률 제15623호 부칙 제4조 — 시행 전 창업은 종전 규정)"
     elif industry == "위탁제조":
-        old_rule = founded < date(2017, 2, 7)      # 시행령 제5조제6항 신설(2017.2.7.) 전 창업 — 같은 요건이 시행규칙 제2조제1항(2017.3.17. 삭제 전)에 있었음
+        old_rule = _rule("startup_old_oem", founded)      # 시행령 제5조제6항 신설(2017.2.7.) 전 창업 — 같은 요건이 시행규칙 제2조제1항(2017.3.17. 삭제 전)에 있었음
         근거.append("구 조세특례제한법 시행규칙 제2조제1항(2017.3.17. 삭제 전), 서면-2017-소득-0523(2017.3.22.)" if old_rule else "조세특례제한법 시행규칙 제4조의2")
         miss = [v for k, v in _OEM_KEYS.items() if not oem[k]]
         if miss:
@@ -180,7 +184,7 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
                     vcap = venture.year + 5
                     if first_income_year < venture.year:
                         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["제2항(창업벤처중소기업)은 first_income_year에 벤처기업 확인일 이후 최초로 소득이 발생한 과세연도를 넣음"]}
-                    route, start, rate, why = "제2항(창업벤처중소기업)", min(first_income_year, vcap), 0.5, "창업 후 3년 안에 벤처기업 확인 — 확인 후 최초 소득 과세연도부터 5개 과세연도 50%"
+                    route, start, rate, why = "제2항(창업벤처중소기업)", min(first_income_year, vcap), _rule("startup_venture_rate", venture), "창업 후 3년 안에 벤처기업 확인 — 확인 후 최초 소득 과세연도부터 5개 과세연도 50%"
                     근거.append("조세특례제한법 제6조제2항")
                     주의.append("제2항 대상 벤처기업은 시행령 제5조제4항의 유형(벤처투자 유형 등 또는 연구개발비가 수입금액의 5% 이상)이어야 하고, 확인이 취소되거나 유효기간이 끝나 재확인받지 못하면 그 과세연도부터 감면하지 않음")
     else:
@@ -202,10 +206,11 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
     대상세액 = math.floor(tax * elig / taxable_base)
     감면 = math.floor(대상세액 * rate)
     계산.update({"감면율": rate, "감면율_사유": why, "감면_대상_세액": 대상세액, "산식": "산출세액 × 감면 대상 소득 ÷ 과세표준 × 감면율", "한도_전_감면세액": 감면})
-    if founded >= date(2025, 1, 1) and 감면 > 500_000_000:
+    감면한도 = _rule("startup_cap", founded)
+    if 감면한도 is not None and 감면 > 감면한도:
         판단.append("감면세액 합계 한도 5억원 적용(제13항 — 2025.1.1. 이후 창업)")
         근거.append("조세특례제한법 제6조제13항, 법률 제20617호 부칙 제2조")
-        감면 = 500_000_000
+        감면 = 감면한도
     최저한세 = CC.min_tax(taxable_base, sme=True, grace_year=0, year=min(year, YEAR_MAX))   # 2027: 중소기업 7% 그대로(_STARTUP_2027_NOTE)
     if rate == 1.0:
         적용액 = 감면
@@ -217,19 +222,20 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
         계산["최저한세"] = 최저한세
     근거.append("조세특례제한법 제132조제1항제4호")
     판단.insert(0, f"{route} — {why}, 감면기간 {k}번째 과세연도")
+    early_period = _rule("startup_early_period", founded)
     주의 += ["제10항: 합병·분할·현물출자·사업 양수, 개인사업의 법인 전환, 폐업 후 같은 사업 재개, 사업 확장·업종 추가는 창업으로 보지 않음",
            "같은 과세연도에 중소기업 특별세액감면(제7조)이나 통합투자세액공제(제24조) 등 제127조제4항에 적힌 세액공제와 함께 적용할 수 있으면 하나만 선택. 연구인력개발비 세액공제(제10조)는 2024·2025 시행본의 같은 항에 없음",
               "고용증대·통합고용세액공제(제29조의7·제29조의8): 2024.12.31.까지 창업한 기업은 제7항 추가 감면을 받는 경우에만 함께 적용하지 못하고, 2025.1.1. 이후 창업한 기업은 제6조 감면과 함께 적용하지 못함(제127조제4항 단서, 법률 제20617호 부칙 제2조). "
               "2016·2017 시행본 제127조제4항에는 이 단서가 없고(제29조의7은 2018.1.1. 시행), 2018.1.1.~5.28. 시행본의 단서는 고용 증가 추가 감면이 당시 제6조제6항(2018.5.29.부터 제7항)",
            "과세표준 신고와 함께 세액감면신청서를 내야 함(제12항). 최저한세 계산은 다른 공제·감면이 없다고 보고 한 것",
            "수입금액이 작은 창업기업 감면(제6항)과 상시근로자 증가에 따른 추가 감면(제7항)은 계산하지 않음"
-           + (" — 2018.1.1.~5.28. 창업은 신성장 서비스업 75% 특례(당시 제5항)와 고용 증가 추가 감면(당시 제6항)" if date(2018, 1, 1) <= founded <= date(2018, 5, 28) else ""),
+           + (" — 2018.1.1.~5.28. 창업은 신성장 서비스업 75% 특례(당시 제5항)와 고용 증가 추가 감면(당시 제6항)" if early_period and early_period["excluded_services"] else ""),
            "industry='그 밖의 대상 업종'은 창업일 당시 제6조제3항 목록 기준 — 2020.1.1. 이후 창업분부터 개정 목록(정보통신업·전문, 과학 및 기술 서비스업 등 대분류 방식, 법률 제16835호 부칙 제4조). 업종 해당 여부는 조문 MCP sme_incentives_guide"]
-    if year >= 2027:
+    if _rule("startup_transition", year):
         근거.append("법률 제22152호 부칙 제40조제1항")
         주의.append("2027.1.1. 이후 신산업청년창업·에너지신기술·창업도약중소기업에 해당하게 되거나 벤처기업으로 확인받은 경우는 개정 제6조를 적용(부칙 제40조제2항) — 이 계산과 다름")
     if youth:
-        age = "15~34세" if founded >= date(2018, 5, 29) else "15~29세(2018.5.29. 이후 창업부터 34세 — 대통령령 제29116호 부칙 제2조)"
+        age = _rule("startup_youth_age", founded)
         주의.append(f"청년창업: 대표자가 창업 당시 {age}(병역 기간은 6년 한도로 뺌)이고 법인은 최대주주여야 함. 감면기간 중 최대주주가 아니게 되면 그 과세연도부터 감면율이 낮아짐(시행령 제5조제1항·제2항)")
     return {"결과": {"감면세액": 적용액, "적용": route, "감면율": rate, "납부할_세액_감면_후": tax - 적용액}, "계산": 계산, "판단": 판단, "근거": 근거, "주의": 주의}
 
@@ -282,11 +288,10 @@ def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, ta
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
 
-    wholesale = industry_group == "도매업등"
-    if size == "소기업":
-        rate = 0.10 if wholesale else 0.20 if hq_in_capital_area else 0.30
-    else:
-        rate = 0.0 if hq_in_capital_area else 0.05 if wholesale else 0.15
+    rates = _rule("special_rates", year)
+    location = "수도권" if hq_in_capital_area else "수도권 밖"
+    rate = rates[size][location][industry_group]
+    revised = _rule("special_revised", year)
     why = f"{size} · {'수도권' if hq_in_capital_area else '수도권 밖'} · {industry_group}"
     elig = taxable_base if eligible_income is None else eligible_income
     대상세액 = math.floor(tax * elig / taxable_base)
@@ -296,14 +301,15 @@ def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, ta
     주의 = []
     if given_group != industry_group:
         판단.insert(0, f"업종 '{given_group}' → 감면 업종 묶음 '{industry_group}'(조세특례제한법 제7조제1항제2호)")
-    if rate == 0.0 and year >= 2027:
+    if rate == 0.0 and revised:
         판단.append("수도권 중기업은 감면율이 없음. 예외(2027 과세연도: 대통령령으로 정하는 출판업·창작, 예술 및 여가 관련 서비스업 15% — 제7조제1항제2호다목)는 계산하지 않음 — 조문 도구로 해당 업종인지 확인")
     elif rate == 0.0:
         판단.append("수도권 중기업은 감면율이 없음. 예외(2016~2022 시행본의 지식기반산업, 2026 시행본의 일반 서적 출판업 10%)는 시행본마다 달라 계산하지 않음 — 조문 도구로 그 해 제7조제1항제2호 마목을 확인")
-    if year >= 2018:
-        한도 = 100_000_000
+    cap = _rule("special_cap", year)
+    if cap is not None:
+        한도 = cap["limit"]
         if employees_prev is not None and employees_now < employees_prev:
-            한도 = max(0, 100_000_000 - math.floor((employees_prev - employees_now) * 5_000_000))
+            한도 = max(0, 한도 - math.floor((employees_prev - employees_now) * cap["per_employee"]))
             판단.append(f"상시근로자 {num_text(employees_prev - employees_now)}명 감소 — 한도 1억원에서 1명당 500만원 차감")
         elif employees_prev is None:
             주의.append("상시근로자 수를 넣지 않아 한도를 1억원으로 계산 — 직전 과세연도보다 줄었으면 1명당 500만원씩 한도가 줄어듦")
@@ -326,11 +332,11 @@ def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, ta
            "창업중소기업 감면(제6조) 등과 같은 과세연도에 함께 적용할 수 있으면 하나만 선택(제127조제4항)",
            "2028.12.31. 이전에 끝나는 과세연도까지. 과세표준 신고와 함께 세액감면신청서 제출. 최저한세 계산은 다른 공제·감면이 없다고 보고 한 것",
            ("전기·수소차 자동차 임대업 50% 축소, 중소기업에 해당하지 않게 된 뒤 3년간의 감면(제3항 — 2027.1.1. 이후 개시 과세연도에 최초로 벗어난 경우)은 계산하지 않음. "
-            "성실사업자 110% 특례(종전 제2항)는 2027.1.1. 이후 개시 과세연도부터 없음(삭제, 부칙 제2조제3항)" if year >= 2027 else
+            "성실사업자 110% 특례(종전 제2항)는 2027.1.1. 이후 개시 과세연도부터 없음(삭제, 부칙 제2조제3항)" if revised else
             "성실사업자 110% 특례(제2항), 전기·수소차 자동차 임대업 50% 축소, 알뜰주유소 특례(제3항)는 계산하지 않음")]
     out = {"결과": {"감면세액": 적용액, "감면율": rate, "납부할_세액_감면_후": tax - 적용액}, "계산": 계산, "판단": 판단,
            "근거": ["조세특례제한법 제7조제1항", "조세특례제한법 시행령 제6조", "조세특례제한법 제127조제4항", "조세특례제한법 제132조제1항제4호"], "주의": 주의}
-    if year >= 2027:
+    if revised:
         out["근거"][0] = "조세특례제한법 제7조제1항(법률 제22152호, 2026.12.22. 개정)"
         out["대조"] = list(SME_2027_NOTE)
     return out
@@ -375,9 +381,10 @@ def loss_carryback_refund(year, loss, prior_base, prior_credits=0, carryback=Non
           "소급공제받은 결손금은 이월결손금 공제에서 이미 공제받은 것으로 봄 — 남은 금액만 이월",
           "뒤에 결손금이 줄거나 직전 사업연도 세액이 경정되면 환급세액에 이자상당액을 더해 징수(제72조제5항)",
           "1년 미만 사업연도, 토지등 양도소득에 대한 법인세는 계산하지 않음"]
-    if year == 2021:
+    exception = _rule("loss_exception", year)
+    if exception == "직전 2년":
         주의.append("2021.12.31.이 속하는 과세연도의 결손금은 직전 2개 과세연도까지 소급공제하는 특례가 있음(조세특례제한법 제8조의4) — 이 도구는 직전 1개 사업연도만 계산")
-    if year == 2020:
+    if exception == "상반기":
         주의.append("2020.12.31.이 속하는 과세연도는 상반기 결손금을 미리 환급받는 특례가 있었음(당시 조세특례제한법 제8조의4) — 이 도구는 계산하지 않음")
     return {"결과": {"환급세액": 환급, "소급공제_결손금": x, "이월할_결손금": loss - x}, "계산": 계산, "판단": 판단, "근거": 근거, "주의": 주의}
 
@@ -391,31 +398,21 @@ def loss_carryback_refund(year, loss, prior_base, prior_credits=0, carryback=Non
 # 2025.9.1. 개정으로 기준이 낮아진 업종은 없음 — 12월 결산 2025 과세연도부터 새 기준(시행령 제2조제1항제1호는 과세연도 종료일 현재 별표, 제5항).
 _EOK = 100_000_000
 _SIZE_TABLES = {
-    "y2016": {
-        "중소": {1500: "C14 C15 C17 C24 C28 C32", 1000: "A B C10 C12 C13 C16 C19 C20 C22 C25 C26 C29 C30 C31 D F G",
-               800: "C11 C18 C21 C23 C27 C33 E H J", 600: "M N Q R S", 400: "I K L P"},
-        "소": {120: "C10 C11 C14 C15 C19 C20 C21 C23 C24 C25 C26 C28 C29 C30 C32 D", 80: "A B C12 C13 C16 C17 C18 C22 C27 C31 C33 F H K",
-              50: "G J", 30: "E L M N R", 10: "I P Q S"}},
-    "old": {
-        "중소": {1500: "C14 C15 C17 C24 C28 C32", 1000: "A B C10 C12 C13 C16 C19 C20 C22 C25 C26 C29 C30 C31 D E36 F G",
-               800: "C11 C18 C21 C23 C27 C33 E H J", 600: "C34 M N Q R S", 400: "I K L N76 P"},
-        "소": {120: "C10 C11 C14 C15 C19 C20 C21 C23 C24 C25 C26 C28 C29 C30 C32 D E36", 80: "A B C12 C13 C16 C17 C18 C22 C27 C31 C33 F H K",
-              50: "G J", 30: "E L M N R", 10: "C34 I P Q S"}},
-    "new": {
-        "중소": {1800: "C17 C24 C28", 1500: "C14 C15 C32", 1200: "C10 C20 C22 C25 C29 C30 C31 F G", 1000: "A B C12 C13 C16 C19 C26 C33 D E36 H J",
-               800: "C11 C18 C21 C23 C27 E N", 600: "C34 M Q R S", 400: "I K L N76 P"},
-        "소": {140: "C19 C24", 120: "C10 C11 C14 C15 C20 C21 C23 C25 C26 C28 C29 C30 C32 D E36", 100: "H K",
-              80: "A B C12 C13 C16 C17 C18 C22 C27 C31 C33 F", 60: "G", 50: "J", 40: "E L", 30: "M N R", 15: "C34 I P Q S"}},
+    row.value["name"]: {
+        kind: {int(limit): codes for limit, codes in limits.items()}
+        for kind, limits in row.value["limits"].items()
+    }
+    for row in rate_rows("incentive.size_limits")
 }
 SIZE_CODES = sorted({c for t in _SIZE_TABLES.values() for g in t["중소"].values() for c in g.split()})
 
 
 def _size_codes(year):
-    return sorted({c for g in _SIZE_TABLES["new" if year >= 2025 else "y2016" if year == 2016 else "old"]["중소"].values() for c in g.split()})
+    return sorted({c for g in _SIZE_TABLES[_rule("size_limits", year)["name"]]["중소"].values() for c in g.split()})
 
 
 def _size_limit(code, year, kind):
-    table = _SIZE_TABLES["new" if year >= 2025 else "y2016" if year == 2016 else "old"][kind]
+    table = _SIZE_TABLES[_rule("size_limits", year)["name"]][kind]
     key = "N" if (kind == "소" and code == "N76") else code      # 별표 3은 N 전체가 한 줄
     for eok, codes in table.items():
         if key in codes.split():
@@ -431,10 +428,11 @@ def sme_status(year, industry_code, revenue, total_assets, domestic_affiliates=N
     if not year_ok:
         문제.append(f"year={year!r} — {YEAR_MIN}~{SME_YEAR_MAX}")
     code = (industry_code or "").strip().upper() if isinstance(industry_code, str) else ""
+    industry_rule = _rule("sme_industry_rule", year) if year_ok else None
     codes = _size_codes(year) if year_ok else SIZE_CODES
     if code not in codes:
         문제.append(f"industry_code={industry_code!r} — 주된 업종의 한국표준산업분류 기호: " + " ".join(codes)
-                  + (" (2016 과세연도는 2015.6.30. 개정 별표 — 제9차 분류 기호: 수도사업은 D, 임대업은 L, 산업용 기계 수리업은 S)" if year_ok and year == 2016
+                  + (" (2016 과세연도는 2015.6.30. 개정 별표 — 제9차 분류 기호: 수도사업은 D, 임대업은 L, 산업용 기계 수리업은 S)" if industry_rule == "열거"
                      else " (제조업은 중분류 C10~C34, 수도업 E36, 임대업 N76)"))
     _won(revenue, "revenue(해당 과세연도 손익계산서 매출액)", 문제); _won(total_assets, "total_assets(과세연도 종료일 자산총액)", 문제)
     for i, a in enumerate(domestic_affiliates or []):
@@ -449,21 +447,22 @@ def sme_status(year, industry_code, revenue, total_assets, domestic_affiliates=N
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
 
+    size_rule = _rule("sme_assets_and_grace", year)
     한도, 소한도 = _size_limit(code, year, "중소"), _size_limit(code, year, "소")
     합산 = revenue + sum(a["revenue"] if a["ownership"] >= 0.5 else math.floor(a["revenue"] * a["ownership"]) for a in domestic_affiliates or [])
     판단, 주의 = [], []
-    근거 = ["조세특례제한법 시행령 제2조제1항", "중소기업기본법 시행령 별표 1" + ("(2025.9.1. 개정)" if year >= 2025 else "(2015.6.30. 개정)" if year == 2016 else "(2017.10.17. 개정)")]
-    계산 = {"주된_업종": code, "매출액": revenue, "관계기업_합산_매출액": 합산, "중소기업_매출_기준": 한도, "자산총액": total_assets, "자산총액_기준": 5_000 * _EOK,
+    근거 = ["조세특례제한법 시행령 제2조제1항", "중소기업기본법 시행령 별표 1" + _rule("size_limits", year)["edition"]]
+    계산 = {"주된_업종": code, "매출액": revenue, "관계기업_합산_매출액": 합산, "중소기업_매출_기준": 한도, "자산총액": total_assets, "자산총액_기준": size_rule["assets"],
           "소기업_매출_기준": 소한도}
-    매출초과, 자산초과 = 합산 > 한도, total_assets >= 5_000 * _EOK
+    매출초과, 자산초과 = 합산 > 한도, total_assets >= size_rule["assets"]
     if domestic_affiliates:
         근거.append("중소기업기본법 시행령 제3조의2·제7조의4·별표 2")
         판단.append(f"관계기업 합산: 50% 이상 소유는 전액, 50% 미만은 소유비율만큼 더해 {합산:,}원")
     구분, 중소 = None, False
     if in_disclosure_group or large_corp_owner or excluded_business:
         why = ("공시대상기업집단 소속" if in_disclosure_group else "자산총액 5천억원 이상 법인이 30% 이상 소유한 최다출자자" if large_corp_owner
-               else "제2조제1항에 열거된 업종이 아닌 사업이 주된 사업(2017.1.1. 전에 개시한 과세연도는 대상 업종 열거 방식)" if year == 2016
-               else "소비성서비스업이 주된 사업(2017 시행본 제2조제1항제4호)" if year == 2017 else "부동산임대업 또는 소비성서비스업이 주된 사업")
+               else "제2조제1항에 열거된 업종이 아닌 사업이 주된 사업(2017.1.1. 전에 개시한 과세연도는 대상 업종 열거 방식)" if industry_rule == "열거"
+               else "소비성서비스업이 주된 사업(2017 시행본 제2조제1항제4호)" if industry_rule == "소비성서비스업 제외" else "부동산임대업 또는 소비성서비스업이 주된 사업")
         구분 = "중소기업 아님"
         판단.append(f"{why} — 중소기업이 아님" + ("" if excluded_business else ". 독립성 요건을 잃은 경우에는 유예기간도 적용하지 않음(제2조제2항제3호)"))
     elif not 매출초과 and not 자산초과:
@@ -471,19 +470,21 @@ def sme_status(year, industry_code, revenue, total_assets, domestic_affiliates=N
         구분 = "소기업" if revenue <= 소한도 else "중기업"
         판단.append(f"매출액 {합산:,}원 ≤ 기준 {한도:,}원, 자산총액 5천억원 미만 — 중소기업")
         판단.append(f"소기업 기준 {소한도:,}원 " + ("이내 — 소기업" if 구분 == "소기업" else "초과 — 중기업(특별세액감면 감면율이 달라짐)"))
-        근거.append("조세특례제한법 시행령 제6조제4항, 중소기업기본법 시행령 별표 3" if year >= 2018 else "조세특례제한법 시행령 제6조제5항, 중소기업기본법 시행령 별표 3")
-        if 구분 == "중기업" and small_under_pre2016_rule and year <= 2019:
+        근거.append(_rule("small_business_article", year))
+        transition = _rule("small_business_transition", year)
+        if 구분 == "중기업" and small_under_pre2016_rule and transition:
             구분 = "소기업"
             판단.append("2016.1.1. 전 기준으로 소기업이던 기업 — 매출액 기준을 넘어도 2019.1.1.이 속하는 과세연도까지 소기업으로 봄(대통령령 제26959호 부칙 제22조)")
             근거.append("대통령령 제26959호(2016.2.5.) 부칙 제22조")
-        elif 구분 == "중기업" and year <= 2019:
+        elif 구분 == "중기업" and transition:
             주의.append("2016.1.1. 전 기준(상시근로자 제조업 100명·광업 건설업 출판업 물류산업 여객운송업 등 50명·그 밖 10명 미만이고 매출 100억원 미만)으로 소기업이던 기업은 "
                       "2019.1.1.이 속하는 과세연도까지 소기업(대통령령 제26959호 부칙 제22조) — 해당하면 small_under_pre2016_rule=true")
     else:
         why = " · ".join(x for x in (f"매출액 {합산:,}원 > 기준 {한도:,}원" if 매출초과 else "", "자산총액 5천억원 이상" if 자산초과 else "") if x)
         fy = first_exceeded_year or year
-        n = 5 if fy >= 2024 else 3
-        근거.append("조세특례제한법 시행령 제2조제2항" + (", 대통령령(2024.11.12.) 부칙 제2조" if fy >= 2024 else ""))
+        extended = _rule("sme_extended_grace", int(fy))
+        n = extended if extended is not None else size_rule["ordinary_grace"]
+        근거.append("조세특례제한법 시행령 제2조제2항" + (", 대통령령(2024.11.12.) 부칙 제2조" if extended is not None else ""))
         계산.update({"최초_초과_과세연도": fy, "유예기간": f"{fy}~{fy + n} 과세연도"})
         if founded and fy <= founded.year + 2:
             구분 = "중소기업 아님"
@@ -496,11 +497,11 @@ def sme_status(year, industry_code, revenue, total_assets, domestic_affiliates=N
             판단.append(f"{why}. 유예기간({fy}~{fy + n})이 지나 {year} 과세연도는 중소기업이 아님")
         주의.append("유예기간: 2024.11.12.이 속하는 과세연도 이후 처음 사유가 생기면 5개 과세연도(그 전은 3개). 상장법인 7개 과세연도 특례, 중소기업 아닌 기업과의 합병은 계산하지 않음")
         주의.append("유예기간 중 기업은 창업감면·최저한세 7% 등 중소기업 규정을 적용받지만 소기업은 아님")
-    if year == 2016:
+    if industry_rule == "열거":
         판단.append("2016 과세연도: 제2조제1항에 열거된 업종(제조업·도매 및 소매업·건설업·출판업 등)을 주된 사업으로 해야 중소기업 — 열거 업종이 아니면 excluded_business=true. "
                   "목록 원문은 조문 MCP law_article(law_name='조세특례제한법 시행령', article='2', as_of='20161231')")
         주의.append("2016 과세연도 업종 기호는 제9차 한국표준산업분류(별표 1 2015.6.30. 개정본) — J는 출판, 영상, 방송통신 및 정보서비스업, L은 부동산업 및 임대업, E는 하수·폐기물 처리, 원료재생 및 환경복원업")
-    if year == 2017:
+    if industry_rule == "소비성서비스업 제외":
         주의.append("2017 과세연도는 종료일이 2017.10.17. 이후면 2017.10.17. 개정 별표(제10차 분류 기호) — 그 전에 끝난 과세연도는 year=2016 기준표로 판정. "
                   "별표 개정으로 중소기업에 해당하지 않게 되면 그 과세연도와 다음 3개 과세연도까지 중소기업(시행령 제2조제5항)")
     주의 += ["주된 업종: 둘 이상의 사업을 하면 사업수입금액이 큰 사업(시행령 제2조제3항). 업종 분류는 한국표준산업분류 — 위탁생산 회사가 제조업인지 도매업인지는 이 도구가 판정하지 않음",
@@ -632,34 +633,34 @@ _RST_DECREE_BASE = {"제10조": None, "제10조의2": None, "제11조": None, "�
                     "제95조의2": None, "제98조의3": None, "제98조의5": None, "제104조의8": "제1항·제3항", "제104조의21": None, "제104조의28": None,
                     "제121조의2": None, "제121조의3": None, "제121조의4": None, "제121조의13": None, "제126조의2": None, "제126조의6": None, "제126조의7": "제9항"}
 # 조문: (목록에 든 항, 비과세가 시작되는 과세연도, 부칙 적용례)
-_RST_DECREE_ADDED = {
-    "제19조": ("제2항", 2019, "2019.1.1. 이후 지급받는 분부터(대통령령 제29528호 부칙 제2조제3항)"),
-    "제99조의9": (None, 2018, "2018.1.1. 이후 지정·선포된 위기지역의 지정일·선포일이 속하는 과세연도의 과세표준을 2019.1.1. 이후 신고하는 경우부터(대통령령 제29528호 부칙 제2조제3항)"),
-    "제104조의24": (None, 2018, "2019.2.12. 이후 과세표준을 신고하는 경우부터(대통령령 제29528호 부칙 제2조제3항) — 12월 결산 2018 과세연도 신고분 포함"),
-    "제18조의3": (None, 2020, "2020.1.1. 이후 연구기관등에 취업하는 경우부터(대통령령 제30407호 부칙 제2조)"),
-    "제25조": ("제1항", 2019, "제1항제1호 감면만 — 2020.2.11. 이후 과세표준을 신고하는 경우부터(대통령령 제30407호 부칙 제2조, 12월 결산 2019 과세연도 신고분 포함). "
-                            "2021.2.17. 개정으로 목록에서 빠졌지만 종전 제25조를 적용받는 경우(법률 제17759호 부칙 제36조제1항)는 종전 규정대로 비과세(대통령령 제31458호 부칙 제2조제2항)"),
-    "제99조의11": (None, 2020, "2020.4.14. 개정(대통령령 제30610호)으로 추가 — 공포일 시행, 부칙에 적용례 없음"),
-    "제118조의2": (None, 2020, "2020.2.11. 이후 수입신고하는 경우부터(대통령령 제30407호 부칙 제2조)"),
-    "제104조의31": (None, 2021, "2021.1.1. 이후 개시한 사업연도분에도 적용(대통령령 제32431호 부칙 제2조)"),
-    "제16조의2": (None, 2022, "2023.2.28. 이후 과세표준·세액을 신고하거나 결정·경정하는 경우부터(대통령령 제33282호 부칙 제2조) — 12월 결산 2022 과세연도 신고분 포함"),
-    "제92조": (None, 2024, "2025.1.1. 이후 종합소득과세표준 확정신고를 하거나 연말정산하여 소득세를 감면받는 경우부터(대통령령 제35360호 부칙 제2조제2항) — 2024년 귀속분 포함"),
+# 적용 전에도 해당 조문의 적용례를 안내하므로 변경 시점과 근거를 함께 보관한다.
+_RST_FIRST_CHANGE = {
+    name.split(".", 1)[1]: rate_rows(name)[0] for name in rate_names("rural_exemptions")
 }
-_RST_DECREE_REMOVED = {"제11조": (2020, "2020.2.11. 개정(대통령령 제30407호)으로 목록에서 삭제 — 부칙에 적용례가 없어 과세연도 말 시행본 기준(2019 과세연도까지 비과세)")}
+_RST_DECREE_ADDED = {
+    art: (row.value["paragraph"], row.start, row.source)
+    for art, row in _RST_FIRST_CHANGE.items() if row.value["exempt"]
+}
+_RST_DECREE_REMOVED = {
+    art: (row.start, row.source)
+    for art, row in _RST_FIRST_CHANGE.items() if not row.value["exempt"]
+}
 _RST_SAVINGS = range(86, 92)       # 제86조의3~제91조의…: 저축·이자·배당 감면(세율 10%, 법 제5조①2호) — 계산하지 않음
 
 
 def _rst_decree(year):
     """(그 과세연도에 비과세인 시행령 목록 {조문: 항 제한}, 개정 부칙 적용례가 있는 조문 {조문: (비과세 여부, 적용례 문구)})."""
     cur, notes = dict(_RST_DECREE_BASE), {}
-    for art, (limit, start, why) in _RST_DECREE_ADDED.items():
-        if year >= start:
-            cur[art] = limit
-        notes[art] = (year >= start, f"{start} 과세연도분부터 비과세 — {why}")
-    for art, (end, why) in _RST_DECREE_REMOVED.items():
-        if year >= end:
-            cur.pop(art, None)
-        notes[art] = (year < end, f"{end} 과세연도분부터 과세 — {why}")
+    for art, first_change in _RST_FIRST_CHANGE.items():
+        active = select_rate("rural_exemptions." + art, year)
+        if active is not None:
+            if active.value["exempt"]:
+                cur[art] = active.value["paragraph"]
+            else:
+                cur.pop(art, None)
+        change = active or first_change
+        status = "비과세" if change.value["exempt"] else "과세"
+        notes[art] = (art in cur, f"{change.start} 과세연도분부터 {status} — {change.source}")
     return cur, notes
 
 
@@ -687,21 +688,22 @@ def rural_special_tax(year, items):
         ok = _won(it.get("amount"), f"items[{i}].amount(감면세액)", 문제)
         if art and ok and num in _RST_SAVINGS:
             문제.append(f"items[{i}].article={art} — 저축·이자소득·배당소득 감면(제86조의3~제91조의…)은 세율과 비과세 범위가 달라 계산하지 않음(농어촌특별세법 제5조①2호·④, 제4조4호)")
-        if art == "제20조" and isinstance(year, int) and year >= 2027:
+        if art == "제20조" and isinstance(year, int) and _rule("rural_article20_deleted", int(year)):
             문제.append(f"items[{i}].article=제20조 — 조세특례제한법 제20조(공공차관 도입에 따른 과세특례)는 2026.12.22. 개정으로 삭제(법률 제22152호, 2027.1.1. 시행)되고 "
                       "농어촌특별세법 제4조제11호의2에서도 빠짐. 2027 과세연도에 종전 규정으로 감면받는 경우의 경과 규정은 이 도구가 판단하지 않아 계산하지 않음")
         parsed.append((art, para, it.get("amount"), it.get("name")))
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
     decree, changed = _rst_decree(year)
-    항_번호 = "제6항" if year <= 2022 else "제7항"
+    tax_pct = _rule("rural_tax_pct", year)
+    항_번호 = _rule("rural_decree_paragraph", year)
     rows, 판단, total_base, total_tax = [], [], 0, 0
     for art, para, amt, name in parsed:
         row = {"조문": art + (para or ""), **({"이름": name} if name else {}), "감면세액": amt}
         exempt, why = False, ""
         if art in _RST_LAW:
             exempt, why = True, f"농어촌특별세법 제4조{_RST_LAW[art]}"
-        elif art == "제16조" and year >= 2017:
+        elif art == "제16조" and _rule("rural_article16", year):
             exempt, why = True, "농어촌특별세법 제4조제3호의3"
         elif art in decree:
             limit = decree[art]
@@ -717,8 +719,8 @@ def rural_special_tax(year, items):
         if exempt:
             row.update({"과세": False, "농어촌특별세": 0, "근거": why})
         else:
-            tax = amt * 20 // 100
-            row.update({"과세": True, "세율": 0.2, "농어촌특별세": tax, "근거": "농어촌특별세법 제5조제1항제1호"})
+            tax = amt * tax_pct // 100
+            row.update({"과세": True, "세율": tax_pct / 100, "농어촌특별세": tax, "근거": "농어촌특별세법 제5조제1항제1호"})
             total_base += amt
             total_tax += tax
         rows.append(row)
@@ -727,7 +729,7 @@ def rural_special_tax(year, items):
     else:
         판단.append("입력한 감면은 모두 비과세 — 농어촌특별세 없음")
     return {"결과": {"농어촌특별세": total_tax, "과세_대상_감면세액": total_base, "비과세_감면세액": sum(r["감면세액"] for r in rows if not r["과세"])},
-            "계산": {"항목별": rows, "세율": 0.2},
+            "계산": {"항목별": rows, "세율": tax_pct / 100},
             "판단": 판단,
             "근거": ["농어촌특별세법 제2조제1항·제3조제1호", "농어촌특별세법 제4조", "농어촌특별세법 제5조제1항제1호", f"농어촌특별세법 시행령 제4조{항_번호}"],
             "주의": ["감면세액은 한도·최저한세를 적용한 뒤 그 과세연도에 실제로 적용받은 금액(이월되어 공제받는 해에 과세). 세액공제·세액감면만 넣는다 — 소득공제·비과세의 감면세액 환산은 계산하지 않음",
@@ -759,9 +761,13 @@ NTS_NOTICE_20260325 = ("근거 없음 — 국세청 2026.3.25. 공지의 첨부 
 #   부칙 제34조(통합고용세액공제에 관한 경과조치, NTIS 조특법 시행본 부칙 원문 대조): 2024.12.31. 또는 2025.12.31.이 속하는 과세연도에 상시근로자 수가
 #   직전보다 증가한 경우 그 과세연도와 종료일부터 1년(중소·중견 2년)이 되는 날이 속하는 과세연도의 세액공제·추가 납부는 종전 규정 → 2026 과세연도의
 #   2024·2025 증가분 2차·3차 공제와 추가 납부는 종전 식으로 계산.
-_IEC26_AMT = {("중소기업", False): (7_000_000, 4_000_000), ("중소기업", True): (10_000_000, 7_000_000), ("중견기업", False): (5_000_000, 3_000_000),
-              ("중견기업", True): (5_000_000, 3_000_000), ("일반", False): (3_000_000, 0), ("일반", True): (3_000_000, 0)}
-_IEC26_MIN = {"중견기업": 5, "일반": 10}
+def _employment_amounts(table, year):
+    return {(size, region == "수도권 밖"): tuple(amounts)
+            for size, regions in _rule(table, year).items() for region, amounts in regions.items()}
+
+
+_IEC26_AMT = _employment_amounts("iec_per_employee", 2026)
+_IEC26_MIN = _rule("iec_minimum", 2026)
 
 
 def _iec_2026(prev, cur, size, outside):
@@ -782,9 +788,9 @@ def _iec_2026(prev, cur, size, outside):
             out.update({"청년등_공제": 0, "청년등_외_공제": 0, "미달": True})
             return out
         if size == "중견기업":
-            out["차감액"] = int(floor * 3_000_000) if other >= floor else int(other * 3_000_000 + (floor - other) * 5_000_000)
+            out["차감액"] = int(floor * a_o) if other >= floor else int(other * a_o + (floor - other) * a_y)
         else:
-            out["차감액"] = 0 if other >= floor else int((floor - other) * 3_000_000)
+            out["차감액"] = 0 if other >= floor else int((floor - other) * a_y)
     out["공제액"] = max(0, out["청년등_공제"] + out["청년등_외_공제"] - out["차감액"])
     return out
 # 2027 과세연도(2026.12.22. 개정, 법률 제22152호 — 2027.1.1. 시행본 대조, 대조일 2026-12-24):
@@ -795,7 +801,7 @@ def _iec_2026(prev, cur, size, outside):
 #   법률 제21223호 부칙 제34조: 2025 과세연도 증가분의 3차 공제·추가 납부(중소·중견)는 2027 과세연도까지 종전 규정.
 #   시행령 제26조의8은 2027.1.1. 시행본이 대조일 현재 시행본과 같음(최소고용증가인원수 중견 5명).
 #   중견기업·그 밖의 기업에 B가 생기는 경우: 단서(최소고용증가인원수 초과)와 제3호 금액을 직전 대비·전전 대비에 어떻게 나눠 적용하는지 법문에 계산 순서가 없어 계산하지 않는다.
-_IEC27_B = {("중소기업", False): (16_000_000, 9_000_000), ("중소기업", True): (19_000_000, 12_000_000)}
+_IEC27_B = _employment_amounts("iec_second_comparison", 2027)
 
 
 def _iec_2027(hc, size, outside, outside_prev, claimed_2026):
@@ -856,8 +862,7 @@ def _iec_2027(hc, size, outside, outside_prev, claimed_2026):
     return row, notes, []
 
 
-_IEC_AMT = {("중소기업", False): (14_500_000, 8_500_000), ("중소기업", True): (15_500_000, 9_500_000), ("중견기업", False): (8_000_000, 4_500_000),
-            ("중견기업", True): (8_000_000, 4_500_000), ("일반", False): (4_000_000, 0), ("일반", True): (4_000_000, 0)}
+_IEC_AMT = _employment_amounts("iec_per_employee", 2023)
 
 
 def _iec_first(prev, cur, size, outside):
@@ -939,13 +944,15 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
             left[c["first_year"]] = left.get(c["first_year"], 0) + c["amount"]
     if not 문제 and (year not in hc or year - 1 not in hc):
         문제.append(f"headcounts에 {year - 1}·{year} 과세연도가 모두 있어야 함(창업한 해면 직전 과세연도를 0으로)")
-    if not 문제 and year == 2027 and any(y not in hc for y in (2024, 2025)):
+    credit_method = _rule("iec_formula", year) if not 문제 else None
+    conversion = _rule("iec_conversion", year) if not 문제 else None
+    if not 문제 and credit_method == "A+B" and any(y not in hc for y in (2024, 2025)):
         문제.append("headcounts에 2024·2025·2026·2027 과세연도가 모두 있어야 함 — 2027 과세연도에는 ① 2025 과세연도 증가분의 3차 공제·추가 납부(종전 규정), "
                   "② 2026 과세연도 대비 금액(A), ③ 2025 과세연도 대비 금액(B)이 겹쳐 네 해의 전체·청년등 인원이 필요함(사업 개시 전 과세연도는 0)")
     for nm, v in (("prior_year_outside_capital_area", prior_year_outside_capital_area), ("claimed_2026", claimed_2026)):
         if v is not None and not isinstance(v, bool):
             문제.append(f"{nm} — true | false")
-    if not 문제 and converted and year >= 2025:
+    if not 문제 and converted and conversion is None:
         문제.append("converted — 정규직 전환 공제는 2024.12.31.까지 전환한 인원까지(제29조의8제4항 — 2025·2026년 전환분 규정 없음)")
     if not 문제 and (converted or returned_from_leave) and size == "일반":
         문제.append("정규직 전환·육아휴직 복귀 공제는 중소기업·중견기업만")
@@ -956,15 +963,15 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
     num = lambda x: float(x) if x.denominator != 1 else int(x)
     rows, 판단, total_credit, total_recapture = [], [], 0, 0
     a_y, a_o = _IEC_AMT[(size, outside)]
-    if year == 2026:
+    if credit_method == "A":
         판단.append("2026 과세연도: 2024·2025 과세연도 증가분의 2차·3차 공제와 추가 납부는 종전 규정(법률 제21223호 부칙 제34조), "
                   "2026 과세연도에 2025 과세연도보다 늘어난 인원은 개정 제29조의8제1항(직전 과세연도 대비 금액)으로 계산")
-    if year == 2027:
+    if credit_method == "A+B":
         판단.append("2027 과세연도: 2025 과세연도 증가분의 3차 공제와 추가 납부는 종전 규정(법률 제21223호 부칙 제34조 — 중소·중견기업), "
                   "2026·2025 과세연도 대비 증가 인원은 제29조의8제1항 계산식(A + B)으로 계산. 2027.1.1. 이후 개시하는 과세연도를 최초 공제연도로 신청하면 2026.12.22. 개정 규정, "
                   "그 전이면 종전 규정(법률 제22152호 부칙 제11조) — 중소·중견기업은 두 규정의 식과 금액이 같음")
     for first in (year, year - 1, year - 2):
-        if year == 2027 and first == 2027:
+        if credit_method == "A+B" and first == year:
             row27, notes27, problems27 = _iec_2027(hc, size, outside, prior_year_outside_capital_area, claimed_2026)
             if problems27:
                 return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems27}
@@ -973,9 +980,9 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
                 total_credit += row27["공제액"]
                 rows.append(row27)
             continue
-        if year == 2027 and first == 2026:
+        if credit_method == "A+B" and first == year - 1:
             continue                      # 2026 과세연도 증가분의 2027 금액은 위 계산식의 B(전전 과세연도 대비)에 들어 있음
-        if year == 2026 and first == 2026:
+        if credit_method == "A" and first == year:
             new = _iec_2026(hc[2025], hc[2026], size, outside)
             if new is None:
                 판단.append("2026 과세연도 상시근로자 수가 2025 과세연도보다 늘지 않아 개정 제1항 공제 없음(전전·전전전 과세연도는 2024.12.31. 이전에 개시해 비교 대상에서 제외)")
@@ -996,13 +1003,14 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
                 total_credit += new["공제액"]
             rows.append(row)
             continue
-        if year in (2026, 2027) and first == year - 2 and keep_years == 1:
+        if credit_method in ("A", "A+B") and first == year - 2 and keep_years == 1:
             if first in hc and first - 1 in hc and hc[first][0] > hc[first - 1][0]:
                 판단.append(f"{first} 과세연도 증가분(중소·중견기업이 아닌 기업): 부칙 제34조가 종전 규정을 적용하는 기간은 {first}·{first + 1} 과세연도(해당 과세연도와 종료일부터 1년이 되는 날이 속하는 과세연도)까지이고 "
                           f"개정 제29조의8에는 제1항 공제의 추가 납부 규정이 없어 {year} 과세연도 추가 납부는 없는 것으로 계산")
             continue
-        if first < 2023 or first - 1 not in hc or first not in hc or year - first > 2:
-            if first < 2023 and first in hc and first - 1 in hc and hc[first][0] > hc[first - 1][0] and year - first <= 2:
+        first_supported = _rule("iec_formula", first) is not None
+        if not first_supported or first - 1 not in hc or first not in hc or year - first > 2:
+            if not first_supported and first in hc and first - 1 in hc and hc[first][0] > hc[first - 1][0] and year - first <= 2:
                 판단.append(f"{first} 과세연도에 늘어난 인원은 고용을 증대시킨 기업에 대한 세액공제(제29조의7) 대상 — 이 도구에 넣지 않음")
             continue
         base = _iec_first(hc[first - 1], hc[first], size, outside)
@@ -1068,16 +1076,16 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
         rows.append(row)
     extra = {"정규직_전환": 0, "육아휴직_복귀": 0}
     if converted or returned_from_leave:
-        per = 13_000_000 if size == "중소기업" else 9_000_000
+        per = _rule("iec_extra_per_employee", year)[size]
         if hc[year][0] < hc[year - 1][0]:
             판단.append("상시근로자 수가 직전 과세연도보다 줄어 정규직 전환·육아휴직 복귀 공제는 적용하지 않음(제29조의8 단서)")
         else:
             extra = {"정규직_전환": converted * per, "육아휴직_복귀": returned_from_leave * per}
             if converted:
                 판단.append(f"정규직 전환 {converted}명 × {per:,}원 — {year - 1}.6.30. 당시 고용하던 기간제·단시간·파견 근로자를 "
-                          + ("2023.12.31.까지" if year == 2023 else "2024.1.1.~12.31.에") + " 전환한 인원만")
+                          + conversion + " 전환한 인원만")
             if returned_from_leave:
-                판단.append(f"육아휴직 복귀 {returned_from_leave}명 × {per:,}원 — 1년 이상 근무, 육아휴직 연속 6개월 이상, 자녀 1명당 한 차례" + ("(2026.12.31.까지 복직 — 제29조의8제5항)" if year == 2026 else "(2027.12.31.까지 복직 — 제29조의8제5항, 2026.12.22. 개정)" if year == 2027 else ""))
+                판단.append(f"육아휴직 복귀 {returned_from_leave}명 × {per:,}원 — 1년 이상 근무, 육아휴직 연속 6개월 이상, 자녀 1명당 한 차례" + ("(2026.12.31.까지 복직 — 제29조의8제5항)" if credit_method == "A" else "(2027.12.31.까지 복직 — 제29조의8제5항, 2026.12.22. 개정)" if credit_method == "A+B" else ""))
     결과 = {"기본공제": total_credit, "정규직_전환_공제": extra["정규직_전환"], "육아휴직_복귀_공제": extra["육아휴직_복귀"], "공제_대상_세액": total_credit + sum(extra.values())}
     if any("추가_납부" in r for r in rows):
         결과["추가_납부세액"] = total_recapture
@@ -1086,8 +1094,8 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
                    "최초_공제_과세연도별": rows, "상시근로자": {y: {"전체": num(v[0]), "청년등": num(v[1])} for y, v in sorted(hc.items())}},
             "판단": 판단,
             "근거": ["조세특례제한법 제29조의8제1항부터 제5항까지", "조세특례제한법 시행령 제26조의8(추가 납부는 제4항·제5항)", "조세특례제한법 시행령 제23조제10항·제11항·제13항"]
-                    + (["조세특례제한법 제29조의8제1항(2025.12.23. 개정, 2026.1.1. 시행)·시행령 제26조의8제3항(2026.2.27. 신설)", "법률 제21223호 부칙 제34조"] if year == 2026 else [])
-                    + (["조세특례제한법 제29조의8제1항·제5항(2026.12.22. 개정, 법률 제22152호)·부칙 제11조", "조세특례제한법 제29조의8제1항(2025.12.23. 개정)·시행령 제26조의8제3항", "법률 제21223호 부칙 제34조"] if year == 2027 else []),
+                    + (["조세특례제한법 제29조의8제1항(2025.12.23. 개정, 2026.1.1. 시행)·시행령 제26조의8제3항(2026.2.27. 신설)", "법률 제21223호 부칙 제34조"] if credit_method == "A" else [])
+                    + (["조세특례제한법 제29조의8제1항·제5항(2026.12.22. 개정, 법률 제22152호)·부칙 제11조", "조세특례제한법 제29조의8제1항(2025.12.23. 개정)·시행령 제26조의8제3항", "법률 제21223호 부칙 제34조"] if credit_method == "A+B" else []),
             "주의": ["요건과 과세연도별 적용 여부는 이 도구가 판정하지 않음 — 계산 전에 조문 MCP(korean-tax-mcp)로 그 과세연도 요건을 확인: employment_credit_requirements_guide(year=과세연도, credit='통합고용', workers) — 상시근로자·청년등 범위, 인원 계산, 창업감면·고용증대와의 관계. 원문은 law_article(law_name='조세특례제한법', article='29의8', as_of=과세연도 말)",
                    "공제 대상 세액은 그 과세연도에 공제할 수 있는 금액 — 최저한세 대상이고 못 쓴 금액은 10년 이월(minimum_tax_adjustment의 코드 18S, 전환 1B4, 육아휴직 1B5). 공제받은 세액에는 농어촌특별세 20%(rural_special_tax)",
                    "상시근로자 수(headcounts)는 입력값 — 세는 방법이 과세연도와 공제 차수에 따라 다르므로(2024 과세연도까지는 매월 말 인원 합 ÷ 개월 수, 2025.1.1. 이후 개시 과세연도를 최초 공제연도로 신청하는 분부터 근무개월 수 방식 — 시행령 제26조의8제6항, 2026.2.27. 개정) 조문 MCP employment_credit_requirements_guide(year, credit='통합고용')의 '인원 계산'대로 센 값을 넣을 것. 근로계약 1년 미만, 월 60시간 미만 단시간근로자, 임원, 최대주주와 그 배우자·친족, 원천징수·4대 보험 납부 사실이 없는 사람은 제외. 월 60시간 이상 단시간근로자는 0.5명(요건을 갖추면 0.75명)",
@@ -1099,7 +1107,7 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
                    "2026 과세연도: 새로 늘어난 인원은 개정 제29조의8제1항(직전 과세연도 대비 증가 인원 × 청년등 중소 700만·수도권 밖 1,000만·중견 500만·그 밖 300만, 청년등 외 중소 400만·수도권 밖 700만·중견 300만), "
                    "중소기업이 아니면 최소고용증가인원수(중견 5명·그 밖 10명)를 넘어야 하고 제3호 금액을 뺌. 2026 과세연도 인원은 근무개월 수 방식(시행령 제26조의8제6항 → 제11조의2제8항)으로 센 값을 넣을 것. "
                    "2024·2025 증가분의 2차·3차 공제·추가 납부는 종전 규정(법률 제21223호 부칙 제34조). 2022 과세연도 이전 증가분은 제29조의7(employment_increase_credit)"],
-            "한계": ([NTS_NOTICE_20260325] if year >= 2025 else [])}
+            "한계": ([NTS_NOTICE_20260325] if _rule("iec_headcount_notice", year) else [])}
 
 
 # ── 고용을 증대시킨 기업에 대한 세액공제(조세특례제한법 제29조의7) — 2018~2024 과세연도에 늘어난 인원 ─────────────────
@@ -1165,11 +1173,11 @@ EIC_2027_FY_NEW = ("year=2027 — 2027.1.1. 이후 개시하는 과세연도에�
 
 
 def _eic_amt(first, size, outside):
-    youth = {"일반": 4_000_000, "중견기업": 8_000_000, "중소기업": 12_000_000 if outside else 11_000_000}[size]
-    if outside and first in (2021, 2022):
-        youth = {"일반": 5_000_000, "중견기업": 9_000_000, "중소기업": 13_000_000}[size]
-    other = {"일반": 0, "중견기업": 4_500_000, "중소기업": 7_700_000 if outside else 7_000_000}[size]
-    return youth, other
+    amounts = _rule("eic_per_employee", first)
+    if amounts is None:
+        return None
+    return tuple(amounts[size]["수도권 밖" if outside else "수도권"])
+
 
 
 def _fy_2027(year, fy_start, name="fy_start"):
@@ -1186,10 +1194,9 @@ def _fy_2027(year, fy_start, name="fy_start"):
     if isinstance(year, bool) or not isinstance(year, int):
         return None, None
     if year == 2027:
-        if date(2026, 1, 2) <= d <= date(2026, 12, 31):
-            return "종전", None
-        if date(2027, 1, 1) <= d <= date(2027, 12, 31):
-            return "개정", None
+        rule = _rule("fy_transition", d)
+        if rule is not None:
+            return rule, None
         return None, f"{name}={fy_start} — 2027년에 끝나거나 시작하는 과세연도의 개시일은 2026.1.2.~2027.12.31."
     if d.year != year:
         return None, (f"{name}={fy_start} — 개시일의 연도가 year={year}와 다름. {name}는 2027.1.1. 경계(2026년에 개시해 2027년에 끝나는 과세연도)를 가르는 데만 쓰고, "
@@ -1260,13 +1267,15 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
         total_recapture += pay
 
     firsts = [year, year - 1, year - 2]
-    if year - 3 in (2018, 2019) and all(y in hc for y in range(year - 4, year + 1)) and dec(year - 3, 2020):
+    followup = _rule("eic_followup", year)
+    if _rule("eic_deferral_cohort", year - 3) and all(y in hc for y in range(year - 4, year + 1)) and dec(year - 3, 2020):
         firsts.append(year - 3)      # 2020 사후관리 유예로 사후관리·공제 기간이 1년 늘어난 최초 공제분
     for first in firsts:
         if only_first_years is not None and first not in only_first_years:
             continue
-        if not 2018 <= first <= 2024 or first - 1 not in hc or first not in hc or year - first > 3:
-            if first == year and year >= 2025:
+        amounts = _eic_amt(first, size, outside)
+        if amounts is None or first - 1 not in hc or first not in hc or year - first > 3:
+            if first == year and amounts is None:
                 판단.append("2025 과세연도부터 새로 늘어난 인원은 이 공제 대상이 아님(적용기한 2024.12.31.이 속하는 과세연도) — 통합고용세액공제(integrated_employment_credit)")
             continue
         inc = hc[first][0] - hc[first - 1][0]
@@ -1274,7 +1283,7 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
             if first == year:
                 판단.append(f"{year} 과세연도 상시근로자 수가 직전보다 늘지 않아 새로 생기는 공제 없음")
             continue
-        a_y, a_o = _eic_amt(first, size, outside)
+        a_y, a_o = amounts
         base = {"전체_증가": inc, "청년등_증가": min(max(hc[first][1] - hc[first - 1][1], F(0)), inc),
                 "청년등_외_증가": min(max((hc[first][0] - hc[first][1]) - (hc[first - 1][0] - hc[first - 1][1]), F(0)), inc)}
         nth = year - first + 1
@@ -1301,24 +1310,24 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
             lost = min(max(hc[first][1] - hc[y][1] for y in range(first + 1, upto + 1)), base["청년등_증가"])
             return int((base["청년등_증가"] - lost) * a_y) + int(lost * a_o) + full[1]
 
-        if first in (2018, 2019) and year >= 2020 and dec(first, 2020):
+        if _rule("eic_deferral_cohort", first) and followup and dec(first, 2020):
             # ── 2020 사후관리 유예(제29조의7제5항~제7항) ──
             last6 = first + (3 if keep_years == 2 else 2)      # 제6항으로 공제하는 마지막 과세연도
             recap = lambda at, count: _iec_recapture(hc, first, at, base, a_y, a_o, count)
-            if year == 2020:
+            if followup == "유예":
                 y_credit, o_credit, status = stopped(2020) if not expired else (0, 0, "공제 기간 종료(사후관리 유예)")
                 판단.append(f"{first} 과세연도분: 2020 과세연도에 최초 공제 과세연도보다 인원이 줄었지만 2020 과세연도는 추가 납부하지 않고, 사후관리 기간이 최초 공제 과세연도 종료일부터 3년이 되는 날이 속하는 "
                           f"{first + 3} 과세연도까지로 늘어남(제29조의7제5항, 2020.12.31.이 속하는 과세연도 신고분부터 — 법률 제17926호 부칙 제2조)")
                 if status == "청년등 외 금액으로 공제":
                     판단.append(f"{first} 과세연도분: 전체는 줄지 않고 청년등만 줄어 2020 과세연도에도 청년등 외 금액으로 공제(서면-2022-법인-1042, 2023.5.12.)")
-            elif year == 2021 and not dec(first, 2021):
+            elif followup == "회복 판정" and not dec(first, 2021):
                 if year <= last6:
                     y_credit, o_credit, status = full[0], full[1], "공제(제6항 — 2021년 인원 회복)"
                     판단.append(f"{first} 과세연도분: 2021 과세연도 인원이 최초 공제 과세연도보다 줄지 않아 제1항 금액을 2021 과세연도부터 {last6} 과세연도까지 공제(제29조의7제6항)")
                 else:
                     y_credit, o_credit, status = 0, 0, "공제 기간 종료"
                     판단.append(f"{first} 과세연도분: 2021 과세연도에 인원을 회복했지만 중소·중견기업이 아니면 제6항 공제 기간이 최초 공제 과세연도 종료일부터 2년({last6} 과세연도)까지라 2021 과세연도 공제 없음, 추가 납부도 없음")
-            elif year == 2021:
+            elif followup == "회복 판정":
                 y_credit, o_credit, status = stopped(2021) if not expired else (0, 0, "공제 기간 종료(사후관리)")
                 if first == 2019:      # 2년 이내 — 2020년분 제1호 금액은 유예로 없음
                     count = 1 + (0 if hc[2020][0] < hc[first][0] else 1)
@@ -1334,7 +1343,7 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
                     판단.append(f"{first} 과세연도분: 2021 과세연도에도 인원이 줄어 추가 납부 — 2021년 감소 기준 {f21:,}원과 2020년에 유예된 {f20:,}원 중 적은 금액(서면-2022-법규법인-3938, 2023.9.5.: 2020년 추가납부세액을 한도로 추가 납부)")
                 if formula:
                     record(row, first, formula, why, count, period)
-            elif year == 2022 and not dec(first, 2021):      # 제6항 적용 뒤
+            elif followup == "재감소 판정" and not dec(first, 2021):      # 제6항 적용 뒤
                 if dec(first, 2022):                          # 제7항 → 제2항
                     y_credit, o_credit, status = ((0, 0, "중단") if hc[2022][0] < hc[first][0] else (int(base["청년등_증가"] * a_o), full[1], "청년등 외 금액으로 공제")) if year <= last6 else (0, 0, "공제 기간 종료(사후관리)")
                     count = (0 if hc[2020][0] < hc[first][0] else 1) + 1      # 직전 2년(2020·2021 과세연도)에 공제받은 횟수
@@ -1389,7 +1398,7 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
         row.update({"청년등_공제": y_credit, "청년등_외_공제": o_credit, "공제액": y_credit + o_credit, "상태": status})
         total_credit += y_credit + o_credit
         rows.append(row)
-    if year in (2023, 2024) and any(r["최초_공제_과세연도"] == year for r in rows):
+    if _rule("eic_choice", year) and any(r["최초_공제_과세연도"] == year for r in rows):
         판단.append(f"{year} 과세연도에 새로 늘어난 인원은 이 공제와 통합고용세액공제 중 하나만 선택(제127조제11항) — integrated_employment_credit와 비교. 앞 해 분의 2차·3차 공제는 이 공제로 계속(서면-2023-법인-1263, 2023.6.8.)")
     결과 = {"공제_대상_세액": total_credit}
     if any("추가_납부" in r for r in rows):
@@ -1418,25 +1427,26 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
 #   2023 임시는 2023.12.31.이 속하는 과세연도 투자분(같은 부칙 제3조③), 2024 임시는 2025.1.1. 이후 신고분부터·2025 임시는 2025.1.1. 이후 개시 과세연도 투자분(2025.3.14. 개정 부칙 제4조②③),
 #   반도체·연구개발시설은 2025.1.1. 이후 투자분부터(같은 부칙 제4조①).
 # 기본공제율(%) — (일반기업, 중견기업, 중소기업). 2025년부터 '중소기업 졸업 뒤 3년'(최초로 중소기업에 해당하지 않게 된 과세연도 개시일부터 3년 안에 끝나는 과세연도) 구간 추가.
-_IIC_MAIN = {
-    2021: {"일반": (1, 3, 10), "신성장": (3, 5, 12), "국가전략": (6, 8, 16)},
-    2022: {"일반": (1, 3, 10), "신성장": (3, 5, 12), "국가전략": (6, 8, 16)},
-    2023: {"일반": (1, 5, 10), "신성장": (3, 6, 12), "국가전략": (15, 15, 25)},
-    2024: {"일반": (1, 5, 10), "신성장": (3, 6, 12), "국가전략": (15, 15, 25)},
-}
-_IIC_2025 = {"일반": {"일반": 1, "중견기업": 5, "졸업 뒤 3년": "7.5", "중소기업": 10}, "신성장": {"일반": 3, "중견기업": 6, "졸업 뒤 3년": 9, "중소기업": 12},
-             "국가전략": {"일반": 15, "중견기업": 15, "졸업 뒤 3년": 20, "중소기업": 25}, "반도체": {"일반": 20, "중견기업": 20, "졸업 뒤 3년": 25, "중소기업": 30}}
-_IIC_TEMP = {2023: {"일반": (3, 7, 12), "신성장": (6, 10, 18)}, 2024: {"일반": (1, 7, 12), "신성장": (3, 8, 14)}, 2025: {"일반": (1, 7, 12), "신성장": (3, 8, 14)}}
 _IIC_SIZE = {"일반": 0, "중견기업": 1, "중소기업": 2}
+_IIC_MAIN = {
+    year: {kind: tuple(rates[size] for size in _IIC_SIZE) for kind, rates in _rule("investment_main", year).items()}
+    for year in range(2021, 2025)
+}
+_IIC_2025 = _rule("investment_main", 2025)
+_IIC_TEMP = {
+    year: {kind: tuple(rates) for kind, rates in _rule("investment_temp", year).items()}
+    for year in range(2023, 2026)
+}
 
 
 def _iic_rate(year, kind, size, temp):
     from fractions import Fraction as F
-    if temp and kind in _IIC_TEMP[year]:
-        return None if size == "졸업 뒤 3년" else F(_IIC_TEMP[year][kind][_IIC_SIZE[size]], 100)      # 제3호에는 중소·중견·그 밖 율만 — 졸업 기업은 graduate_status로
-    if year >= 2025:
-        return F(str(_IIC_2025[kind][size])) / 100
-    return F(_IIC_MAIN[year][kind][_IIC_SIZE[size]], 100)
+    if temp:
+        rates = _rule("investment_temp", year)
+        if kind in rates:
+            return None if size == "졸업 뒤 3년" else F(rates[kind][_IIC_SIZE[size]], 100)
+    pct = _rule("investment_main", year)[kind][size]
+    return F(str(pct)) / 100
 
 
 def integrated_investment_credit(year, size, investments, prior3_total=0, history_months=None, months=12, in_overconcentration_zone=False, expansion=False,
@@ -1460,24 +1470,27 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
         return r
     if not isinstance(year, int) or isinstance(year, bool) or not 2020 <= year <= 2026:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year!r} — 2020~2026 과세연도(통합투자세액공제는 2021.1.1. 이후 신고분부터 — 법률 제17759호 부칙 제4조제1항. 2019 과세연도 이전은 자산별 투자세액공제라 계산하지 않음)"]}
-    sizes = ("중소기업", "중견기업", "일반") + (("졸업 뒤 3년",) if year >= 2025 else ())
+    basic_rates = _rule("investment_main", year)
+    graduate_band = "졸업 뒤 3년" in basic_rates["일반"]
+    sizes = ("중소기업", "중견기업", "일반") + (("졸업 뒤 3년",) if graduate_band else ())
     if size not in sizes:
-        문제.append(f"size={size!r} — {' | '.join(sizes)}" + ("" if year >= 2025 else " ('졸업 뒤 3년' 구간은 2025 과세연도부터)"))
+        문제.append(f"size={size!r} — {' | '.join(sizes)}" + ("" if graduate_band else " ('졸업 뒤 3년' 구간은 2025 과세연도부터)"))
     if graduated_year is not None and (isinstance(graduated_year, bool) or not isinstance(graduated_year, int) or graduated_year > year):
         문제.append(f"graduated_year={graduated_year!r} — 최초로 중소기업에 해당하지 않게 된 과세연도(정수, 해당 과세연도 이하)")
     elif graduated_year is not None and size != "졸업 뒤 3년":
         문제.append("graduated_year — size='졸업 뒤 3년'일 때만")
     if graduate_status is not None and (graduate_status not in ("중견기업", "일반") or size != "졸업 뒤 3년"):
         문제.append("graduate_status — size='졸업 뒤 3년'일 때 그 기업이 지금 중견기업인지(중견기업 | 일반). 임시 투자 세액공제(제24조제1항제3호) 율을 정하는 데 씀")
-    kinds = ("일반", "신성장") + (("국가전략",) if year >= 2021 else ()) + (("반도체",) if year >= 2025 else ())
+    kinds = tuple(basic_rates)
+    filing_rate_year = _rule("investment_filing_rate_year", year)
     inv = {}
     if not isinstance(investments, list) or not investments:
         문제.append("investments — [{kind(일반|신성장|국가전략|반도체), amount(그 과세연도 투자금액, 원)}] 1건 이상")
     for i, it in enumerate(investments if isinstance(investments, list) else []):
         it = it or {}
         if it.get("kind") not in kinds:
-            문제.append(f"investments[{i}].kind={it.get('kind')!r} — {' | '.join(kinds)}" + ("" if year >= 2025 else " (반도체 구분은 2025.1.1. 이후 투자분부터)")
-                      + (" (국가전략기술 시설은 2021.7.1. 이후 투자분부터 — 법률 제18634호 부칙 제7조)" if year == 2020 else ""))
+            문제.append(f"investments[{i}].kind={it.get('kind')!r} — {' | '.join(kinds)}" + ("" if "반도체" in kinds else " (반도체 구분은 2025.1.1. 이후 투자분부터)")
+                      + (" (국가전략기술 시설은 2021.7.1. 이후 투자분부터 — 법률 제18634호 부칙 제7조)" if filing_rate_year else ""))
         elif _won(it.get("amount"), f"investments[{i}].amount", 문제):
             inv[it["kind"]] = inv.get(it["kind"], 0) + it["amount"]
     _won(prior3_total, "prior3_total(직전 3년간 투자한 금액의 합계)", 문제)
@@ -1488,20 +1501,20 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
     판단 = []
-    rate_year = 2021 if year == 2020 else year      # 2020 과세연도(2021.1.1. 이후 신고분)는 제24조 개정규정(2021 시행) 율표
+    rate_year = filing_rate_year or year      # 2020 과세연도(2021.1.1. 이후 신고분)는 제24조 개정규정(2021 시행) 율표
     졸업_주의 = None
     if size == "졸업 뒤 3년":
         if graduated_year is None:
             졸업_주의 = ("graduated_year(최초로 중소기업에 해당하지 않게 된 과세연도) 미입력 — '졸업 뒤 3년' 율로 계산. 이 율은 2025.1.1. 이후 개시하는 과세연도에 "
                      "처음 졸업한 경우부터(법률 제20617호 부칙 제5조제2항) — 2024 과세연도 이전에 졸업했으면 graduated_year를 넣거나 size='중견기업'(요건 미충족이면 '일반')으로 다시 계산하세요")
             판단.append(졸업_주의)
-        elif graduated_year < 2025:
+        elif not _rule("investment_graduated", graduated_year):
             size = "중견기업"
             판단.append(f"최초로 중소기업에 해당하지 않게 된 과세연도 {graduated_year} — 2025.1.1. 이후 개시 과세연도 졸업이 아니라 '졸업 뒤 3년' 율을 적용하지 않고 중견기업 율로 계산"
                       "(법률 제20617호 부칙 제5조제2항). 중견기업 요건을 갖추지 못하면 size='일반'으로 다시 계산하세요")
         else:
             판단.append(f"최초로 중소기업에 해당하지 않게 된 과세연도 {graduated_year} — 2025.1.1. 이후 개시 과세연도 졸업이라 '졸업 뒤 3년' 율(법률 제20617호 부칙 제5조제2항)")
-    if year == 2020:
+    if filing_rate_year:
         판단.append("2020 과세연도: 2021.1.1. 이후 과세표준을 신고하는 경우 통합투자세액공제 적용(법률 제17759호 부칙 제4조제1항) — 2021 율표로 계산. "
                   "2021.12.31.까지 투자를 완료한 분은 종전 공제(제5조 중소기업 등 투자세액공제, 제25조 특정시설 투자세액공제 등)를 대신 받을 수 있고, 그러면 다른 공제대상 자산에 통합투자세액공제를 적용하지 못함(같은 부칙 제36조) — 종전 공제는 계산하지 않음")
     if in_overconcentration_zone and (expansion or size != "중소기업"):
@@ -1520,19 +1533,22 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
     elif history_months and history_months < 36:
         판단.append(f"투자 이력이 {history_months}개월이라 그 기간 투자액 {prior3_total:,}원을 36개월로 환산({base_total:,}원)해 3년 합계로 봄(시행령 제21조제8항)")
 
+    temp_rates = _rule("investment_temp", year) or {}
+
     def scheme(temp, as_size=None):
         rows, basic = [], F(0)
         for k, a in inv.items():
             # as_size: 졸업 기업의 임시 공제(제3호) 율을 볼 지위. 국가전략·반도체 시설은 제3호가 제2호가목 금액을 그대로 쓰므로 원래 구간 율
-            r = _iic_rate(rate_year, k, as_size if as_size and k in _IIC_TEMP.get(rate_year, {}) else size, temp)
+            r = _iic_rate(rate_year, k, as_size if as_size and k in temp_rates else size, temp)
             if r is None:
                 return None
             rows.append({"구분": k, "투자금액": a, "공제율": float(r), "기본공제": int(a * r)})
             basic += int(a * r)
-        if temp or rate_year >= 2025:
-            add_rate, mixed = F(10, 100), False
+        if temp:
+            add_rate, mixed = F(_rule("investment_temp_extra", year), 100), False
         else:
-            rates = {F(4, 100) if k == "국가전략" else F(3, 100) for k in inv}
+            extra_pct = _rule("investment_extra", year)
+            rates = {F(extra_pct.get(k, extra_pct["기본"]), 100) for k in inv}
             add_rate, mixed = (rates.pop(), False) if len(rates) == 1 else (None, True)
         if mixed and excess > 0:
             add, note = None, "국가전략기술 시설(4%)과 그 밖의 자산(3%)이 섞여 있어 초과 투자액을 어느 쪽으로 나눌지 조문만으로 정할 수 없음 — 추가공제는 계산하지 않음"
@@ -1544,8 +1560,9 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
                 "합계": int(basic) + (add or 0)}
 
     main = scheme(False)
-    temp = scheme(True) if year in _IIC_TEMP else None
-    if year == 2023:
+    temp_mode = _rule("investment_temp_mode", year)
+    temp = scheme(True) if temp_mode else None
+    if temp_mode == "의무":
         chosen, label = temp, "임시 투자 세액공제(2023 과세연도 투자분은 제3호 적용)"
         if temp is None:
             return {"error": "계산하지 않음", "문제": ["2023 과세연도 임시 투자 세액공제에는 '졸업 뒤 3년' 구간이 없음"]}
@@ -1554,7 +1571,7 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
     else:
         chosen, label = main, "본칙(제2호)" + (f" — 임시(제3호) {temp['합계']:,}원 이하" if temp is not None else "")
     임시_졸업 = None
-    if year in _IIC_TEMP and size == "졸업 뒤 3년":
+    if temp_mode and size == "졸업 뒤 3년":
         # 제24조제1항제3호(임시 투자 세액공제)의 율은 중소기업·중견기업·그 밖 세 가지뿐 — 졸업 기업은 그 과세연도의 실제 지위(중견기업 요건 충족 여부)로 정해짐
         cand = {st: scheme(True, st) for st in ("중견기업", "일반")}
         임시_졸업 = {st: v["합계"] for st, v in cand.items()}
@@ -1570,9 +1587,9 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
     if chosen["한도_안내"]:
         판단.append(chosen["한도_안내"])
     판단.append(f"적용: {label}")
-    if "국가전략" in inv and year == 2021:
+    if "국가전략" in inv and _rule("investment_strategy_midyear", year):
         판단.append("국가전략기술 시설의 공제율은 2021.7.1. 이후 투자분부터(법률 제18634호 부칙 제7조) — 그 전 투자분은 일반·신성장으로 넣을 것")
-    if year == 2024 and chosen is temp:
+    if temp_mode == "신고분 선택" and chosen is temp:
         판단.append("2024 과세연도 임시 공제는 2025.1.1. 이후 과세표준을 신고하는 경우부터 적용(2025.3.14. 개정 부칙 제4조제2항)")
     결과 = {"기본공제": chosen["기본공제"], "추가공제": chosen["추가공제"], "공제_대상_세액": chosen["합계"], "적용": "본칙" if chosen is main else "임시"}
     return {"결과": 결과,
@@ -1619,34 +1636,33 @@ def rnd_tax_credit(year, size, current, prior4, revenue=None, graduated_year=Non
         문제.append("prior4 — 직전 4개 과세연도의 일반연구·인력개발비 [직전, 2년 전, 3년 전, 4년 전](원, 없던 해는 0)")
     if size == "일반" and (isinstance(revenue, bool) or not isinstance(revenue, int) or revenue <= 0):
         문제.append("revenue — 일반기업은 당기분 공제율 계산에 해당 과세연도 수입금액(원)이 필요")
-    if size in ("졸업 뒤 3년", "졸업 뒤 4~5년") and isinstance(year, int) and year >= 2025 and (not isinstance(graduated_year, int) or isinstance(graduated_year, bool)):
+    graduation_required = isinstance(year, int) and _rule("rnd_graduation_required", int(year))
+    if size in ("졸업 뒤 3년", "졸업 뒤 4~5년") and graduation_required and (not isinstance(graduated_year, int) or isinstance(graduated_year, bool)):
         문제.append("graduated_year — 2025 과세연도부터는 최초로 중소기업에 해당하지 않게 된 과세연도가 필요(2025년 이후면 20%·15%, 그 전이면 15%·10%)")
     if isinstance(months, bool) or not isinstance(months, int) or not 1 <= months <= 12:
         문제.append("months — 해당 과세연도 개월 수(1~12)")
     if 문제:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
     판단 = []
+    general = _rule("rnd_general", year)
+    sme_rates = _rule("rnd_sme_rates", year)
     # 당기분
     if size == "중소기업":
-        cur_rate, cur_why = F(25, 100), "중소기업 25%"
+        cur_rate, cur_why = F(sme_rates["당기분"][size], 100), "중소기업 25%"
     elif size in ("졸업 뒤 3년", "졸업 뒤 4~5년"):
-        new = year >= 2025 and graduated_year >= 2025
-        pct = {("졸업 뒤 3년", False): 15, ("졸업 뒤 4~5년", False): 10, ("졸업 뒤 3년", True): 20, ("졸업 뒤 4~5년", True): 15}[(size, new)]
-        cur_rate, cur_why = F(pct, 100), f"{size} {pct}%" + (" (2025.1.1. 이후 개시 과세연도에 처음 졸업 — 법률 제20617호 부칙 제3조)" if new else "")
+        revised = _rule("rnd_graduated", graduated_year) if graduation_required else None
+        pct = (revised or _rule("rnd_prior_graduates", year))[size]
+        cur_rate, cur_why = F(pct, 100), f"{size} {pct}%" + (" (2025.1.1. 이후 개시 과세연도에 처음 졸업 — 법률 제20617호 부칙 제3조)" if revised else "")
     elif size == "중견기업":
-        cur_rate, cur_why = F(8, 100), "중견기업 8%"
+        cur_rate, cur_why = F(sme_rates["당기분"][size], 100), "중견기업 8%"
     else:
         ratio = F(current, revenue)
-        if year == 2016:
-            cur_rate, formula = min(F(3, 100), F(2, 100) + ratio / 2), "2% + 비율 × 1/2, 3% 한도"
-        elif year == 2017:
-            cur_rate, formula = min(F(3, 100), F(1, 100) + ratio / 2), "1% + 비율 × 1/2, 3% 한도"
-        else:
-            cur_rate, formula = min(F(2, 100), ratio / 2), "비율 × 1/2, 2% 한도"
+        cur_rate = min(F(general["cap_pct"], 100), F(general["base_pct"], 100) + ratio / 2)
+        formula = general["formula"]
         cur_why = f"일반기업 — 수입금액 대비 비율 {float(ratio):.4%} → {formula}"
     cur_credit = int(current * cur_rate)
     # 증가분
-    inc_pct = 50 if size == "중소기업" else (40 if size != "일반" or year == 2016 else (30 if year == 2017 else 25))
+    inc_pct = general["increase_pct"] if size == "일반" else sme_rates["증가분"].get(size, sme_rates["증가분"]["중견기업"])
     if size in ("졸업 뒤 3년", "졸업 뒤 4~5년"):
         판단.append("증가분 공제율은 중견기업 율(40%)로 계산 — 졸업 뒤 기업이 시행령의 중견기업 요건을 갖추지 못하면 일반기업 율")
     prior1, n = prior4[0], sum(1 for v in prior4 if v > 0)

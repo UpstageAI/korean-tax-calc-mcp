@@ -1,0 +1,73 @@
+"""시행일·적용 연도표. 이름은 data/rates/{묶음}.json 안의 '묶음.항목'으로 지정한다.
+
+basis는 기존 호출자가 사용하는 기준(예: 창업일), kind는 year 또는 date다.
+rows는 적용 시작(start)을 포함하는 오름차순이며 각 행은 완전한 value와 source를 갖는다.
+마지막 행은 through(포함)까지 유효하다. through가 없으면 끝을 제한하지 않는다.
+원 단위 정수는 JSON 정수, Decimal은 {"decimal": "0.10"}으로 쓴다.
+기존 float나 문자열을 받는 계산은 해당 JSON 타입 그대로 쓴다.
+"""
+from bisect import bisect_right
+from copy import deepcopy
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from functools import lru_cache
+from importlib.resources import files
+import json
+from operator import attrgetter
+from typing import Any
+
+
+@dataclass(frozen=True)
+class RateRow:
+    start: int | date
+    value: Any
+    source: str
+
+
+def _decode_value(obj):
+    if obj.keys() == {"decimal"}:
+        if not isinstance(obj["decimal"], str):
+            raise ValueError("decimal 값은 십진 문자열이어야 함")
+        return Decimal(obj["decimal"])
+    return obj
+
+
+@lru_cache(maxsize=None)
+def _load(group):
+    if not group.isidentifier():
+        raise ValueError(group)
+    path = files("korean_tax_calc_mcp") / "data" / "rates" / (group + ".json")
+    return json.loads(path.read_text(encoding="utf-8"), object_hook=_decode_value)
+
+
+@lru_cache(maxsize=None)
+def _series(name):
+    group, item = name.split(".", 1)
+    spec = _load(group)[item]
+    as_date = spec["kind"] == "date"
+    rows = tuple(RateRow(date.fromisoformat(r["start"]) if as_date else r["start"],
+                         r["value"], r["source"]) for r in spec["rows"])
+    end = spec.get("through")
+    return rows, date.fromisoformat(end) if as_date and end is not None else end
+
+
+def rate_names(group: str) -> tuple[str, ...]:
+    """묶음에 실린 항목 이름을 파일 순서대로 돌려준다."""
+    return tuple(f"{group}.{item}" for item in _load(group))
+
+
+def rate_rows(name: str) -> tuple[RateRow, ...]:
+    """호환용 상수 등을 만들 때 쓰는 전체 행. 반환값을 고쳐도 원표에 영향이 없다."""
+    return deepcopy(_series(name)[0])
+
+
+def select_rate(name: str, at: int | date) -> RateRow | None:
+    """start ≤ 기준값인 마지막 행. 지원 범위 밖은 None으로 돌려 호출자가 기존 오류를 처리한다."""
+    rows, end = _series(name)
+    if isinstance(at, bool) or not isinstance(at, type(rows[0].start)):
+        raise TypeError(f"{name}: {type(rows[0].start).__name__} 기준값 필요")
+    if end is not None and at > end:
+        return None
+    index = bisect_right(rows, at, key=attrgetter("start")) - 1
+    return deepcopy(rows[index]) if index >= 0 else None
