@@ -81,6 +81,11 @@ def execute_calls(mcp, calls, *, link_inputs=False):
     오류_call: list[str] = []
     결과들: list[dict] = []  # 각 call의 (label, tool, result_or_error, basis)
 
+    # 뒷행의 기초잔액이 참거짓이어도 앞행의 계산을 시작하기 전에 거부한다.
+    for i, call in enumerate(calls):
+        if isinstance(call, dict):
+            check_reserve_inputs(call.get("tool"), call.get("args"), i)
+
     # ── 각 call 실행 ──
     for i, call in enumerate(calls):
         label = call.get("label", "")
@@ -108,7 +113,6 @@ def execute_calls(mcp, calls, *, link_inputs=False):
             return {"error": "입력 확인 필요 — 도구 이름 없음 또는 export_workbook 재귀 호출 금지",
                     "안내": "calls에서 tool 이름을 확인하세요"}
 
-        check_reserve_inputs(tool, args, i)
         try:
             r = asyncio.run(mcp.call_tool(tool, args))
             raw = r.content[0].text if hasattr(r, "content") else r[0][0].text

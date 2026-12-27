@@ -36,6 +36,7 @@ from .engine import (
     inputs as _chk,
 )
 from .engine.errors import NoYearTable as _NoYearTable
+from .engine.errors import input_error as _input_error
 from .engine.rounding import attach_pay_amount as _attach_pay_amount, tidy_amounts as _tidy_amounts
 from .security import HTTP_MODE, mask_secrets
 from .tool_catalog import ToolCatalog, request_connection
@@ -540,8 +541,16 @@ def _guard(fn):
     except (TypeError, ValueError):
         sig = None
 
+    nested_fields = _chk.NESTED_NUMERIC_FIELDS.get(fn.__name__)
+    json_rows = _chk.JSON_ROW_ARGUMENTS.get(fn.__name__, ())
+
     @functools.wraps(fn)
     def w(*a, **k):
+        if nested_fields:
+            args = dict(zip(sig.parameters, a), **k) if a and sig is not None else k
+            issue = _chk.nested_numeric_bool_issue(args, nested_fields, json_rows=json_rows)
+            if issue:
+                return _input_error(issue)
         try:
             a, k = _normalize_call_dates(fn.__name__, sig, a, k)
         except ValueError as e:
@@ -564,6 +573,8 @@ def _guard(fn):
             r = _front(inner)
         except _NoYearTable as e:
             r = {"error": str(e), "주의": "연도표 없는 해는 추정 계산하지 않음"}
+        except _chk.NumericBoolError as e:
+            return _input_error(str(e))
         except (ValueError, KeyError, TypeError) as e:
             r = {"error": f"입력 오류: {mask_secrets(_friendly_error(e, a, k))}"}
         except Exception as e:
@@ -1026,8 +1037,18 @@ def _keep_bool_for_engine(value, handler):
 
 def _reject_numeric_bool(value):
     if isinstance(value, bool):
-        raise ValueError("숫자 칸에 참거짓을 넣을 수 없습니다")
+        raise ValueError(_chk.NUMERIC_BOOL_MESSAGE)
     return value
+
+
+def _keep_nested_bool_for_guard(fields, json_rows=()):
+    """SDK가 행 모델의 int 칸을 0·1로 바꾸기 전에 오류가 있는 인자만 원래 값으로 넘긴다."""
+    def validate(value, handler, info):
+        rows = _chk.json_row_list(value) if info.field_name in json_rows else value
+        if _chk.nested_numeric_bool_issue(rows, fields[info.field_name], info.field_name):
+            return value
+        return handler(value)
+    return validate
 
 
 def _schema_types(schema):
@@ -1065,6 +1086,10 @@ def _configure_tool_arguments():
             validators["reject_bool"] = field_validator(*numeric_fields, mode="before")(_reject_numeric_bool)
         if fields:
             validators["keep_bool"] = field_validator(*fields, mode="wrap")(_keep_bool_for_engine)
+        nested = _chk.NESTED_NUMERIC_FIELDS.get(tool.name)
+        if nested:
+            check = _keep_nested_bool_for_guard(nested, _chk.JSON_ROW_ARGUMENTS.get(tool.name, ()))
+            validators["keep_nested_bool"] = field_validator(*nested, mode="wrap")(check)
         if model.model_config.get("extra") == "forbid" and not validators:
             continue
         name = model.__name__

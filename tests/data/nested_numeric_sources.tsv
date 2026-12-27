@@ -1,0 +1,600 @@
+tool	source	paths...
+arm_length_range	engine/calc_tp.py:92	comparables[]	comparables[].값
+asset_grant_reserve	engine/cit/grant_reserves.py:10	assets[].cost	assets[].reserve_initial	assets[].reserve_opening
+asset_grant_reserve	engine/cit/grant_reserves.py:13	assets[].used
+asset_grant_reserve	engine/cit/grant_reserves.py:17	assets[].depreciation_this_year
+asset_grant_reserve	engine/cit/grant_reserves.py:21	assets[].disposed_ratio
+asset_grant_reserve	engine/cit/grant_reserves.py:22	assets[].prior_dep_on_grant
+asset_grant_reserve	engine/cit/grant_reserves.py:23	assets[].book_provision
+asset_grant_reserve	engine/cit/grant_reserves.py:26	assets[].book_reversal
+bad_debt_adjustment	tools_adjustments.py:51	writeoffs[].guarantee_item
+bad_debt_adjustment	tools_adjustments.py:80	writeoffs[].amount	writeoffs[].months_since_due
+bad_debt_adjustment	tools_adjustments.py:82	writeoffs[].months_since_default
+bad_debt_adjustment	tools_adjustments.py:281	book.closing
+bad_debt_adjustment	tools_adjustments.py:299	book.reversal
+bad_debt_adjustment	tools_adjustments.py:300	book.opening
+bad_debt_adjustment	tools_adjustments.py:301	book.offset
+bad_debt_adjustment	tools_adjustments.py:302	book.provision
+bundled_supply_split	server_tools/vat_returns.py:75	other_assets[].appraisal	other_assets[].book_value	other_assets[].standard_value
+bundled_supply_split	tools_vat.py:1869	appraisal.building	appraisal.land
+capital_gains_income	tools_income.py:1324	burdened_gift.증여가액
+capital_gains_income	tools_income.py:1325	burdened_gift.채무액
+capital_gains_income	tools_income.py:1330	burdened_gift.취득_기준시가
+capital_gains_income	tools_income.py:1338	burdened_gift.취득가액_실지
+cfc_actual_dividend	engine/calc_cfc_followup.py:74	intermediate.cfc_to_intermediate[].amount
+cfc_actual_dividend	engine/calc_cfc_followup.py:76	intermediate.cfc_to_intermediate[].ratio
+cfc_actual_dividend	engine/calc_cfc_followup.py:83	intermediate.prior_excluded
+cfc_actual_dividend	engine/calc_cfc_followup.py:90	ledger[].amount
+cfc_deemed_dividend	engine/calc_cfc.py:174	ownership_chains[][]	pretax_incomes[]	taxes_paid[]
+cfc_deemed_dividend	tools_cit.py:1322	distributable.pre_cfc_earnings_undistributed	distributable.unappropriated_retained_earnings
+cfc_deemed_dividend	tools_cit.py:1323	distributable.bonuses_and_outflows	distributable.dividends	distributable.mandatory_reserves
+cfc_deemed_dividend	tools_cit.py:1324	distributable.previously_taxed_undistributed	distributable.unrealized_stock_gains
+commercial_rental_income	engine/income/rental.py:71	leases[].보증금	leases[].보증금변동[].보증금
+commercial_rental_income	engine/income/rental.py:72	leases[].보증금_적수
+commercial_rental_income	engine/income/rental.py:110	leases[].임대면적비율
+commercial_rental_income	engine/income/rental.py:118	leases[].임대면적
+commercial_rental_income	engine/income/rental.py:129	leases[].건축물_연면적	leases[].임대가능면적	leases[].임대료_당기
+commercial_rental_income	engine/income/rental.py:130	leases[].선세금
+commercial_rental_income	engine/income/rental.py:131	leases[].건설비
+commercial_rental_income	engine/income/rental.py:132	leases[].건설비상당액_적수
+commercial_rental_income	engine/income/rental.py:133	leases[].지급보증금
+commercial_rental_income	engine/income/rental.py:146	leases[].임대일수
+commercial_rental_income	engine/income/rental.py:151	leases[].전대면적비율
+common_input_tax	tools_vat.py:20	settlements[].총공통매입세액
+common_input_tax	tools_vat.py:27	settlements[].면세비율
+common_input_tax	tools_vat.py:31	settlements[].공급가액.과세	settlements[].공급가액.면세	settlements[].면적.과세	settlements[].면적.면세
+common_input_tax	tools_vat.py:40	settlements[].기불공제	settlements[].이미공제세액
+common_input_tax	tools_vat.py:73	supplies.예정.exempt	supplies.예정.taxable
+common_input_tax	tools_vat.py:113	ledger[].과세비율?	ledger[].매입가액?	ledger[].매입세액?	ledger[].면적?.과세	ledger[].면적?.면세	ledger[].횟수?.과세	ledger[].횟수?.면세
+common_input_tax	tools_vat.py:116	ledger[].면적.과세	ledger[].면적.면세	ledger[].횟수.과세	ledger[].횟수.면세
+common_input_tax	tools_vat.py:117	ledger[].매입가액
+common_input_tax	tools_vat.py:119	ledger[].과세비율
+corporate_deemed_rent_income	tools_cit.py:1021	rentals[].일수
+credit_card_deduction	engine/income/cards.py:81	items[].금액
+credit_card_deduction	engine/income/cards.py:82	items[].사용월
+credit_card_deduction	engine/income/cards.py:140	summary.*
+depreciation_adjustment	engine/cit/depreciation.py:110	useful_life_change.prior_useful_life
+depreciation_adjustment	engine/cit/depreciation.py:119	useful_life_change.base_useful_life
+depreciation_adjustment	engine/cit/depreciation.py:120	useful_life_change.book_useful_life
+depreciation_adjustment	engine/cit/depreciation.py:169	production_units.current_output	production_units.prior_cumulative_output	production_units.total_estimated
+depreciation_adjustment	tools_adjustments.py:1075	method_change.change_year_tax_base
+depreciation_adjustment	tools_adjustments.py:1086	method_change.change_year_remaining_estimated
+disaster_loss_credit	engine/calc.py:429	assets[].장부가액
+disaster_loss_credit	engine/calc.py:458	credit_items[].금액	penalty_items[].금액
+dividend_received_deduction	engine/cit/dividends.py:40	investees[].within_3m_dividend
+dividend_received_deduction	engine/cit/dividends.py:45	investees[].lots[].shares
+dividend_received_deduction	engine/cit/dividends.py:46	investees[].shares.issued
+dividend_received_deduction	engine/cit/dividends.py:47	investees[].shares.held
+dividend_received_deduction	engine/cit/dividends.py:48	investees[].shares.within_3m
+dividend_received_deduction	engine/cit/dividends.py:51	investees[].dividend
+dividend_received_deduction	engine/cit/dividends.py:62	investees[].shares_issued
+dividend_tax_credit	server_tools/financial_income.py:278	items[].contribution_years	items[].payout	items[].premium
+dividend_tax_credit	server_tools/financial_income.py:279	items[].contract_year
+dividend_tax_credit	server_tools/financial_income.py:292	items[].components[].gain
+dominant_shareholder	audit/agents/related.py:26	stakes[][2]
+earned_income_gross_pay	tools_income.py:293	items[].facts.service_year
+earned_income_gross_pay	tools_income.py:360	items[].facts.child_age
+earned_income_gross_pay	tools_income.py:362	items[].facts.payment_count
+earned_income_gross_pay	tools_income.py:370	items[].facts.child_ages[]
+earned_income_gross_pay	tools_income.py:373	items[].facts.child_count
+earned_income_gross_pay	tools_income.py:478	items[].facts.monthly_regular_wage
+earned_income_gross_pay	tools_income.py:479	items[].facts.prior_year_gross
+emigration_exit_tax_after_sale	engine/calc_branch_exit.py:385	holdings[].nonresident_withholding
+employment_increase_credit	engine/calc_incentive.py:909	headcounts[].total	headcounts[].year	headcounts[].youth
+employment_increase_credit	engine/calc_incentive.py:918	headcounts[].youth_for_recapture
+employment_increase_credit	engine/calc_incentive.py:933	credits_taken[].amount	credits_taken[].first_year	credits_taken[].year
+employment_increase_credit	engine/calc_incentive.py:939	carryforward_left[].amount	carryforward_left[].first_year
+employment_increase_credit	engine/calc_incentive.py:1236	only_first_years[]
+entertainment_adjustment	tools_adjustments.py:429	revenue.매출액
+entertainment_adjustment	tools_adjustments.py:432	revenue.매출할인등.일반
+entertainment_adjustment	tools_adjustments.py:433	revenue.매출할인등.특수관계
+estimated_business_income	tools_income.py:1956	expenses[].금액
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:45	months[].자산
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:46	months[].부채
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:47	months[].충당금준비금
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:48	months[].일수
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:64	borrowings[].지급이자
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:65	borrowings[].적수
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:66	borrowings[].채권자불분명_이자
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:67	borrowings[].건설자금_이자
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:72	borrowings[].이자율
+excess_withdrawal_interest	engine/calc_excess_withdrawal.py:80	borrowings[].제외_적수
+expat_cost_recharge	engine/cit/expat_payroll.py:67	items[].현지법인_지급인건비
+expat_cost_recharge	engine/cit/expat_payroll.py:68	items[].내국법인_지급인건비
+export_workbook	workbook_blend.py:118	scenarios[].columns[].call	sources[].call	sources[].from_call
+export_workbook	workbook_blend.py:149	scenarios[].call	scenarios[].columns[]
+export_workbook	workbook_blend.py:185	sources[].less
+export_workbook	workbook_extra.py:221	extra_sheets[].rows[].cells[].from_call	extra_sheets[].rows[][].from_call	extra_sheets[].행[].cells[].from_call	extra_sheets[].행[][].from_call
+export_workbook	workbook_extra.py:242	extra_sheets[].total.columns[]	extra_sheets[].total.열[]	extra_sheets[].합계.columns[]	extra_sheets[].합계.열[]
+export_workbook	workbook_extra.py:248	extra_sheets[].total[]	extra_sheets[].합계[]
+export_workbook	workbook_extra.py:429	key_figures[].from_call
+export_workbook	workbook_extra.py:449	key_figures[].call
+financial_income_aggregate	server_tools/financial_income.py:278	items[].contribution_years	items[].payout	items[].premium
+financial_income_aggregate	server_tools/financial_income.py:279	items[].contract_year
+financial_income_aggregate	server_tools/financial_income.py:292	items[].components[].gain
+foreign_tax_credit	engine/cit/foreign_credit.py:45	countries[].subsidiaries[].dividend	countries[].subsidiaries[].withholding_tax
+foreign_tax_credit	engine/cit/foreign_credit.py:55	countries[].subsidiaries[].ownership
+foreign_tax_credit	engine/cit/foreign_credit.py:60	countries[].subsidiaries[].holding_months
+foreign_tax_credit	engine/cit/foreign_credit.py:70	countries[].subsidiaries[].sub_income
+foreign_tax_credit	engine/cit/foreign_credit.py:75	countries[].subsidiaries[].sub_tax
+foreign_tax_credit	engine/cit/foreign_credit.py:175	countries[].deemed_tax
+foreign_tax_credit	engine/cit/foreign_credit.py:176	countries[].related_costs
+foreign_tax_credit	engine/cit/foreign_credit.py:177	countries[].reduction_excluded
+housing_deemed_rent_income	tools_income.py:1799	houses[].일수
+housing_rental_income	tools_income.py:1756	houses[].보증금
+housing_rental_income	tools_income.py:1761	houses[].면적
+housing_rental_income	tools_income.py:1763	houses[].등록_월수
+housing_rental_income	tools_income.py:1767	houses[].월세
+housing_rental_income	tools_income.py:1799	houses[].일수
+income_adjustment_total	tools_adjustments.py:1501	items[].금액
+income_loss_offset	engine/calc.py:88	business.adjustments[].amount
+income_loss_offset	engine/calc.py:99	incomes.주거용임대
+income_loss_offset	engine/calc.py:116	incomes.부동산임대
+income_loss_offset	engine/calc.py:309	carryforwards[].amount
+income_loss_offset	engine/calc.py:331	carryforwards[].year
+income_loss_offset	engine/calc.py:344	history[].business.adjustments[].amount	history[].business.book_income	history[].incomes.근로	history[].incomes.기타	history[].incomes.배당	history[].incomes.부동산임대	history[].incomes.연금	history[].incomes.이자	history[].incomes.주거용임대	history[].year
+income_loss_offset	engine/calc.py:348	history[].financial_flat_rate
+individual_foreign_tax_credit	engine/calc_batch0300.py:118	carryforward[].amount	carryforward[].year
+individual_foreign_tax_credit	engine/calc_batch0300.py:126	countries[].treaty_rate
+individual_foreign_tax_credit	engine/calc_batch0300.py:127	countries[].gross_amount
+inheritance_gift_valuation	engine/calc_gold_gaps6.py:259	lease.연간임대료
+inheritance_gift_valuation	engine/calc_gold_gaps6.py:260	lease.월임대료
+inheritance_gift_valuation	engine/calc_gold_gaps6.py:271	lease.임대보증금
+inheritance_gift_valuation	engine/calc_gold_gaps6.py:319	market_values[].가액
+inheritance_gift_valuation	engine/calc_gold_gaps6.py:392	secured_debt.임대보증금	secured_debt.전세금	secured_debt.채권최고액	secured_debt[].임대보증금	secured_debt[].전세금	secured_debt[].채권최고액
+inheritance_gift_valuation	engine/calc_gold_gaps6.py:393	secured_debt.채무액	secured_debt[].채무액
+inheritance_tax	engine/calc_inhgift.py:88	disabled[]	minors[]
+inheritance_tax	engine/calc_inhgift.py:135	spouse.legal_share
+inheritance_tax	engine/calc_inhgift.py:136	spouse.prior_gift_tax_base
+inheritance_tax	engine/calc_inhgift.py:140	spouse.actual
+inheritance_tax	engine/calc_inhgift.py:165	cohabiting_house.value
+inheritance_tax	engine/calc_inhgift.py:166	cohabiting_house.secured_debt
+inheritance_tax	engine/calc_inhgift.py:194	presumed_items[].amount
+inheritance_tax	engine/calc_inhgift.py:198	presumed_items[].unexplained
+input_tax_recalculation	tools_vat.py:1693	bundle.total_price
+input_tax_recalculation	tools_vat.py:1700	bundle.appraisal.building	bundle.appraisal.land	bundle.book_value.building	bundle.book_value.land	bundle.standard_value.building	bundle.standard_value.land
+input_tax_recalculation	tools_vat.py:1743	acquired.year	ratios[].year
+input_tax_recalculation	tools_vat.py:1744	acquired.period	ratios[].period
+integrated_employment_credit	engine/calc_incentive.py:909	headcounts[].total	headcounts[].year	headcounts[].youth
+integrated_employment_credit	engine/calc_incentive.py:918	headcounts[].youth_for_recapture
+integrated_employment_credit	engine/calc_incentive.py:933	credits_taken[].amount	credits_taken[].first_year	credits_taken[].year
+integrated_employment_credit	engine/calc_incentive.py:939	carryforward_left[].amount	carryforward_left[].first_year
+integrated_investment_credit	engine/calc_incentive.py:1481	investments[].amount
+international_transaction_statement	engine/calc_intl_statement.py:90	parties[].purchases.loans[].amount	parties[].sales.loans[].amount
+international_transaction_statement	engine/calc_intl_statement.py:91	parties[].purchases.loans[].days	parties[].sales.loans[].days
+international_transaction_statement	engine/calc_intl_statement.py:100	parties[].purchases.inventory	parties[].purchases.other_tangible	parties[].sales.inventory	parties[].sales.other_tangible
+international_transaction_statement	engine/calc_intl_statement.py:101	parties[].purchases.intangible_sale	parties[].purchases.royalty	parties[].sales.intangible_sale	parties[].sales.royalty
+international_transaction_statement	engine/calc_intl_statement.py:102	parties[].purchases.guarantee	parties[].purchases.other_services	parties[].purchases.tangible_rental	parties[].sales.guarantee	parties[].sales.other_services	parties[].sales.tangible_rental
+international_transaction_statement	engine/calc_intl_statement.py:103	parties[].purchases.interest	parties[].sales.interest
+international_transaction_statement	engine/calc_intl_statement.py:104	parties[].purchases.other	parties[].purchases.virtual_assets	parties[].sales.other	parties[].sales.virtual_assets
+international_transaction_statement	engine/calc_intl_statement.py:180	third_party.goods	third_party.services
+international_transaction_statement	engine/calc_intl_statement.py:181	third_party.intangibles
+inventory_valuation_adjustment	engine/cit/inventory.py:58	items[].book_value	items[].valuations.*
+inventory_valuation_adjustment	engine/cit/inventory.py:64	items[].prior_adjustment
+invoice_penalty_bundle	tools_procedure.py:542	items[].supply_amount
+kr_comparable_profile_compare	engine/kr_comparables/compare.py:76	rules.advert_abs_tol	rules.advert_mult	rules.control_dependence	rules.coverage_max	rules.coverage_min	rules.independence_legal_pct	rules.loss_review_years	rules.mix_max_diff	rules.mix_unverified_review	rules.ppe_abs_tol	rules.ratio_high	rules.ratio_low	rules.related_purchase_review	rules.related_review	rules.related_sales_review	rules.related_total_max	rules.rnd_abs_tol	rules.sga_abs_tol	rules.sga_mult	rules.unknown_review_count
+kr_comparable_profile_compare	engine/kr_comparables/compare.py:100	candidates.결과.후보_프로필[].advert_ratio	candidates.결과.후보_프로필[].inv_to_sales	candidates.결과.후보_프로필[].loss_years	candidates.결과.후보_프로필[].max_shareholder_pct	candidates.결과.후보_프로필[].mix_coverage	candidates.결과.후보_프로필[].mix_merchandise	candidates.결과.후보_프로필[].mix_other	candidates.결과.후보_프로필[].mix_platform_fee	candidates.결과.후보_프로필[].mix_product	candidates.결과.후보_프로필[].mix_service	candidates.결과.후보_프로필[].mix_sw_license	candidates.결과.후보_프로필[].owner_pct	candidates.결과.후보_프로필[].ppe_ratio	candidates.결과.후보_프로필[].related_purchase_ratio	candidates.결과.후보_프로필[].related_sales_ratio	candidates.결과.후보_프로필[].rnd_ratio	candidates.결과.후보_프로필[].sga_ratio	candidates.후보_프로필[].advert_ratio	candidates.후보_프로필[].inv_to_sales	candidates.후보_프로필[].loss_years	candidates.후보_프로필[].max_shareholder_pct	candidates.후보_프로필[].mix_coverage	candidates.후보_프로필[].mix_merchandise	candidates.후보_프로필[].mix_other	candidates.후보_프로필[].mix_platform_fee	candidates.후보_프로필[].mix_product	candidates.후보_프로필[].mix_service	candidates.후보_프로필[].mix_sw_license	candidates.후보_프로필[].owner_pct	candidates.후보_프로필[].ppe_ratio	candidates.후보_프로필[].related_purchase_ratio	candidates.후보_프로필[].related_sales_ratio	candidates.후보_프로필[].rnd_ratio	candidates.후보_프로필[].sga_ratio	candidates[].advert_ratio	candidates[].inv_to_sales	candidates[].loss_years	candidates[].max_shareholder_pct	candidates[].mix_coverage	candidates[].mix_merchandise	candidates[].mix_other	candidates[].mix_platform_fee	candidates[].mix_product	candidates[].mix_service	candidates[].mix_sw_license	candidates[].owner_pct	candidates[].ppe_ratio	candidates[].related_purchase_ratio	candidates[].related_sales_ratio	candidates[].rnd_ratio	candidates[].sga_ratio
+kr_comparable_profile_compare	engine/kr_comparables/compare.py:101	candidates.결과.후보_프로필[].advert_ratio.value	candidates.결과.후보_프로필[].inv_to_sales.value	candidates.결과.후보_프로필[].loss_years.value	candidates.결과.후보_프로필[].max_shareholder_pct.value	candidates.결과.후보_프로필[].mix_coverage.value	candidates.결과.후보_프로필[].mix_merchandise.value	candidates.결과.후보_프로필[].mix_other.value	candidates.결과.후보_프로필[].mix_platform_fee.value	candidates.결과.후보_프로필[].mix_product.value	candidates.결과.후보_프로필[].mix_service.value	candidates.결과.후보_프로필[].mix_sw_license.value	candidates.결과.후보_프로필[].owner_pct.value	candidates.결과.후보_프로필[].ppe_ratio.value	candidates.결과.후보_프로필[].related_purchase_ratio.value	candidates.결과.후보_프로필[].related_sales_ratio.value	candidates.결과.후보_프로필[].rnd_ratio.value	candidates.결과.후보_프로필[].sga_ratio.value	candidates.후보_프로필[].advert_ratio.value	candidates.후보_프로필[].inv_to_sales.value	candidates.후보_프로필[].loss_years.value	candidates.후보_프로필[].max_shareholder_pct.value	candidates.후보_프로필[].mix_coverage.value	candidates.후보_프로필[].mix_merchandise.value	candidates.후보_프로필[].mix_other.value	candidates.후보_프로필[].mix_platform_fee.value	candidates.후보_프로필[].mix_product.value	candidates.후보_프로필[].mix_service.value	candidates.후보_프로필[].mix_sw_license.value	candidates.후보_프로필[].owner_pct.value	candidates.후보_프로필[].ppe_ratio.value	candidates.후보_프로필[].related_purchase_ratio.value	candidates.후보_프로필[].related_sales_ratio.value	candidates.후보_프로필[].rnd_ratio.value	candidates.후보_프로필[].sga_ratio.value	candidates[].advert_ratio.value	candidates[].inv_to_sales.value	candidates[].loss_years.value	candidates[].max_shareholder_pct.value	candidates[].mix_coverage.value	candidates[].mix_merchandise.value	candidates[].mix_other.value	candidates[].mix_platform_fee.value	candidates[].mix_product.value	candidates[].mix_service.value	candidates[].mix_sw_license.value	candidates[].owner_pct.value	candidates[].ppe_ratio.value	candidates[].related_purchase_ratio.value	candidates[].related_sales_ratio.value	candidates[].rnd_ratio.value	candidates[].sga_ratio.value
+kr_comparable_profile_compare	engine/kr_comparables/compare.py:272	candidates.결과.후보_프로필[].related_amounts.value.매출액	candidates.결과.후보_프로필[].related_amounts.value.특수관계 매입	candidates.결과.후보_프로필[].related_amounts.value.특수관계 매출	candidates.후보_프로필[].related_amounts.value.매출액	candidates.후보_프로필[].related_amounts.value.특수관계 매입	candidates.후보_프로필[].related_amounts.value.특수관계 매출	candidates[].related_amounts.value.매출액	candidates[].related_amounts.value.특수관계 매입	candidates[].related_amounts.value.특수관계 매출
+kr_comparable_profile_compare	engine/kr_comparables/compare.py:331	candidates.결과.후보_프로필[].mix_coverage.evidence.rows[].amount	candidates.후보_프로필[].mix_coverage.evidence.rows[].amount	candidates[].mix_coverage.evidence.rows[].amount
+kr_comparable_profile_compare	engine/kr_comparables/compare.py:363	tested.advert_ratio	tested.main_share	tested.ppe_ratio	tested.rnd_ratio	tested.sga_ratio
+kr_comparable_profile_compare	engine/kr_comparables/compare.py:367	tested.inv_to_sales
+liquidation_income	tools_cit.py:1060	assets_realized[].금액
+local_comprehensive_income_tax	engine/calc_local_income.py:99	national_call.args.year
+local_comprehensive_income_tax	engine/calc_local_income.py:101	national_call.args.base
+local_comprehensive_income_tax	engine/calc_local_income.py:104	national_call.data.결과.산출세액
+local_comprehensive_income_tax	engine/calc_local_income.py:119	prepayments[].year
+local_comprehensive_income_tax	engine/calc_local_income.py:121	prepayments[].amount
+loss_carryforward_ledger	engine/calc_multiyear.py:61	opening_losses[].amount	opening_losses[].year
+loss_carryforward_ledger	engine/calc_multiyear.py:64	years[].income	years[].year
+minimum_tax_adjustment	engine/cit/minimum_tax.py:250	credits[].carryforward[].year
+minimum_tax_adjustment	engine/cit/minimum_tax.py:251	credits[].carryforward[].amount
+minimum_tax_adjustment	engine/cit/minimum_tax.py:263	credits[].carryforward[].period
+nonbusiness_interest_disallowance	audit/agents/related.py:26	relations.stakes[][2]
+nonbusiness_interest_disallowance	audit/agents/related.py:394	relations.livelihood_shared[].촌수
+nonbusiness_interest_disallowance	engine/cit/nonbusiness_interest.py:120	advances[].movements[].amount	deposits[].movements[].amount	deposits[].movements[].증감
+nonbusiness_interest_disallowance	engine/cit/nonbusiness_interest.py:148	advances[].금액	advances[].월정급여
+nonbusiness_interest_disallowance	engine/cit/nonbusiness_interest.py:165	advances[].미지급소득	advances[].종합소득금액	advances[].총결정세액
+other_income_aggregate	tools_income.py:2128	items[].actual_cost	items[].actual_expense	items[].deposit_substituted	items[].employment_exempt_used	items[].held_years	items[].per_bet_refund	items[].stake	items[].ticket_total	items[].unit_bet
+other_income_aggregate	tools_income.py:2139	items[].amount
+other_income_aggregate	tools_income.py:2144	items[].forfeited
+overseas_account_reporting	engine/calc_batch0300.py:279	accounts[].month_end_krw[]
+overseas_subsidiary_statement	engine/calc_overseas_sub.py:97	financials.*
+overseas_subsidiary_statement	server_tools/international_filings.py:499	subsidiary.dividend_income	subsidiary.loan_interest	subsidiary.shares
+ownership_ratio	audit/agents/related.py:26	stakes[][2]
+provision_reserve_ledger	engine/calc_provision.py:36	usage_pattern[]
+provision_reserve_ledger	engine/calc_provision.py:65	grants[].year
+provision_reserve_ledger	engine/calc_provision.py:71	grants[].amount
+reduction_income_segments	engine/calc_incentive.py:546	segments[].revenue
+reduction_income_segments	engine/calc_incentive.py:547	segments[].direct_expenses
+reduction_income_segments	engine/calc_incentive.py:548	segments[].direct_income
+reduction_income_segments	engine/calc_incentive.py:583	deductions.eligible	deductions.other	deductions.unclear
+related_judge	audit/agents/related.py:26	stakes[][2]
+related_judge	audit/agents/related.py:394	livelihood_shared[].촌수
+retirement_allowance_adjustment	tools_cit.py:15	allowance.opening
+retirement_allowance_adjustment	tools_cit.py:16	allowance.closing
+retirement_allowance_adjustment	tools_cit.py:17	allowance.provision
+retirement_allowance_adjustment	tools_cit.py:18	allowance.paid_cash
+retirement_allowance_adjustment	tools_cit.py:19	allowance.paid_pension
+retirement_allowance_adjustment	tools_cit.py:20	allowance.other_increase
+retirement_allowance_adjustment	tools_cit.py:58	estimate.actuarial
+retirement_allowance_adjustment	tools_cit.py:70	allowance.dc_conversion.amount	allowance.dc_conversion.prior_estimate_dc	allowance.dc_conversion.prior_estimate_total
+retirement_allowance_adjustment	tools_cit.py:85	allowance.dc_conversion.related_disallowed
+retirement_allowance_adjustment	tools_cit.py:88	allowance.dc_conversion.paid
+retirement_allowance_adjustment	tools_cit.py:106	salary.not_eligible
+retirement_allowance_adjustment	tools_cit.py:127	pension.asset_closing	pension.asset_opening	pension.book_provision	pension.dc_transferred_allowance	pension.deposited	pension.prior_deducted
+retirement_allowance_adjustment	tools_cit.py:128	pension.book_paid
+return_precheck	audit/agents/precheck/corp.py:58	data.조정계산서\.결산서상당기순이익
+return_precheck	audit/agents/precheck/corp.py:61	data.조정계산서\.차가감소득금액
+return_precheck	audit/agents/precheck/corp.py:62	data.조정계산서\.기부금한도초과액
+return_precheck	audit/agents/precheck/corp.py:63	data.조정계산서\.기부금한도초과이월액손금산입
+return_precheck	audit/agents/precheck/corp.py:68	data.조정계산서\.과세표준
+return_precheck	audit/agents/precheck/corp.py:69	data.조정계산서\.산출세액
+return_precheck	audit/agents/precheck/corp.py:70	data.조정계산서\.최저한세적용대상공제감면세액
+return_precheck	audit/agents/precheck/corp.py:72	data.조정계산서\.가산세
+return_precheck	audit/agents/precheck/corp.py:73	data.조정계산서\.가감계
+return_precheck	audit/agents/precheck/corp.py:74	data.조정계산서\.기납부세액
+return_precheck	audit/agents/precheck/corp.py:75	data.조정계산서\.차감납부할세액
+return_precheck	audit/agents/precheck/corp.py:81	data.합계표\.상여처분액
+return_precheck	audit/agents/precheck/corp.py:98	data.법인카드\.손금불산입신고액
+return_precheck	audit/agents/precheck/corp.py:114	data.가지급금\.미수이자_익금산입
+return_precheck	audit/agents/precheck/corp.py:116	data.가지급금\.소멸시익금산입
+return_precheck	audit/agents/precheck/corp.py:131	data.대손\.구상채권등손금불산입
+return_precheck	audit/agents/precheck/corp.py:133	data.대손\.수치요건손금불산입
+return_precheck	audit/agents/precheck/corp.py:173	data.승용차\.전용보험손금불산입
+return_precheck	audit/agents/precheck/corp.py:175	data.승용차\.번호판손금불산입
+return_precheck	audit/agents/precheck/corp.py:178	data.승용차\.유지비
+return_precheck	audit/agents/precheck/corp.py:186	data.승용차\.업무외사용손금불산입
+return_precheck	audit/agents/precheck/corp.py:325	data.최저한세\.이월공제[].금액	data.최저한세\.이월공제[].발생연도
+return_precheck	audit/agents/precheck/corp.py:329	data.기부금\.이월내역[].공제액	data.기부금\.이월내역[].지출연도
+return_precheck	audit/agents/precheck/corp.py:336	data.기부금\.우리사주기부금
+return_precheck	audit/agents/precheck/corp.py:339	data.기부금\.일반손금산입
+return_precheck	audit/agents/precheck/corp.py:371	data.인건비\.지배주주초과손금불산입
+return_precheck	audit/agents/precheck/corp.py:373	data.인건비\.임원상여손금불산입
+return_precheck	audit/agents/precheck/corp.py:375	data.인건비\.이익처분상여손금불산입
+return_precheck	audit/agents/precheck/corp.py:452	data.조정계산서\.익금산입	data.합계표\.익금산입손금불산입합계
+return_precheck	audit/agents/precheck/corp.py:454	data.조정계산서\.손금산입	data.합계표\.손금산입익금불산입합계
+return_precheck	audit/agents/precheck/corp.py:467	data.조정계산서\.비과세소득	data.조정계산서\.소득공제
+return_precheck	audit/agents/precheck/corp.py:469	data.기부금\.한도초과액
+return_precheck	audit/agents/precheck/corp.py:479	data.최저한세\.대상감면
+return_precheck	audit/agents/precheck/corp.py:481	data.조정계산서\.최저한세적용제외공제감면세액
+return_precheck	audit/agents/precheck/corp.py:491	data.자적을\.전기기말.*
+return_precheck	audit/agents/precheck/corp.py:492	data.자적을\.당기[].기초
+return_precheck	audit/agents/precheck/corp.py:493	data.자적을\.당기[].감소	data.자적을\.당기[].증가	data.합계표\.유보처분.*.감소	data.합계표\.유보처분.*.증가
+return_precheck	audit/agents/precheck/corp.py:494	data.자적을\.당기[].기말
+return_precheck	audit/agents/precheck/corp.py:504	data.원천징수\.소득금액변동통지분	data.합계표\.사외유출처분액
+return_precheck	audit/agents/precheck/corp.py:516	data.지출증명\.계정별[].개인카드⑥	data.지출증명\.계정별[].계산서⑨	data.지출증명\.계정별[].세금계산서⑧	data.지출증명\.계정별[].카드⑤	data.지출증명\.계정별[].현금영수증⑦
+return_precheck	audit/agents/precheck/corp.py:517	data.지출증명\.계정별[].수취금액④
+return_precheck	audit/agents/precheck/corp.py:524	data.지출증명\.계정금액	data.지출증명\.수집자료수취액	data.지출증명\.수취제외대상
+return_precheck	audit/agents/precheck/corp.py:526	data.지출증명\.손금부인신고액	data.지출증명\.증빙불성실가산세
+return_precheck	audit/agents/precheck/corp.py:536	data.지출증명\.당기총원가_표준손익
+return_precheck	audit/agents/precheck/corp.py:546	data.법인카드\.사적사용추정액
+return_precheck	audit/agents/precheck/corp.py:551	data.상품권\.구입액	data.상품권\.소명가능액
+return_precheck	audit/agents/precheck/corp.py:552	data.상품권\.손금불산입신고액
+return_precheck	audit/agents/precheck/corp.py:563	data.가지급금\.인정이자익금산입	data.가지급금\.특수관계인채권잔액
+return_precheck	audit/agents/precheck/corp.py:579	data.가지급금\.당좌선택연도
+return_precheck	audit/agents/precheck/corp.py:588	data.가지급금\.시가이자율	data.가지급금\.약정이자율	data.가지급금\.적수
+return_precheck	audit/agents/precheck/corp.py:593	data.가지급금\.미수이자_1년경과미회수
+return_precheck	audit/agents/precheck/corp.py:597	data.가지급금\.특수관계소멸일잔액
+return_precheck	audit/agents/precheck/corp.py:602	data.지급이자\.명세서지급이자	data.지급이자\.손금불산입신고액
+return_precheck	audit/agents/precheck/corp.py:612	data.지급이자\.타계정은닉액
+return_precheck	audit/agents/precheck/corp.py:617	data.지급이자\.제외항목합계	data.지급이자\.포함항목합계
+return_precheck	audit/agents/precheck/corp.py:623	data.가지급금\.일별변동[][1]	data.지급이자\.차입금내역[][]
+return_precheck	audit/agents/precheck/corp.py:624	data.지급이자\.명세서가지급금적수
+return_precheck	audit/agents/precheck/corp.py:632	data.지급이자\.유예경과미사용부동산
+return_precheck	audit/agents/precheck/corp.py:636	data.지급이자\.유예중미사용양도_추가납부누락
+return_precheck	audit/agents/precheck/corp.py:646	data.지급이자\.채권자불분명[]
+return_precheck	audit/agents/precheck/corp.py:647	data.지급이자\.업무무관자산적수
+return_precheck	audit/agents/precheck/corp.py:656	data.대손\.구상채권등대손액
+return_precheck	audit/agents/precheck/corp.py:660	data.대손\.수치요건미충족대손액
+return_precheck	audit/agents/precheck/corp.py:669	data.대손\.사유번호
+return_precheck	audit/agents/precheck/corp.py:670	data.대손\.사유발생연도	data.대손\.손금연도
+return_precheck	audit/agents/precheck/corp.py:678	data.대손\.상각채권회수액	data.대손\.회수익금계상액
+return_precheck	audit/agents/precheck/corp.py:688	data.대손\.당기대손금	data.대손\.직전채권잔액
+return_precheck	audit/agents/precheck/corp.py:689	data.대손\.채권잔액	data.대손\.충당금설정액
+return_precheck	audit/agents/precheck/corp.py:690	data.대손\.한도초과신고액
+return_precheck	audit/agents/precheck/corp.py:698	data.기업업무추진비\.일반수입금액	data.기업업무추진비\.특정수입금액
+return_precheck	audit/agents/precheck/corp.py:699	data.기업업무추진비\.비용계상액	data.기업업무추진비\.자산계상액	data.기업업무추진비\.적격증빙미수취
+return_precheck	audit/agents/precheck/corp.py:700	data.기업업무추진비\.문화지출	data.기업업무추진비\.전통시장지출
+return_precheck	audit/agents/precheck/corp.py:711	data.기업업무추진비\.적격증빙미수취_수집자료
+return_precheck	audit/agents/precheck/corp.py:717	data.기업업무추진비\.신고기본한도
+return_precheck	audit/agents/precheck/corp.py:721	data.기업업무추진비\.수입금액합계	data.기업업무추진비\.표준손익매출액
+return_precheck	audit/agents/precheck/corp.py:727	data.기업업무추진비\.지배주주지분율
+return_precheck	audit/agents/precheck/corp.py:728	data.기업업무추진비\.임대이자배당비율
+return_precheck	audit/agents/precheck/corp.py:729	data.기업업무추진비\.상시근로자수
+return_precheck	audit/agents/precheck/corp.py:736	data.기업업무추진비\.신고일반한도
+return_precheck	audit/agents/precheck/corp.py:737	data.기업업무추진비\.신고문화한도
+return_precheck	audit/agents/precheck/corp.py:744	data.기업업무추진비\.신고전통시장한도
+return_precheck	audit/agents/precheck/corp.py:749	data.기업업무추진비\.신고한도초과액
+return_precheck	audit/agents/precheck/corp.py:755	data.기업업무추진비\.신고자산감액
+return_precheck	audit/agents/precheck/corp.py:763	data.승용차\.보유월수	data.승용차\.사업연도월수
+return_precheck	audit/agents/precheck/corp.py:767	data.승용차\.미기재차량수
+return_precheck	audit/agents/precheck/corp.py:771	data.승용차\.계정별관련비용	data.승용차\.명세서관련비용
+return_precheck	audit/agents/precheck/corp.py:775	data.승용차\.전용보험미가입비용
+return_precheck	audit/agents/precheck/corp.py:779	data.승용차\.번호판미부착비용
+return_precheck	audit/agents/precheck/corp.py:788	data.승용차\.관련비용
+return_precheck	audit/agents/precheck/corp.py:789	data.승용차\.업무사용비율
+return_precheck	audit/agents/precheck/corp.py:794	data.승용차\.운행기록업무비율
+return_precheck	audit/agents/precheck/corp.py:801	data.승용차\.신고상각한도
+return_precheck	audit/agents/precheck/corp.py:807	data.승용차\.취득가액
+return_precheck	audit/agents/precheck/corp.py:808	data.승용차\.감가상각조정액	data.승용차\.회사상각액
+return_precheck	audit/agents/precheck/corp.py:815	data.승용차\.감가상각비
+return_precheck	audit/agents/precheck/corp.py:816	data.승용차\.상각한도초과신고액
+return_precheck	audit/agents/precheck/corp.py:818	data.승용차\.이월추인액	data.승용차\.전기이월한도초과액
+return_precheck	audit/agents/precheck/corp.py:831	data.승용차\.처분손실	data.승용차\.처분손실손금불산입
+return_precheck	audit/agents/precheck/corp.py:836	data.승용차\.사실과다른금액	data.승용차\.손금산입액
+return_precheck	audit/agents/precheck/corp.py:837	data.승용차\.명세서가산세
+return_precheck	audit/agents/precheck/corp.py:862	data.이월결손금\.내역[].기공제	data.이월결손금\.내역[].발생액	data.이월결손금\.내역[].소급공제	data.이월결손금\.내역[].충당액
+return_precheck	audit/agents/precheck/corp.py:863	data.이월결손금\.내역[].당기공제
+return_precheck	audit/agents/precheck/corp.py:868	data.이월결손금\.감소후금액초과공제
+return_precheck	audit/agents/precheck/corp.py:881	data.조정계산서\.각사업연도소득금액
+return_precheck	audit/agents/precheck/corp.py:882	data.조정계산서\.이월결손금
+return_precheck	audit/agents/precheck/corp.py:887	data.이월결손금\.합병등제한위반공제
+return_precheck	audit/agents/precheck/corp.py:903	data.토지등\.과세대상양도건수
+return_precheck	audit/agents/precheck/corp.py:918	data.토지등\.자산[].양도금액	data.토지등\.자산[].장부가액	data.토지등\.자산[].적용세율
+return_precheck	audit/agents/precheck/corp.py:932	data.토지등\.비과세미등기건수
+return_precheck	audit/agents/precheck/corp.py:946	data.토지등\.사업외사용일수	data.토지등\.소유일수
+return_precheck	audit/agents/precheck/corp.py:949	data.토지등\.직전3년사업외일수
+return_precheck	audit/agents/precheck/corp.py:950	data.토지등\.직전5년사업외일수
+return_precheck	audit/agents/precheck/corp.py:957	data.토지등\.양도소득신고액
+return_precheck	audit/agents/precheck/corp.py:961	data.토지등\.귀속시기불일치건수
+return_precheck	audit/agents/precheck/corp.py:969	data.성실신고\.지배주주지분율
+return_precheck	audit/agents/precheck/corp.py:970	data.성실신고\.임대이자배당비율
+return_precheck	audit/agents/precheck/corp.py:971	data.성실신고\.상시근로자수
+return_precheck	audit/agents/precheck/corp.py:986	data.성실신고\.과세표준	data.성실신고\.신고산출세액
+return_precheck	audit/agents/precheck/corp.py:995	data.성실신고\.가산세산출세액	data.성실신고\.수입금액
+return_precheck	audit/agents/precheck/corp.py:996	data.성실신고\.가산세신고액
+return_precheck	audit/agents/precheck/corp.py:1001	data.성실신고\.확인비용
+return_precheck	audit/agents/precheck/corp.py:1002	data.성실신고\.확인비용공제액
+return_precheck	audit/agents/precheck/corp.py:1021	data.외국납부\.과세표준	data.외국납부\.국가별[].감면비율	data.외국납부\.국가별[].국외원천소득	data.외국납부\.국가별[].대응비용	data.외국납부\.산출세액
+return_precheck	audit/agents/precheck/corp.py:1022	data.외국납부\.국가별[].공제액
+return_precheck	audit/agents/precheck/corp.py:1028	data.외국납부\.이월액	data.외국납부\.재계산한도초과액
+return_precheck	audit/agents/precheck/corp.py:1034	data.외국납부\.간접익금산입누락
+return_precheck	audit/agents/precheck/corp.py:1039	data.외국납부\.비대상세목포함액
+return_precheck	audit/agents/precheck/corp.py:1043	data.외국납부\.제한세율초과분
+return_precheck	audit/agents/precheck/corp.py:1051	data.외국납부\.간접공제액
+return_precheck	audit/agents/precheck/corp.py:1053	data.외국납부\.보유개월	data.외국납부\.자회사지분율
+return_precheck	audit/agents/precheck/corp.py:1059	data.외국납부\.간접계산차이
+return_precheck	audit/agents/precheck/corp.py:1127	data.중기감면\.소기업기준
+return_precheck	audit/agents/precheck/corp.py:1135	data.중소기업\.최초사유연도
+return_precheck	audit/agents/precheck/corp.py:1151	data.중소기업\.업종별매출기준
+return_precheck	audit/agents/precheck/corp.py:1153	data.중소기업\.평균매출액
+return_precheck	audit/agents/precheck/corp.py:1160	data.중소기업\.자산총액
+return_precheck	audit/agents/precheck/corp.py:1174	data.중소기업\.관계기업합산매출
+return_precheck	audit/agents/precheck/corp.py:1208	data.중기감면\.감면세액
+return_precheck	audit/agents/precheck/corp.py:1232	data.중기감면\.적용감면율
+return_precheck	audit/agents/precheck/corp.py:1236	data.중기감면\.감면대상소득과다액
+return_precheck	audit/agents/precheck/corp.py:1242	data.중기감면\.감면소득	data.중기감면\.과세표준	data.중기감면\.산출세액
+return_precheck	audit/agents/precheck/corp.py:1243	data.중기감면\.상시근로자감소인원
+return_precheck	audit/agents/precheck/corp.py:1254	data.창업감면\.과밀억제위반액
+return_precheck	audit/agents/precheck/corp.py:1263	data.창업감면\.감면세액
+return_precheck	audit/agents/precheck/corp.py:1264	data.창업감면\.추가업종소득감면
+return_precheck	audit/agents/precheck/corp.py:1270	data.창업감면\.감면연차
+return_precheck	audit/agents/precheck/corp.py:1277	data.창업감면\.기본감면율
+return_precheck	audit/agents/precheck/corp.py:1287	data.창업감면\.청년대표변경후감면액
+return_precheck	audit/agents/precheck/corp.py:1292	data.창업감면\.추가감면율
+return_precheck	audit/agents/precheck/corp.py:1301	data.RD\.인정외기간비용공제액
+return_precheck	audit/agents/precheck/corp.py:1305	data.RD\.비대상비용포함액
+return_precheck	audit/agents/precheck/corp.py:1354	data.RD\.수입금액대비비율
+return_precheck	audit/agents/precheck/corp.py:1359	data.RD\.적용공제율
+return_precheck	audit/agents/precheck/corp.py:1370	data.RD\.주주임원인건비포함액
+return_precheck	audit/agents/precheck/corp.py:1378	data.RD\.퇴직관련포함액
+return_precheck	audit/agents/precheck/corp.py:1382	data.RD\.위탁비제외대상액
+return_precheck	audit/agents/precheck/corp.py:1386	data.RD\.비열거수탁기관액
+return_precheck	audit/agents/precheck/corp.py:1390	data.RD\.출연금재원위탁비
+return_precheck	audit/agents/precheck/corp.py:1412	data.투자\.적용공제율
+return_precheck	audit/agents/precheck/corp.py:1417	data.투자\.제외자산포함액
+return_precheck	audit/agents/precheck/corp.py:1421	data.투자\.중고리스임대포함액
+return_precheck	audit/agents/precheck/corp.py:1425	data.투자\.과밀억제위반액
+return_precheck	audit/agents/precheck/corp.py:1444	data.투자\.당기투자액
+return_precheck	audit/agents/precheck/corp.py:1445	data.투자\.직전3년평균
+return_precheck	audit/agents/precheck/corp.py:1446	data.투자\.증가분공제액
+return_precheck	audit/agents/precheck/corp.py:1450	data.투자\.사후관리추가납부누락
+return_precheck	audit/agents/precheck/corp.py:1465	data.최저한세\.감면전과세표준
+return_precheck	audit/agents/precheck/corp.py:1466	data.최저한세\.졸업연차
+return_precheck	audit/agents/precheck/corp.py:1467	data.최저한세\.적용세율
+return_precheck	audit/agents/precheck/corp.py:1473	data.최저한세\.항목[].금액
+return_precheck	audit/agents/precheck/corp.py:1488	data.최저한세\.산출세액	data.최저한세\.제외감면
+return_precheck	audit/agents/precheck/corp.py:1489	data.최저한세\.배제액신고
+return_precheck	audit/agents/precheck/corp.py:1509	data.기부금\.기준소득금액	data.기부금\.이월결손금	data.기부금\.일반기부금	data.기부금\.특례기부금
+return_precheck	audit/agents/precheck/corp.py:1510	data.기부금\.일반이월	data.기부금\.특례이월
+return_precheck	audit/agents/precheck/corp.py:1518	data.기부금\.미결제어음미지급손금
+return_precheck	audit/agents/precheck/corp.py:1522	data.기부금\.현물평가차이
+return_precheck	audit/agents/precheck/corp.py:1526	data.기부금\.특례재분류필요액
+return_precheck	audit/agents/precheck/corp.py:1532	data.기부금\.특례손금산입
+return_precheck	audit/agents/precheck/corp.py:1537	data.기부금\.비지정재분류필요액
+return_precheck	audit/agents/precheck/corp.py:1544	data.기부금\.우리사주손금산입
+return_precheck	audit/agents/precheck/corp.py:1552	data.기부금\.비지정기부금	data.기부금\.비지정손금불산입
+return_precheck	audit/agents/precheck/corp.py:1572	data.고용\.공제액
+return_precheck	audit/agents/precheck/corp.py:1576	data.고용\.상시근로자과다인원
+return_precheck	audit/agents/precheck/corp.py:1582	data.고용\.그외증가인원	data.고용\.청년등증가인원
+return_precheck	audit/agents/precheck/corp.py:1583	data.고용\.기본공제액
+return_precheck	audit/agents/precheck/corp.py:1588	data.고용\.추가공제액
+return_precheck	audit/agents/precheck/corp.py:1592	data.고용\.육아복귀인원
+return_precheck	audit/agents/precheck/corp.py:1660	data.부당행위\.특수관계판정누락액
+return_precheck	audit/agents/precheck/corp.py:1671	data.부당행위\.거래[].거래가액	data.부당행위\.거래[].시가
+return_precheck	audit/agents/precheck/corp.py:1680	data.부당행위\.거래[].분여이익	data.부당행위\.거래[].이익률
+return_precheck	audit/agents/precheck/corp.py:1688	data.부당행위\.사택저가제공액
+return_precheck	audit/agents/precheck/corp.py:1698	data.인건비\.지배주주초과보수
+return_precheck	audit/agents/precheck/corp.py:1705	data.인건비\.임원상여지급기준초과
+return_precheck	audit/agents/precheck/corp.py:1709	data.인건비\.이익처분상여손금계상
+return_precheck	audit/agents/precheck/corp.py:1713	data.인건비\.인정상여재계상
+return_precheck	audit/agents/precheck/corp.py:1717	data.인건비\.귀속오류상여
+return_precheck	audit/agents/precheck/corp.py:1721	data.인건비\.비현실적퇴직지급액
+return_precheck	audit/agents/precheck/corp.py:1727	data.인건비\.정관규정액
+return_precheck	audit/agents/precheck/corp.py:1728	data.인건비\.근속연수	data.인건비\.퇴직전1년총급여
+return_precheck	audit/agents/precheck/corp.py:1729	data.인건비\.임원퇴직금손금불산입	data.인건비\.임원퇴직금지급액
+return_precheck	audit/agents/precheck/corp.py:1735	data.퇴충\.총급여
+return_precheck	audit/agents/precheck/corp.py:1736	data.퇴충\.전환금	data.퇴충\.차감액	data.퇴충\.추계액기준	data.퇴충\.환입제외액
+return_precheck	audit/agents/precheck/corp.py:1737	data.퇴충\.설정액	data.퇴충\.한도초과신고액
+return_precheck	audit/agents/precheck/corp.py:1744	data.퇴직연금\.기말예치금	data.퇴직연금\.장부충당금	data.퇴직연금\.추계액	data.퇴직연금\.충당금부인누계
+return_precheck	audit/agents/precheck/corp.py:1745	data.퇴직연금\.기중수령해약	data.퇴직연금\.기초부인누계	data.퇴직연금\.기초손금산입	data.퇴직연금\.회사계상
+return_precheck	audit/agents/precheck/corp.py:1746	data.퇴직연금\.DC설정분
+return_precheck	audit/agents/precheck/corp.py:1747	data.퇴직연금\.손금산입신고
+return_precheck	audit/agents/precheck/corp.py:1756	data.영상\.제작자요건충족수
+return_precheck	audit/agents/precheck/corp.py:1765	data.영상\.상위5인출연료	data.영상\.제작비합계
+return_precheck	audit/agents/precheck/corp.py:1766	data.영상\.제외비용포함액
+return_precheck	audit/agents/precheck/corp.py:1767	data.영상\.공제대상제작비신고
+return_precheck	audit/agents/precheck/corp.py:1774	data.영상\.적용공제율
+return_precheck	audit/agents/precheck/corp.py:1779	data.신고서\.과세표준	data.신고서\.수입금액
+return_precheck	audit/agents/precheck/corp.py:1780	data.신고서\.산출세액	data.신고서\.총부담세액
+return_precheck	audit/agents/precheck/corp.py:1781	data.신고서\.기납부세액	data.신고서\.차감납부할세액
+return_precheck	audit/agents/precheck/income.py:30	data.소득처분\.배당처분액
+return_precheck	audit/agents/precheck/income.py:31	data.소득처분\.배당원천징수액
+return_precheck	audit/agents/precheck/income.py:32	data.소득처분\.기타소득처분액
+return_precheck	audit/agents/precheck/income.py:33	data.소득처분\.기타소득원천징수액
+return_precheck	audit/agents/precheck/income.py:104	data.귀속연도
+return_precheck	audit/agents/precheck/income.py:167	data.근로자[].근무월수
+return_precheck	audit/agents/precheck/income.py:168	data.근로자[].다음해지급월수
+return_precheck	audit/agents/precheck/income.py:187	data.근로자[].근로소득공제	data.근로자[].총급여
+return_precheck	audit/agents/precheck/income.py:196	data.근로자[].과세표준	data.근로자[].산출세액
+return_precheck	audit/agents/precheck/income.py:207	data.근로자[].감면세액
+return_precheck	audit/agents/precheck/income.py:211	data.근로자[].중기감면.감면대상총급여	data.근로자[].중기감면.감면율
+return_precheck	audit/agents/precheck/income.py:241	data.근로자[].부양가족[].총급여
+return_precheck	audit/agents/precheck/income.py:243	data.근로자[].부양가족[].소득금액합계
+return_precheck	audit/agents/precheck/income.py:278	data.근로자[].비과세\.식대
+return_precheck	audit/agents/precheck/income.py:289	data.근로자[].비과세\.연구보조비
+return_precheck	audit/agents/precheck/income.py:292	data.연구소\.인정연구원수
+return_precheck	audit/agents/precheck/income.py:308	data.근로자[].비과세\.보육수당
+return_precheck	audit/agents/precheck/income.py:325	data.근로자[].비과세\.출산지원금
+return_precheck	audit/agents/precheck/income.py:349	data.근로자[].비과세\.야간근로	data.근로자[].직전연도총급여
+return_precheck	audit/agents/precheck/income.py:370	data.근로자[].중기감면.병역연수
+return_precheck	audit/agents/precheck/income.py:455	data.근로자[].근로소득세액공제
+return_precheck	audit/agents/precheck/income.py:472	data.근로자[].월세.공제액
+return_precheck	audit/agents/precheck/income.py:473	data.근로자[].월세.공제율	data.근로자[].월세.종합소득금액
+return_precheck	audit/agents/precheck/income.py:482	data.근로자[].월세.지급액
+return_precheck	audit/agents/precheck/income.py:483	data.근로자[].월세.지원금
+return_precheck	audit/agents/precheck/income.py:494	data.근로자[].주택자금공제
+return_precheck	audit/agents/precheck/income.py:505	data.근로자[].세대보유주택수	data.근로자[].장기주택저당이자공제
+return_precheck	audit/agents/precheck/income.py:512	data.근로자[].비과세합계
+return_precheck	audit/agents/precheck/income.py:530	data.원천세신고\.근로소득총지급액
+return_precheck	audit/agents/precheck/income.py:537	data.법인세\.소득자료명세서상여
+return_precheck	audit/agents/precheck/income.py:539	data.근로자[].인정상여	data.원천세신고\.소득처분신고액
+return_precheck	audit/agents/precheck/income.py:547	data.법인세\.임원퇴직금한도초과	data.퇴직지급명세서\.임원퇴직금
+return_precheck	audit/agents/precheck/income.py:548	data.근로자[].임원퇴직한도초과근로소득
+return_precheck	audit/agents/precheck/income.py:591	data.지급명세서\.근로지급액
+return_precheck	audit/agents/precheck/income.py:606	data.일용근로자[].일급	data.일용근로자[].일원천세
+return_precheck	audit/agents/precheck/income.py:623	data.근로자[].인정상여재정산.당초과세표준	data.근로자[].인정상여재정산.당초총급여	data.근로자[].인정상여재정산.인정상여
+return_precheck	audit/agents/precheck/income.py:624	data.근로자[].인정상여재정산.기타세액공제	data.근로자[].인정상여재정산.당초결정세액
+return_precheck	audit/agents/precheck/income.py:625	data.근로자[].인정상여재정산.추가원천징수신고액
+return_precheck	audit/agents/precheck/income.py:656	data.근로자[].임원퇴직.월수_2011이전	data.근로자[].임원퇴직.월수_2012_2019	data.근로자[].임원퇴직.월수_2020이후	data.근로자[].임원퇴직.퇴직소득금액
+return_precheck	audit/agents/precheck/income.py:657	data.근로자[].임원퇴직.2011퇴직가정액	data.근로자[].임원퇴직.연평균총급여_2019	data.근로자[].임원퇴직.연평균총급여_퇴직전
+return_precheck	audit/agents/precheck/vat.py:126	data.의제매입\.과세표준
+return_precheck	audit/agents/precheck/vat.py:139	data.신고서\.신용카드발행공제
+return_precheck	audit/agents/precheck/vat.py:146	data.사업자\.직전연도공급가액
+return_precheck	audit/agents/precheck/vat.py:156	data.신고서\.신용카드발행공제_기공제누계	data.신고서\.신용카드발행금액
+return_precheck	audit/agents/precheck/vat.py:165	data.의제매입\.공제대상가액
+return_precheck	audit/agents/precheck/vat.py:166	data.의제매입\.공제세액
+return_precheck	audit/agents/precheck/vat.py:191	data.재활용\.과세표준	data.재활용\.세금계산서매입	data.재활용\.영수증매입
+return_precheck	audit/agents/precheck/vat.py:192	data.재활용\.공제세액
+return_precheck	audit/agents/precheck/vat.py:198	data.신고서\.대손세액
+return_precheck	audit/agents/precheck/vat.py:201	data.대손\.대손금액
+return_precheck	audit/agents/precheck/vat.py:208	data.부동산임대\.보증금	data.부동산임대\.연일수	data.부동산임대\.임대일수
+return_precheck	audit/agents/precheck/vat.py:209	data.부동산임대\.간주임대료
+return_precheck	audit/agents/precheck/vat.py:215	data.공통매입\.매입세액	data.공통매입\.불공제세액	data.신고서\.면세공급가액
+return_precheck	audit/agents/precheck/vat.py:217	data.공통매입\.총공급가액
+return_precheck	audit/agents/precheck/vat.py:234	data.신용카드수령\.공급가액	data.신용카드수령\.세액
+return_precheck	audit/agents/precheck/vat.py:239	data.외부\.홈택스카드수령합계
+return_precheck	audit/agents/precheck/vat.py:247	data.신고서\.영세율과세표준
+return_precheck	audit/agents/precheck/vat.py:268	data.부동산임대\.매출
+return_precheck	audit/agents/precheck/vat.py:275	data.신고서\.과세표준명세합계	data.신고서\.과세표준합계
+return_precheck	audit/agents/precheck/vat.py:281	data.간이\.부가가치율	data.외부\.업종코드부가가치율
+return_precheck	audit/agents/precheck/vat.py:286	data.간이\.세금계산서발급금액
+return_precheck	audit/agents/precheck/vat.py:290	data.사업자\.직전연도공급대가
+return_precheck	audit/agents/precheck/vat.py:297	data.가공세금계산서\.공급가액
+return_precheck	audit/agents/precheck/vat.py:298	data.가산세\.가공세금계산서
+return_precheck	audit/agents/precheck/vat.py:303	data.신고서\.고정자산매입공급가액
+return_precheck	audit/agents/precheck/vat.py:311	data.신고서\.전자신고세액공제
+return_precheck	audit/agents/precheck/vat.py:315	data.신고서\.매입세액합계	data.신고서\.매출세액합계
+return_precheck	audit/agents/precheck/vat.py:322	data.외부\.병캔포장식료품면세매출
+return_precheck	audit/agents/precheck/vat.py:330	data.신고서\.세금계산서수취매입세액	data.합계표\.매입세액
+return_precheck	audit/agents/precheck/vat.py:339	data.사업자\.직전과세기간공급가액
+return_precheck	audit/agents/precheck/vat.py:340	data.외부\.반기전체공급가액
+return_precheck	audit/agents/precheck/vat.py:350	data.간이\.공급대가	data.간이\.납부세액	data.간이\.세금계산서수취공급대가
+return_precheck	audit/agents/precheck/vat.py:359	data.간이\.사업개월수
+return_precheck	audit/agents/precheck/vat.py:367	data.외부\.실제현금매출	data.현금매출\.신고액
+return_precheck	audit/agents/precheck/vat.py:368	data.가산세\.현금매출명세서
+return_precheck	audit/agents/precheck/vat.py:422	data.공통매입\.기불공제	data.공통매입\.정산대상총공통매입세액	data.공통매입\.확정면세비율
+return_precheck	audit/agents/precheck/vat.py:423	data.공통매입\.정산신고
+return_precheck	audit/agents/precheck/vat.py:434	data.신고서\.당기면세비율	data.재계산자산[].매입세액	data.재계산자산[].직전비율
+return_precheck	audit/agents/precheck/vat.py:435	data.재계산자산[].신고재계산
+return_precheck	audit/agents/precheck/vat.py:471	data.공통매입원장\.과세기간[].과세공급가액	data.공통매입원장\.과세기간[].면세공급가액	data.공통매입원장\.과세기간[].면세사용면적	data.공통매입원장\.과세기간[].예정면세비율	data.공통매입원장\.과세기간[].총사용면적
+return_precheck	audit/agents/precheck/vat.py:475	data.공통매입원장\.자산[].공급[1]	data.공통매입원장\.자산[].매입세액	data.공통매입원장\.자산[].임시기준[1]	data.공통매입원장\.자산[].임시기준[2]
+return_precheck	audit/agents/precheck/vat.py:481	data.공통매입원장\.신고.*.*
+rnd_tax_credit	engine/calc_incentive.py:1617	prior4[]
+rural_special_tax	engine/calc_incentive.py:687	items[].amount
+sme_status	engine/calc_incentive.py:453	domestic_affiliates[].ownership	domestic_affiliates[].revenue
+special_tax_credit	engine/income/special.py:141	persons[].age_at_year_start
+special_tax_credit	engine/income/special.py:154	persons[].school_grade
+special_tax_credit	engine/income/special.py:356	expenses[].amount	expenses[].reimbursed	expenses[].tax_exempt_subsidy
+stock_major_shareholder	engine/calc_stock.py:338	holders[].shares	holders[].주식수
+tax_adjustment_schedule	engine/calc_multiyear.py:61	opening_losses[].amount	opening_losses[].year
+tax_adjustment_schedule	engine/calc_multiyear.py:197	opening_reserves[].amount	years[].adjustments[].amount
+tax_adjustment_schedule	engine/calc_multiyear.py:201	years[].book_income	years[].year
+tax_crime_settlement_amount	engine/calc_tax_crime_fine.py:216	offenses[].count
+tax_crime_settlement_amount	engine/calc_tax_crime_fine.py:220	offenses[].base
+tax_crime_settlement_amount	engine/calc_tax_crime_fine.py:226	offenses[].liquor.liquor_tax	offenses[].liquor.liters
+tax_crime_settlement_amount	engine/calc_tax_crime_fine.py:229	offenses[].property_value
+tax_crime_settlement_amount	engine/calc_tax_crime_fine.py:231	offenses[].vat_rate
+tax_crime_settlement_amount	engine/calc_tax_crime_fine.py:232	offenses[].aiding_reduction
+tax_priority_distribution	engine/calc_tax_priority.py:110	claims[].순위
+tax_priority_distribution	engine/calc_tax_priority.py:192	prior_owner.한도
+tp_comparable_screen	engine/calc_tp_screen.py:468	rows[].year
+tp_comparable_screen	engine/calc_tp_screen.py:475	rows[].advertising_expense	rows[].cogs	rows[].employees	rows[].inventory	rows[].operating_profit	rows[].opex	rows[].payables	rows[].receivables	rows[].related_party_other	rows[].related_party_other_expense	rows[].related_party_other_income	rows[].related_party_purchase	rows[].related_party_revenue	rows[].rnd_expense	rows[].share_merchandise	rows[].share_product	rows[].share_service	rows[].total_assets
+tp_comparable_screen	engine/calc_tp_screen.py:480	rows[].revenue
+tp_comparable_screen	engine/calc_tp_screen.py:482	rows[].max_shareholder_pct	rows[].relevant_segment_share
+tp_comparable_screen	engine/calc_tp_screen.py:707	fx.*
+tp_comparable_screen	engine/calc_tp_screen.py:909	screens.independence_pct
+tp_comparable_screen	engine/calc_tp_screen.py:910	screens.adv_max	screens.op_tolerance	screens.outlier_k	screens.related_max	screens.related_purchase_max	screens.related_total_max	screens.rnd_max	screens.sample_min	screens.segment_min	screens.size_max	screens.size_min	screens.spread_ratio	screens.wc_band
+tp_comparable_screen	engine/calc_tp_screen.py:914	screens.loss_years
+tp_comparable_screen	engine/calc_tp_screen.py:928	wca.rate
+tp_comparable_screen	engine/calc_tp_screen.py:968	tested_party.years.*.advertising_expense	tested_party.years.*.employees	tested_party.years.*.inventory	tested_party.years.*.max_shareholder_pct	tested_party.years.*.payables	tested_party.years.*.receivables	tested_party.years.*.related_party_other	tested_party.years.*.related_party_other_expense	tested_party.years.*.related_party_other_income	tested_party.years.*.related_party_purchase	tested_party.years.*.related_party_revenue	tested_party.years.*.relevant_segment_share	tested_party.years.*.rnd_expense	tested_party.years.*.share_merchandise	tested_party.years.*.share_product	tested_party.years.*.share_service	tested_party.years.*.total_assets
+tp_comparable_screen	engine/calc_tp_screen.py:989	tested_party.years.*.cogs	tested_party.years.*.operating_profit	tested_party.years.*.opex	tested_party.years.*.revenue
+tp_comparable_screen	engine/calc_tp_screen.py:998	multi_year_reason.code
+tunnelling_gift	audit/agents/related.py:26	stakes[][2]
+tunnelling_gift	server_tools/audit.py:373	sales_by_corp.*
+tunnelling_gift_nts	server_tools/audit.py:373	sales_by_corp.*
+tunnelling_gift_nts	server_tools/audit.py:414	dividends.*[]	excluded_by_corp.*	holdings_in_related.*	relations.*
+unlisted_stock_valuation	engine/calc_stock_val.py:106	incomes[].가산.*	incomes[].차감.*
+unlisted_stock_valuation	engine/calc_stock_val.py:145	net_asset.부채_가산.*	net_asset.부채_차감.*	net_asset.자산_가산.*	net_asset.자산_차감.*
+unlisted_stock_valuation	engine/calc_stock_val.py:176	capital_changes[].1주당금액	capital_changes[].price	capital_changes[].shares	capital_changes[].주식수
+unlisted_stock_valuation	engine/calc_stock_val.py:214	estimated_profit.1주당추정이익평균	estimated_profit.avg
+unlisted_stock_valuation	engine/calc_stock_val.py:285	assets[].기준시가	assets[].시가	assets[].원본	assets[].장부가액
+unlisted_stock_valuation	engine/calc_stock_val.py:287	assets[].평가액
+unlisted_stock_valuation	engine/calc_stock_val.py:288	assets[].연이율	assets[].원천징수율
+unlisted_stock_valuation	engine/calc_stock_val.py:299	assets[].회수불능[].금액
+unlisted_stock_valuation	engine/calc_stock_val.py:434	incomes[].year
+unlisted_stock_valuation	engine/calc_stock_val.py:435	incomes[].net_income	incomes[].순손익액
+unlisted_stock_valuation	engine/calc_stock_val.py:436	incomes[].shares	incomes[].주식수
+vat_deemed_input_credit	server_tools/vat_credits.py:33	items[].usage.면세사업	items[].usage.재고	items[].usage.재판매	items[].usage.제조	items[].usage.종업원제공
+vat_deemed_input_credit	server_tools/vat_credits.py:34	items[].usage.비율	items[].usage[].비율
+vat_deemed_input_credit	tools_vat.py:589	items[].purchase_price
+vat_deemed_input_credit	tools_vat.py:591	items[].customs_value
+vat_deemed_input_credit	tools_vat.py:592	items[].customs_duty
+vat_deemed_input_credit	tools_vat.py:593	items[].freight_included
+vat_deemed_supply_items	engine/calc_vat.py:868	items[].금액
+vat_deemed_supply_items	engine/calc_vat.py:869	items[].시가
+vat_deemed_supply_items	engine/calc_vat.py:871	items[].1인당_연간금액
+vat_deemed_supply_items	engine/calc_vat.py:885	items[].인원
+vat_exempt_use_deemed_supply	tools_vat.py:1207	assets[].시가
+vat_foreign_currency_base	engine/calc_vat.py:1436	items[].외화금액	items[].지급일_환율
+vat_input_tax_deduction	engine/calc_vat.py:658	items[].실제공급가액
+vat_input_tax_deduction	engine/calc_vat.py:660	items[].공급대가
+vat_inventory_input_credit	engine/calc_vat.py:1830	items[].매입세액	items[].취득가액
+vat_inventory_input_credit	engine/calc_vat.py:1847	items[].경과과세기간수
+vat_return_general	engine/calc_vat.py:1186	ledger.공급[].금액	ledger.매입[].금액	ledger.세액[].금액
+vat_return_general	engine/calc_vat.py:1243	penalties[].amount
+vat_simplified_taxpayer	tools_vat.py:859	industries[].supply_incl_vat
+vat_simplified_taxpayer	tools_vat.py:860	industries[].value_added_rate
+vat_supply_timing	engine/calc_vat_timing.py:249	transactions[].공급가액
+vat_supply_timing	engine/calc_vat_timing.py:250	transactions[].대가_지급_약정[].금액
+vat_supply_timing	engine/calc_vat_timing.py:405	transactions[].세금계산서_금액
+vat_supply_timing	engine/calc_vat_timing.py:503	transactions[].가산액
+vat_supply_timing	engine/calc_vat_timing.py:505	transactions[].반출가액	transactions[].시가
+vat_supply_timing	engine/calc_vat_timing.py:506	transactions[].감가상각.취득가액	transactions[].취득가액
+vat_tax_base_adjustments	engine/calc_vat.py:1697	adjustments[].금액
+vat_tax_base_adjustments	engine/calc_vat.py:1743	mileage_sales[].그외마일리지	mileage_sales[].자기적립마일리지	mileage_sales[].현금등
+vat_tax_base_adjustments	engine/calc_vat.py:1744	mileage_sales[].보전금액	mileage_sales[].시가
+verify_workbook	workbook_verify.py:468	checks[].tolerance
+withholding_return	engine/calc_withholding_return.py:130	lines[].가산세	lines[].농어촌특별세	lines[].소득세
+withholding_return	engine/calc_withholding_return.py:154	lines[].인원	lines[].총지급액
