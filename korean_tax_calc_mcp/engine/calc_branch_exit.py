@@ -18,6 +18,7 @@ from math import ceil
 
 from .rate_table import rate_bounds, rate_rows, select_rate
 from .calc_deadline import month_end_plus, outside_note_for, roll
+from .periods import period_end_excluding_first_day, same_day_years_later
 from .inputs import numeric_bool_issue
 
 # 끝수 규칙·근거는 engine/rounding.py 한 곳에 둔다(국고금 관리법 제47조, 시행령 제109조의2제1항).
@@ -176,10 +177,69 @@ def _split_tax(groups: list) -> dict:
             "범위": {"최소": alts[0], "최대": alts[-1]} if alts[0] != alts[-1] else None, "차손": loss}
 
 
+def _refund(d, event, reason, deferred, result, amount):
+    within = same_day_years_later(d, 5)
+    out = {"사유": reason, "사유 발생일": event.isoformat(), "5년 만료일": within.isoformat(),
+           "근거": "소득세법 제118조의17제1항·제2항"}
+    key = "납부유예 취소액" if deferred else "환급액"
+    if event > within or result["납세의무"] != "있음":
+        out.update({key: 0, "신청기한": None, "환급가산금 가산": False,
+                    "판정": "출국일부터 5년 경과" if event > within else "국외전출세 납세의무 없음"})
+        if event > within and reason == "재입국" and result["납세의무"] == "있음":
+            rule = rate_rows("intl_transfer.exit_return_basis")[0]
+            out["실제 양도 시 취득가액 안내"] = (
+                f"{rule.source}({rule.start.isoformat()} 시행). 국외전출세를 납부하고 5년 후 재입국한 거주자가 "
+                "실제 양도할 때 양도가액이 출국 때 양도가액 이상이면 출국 때 양도가액을 취득가액으로 함")
+        return out
+
+    end = same_day_years_later(event, 1)
+    out.update({"신청기한": roll(end)["날짜"].isoformat(), "신청인": "상속인" if reason == "상속" else "국외전출자"})
+    if note := outside_note_for(end):
+        out["기한 확인"] = note
+    if event > _LAST:
+        out.update({key: None, "판정": "사유 발생일 시행본 확인 필요. 신청기한은 마지막 대조본 기준"})
+        return out
+    penalty_rule = select_rate("intl_transfer.exit_refund_penalty", event)
+    # 제3항은 '납부한 세액을 환급하는 경우'에 한정한다.
+    excluded = result["보유현황 미신고 가산"] if penalty_rule and not deferred else 0
+    if amount is None:
+        amount = result["납부할 세액(감면·공제 전)"] if deferred else result["납부할 금액(10원 미만 버림)"]
+        out["계산 전제"] = "입력한 대상 주식 전부에 사유가 발생했고 별도 감면·공제 없이 전액 유예 또는 납부한 경우"
+    elif not 0 <= amount <= result["납부할 세액(감면·공제 전)"]:
+        raise ValueError("refund_tax_amount는 0 이상, 입력한 주식의 출국 때 산출세액과 가산액 합계 이하여야 함")
+    exclusion_from = rate_bounds("intl_transfer.exit_refund_penalty")[0]
+    if not deferred and result["보유현황 미신고 가산"] and event < exclusion_from <= roll(end)["날짜"]:
+        out["시행 전후 신청"] = ("표시 금액은 사유 발생일 기준. 법률 제18578호 부칙 제1조에 별도의 환급 적용례가 없어 "
+                           "시행 전 사유로 시행 후 신청·환급하는 경우 가산액 제외 여부 확인 필요")
+    out.update({key: max(0, amount - excluded), "가산액 환급 제외": min(amount, excluded),
+                "환급가산금 가산": not deferred and reason == "재입국" and amount > excluded,
+                "근거": out["근거"] + ("·제3항·제4항, " + penalty_rule.source if penalty_rule else "·제3항(종전)")})
+    return out
+
+
 def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major_shareholder: bool, holdings: list,
                         holdings_reported: bool = True, unreported_face_value: int = 0, manager_reported: bool = False,
-                        foreign_worker_exempt: bool = False) -> dict:
+                        foreign_worker_exempt: bool = False, refund_reason: str | None = None,
+                        refund_event_date: str | None = None, deferred: bool = False, refund_tax_amount: int | None = None) -> dict:
     d = _d(departure_date, "departure_date")
+    departure = _departure_tax(d, residence_years_in_10, major_shareholder, holdings, holdings_reported,
+                               unreported_face_value, manager_reported, foreign_worker_exempt)
+    if refund_reason is None and refund_event_date is None and not deferred and refund_tax_amount is None:
+        return departure
+    if refund_reason not in ("재입국", "증여", "상속") or refund_event_date is None:
+        raise ValueError("refund_reason(재입국·증여·상속)과 refund_event_date(사유 발생일)를 함께 입력")
+    event = _d(refund_event_date, "refund_event_date")
+    if event < d:
+        raise ValueError("refund_event_date는 출국일 이후여야 함")
+    for holding, row in zip(holdings, departure.get("종목", [])):
+        if row.get("대상") != "제외" and holding.get("sale_date") and _d(holding["sale_date"], "sale_date") <= event:
+            raise ValueError("환급 사유 발생 전에 양도한 종목이 있음. 입력 전체에 대한 환급을 계산할 수 없음")
+    departure["결과"]["재전입 등 환급 계산"] = _refund(d, event, refund_reason, deferred, departure["결과"], refund_tax_amount)
+    return departure
+
+
+def _departure_tax(d, residence_years_in_10, major_shareholder, holdings, holdings_reported,
+                   unreported_face_value, manager_reported, foreign_worker_exempt):
     if d < _FIRST:
         return {"결과": {"납세의무": "없음", "사유": "국외전출세(소득세법 제118조의9~제118조의18)는 2018.1.1. 이후 출국하는 경우부터 적용(2016.12.20. 법률 제14389호 부칙 제1조·제9조)"},
                 "근거": "소득세법 부칙(2016.12.20. 제14389호) 제1조·제9조"}
@@ -336,7 +396,7 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
 # ── 국외전출세 — 출국 뒤 실제 양도 때 공제·납부유예 이자상당액 ─────────────────────
 # 제118조의12(조정공제)·제118조의13(외국납부세액공제)·제118조의14(비거주자 국내원천소득 세액공제)·제118조의15제5항(경정청구)·
 # 제118조의16(납부유예)·시행령 제178조의12제3항(이자상당액) — 위 emigration_exit_tax의 '실제 양도 후 조정'·'납부유예'와 같은 대조본.
-# 2018년 출국분은 2018 시행본 제118조의15제4항(출국일 시가로 다시 취득한 것으로 봄)이 있고 경정청구 조항(제5항)이 2019.1.1. 이후 양도분부터라 계산하지 않는다.
+# 2018년 출국분의 취득가액 의제는 출국 때 납부 여부로, 경정청구 가능 여부는 종목별 실제 양도일로 판정한다.
 
 def _rate_candidates(d: date, h: dict, r: dict) -> tuple[int, ...]:
     """조정공제(제118조의12제1항 '제118조의11에 따른 세율')에 쓸 수 있는 세율(%) — 문언으로 하나로 갈리지 않으면 둘."""
@@ -344,7 +404,7 @@ def _rate_candidates(d: date, h: dict, r: dict) -> tuple[int, ...]:
     foreign_rule = select_rate("intl_transfer.exit_foreign", d)
     if foreign_rule and foreign:
         return (foreign_rule.value["sme_pct" if sme else "other_pct"],)
-    if sme and select_rate("intl_transfer.exit_sme_progressive", d) is None:
+    if d < _PROG_START or (sme and d < _SME_PROG_START):
         return (select_rate("intl_transfer.exit_flat", d).value,)
     묶음 = r["결과"].get("세율 묶음")
     # 누진 묶음은 emigration_exit_tax가 늘 첫 묶음으로 둔다(2019 혼합: 그 밖의 주식등, 2027 혼합: 제118조의11제1호 주식등)
@@ -371,7 +431,7 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
                                    foreign_worker_exempt: bool = False, deferred: bool = False, deferral_applied_on: str | None = None,
                                    paid_on: str | None = None) -> dict:
     d = _d(departure_date, "departure_date")
-    if select_rate("intl_transfer.exit_progressive", d) is None:
+    if d < _FIRST:
         raise ValueError("2018년 출국분은 계산하지 않음 — 2018 시행본은 국외전출세를 내면 출국일 시가로 다시 취득한 것으로 보고(제118조의15제4항), "
                          "실제 양도 후 경정청구(제118조의15제5항)는 2019.1.1. 이후 양도분부터라 적용 관계 대조 전(확인 필요)")
     r = emigration_exit_tax(departure_date, residence_years_in_10, major_shareholder, holdings, holdings_reported, unreported_face_value,
@@ -402,17 +462,23 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
     if not sold:
         raise ValueError("holdings 중 실제 양도한 종목에 sale_price·sale_date를 넣어야 함")
 
-    def run(pick):
+    old_departure = d < _PROG_START
+    claim_start = rate_bounds("intl_transfer.exit_sale_claim")[0]
+    claim_sales = [item for item in sold if item[4] >= claim_start]
+    early_sales = len(claim_sales) < len(sold)
+
+    def run(pick, sales):
         조정 = []
-        for i, h, row, sp, sd, ft, wh in sold:
+        for i, h, row, sp, sd, ft, wh in sales:
             mv, ac = row["양도가액(출국일 시가)"], row["필요경비"]
             rate = pick(_rate_candidates(d, h, r))
             조정.append(max(0, mv - sp) * rate // 100 if sp < mv else 0)
         조정합 = min(sum(조정), tax)
         한도 = tax - 조정합
         외국, 비거주 = 0, 0
+        foreign_credit_pending = False
         lines = []
-        for (i, h, row, sp, sd, ft, wh), adj in zip(sold, 조정):
+        for (i, h, row, sp, sd, ft, wh), adj in zip(sales, 조정):
             mv, ac = row["양도가액(출국일 시가)"], row["필요경비"]
             line = {"종목": row["종목"], "출국일 시가": mv, "실제 양도가액": sp, "양도일": sd.isoformat(), "조정공제": adj}
             if wh:
@@ -422,11 +488,15 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
                     line["외국납부 주의"] = "원천징수세액 공제(제118조의14)를 하면 외국납부세액공제는 하지 않음(같은 조 제2항) — 넣은 외국 납부세액은 쓰지 않음"
             elif ft:
                 기준 = sp if sp < mv else mv
-                if sp - ac <= 0:
+                if sd < claim_start and sp == ac:
+                    line["외국납부세액공제"] = None
+                    line["외국납부 주의"] = "제118조의13①의 분모(실제 양도가액 − 필요경비)가 0. 당시 법령에 별도 산식이 없어 확인 필요"
+                    foreign_credit_pending = True
+                elif sd >= claim_start and sp <= ac:
                     line["외국납부세액공제"] = 0
                     line["외국납부 주의"] = "실제 양도가액 − 필요경비가 0 이하 — 계산식의 분모가 없어 공제 0"
                 else:
-                    c = ft * max(0, 기준 - ac) // (sp - ac)
+                    c = max(0, ft * (기준 - ac) // (sp - ac))
                     line["외국납부세액공제"] = c
                     외국 += c
             lines.append(line)
@@ -436,23 +506,56 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
                "한도(산출세액 − 조정공제)": 한도, "공제 뒤 세액(미신고 가산 포함)": after, "공제 합계": 조정합 + 공제_외, "종목별": lines}
         if 외국 + 비거주 > 한도:
             out["한도 적용"] = f"외국납부·비거주자 공제 {외국 + 비거주:,}원 → 한도 {한도:,}원"
+        if foreign_credit_pending and 공제_외 < 한도:
+            out["외국납부세액공제·비거주자 세액공제"] = out["공제 합계"] = out["공제 뒤 세액(미신고 가산 포함)"] = None
+            out["확인"] = "분모가 0인 종목의 외국납부세액공제에 따라 합계와 공제 뒤 세액이 달라짐"
         return out
 
-    lo, hi = run(min), run(max)
+    lo, hi = run(min, sold), run(max, sold)
     두결과 = lo != hi
     result = {"출국 때 산출세액": tax, "보유현황 미신고 가산": penalty, "두_결과": 두결과, "낮은_세율": lo, "높은_세율": hi}
     판단 = {"조정공제 세율": ("과세표준이 3억원을 넘어 조정공제에 20%·25% 중 어느 세율을 쓰는지 문언으로 갈리지 않음(제118조의12제1항 '제118조의11에 따른 세율') — "
                          "낮은 세율·높은 세율 두 결과, 서면질의 필요(확인 필요)" if 두결과 else "세율이 하나로 정해짐"),
           "외국납부세액공제": "외국 납부세액 × (출국일 시가[실제 양도가액이 낮으면 실제 양도가액] − 필요경비) ÷ (실제 양도가액 − 필요경비), "
                         "조정공제 뒤 산출세액 한도(제118조의13). 비거주자 국내원천소득으로 원천징수된 종목은 제118조의14 공제만 하고 외국납부세액공제는 하지 않음"}
+    if old_departure:
+        판단["2018년 출국분"] = ("법률 제16104호 부칙 제13조①은 출국일, ②는 실제 양도일 기준. "
+                           "2018년 제118조의11의 세율은 20%. 제118조의12~14의 조정·외국납부·비거주자 공제식은 "
+                           "1.1. 시행본(MST 199742)과 9.21. 시행본(MST 202803)에서 같음")
+        reacquired = not deferred and tax > 0
+        result["출국분 납부 시 재취득가액"] = [
+            {"종목": row["종목"], "재취득가액": row["양도가액(출국일 시가)"] if reacquired else None,
+             "실제 양도가액과 재취득가액 차액": sp - row["양도가액(출국일 시가)"] if reacquired else None}
+            for _, _, row, sp, _, _, _ in sold]
+        판단["취득가액"] = ("2018년 판 제118조의15④는 제3항에 따라 납부하면 출국 당시 양도가액으로 양도하고 다시 취득한 것으로 봄. "
+                       "납부유예 중에는 재취득을 확정하지 않음. 이 금액은 실제 양도 시 취득가액이며 출국세 공제식의 원래 필요경비와 구분")
+        if early_sales:
+            applications = []
+            for item, line in zip(sold, lo["종목별"]):
+                sale_day = item[4]
+                application = select_rate("intl_transfer.exit_sale_application", sale_day)
+                if application is None:
+                    continue
+                end = period_end_excluding_first_day(sale_day, application.value["months"])
+                applications.append({**line, "경정청구 기한": None, "세액공제 신청기한": roll(end)["날짜"].isoformat(),
+                                     "확인": outside_note_for(end) or "세액공제신청서의 실제 제출 여부는 확인 필요",
+                                     "근거": f"소득세법 MST {application.value['law_mst']}. {application.source}"})
+            result["종전 양도분"] = applications
+            판단["세액공제 신청"] = ("구 시행령 제178조의10에 따라 실제 양도일부터 3개월 이내에 세액공제신청서를 "
+                               "납세지 관할 세무서장에게 제출(국세정보통신망 제출 가능). 종목별 공제액은 합계 한도 적용 전 금액")
+            if claim_sales:
+                # 혼합 입력의 기존 두 세율 칸은 경정청구 대상 양도분만 담는다.
+                result["전체 양도분"] = lo
+                result["낮은_세율"] = run(min, claim_sales)
+                result["높은_세율"] = run(max, claim_sales)
+                판단["계산 범위"] = "낮은·높은 세율 칸은 2019.1.1. 이후 양도분. 전체 양도분은 모든 종목의 공제에 산출세액 한도를 한 번 적용"
+            else:
+                판단["계산 범위"] = "입력한 2018년 양도분 전체의 공제와 공제 뒤 세액"
     first_sale = min(x[4] for x in sold)
     if not deferred:
         claim = []
-        for i, h, row, sp, sd, ft, wh in sold:
-            try:
-                end = sd.replace(year=sd.year + 2)
-            except ValueError:          # 2월 29일 양도 — 기산일 3.1.의 전날(민법 제157조·제160조)
-                end = date(sd.year + 2, 2, 28)
+        for i, h, row, sp, sd, ft, wh in claim_sales:
+            end = same_day_years_later(sd, 2)
             due = roll(end)["날짜"]
             c = {"종목": row["종목"], "경정청구 기한": due.isoformat()}
             if outside_note_for(end):
@@ -460,6 +563,8 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
             claim.append(c)
         result["경정청구"] = claim
         판단["경정청구"] = "이미 낸 국외전출세에서 위 공제를 받으려면 실제 양도한 날부터 2년 이내 경정청구(제118조의15제5항, 시행령 제178조의10·제178조의11제4항) — 공제 합계가 돌려받을 세액"
+        if early_sales:
+            판단["경정청구"] = "2019.1.1. 이후 양도 종목만 제118조의15제5항의 2년 기한을 계산함. 2018년 양도에는 이 조항 적용 전"
     else:
         need_dates = [n for n, v in (("deferral_applied_on", deferral_applied_on), ("paid_on", paid_on)) if not v]
         if need_dates:
@@ -468,16 +573,25 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
         if not d <= ap <= pd:
             raise ValueError("deferral_applied_on은 출국일과 paid_on 사이여야 함(납부유예신청서는 출국 뒤 과세표준신고서와 함께 — 시행령 제178조의12제4항)")
         # 납부유예는 납세관리인 신고가 요건(시행령 제178조의12제1항제2호)이라 신고기한은 제110조제1항 확정신고 기간(출국한 해의 다음 연도 5.1.~5.31.) — 제118조의15제2항 괄호
-        exit_due = roll(date(d.year + 1, 5, 31))["날짜"]
+        nominal = month_end_plus(d, 3) if old_departure else date(d.year + 1, 5, 31)
+        exit_due = roll(nominal)["날짜"]
+        due_basis = ("2018년 판 제118조의15제2항, 출국한 달 말일부터 3개월" if old_departure else
+                     "납세관리인을 신고했으므로 제110조제1항 확정신고 기간 말일(제118조의15제2항 괄호, 국세기본법 제5조 이월)")
         pay_due = month_end_plus(first_sale, 3)
+        if early_sales:
+            pay_due = roll(pay_due)["날짜"]
         full = tax + penalty
         result["납부유예"] = {
-            "출국분 신고기한": f"{exit_due.isoformat()} — 납세관리인을 신고했으므로 제110조제1항 확정신고 기간 말일(제118조의15제2항 괄호, 국세기본법 제5조 이월)"
-                         + (f". {outside_note_for(date(d.year + 1, 5, 31))}" if outside_note_for(date(d.year + 1, 5, 31)) else ""),
+            "출국분 신고기한": f"{exit_due.isoformat()} — {due_basis}"
+                         + (f". {outside_note_for(nominal)}" if outside_note_for(nominal) else ""),
             "실제 양도 때 납부기한": f"양도일이 속하는 달의 말일부터 3개월 — {pay_due.isoformat()}(제118조의16제3항, 가장 이른 양도일 기준)",
             "이자상당액(제118조의15제3항 금액 — 출국 때 낼 세액 기준)": _interest(full, exit_due, ap, pd),
-            "이자상당액(공제 뒤 세액 기준, 낮은 세율)": _interest(lo["공제 뒤 세액(미신고 가산 포함)"], exit_due, ap, pd),
+            "이자상당액(공제 뒤 세액 기준, 낮은 세율)": (_interest(lo["공제 뒤 세액(미신고 가산 포함)"], exit_due, ap, pd)
+                                             if lo["공제 뒤 세액(미신고 가산 포함)"] is not None else None),
         }
+        if early_sales:
+            result["납부유예"]["공제 뒤 이자상당액"] = lo.get("확인", "입력한 모든 양도분을 반영한 공제 뒤 세액 기준의 이자상당액을 함께 표시")
+            판단["납부유예 신청"] = "구 시행령 제178조의11②·제178조의12④에 따라 양도소득과세표준신고서 및 납부계산서와 납부유예신청서를 함께 제출"
         if 두결과:
             result["납부유예"]["이자상당액(공제 뒤 세액 기준, 높은 세율)"] = _interest(hi["공제 뒤 세액(미신고 가산 포함)"], exit_due, ap, pd)
         판단["이자상당액"] = ("제118조의15제3항에 따른 금액(산출세액 − 감면·세액공제, 미신고 가산 포함) × 신고기한 다음 날부터 납부일까지 일수 × 납부유예 신청일 현재 "

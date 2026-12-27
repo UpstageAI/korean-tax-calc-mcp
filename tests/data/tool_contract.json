@@ -4594,6 +4594,10 @@
  "emigration_exit_tax": {
   "입력": {
    "properties": {
+    "deferred": {
+     "type": "boolean",
+     "default": false
+    },
     "departure_date": {
      "type": "string"
     },
@@ -4615,6 +4619,44 @@
     "manager_reported": {
      "type": "boolean",
      "default": false
+    },
+    "refund_event_date": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "refund_reason": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string",
+       "enum": [
+        "재입국",
+        "증여",
+        "상속"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "refund_tax_amount": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "residence_years_in_10": {
      "type": "number"
@@ -6145,6 +6187,10 @@
      "type": "integer",
      "default": 0
     },
+    "domestic_gift_tax": {
+     "type": "boolean",
+     "default": false
+    },
     "exempt": {
      "type": "boolean",
      "default": false
@@ -6152,6 +6198,17 @@
     "filed": {
      "type": "boolean",
      "default": true
+    },
+    "foreign_tax_assessed": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "foreign_tax_base": {
      "default": null,
@@ -6211,6 +6268,17 @@
     "recipient_minor": {
      "type": "boolean",
      "default": false
+    },
+    "related_party": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "relation": {
      "type": "string",

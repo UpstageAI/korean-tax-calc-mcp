@@ -141,10 +141,10 @@ def register(mcp, _guard):
     @mcp.tool(annotations=CALC)
     @_guard
     def foreign_gift_tax(
-            gift_date: Annotated[str, Field(description="증여일(YYYY-MM-DD, 2021~2027)")],
-            gift_value: Annotated[int, Field(ge=0, description="국외 증여재산가액(원) — 재산이 있는 나라의 증여 당시 시가를 원화로 환산한 값(국조령 제71조, 평가·환산은 호출자)")],
+            gift_date: Annotated[str, Field(description="증여일(YYYY-MM-DD, 2014~2027)")],
+            gift_value: Annotated[int, Field(ge=0, description="국외 증여재산가액(원) — 재산이 있는 나라의 증여 당시 시가를 원화로 환산한 값(구 국조령 제38조·신 제71조, 평가·환산은 호출자)")],
             relation: Annotated[Literal["배우자", "직계존속", "직계비속", "기타친족", "기타"], Field(description="수증자 기준 증여자 관계(증여재산공제 갈래·세대생략 할증)")] = "기타",
-            exempt: Annotated[bool, Field(description="납부의무 면제 요건을 모두 갖춤(수증자가 특수관계인이 아니고 외국 증여세가 부과됨 — 국조법 제35조제3항, 판정은 호출자)")] = False,
+            exempt: Annotated[bool, Field(description="증여일 당시 납부의무 면제 요건을 충족한다는 판정. 구 국조법 제21조제1항·신 제35조제3항")] = False,
             recipient_minor: Annotated[bool, Field(description="수증자가 미성년자(세대생략 40% 판단)")] = False,
             generation_skip: Annotated[bool, Field(description="자녀 아닌 직계비속 수증(세대생략 할증, 상증법 제57조 준용)")] = False,
             prior_gifts_same_donor: Annotated[int, Field(ge=0, description="10년 내 같은 증여자 증여재산(합산, 원, 상증법 제47조 준용)")] = 0,
@@ -155,16 +155,20 @@ def register(mcp, _guard):
             appraisal_fee: WON = 0,
             foreign_tax_paid: Annotated[int, Field(ge=0, description="외국 법령에 따라 실제 낸 증여세(원화, 가산세 제외, 부가세액 포함 — 국조령 제72조제1항)")] = 0,
             foreign_tax_base: Annotated[int | None, Field(ge=0, description="외국 법령에 따른 증여세 과세표준(원화, 증여일 기준환율·재정환율 — 국조령 제72조제3항). foreign_tax_paid를 넣으면 필수")] = None,
-            filed: Annotated[bool, Field(description="법정신고기한 안 신고(신고세액공제)")] = True) -> dict:
+            filed: Annotated[bool, Field(description="법정신고기한 안 신고(신고세액공제)")] = True,
+            related_party: Annotated[bool | None, Field(description="증여자의 특수관계인 여부. 2015년부터 비특수관계·외국 증여세 부과 시 면제. 생략하면 exempt 판정을 따름")] = None,
+            foreign_tax_assessed: Annotated[bool | None, Field(description="외국에서 증여세 부과(세액 면제를 포함). 2014년에는 특수관계와 관계없이 면제")] = None,
+            domestic_gift_tax: Annotated[bool, Field(description="2014년은 해당 재산에 상증법상 증여세 부과, 2015~2016년은 제21조제1항 본문의 상증법상 제외 재산에 해당하는지")] = False) -> dict:
         """Gift tax on a resident's gift of foreign property to a nonresident (국외 증여 증여세, 국조법 제35조).
     언제: 거주자가 비거주자에게 국외 재산을 증여해 증여자가 내는 증여세와 외국납부세액공제를 구할 때.
-    입력: 증여일(2021~2027)·원화 환산 시가·관계와 외국 납부세액·외국 과세표준을 넣는다. 증여재산공제 준용이 문언으로 갈리지 않아 공제 적용·미적용 두 결과를 함께 준다. 면제 요건은 판정하지 않는다."""
-        from ..engine import calc_foreign_gift as FG   # 증여일 범위(2021~2027)는 엔진이 확인
+    입력: 증여일(2014~2027)·원화 환산 시가·관계와 외국 납부세액·외국 과세표준을 넣는다. 증여재산공제 준용이 문언으로 갈리지 않아 공제 적용·미적용 두 결과를 함께 준다. 구법의 상증법상 제외 재산과 외국 증여세 부과 여부는 선택 입력으로 받는다."""
+        from ..engine import calc_foreign_gift as FG
         r = FG.foreign_gift_tax(gift_date, gift_value, relation=relation, exempt=exempt, recipient_minor=recipient_minor, generation_skip=generation_skip,
                                 prior_gifts_same_donor=prior_gifts_same_donor, prior_gift_tax_paid=prior_gift_tax_paid,
                                 prior_tax_base_same_donor=prior_tax_base_same_donor, prior_deduction_same_donor=prior_deduction_same_donor,
                                 assumed_debt=assumed_debt, appraisal_fee=appraisal_fee, foreign_tax_paid=foreign_tax_paid,
-                                foreign_tax_base=foreign_tax_base, filed=filed)
+                                foreign_tax_base=foreign_tax_base, filed=filed, related_party=related_party,
+                                foreign_tax_assessed=foreign_tax_assessed, domestic_gift_tax=domestic_gift_tax)
         if "error" in r:
             return r
-        return _ok(r["결과"], r["근거"], 판단=r["판단"], 한계=r["한계"])
+        return _ok(r.pop("결과"), r.pop("근거"), **r)
