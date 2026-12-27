@@ -588,6 +588,8 @@ def gift_tax(
     recipient_resident: bool = True,
     foreign_tax_imposed: int = 0,
     foreign_tax_base: int | None = None,
+    *,
+    _offshore_rules: dict | None = None,
 ):
     """증여세 과세가액·증여재산공제·과세표준·산출세액·납부할세액 계산.
     공제 입력 계약(상증법 제47조②·제53조): prior_deduction_used = 10년 안에 '이번에 합산하지 않는' 증여(다른 증여자, 예: 조부모)에서 받은 증여재산공제.
@@ -606,7 +608,7 @@ def gift_tax(
     연도_int = 연도 * 10000 + gift_date_dt.month * 100 + gift_date_dt.day
 
     # 오류 검사
-    if not rate_applies("adj_inhgift.gift_year", 연도):
+    if _offshore_rules is None and not rate_applies("adj_inhgift.gift_year", 연도):
         # 연도표(공제·세율·신고세액공제율, 상증법 제69조②: 2016 10% → 2017 7% → 2018 5% → 2019~ 3%)가 없는 해는 추정 계산하지 않음
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"gift_date={gift_date} — 2016~2027 증여분만 지원(연도표 없는 해는 계산하지 않음. "
@@ -644,7 +646,9 @@ def gift_tax(
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["prior_surcharge_before_2016(종전에 납부한 할증과세액)은 prior_gifts_before_2016과 함께"]}
 
     # 1. 합산 여부
-    합산여부 = prior_gifts_same_donor > 0 and (gift_value + prior_gifts_same_donor) >= 10 * M
+    # 제47조② "동일인으로부터 받은 증여재산가액을 합친 금액이 1천만원 이상" — 2014 판과 현행 문언이 같으므로
+    # 구 국조법이 준용하는 판(2014~2015)도 이번 증여와 종전 증여를 합쳐 판정한다(판마다 결과가 갈리지 않게).
+    합산여부 = prior_gifts_same_donor > 0 and gift_value + prior_gifts_same_donor >= 10 * M
     if 합산여부 and prior_deduction_used > 0 and prior_deduction_same_donor is None:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"prior_gifts_same_donor {prior_gifts_same_donor:,}원을 합산하는데 prior_deduction_used {prior_deduction_used:,}원도 들어옴 — "
@@ -664,7 +668,7 @@ def gift_tax(
         과세가액 += prior_gifts_same_donor
 
     # 3. 증여재산공제
-    voc = vocab.rule_on("증여재산공제", 연도_int)      # 연도_int는 증여일 YYYYMMDD — 기타친족 범위가 2025.3.14.에 바뀜(법률 제20777호)
+    voc = _offshore_rules["deductions"] if _offshore_rules else vocab.rule_on("증여재산공제", 연도_int)
     if relation == "직계존속" and recipient_minor:
         한도 = voc.get("직계존속_미성년", 0)
     else:
@@ -718,7 +722,9 @@ def gift_tax(
     # 8. 할증세액
     할증율 = 0
     if generation_skip:
-        if recipient_minor and (gift_value + (prior_gifts_same_donor if 합산여부 else 0)) > 2_000 * M:   # 20억원 초과(상증법 제57조①, 2016~2026 같음) — 종전 20*M(2천만원)은 오류
+        if _offshore_rules:
+            할증율 = _offshore_rules["skip_rate"]
+        elif recipient_minor and (gift_value + (prior_gifts_same_donor if 합산여부 else 0)) > 2_000 * M:   # 20억원 초과(상증법 제57조①, 2016~2026 같음) — 종전 20*M(2천만원)은 오류
             할증율 = 0.4
         else:
             할증율 = 0.3
@@ -759,7 +765,7 @@ def gift_tax(
                                                    max(0, 산출세액 - 납부세액공제))   # 할증(제57조)은 산출세액과 따로 — 상한도 산출세액
 
     # 9. 신고세액공제
-    신고율 = vocab.rule_on("상증_신고세액공제율", 연도_int)["율"]
+    신고율 = _offshore_rules["filing_rate"] if _offshore_rules else vocab.rule_on("상증_신고세액공제율", 연도_int)["율"]
     if filed:
         신고공제 = _floor(max(0, 산출세액 + 할증세액 - 납부세액공제 - 외국공제 - other_credits), 신고율)
     else:
@@ -773,8 +779,7 @@ def gift_tax(
     if 남은한도 < 0:
         남은한도 = 0
 
-    voc_relation = vocab.rule_on("증여재산공제", 연도_int)
-    기타친족_범위 = voc_relation.get("기타친족_범위", "")
+    기타친족_범위 = voc.get("기타친족_범위", "")
 
     판단 = [
         {"항목": "관계", "결론": relation, "근거": "상속세 및 증여세법 제53조"},

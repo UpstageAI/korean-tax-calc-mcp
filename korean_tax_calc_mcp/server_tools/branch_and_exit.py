@@ -52,6 +52,10 @@ def register(mcp, _guard):
         unreported_face_value: Annotated[int, Field(description="보유현황 미신고·누락분의 액면금액 또는 출자가액(원) — 2019년 이후 출국분 100분의 2 가산", ge=0)] = 0,
         manager_reported: Annotated[bool, Field(description="납세관리인을 출국일 전날까지 신고했으면 true — 2019년 이후 출국분 신고기한 안내")] = False,
         foreign_worker_exempt: Annotated[bool, Field(description="2027.1.1. 이후 출국분: 국외주식등이 시행령 제178조의8제2항제2호·제3호(외국인근로자와 그 배우자·20세 이하 직계비속 소유분)에 해당하면 true — 국외주식등을 대상에서 뺌")] = False,
+        refund_reason: Annotated[Literal["재입국", "증여", "상속"] | None, Field(description="대상 주식 전부의 사유. 양도 없이 재입국하여 거주자가 됨, 거주자에게 증여, 상속인이 상속받음")] = None,
+        refund_event_date: Annotated[str | None, Field(description="재입국해 거주자가 된 날·증여일·상속일 YYYY-MM-DD. refund_reason과 함께 입력")] = None,
+        deferred: Annotated[bool, Field(description="환급 사유 발생 때 아직 납부유예 중이면 true(취소액 계산)")] = False,
+        refund_tax_amount: Annotated[int | None, Field(ge=0, description="가산액을 포함한 실제 납부액 또는 유예 중인 세액. 생략하면 입력 종목 전체에 대해 감면·공제 없이 전액 납부·유예한 것으로 계산")] = None,
     ) -> dict:
         """Departure tax (exit tax) on a Korean resident major shareholder's domestic shares (국외전출세, 소득세법 제118조의9~제118조의18).
 국외전출세 — 출국일 시가로 양도한 것으로 보아 양도소득금액 − 연 250만원 = 과세표준, 세율은 출국일로 고른다.
@@ -64,13 +68,13 @@ def register(mcp, _guard):
   세율이 다른 주식등이 섞이면 양도차손은 양도소득금액 비율로 나눠 공제하고, 연 250만원 공제 순서에 따른 세액 범위를 함께 보여 준다.
   대주주 기준·출국일 시가는 입력값이다. 과세표준 1원 미만·세액 원 미만을 버리고, 납부할 때 10원 미만 끝수를 버린다(국고금 관리법 제47조)."""
         r = BX.emigration_exit_tax(departure_date, residence_years_in_10, major_shareholder, holdings, holdings_reported, unreported_face_value, manager_reported,
-                                   foreign_worker_exempt)
+                                   foreign_worker_exempt, refund_reason, refund_event_date, deferred, refund_tax_amount)
         return _ok(r.pop("결과"), r.pop("근거"), **r)
 
     @mcp.tool(annotations=CALC)
     @_guard
     def emigration_exit_tax_after_sale(
-        departure_date: Annotated[str, Field(description="출국일 YYYY-MM-DD(2019-01-01~2027-12-31). 2018년 출국분은 계산하지 않음")],
+        departure_date: Annotated[str, Field(description="출국일 YYYY-MM-DD(2018-01-01~2027-12-31). 2018년 출국분의 경정청구는 2019.1.1. 이후 실제 양도분부터")],
         residence_years_in_10: Annotated[float, Field(description="출국일 10년 전부터 출국일까지 국내에 주소·거소를 둔 기간 합계(년) — emigration_exit_tax와 같은 값", ge=0, le=10)],
         major_shareholder: Annotated[bool, Field(description="출국일이 속하는 연도의 직전 연도 종료일 현재 대주주이면 true — emigration_exit_tax와 같은 값")],
         holdings: Annotated[list, Field(description="emigration_exit_tax의 holdings에 실제 양도한 종목만 더 넣음: [{name?, market_value, acquisition_cost, sme?, foreign?, "

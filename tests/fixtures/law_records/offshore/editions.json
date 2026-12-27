@@ -1,0 +1,450 @@
+[
+  {
+    "file": "220783_38.txt",
+    "mst": "220783",
+    "effective": "20200812",
+    "article": "제38조",
+    "sha256": "091fcf3d8689dadcc1707eef29f52504f5df3b298197cf09127ba8334d40d113"
+  },
+  {
+    "file": "220783_38-2.txt",
+    "mst": "220783",
+    "effective": "20200812",
+    "article": "제38조의2",
+    "sha256": "adc98a4a687075b52ded8d1d7da9abb0dd41982aba794b9dedf9d2894430ac5b"
+  },
+  {
+    "file": "220783_26078.txt",
+    "mst": "220783",
+    "effective": "20200812",
+    "article": "부칙 제26078호",
+    "sha256": "5e07352fe69cd78cabcdca588f32f2230a05f6e41934d0d9e6e9ce2e38b07877"
+  },
+  {
+    "file": "229421_72.txt",
+    "mst": "229421",
+    "effective": "20210217",
+    "article": "제72조",
+    "sha256": "004d4530c3eec8f988622c60675c3f2d2c97060cd67ae7bdbbd32f4815ddded1"
+  },
+  {
+    "file": "229421_31448.txt",
+    "mst": "229421",
+    "effective": "20210217",
+    "article": "부칙 제31448호",
+    "sha256": "cc2d5be7f54bba66d3d960743b126be41f737ac2bd0ba7f3bb3339af4309e5f3"
+  },
+  {
+    "file": "149363_21.txt",
+    "mst": "149363",
+    "effective": "20140101",
+    "article": "제21조",
+    "sha256": "b30552af169a5e6de045509a741eda45075c5b2c8f1eaaf48b9c6395a7e62ee9"
+  },
+  {
+    "file": "165307_21.txt",
+    "mst": "165307",
+    "effective": "20150101",
+    "article": "제21조",
+    "sha256": "1e1db525b6e9ce040cd45c8fe9915728e38406d405c1bb8b68af171ea3653750"
+  },
+  {
+    "file": "177181_21.txt",
+    "mst": "177181",
+    "effective": "20160101",
+    "article": "제21조",
+    "sha256": "05d388dabfeffbe9a60a232cea3bdb229e69b9dac3631d1c871cb318f68a097a"
+  },
+  {
+    "file": "188349_21.txt",
+    "mst": "188349",
+    "effective": "20170101",
+    "article": "제21조",
+    "sha256": "2620d27e3b02c36ff1ad3860f9d1b2ebbe04b0d0edc462bb960f229b4fb71688"
+  },
+  {
+    "file": "218685_21.txt",
+    "mst": "218685",
+    "effective": "20200609",
+    "article": "제21조",
+    "sha256": "4b1e06c4381f73c1241688c855455ae70ed5299f23ce8f37c52e510af3e65a67"
+  },
+  {
+    "file": "224311_35.txt",
+    "mst": "224311",
+    "effective": "20210101",
+    "article": "제35조",
+    "sha256": "3917efc523d0443c3116f7eb8fc97cd2633522058b8b6361a312b62653e7f200"
+  },
+  {
+    "file": "224311_17651.txt",
+    "mst": "224311",
+    "effective": "20210101",
+    "article": "부칙 제17651호",
+    "sha256": "7779562e83bc183a3c29cd75df91828b727dcd4d7d4636b2bd0e877ecf11201d"
+  },
+  {
+    "file": "199742_118-15.txt",
+    "mst": "199742",
+    "effective": "20180101",
+    "article": "제118조의15",
+    "sha256": "cd47ec56b8b6865b42c23eae72416f778f0663dd9011eed1d2bfa0dc6eb05114"
+  },
+  {
+    "file": "199742_118-17.txt",
+    "mst": "199742",
+    "effective": "20180101",
+    "article": "제118조의17",
+    "sha256": "a42ace3d5783278963a1543d086aa3a6267a6e2243d0be20d60aaf97ef37f82b"
+  },
+  {
+    "file": "206312_118-12.txt",
+    "mst": "206312",
+    "effective": "20190101",
+    "article": "제118조의12",
+    "sha256": "23ed6da4afb1bcde50d510a1dcef264e3c669923bbc79715a3d0e7accffa1c73"
+  },
+  {
+    "file": "206312_118-13.txt",
+    "mst": "206312",
+    "effective": "20190101",
+    "article": "제118조의13",
+    "sha256": "8b9c6ac019bf556c0587f92cd9d3bdfb2fe65d34d1a041a2ebafc3734ed7b6ec"
+  },
+  {
+    "file": "206312_118-14.txt",
+    "mst": "206312",
+    "effective": "20190101",
+    "article": "제118조의14",
+    "sha256": "7571e144d01627cf6b601a6ca6b4cfa35b675fe8a3151f3edc4f3bb5bdf29467"
+  },
+  {
+    "file": "206312_118-15.txt",
+    "mst": "206312",
+    "effective": "20190101",
+    "article": "제118조의15",
+    "sha256": "6bc454c2bc66351adda74e22cb6c1be15535a28c72f4c9e5ed6cea66f3c42ad0"
+  },
+  {
+    "file": "206312_16104.txt",
+    "mst": "206312",
+    "effective": "20190101",
+    "article": "부칙 제16104호",
+    "sha256": "697ad7cb374c46f3f310706ce7343a7821d094ac695e907061c2137ef7aa971c"
+  },
+  {
+    "file": "237497_118-17.txt",
+    "mst": "237497",
+    "effective": "20220101",
+    "article": "제118조의17",
+    "sha256": "bb19aa5f2d7eb3b9e3cb04837668c408038824e46334104ccdce0f59e2e7b224"
+  },
+  {
+    "file": "237497_18578.txt",
+    "mst": "237497",
+    "effective": "20220101",
+    "article": "부칙 제18578호",
+    "sha256": "3e35eb24e0e55405c8251d9d07be638598612984f6957ab579e83983c333741d"
+  },
+  {
+    "file": "247467_118-17.txt",
+    "mst": "247467",
+    "effective": "20230101",
+    "article": "제118조의17",
+    "sha256": "bb19aa5f2d7eb3b9e3cb04837668c408038824e46334104ccdce0f59e2e7b224"
+  },
+  {
+    "file": "280405_118-17.txt",
+    "mst": "280405",
+    "effective": "20260101",
+    "article": "제118조의17",
+    "sha256": "5ebbfb4c01b6b1e211fcd606a00b7e99e60743648c3b1401d5d37a105e0be4f2"
+  },
+  {
+    "file": "292829_118-15.txt",
+    "mst": "292829",
+    "effective": "20270101",
+    "article": "제118조의15",
+    "sha256": "d93be573b1860d79e19110a7e1c8c03168e3a3a1d324343b1f2bd1c0faa13584"
+  },
+  {
+    "file": "292829_118-17.txt",
+    "mst": "292829",
+    "effective": "20270101",
+    "article": "제118조의17",
+    "sha256": "f85935708fc5c196b391208d9c5858fad63d78730fa75185606c504354f26c29"
+  },
+  {
+    "file": "149360_26.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제26조",
+    "sha256": "71cf7dc626af79d94d27fd468a3dabb3e414f579b80259cbf8b4870991da488a"
+  },
+  {
+    "file": "149360_47.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제47조",
+    "sha256": "5d158633092f510089d8a34e67d8aa254311ce80f5123435aacd2181b1b440a7"
+  },
+  {
+    "file": "149360_53.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제53조",
+    "sha256": "6b9d6d22d0b778c3a869e3dc42af6422e68bac3a52b7e3f09a81f9fe5c7b9aa5"
+  },
+  {
+    "file": "149360_55.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제55조",
+    "sha256": "4243de95094436db4e062c5bb57162b7fb50881d9364795ca1e3364890909eae"
+  },
+  {
+    "file": "149360_56.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제56조",
+    "sha256": "ee81da456eba90c96c6428d2c0ed67e0d20f3c328e3a66633ae82d8e5fd836cc"
+  },
+  {
+    "file": "149360_57.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제57조",
+    "sha256": "ecd6a5135abeaa513a2025a4b67c369d8594beacd5b8ea435163ba6afbbaff3b"
+  },
+  {
+    "file": "149360_58.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제58조",
+    "sha256": "59f26d2abdcf9b49c11ba0b07a8fc8be3fe69597a57ce28338499ca8ddcad01a"
+  },
+  {
+    "file": "149360_68.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제68조",
+    "sha256": "0681fbfe4e3547ae9072802caff13bf824a6b243c1470a6234b36c7047f97b6b"
+  },
+  {
+    "file": "149360_69.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "제69조",
+    "sha256": "26113d6383e3cfddad4fddb6ab251af5fa2110284db65dea6a02dcd8f6ceb7f0"
+  },
+  {
+    "file": "149360_12168.txt",
+    "mst": "149360",
+    "effective": "20140101",
+    "article": "부칙 제12168호",
+    "sha256": "4391dd1ed89372c04f09c1e96e0e907019c967faa85b843ff850e0f2fcdd23cb"
+  },
+  {
+    "file": "162087_26.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제26조",
+    "sha256": "71cf7dc626af79d94d27fd468a3dabb3e414f579b80259cbf8b4870991da488a"
+  },
+  {
+    "file": "162087_47.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제47조",
+    "sha256": "5d158633092f510089d8a34e67d8aa254311ce80f5123435aacd2181b1b440a7"
+  },
+  {
+    "file": "162087_53.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제53조",
+    "sha256": "6b9d6d22d0b778c3a869e3dc42af6422e68bac3a52b7e3f09a81f9fe5c7b9aa5"
+  },
+  {
+    "file": "162087_55.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제55조",
+    "sha256": "4243de95094436db4e062c5bb57162b7fb50881d9364795ca1e3364890909eae"
+  },
+  {
+    "file": "162087_56.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제56조",
+    "sha256": "ee81da456eba90c96c6428d2c0ed67e0d20f3c328e3a66633ae82d8e5fd836cc"
+  },
+  {
+    "file": "162087_57.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제57조",
+    "sha256": "ecd6a5135abeaa513a2025a4b67c369d8594beacd5b8ea435163ba6afbbaff3b"
+  },
+  {
+    "file": "162087_58.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제58조",
+    "sha256": "59f26d2abdcf9b49c11ba0b07a8fc8be3fe69597a57ce28338499ca8ddcad01a"
+  },
+  {
+    "file": "162087_68.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제68조",
+    "sha256": "0681fbfe4e3547ae9072802caff13bf824a6b243c1470a6234b36c7047f97b6b"
+  },
+  {
+    "file": "162087_69.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "제69조",
+    "sha256": "26113d6383e3cfddad4fddb6ab251af5fa2110284db65dea6a02dcd8f6ceb7f0"
+  },
+  {
+    "file": "162087_12844.txt",
+    "mst": "162087",
+    "effective": "20141119",
+    "article": "부칙 제12844호",
+    "sha256": "057c7bbccf8bf3ff2869fd977070028b0a4553f3b10ca09258051e33dab528c4"
+  },
+  {
+    "file": "151405_38.txt",
+    "mst": "151405",
+    "effective": "20150101",
+    "article": "제38조",
+    "sha256": "0d56db8b420c662cd541e17b2a04179624ddb28efb9a77c046c62492891782b1"
+  },
+  {
+    "file": "151405_38-39_titles.txt",
+    "mst": "151405",
+    "effective": "20150101",
+    "article": "제38조·제39조 표제",
+    "sha256": "6ec8158c54f5c96a845eafb1e35e0973cbf4a6cf19199669cc4ce6c73759fcd3"
+  },
+  {
+    "file": "168111_38.txt",
+    "mst": "168111",
+    "effective": "20150203",
+    "article": "제38조",
+    "sha256": "c4866474c60b2999d1c1de9ab63dc372c29e341f61b9b0d52ae8b308e0d46f8a"
+  },
+  {
+    "file": "168111_38-2.txt",
+    "mst": "168111",
+    "effective": "20150203",
+    "article": "제38조의2",
+    "sha256": "cb918a239014380bacf8b54de6a60bc677350d2162cde7e24557c38e1c730669"
+  },
+  {
+    "file": "168111_26078.txt",
+    "mst": "168111",
+    "effective": "20150203",
+    "article": "부칙 제26078호",
+    "sha256": "b83f5e1a5d82adf3ee5428f5e922805676a987cbe2011b29b3b0ad6b86db56f3"
+  },
+  {
+    "file": "199742_118-11.txt",
+    "mst": "199742",
+    "effective": "20180101",
+    "article": "제118조의11",
+    "sha256": "029c03e223c37a678803543902d7c193a0e39663252a4f6d15d4c2ed6a5267de"
+  },
+  {
+    "file": "199742_118-12.txt",
+    "mst": "199742",
+    "effective": "20180101",
+    "article": "제118조의12",
+    "sha256": "23ed6da4afb1bcde50d510a1dcef264e3c669923bbc79715a3d0e7accffa1c73"
+  },
+  {
+    "file": "199742_118-13.txt",
+    "mst": "199742",
+    "effective": "20180101",
+    "article": "제118조의13",
+    "sha256": "8b9c6ac019bf556c0587f92cd9d3bdfb2fe65d34d1a041a2ebafc3734ed7b6ec"
+  },
+  {
+    "file": "199742_118-14.txt",
+    "mst": "199742",
+    "effective": "20180101",
+    "article": "제118조의14",
+    "sha256": "186bcc5a016fa00313c6d624b3ff0781137a797a88da0337a87d0aae35eb236d"
+  },
+  {
+    "file": "199742_14389.txt",
+    "mst": "199742",
+    "effective": "20180101",
+    "article": "부칙 제14389호",
+    "sha256": "70434c45336cf34386aa3f28b4f3db12d3f678337fefc87669fab9a4c214dbc2"
+  },
+  {
+    "file": "202803_118-11.txt",
+    "mst": "202803",
+    "effective": "20180921",
+    "article": "제118조의11",
+    "sha256": "029c03e223c37a678803543902d7c193a0e39663252a4f6d15d4c2ed6a5267de"
+  },
+  {
+    "file": "202803_118-12.txt",
+    "mst": "202803",
+    "effective": "20180921",
+    "article": "제118조의12",
+    "sha256": "23ed6da4afb1bcde50d510a1dcef264e3c669923bbc79715a3d0e7accffa1c73"
+  },
+  {
+    "file": "202803_118-13.txt",
+    "mst": "202803",
+    "effective": "20180921",
+    "article": "제118조의13",
+    "sha256": "8b9c6ac019bf556c0587f92cd9d3bdfb2fe65d34d1a041a2ebafc3734ed7b6ec"
+  },
+  {
+    "file": "202803_118-14.txt",
+    "mst": "202803",
+    "effective": "20180921",
+    "article": "제118조의14",
+    "sha256": "186bcc5a016fa00313c6d624b3ff0781137a797a88da0337a87d0aae35eb236d"
+  },
+  {
+    "file": "202803_118-15.txt",
+    "mst": "202803",
+    "effective": "20180921",
+    "article": "제118조의15",
+    "sha256": "cd47ec56b8b6865b42c23eae72416f778f0663dd9011eed1d2bfa0dc6eb05114"
+  },
+  {
+    "file": "204914_178-10.txt",
+    "mst": "204914",
+    "effective": "20181023",
+    "article": "제178조의10",
+    "sha256": "98ea2f3ca487d4c5d42f26974816c8b589354df88b8350a86e7b944aca8e5b04"
+  },
+  {
+    "file": "204914_178-11.txt",
+    "mst": "204914",
+    "effective": "20181023",
+    "article": "제178조의11",
+    "sha256": "b14dc154ca653600a2ca96cccddf46670ced3759ed24b3a4f7a5196cf80c2942"
+  },
+  {
+    "file": "204914_178-12.txt",
+    "mst": "204914",
+    "effective": "20181023",
+    "article": "제178조의12",
+    "sha256": "4ef5cba2dd8801c07103f86fa5685bf3e633744cfb491781d247db4d466889b6"
+  },
+  {
+    "file": "204914_27829.txt",
+    "mst": "204914",
+    "effective": "20181023",
+    "article": "부칙 제27829호",
+    "sha256": "7063142ab4323e32ed7cba859b6937fad0c1d375d2d6fa308bc4f793d6e7072f"
+  }
+]

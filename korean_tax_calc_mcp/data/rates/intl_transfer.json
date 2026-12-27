@@ -84,6 +84,109 @@
       }
     ]
   },
+  "old_foreign_gift": {
+    "basis": "국외 재산 증여일(gift_date)",
+    "kind": "date",
+    "through": "2020-12-31",
+    "rows": [
+      {
+        "start": "2014-01-01",
+        "value": {
+          "unrelated_required": false,
+          "excluded_property": null,
+          "valuation": "제21조제2항",
+          "foreign_credit": false,
+          "incorporation": "제21조제3항",
+          "references": "제2조, 제47조, 제53조, 제56조부터 제58조까지, 제68조, 제69조제2항, 제70조부터 제72조까지 및 제76조"
+        },
+        "source": "구 국제조세조정에 관한 법률 제21조(MST 149363)"
+      },
+      {
+        "start": "2015-01-01",
+        "value": {
+          "unrelated_required": true,
+          "excluded_property": "제2조제1항제2호",
+          "valuation": "제21조제2항",
+          "foreign_credit": true,
+          "incorporation": "제21조제4항",
+          "references": "제2조, 제47조, 제53조, 제56조부터 제58조까지, 제68조, 제69조제2항, 제70조부터 제72조까지 및 제76조"
+        },
+        "source": "구 국제조세조정에 관한 법률 제21조(MST 165307), 법률 제17651호 부칙 제10조제1항"
+      },
+      {
+        "start": "2016-01-01",
+        "value": {
+          "unrelated_required": true,
+          "excluded_property": "제4조의2제1항제2호",
+          "valuation": "제21조제2항",
+          "foreign_credit": true,
+          "incorporation": "제21조제4항",
+          "references": "제4조의2제1항 및 제2항, 제47조, 제53조, 제56조부터 제58조까지, 제68조, 제69조제2항, 제70조부터 제72조까지 및 제76조"
+        },
+        "source": "구 국제조세조정에 관한 법률 제21조(MST 177181)"
+      },
+      {
+        "start": "2017-01-01",
+        "value": {
+          "unrelated_required": true,
+          "excluded_property": null,
+          "valuation": "제21조제2항",
+          "foreign_credit": true,
+          "incorporation": "제21조제4항",
+          "references": "제4조의2제1항 및 제2항, 제47조, 제53조, 제56조부터 제58조까지, 제68조, 제69조제2항, 제70조부터 제72조까지 및 제76조"
+        },
+        "source": "구 국제조세조정에 관한 법률 제21조(MST 188349), 법률 제17651호 부칙 제10조제2항"
+      },
+      {
+        "start": "2019-01-01",
+        "value": {
+          "unrelated_required": true,
+          "excluded_property": null,
+          "valuation": "제21조제2항",
+          "foreign_credit": true,
+          "incorporation": "제21조제4항",
+          "references": "제4조의2제1항 및 제3항, 제47조, 제53조, 제56조부터 제58조까지, 제68조, 제69조제2항, 제70조부터 제72조까지 및 제76조"
+        },
+        "source": "구 국제조세조정에 관한 법률 제21조(MST 218685), 법률 제16099호(2019.1.1. 시행), 2020.6.9. 시행본 제4항 대조"
+      }
+    ]
+  },
+  "old_gift_domestic": {
+    "basis": "국외 재산 증여일(gift_date)",
+    "kind": "date",
+    "through": "2015-12-31",
+    "rows": [
+      {
+        "start": "2014-01-01",
+        "value": {
+          "deductions": {"배우자": 600000000, "직계존속": 50000000, "직계존속_미성년": 20000000, "직계비속": 30000000, "기타친족": 5000000, "기타친족_혈족_촌수": 6, "기타친족_인척_촌수": 4, "기타친족_범위": "6촌 이내 혈족·4촌 이내 인척"},
+          "filing_rate": 0.10, "skip_rate": 0.30
+        },
+        "source": "상속세 및 증여세법 제53조·제57조·제69조제2항(MST 149360·162087 동일)"
+      }
+    ]
+  },
+  "old_gift_edition": {
+    "basis": "국외 재산 증여일(gift_date)",
+    "kind": "date",
+    "through": "2015-12-31",
+    "rows": [
+      {"start": "2014-01-01", "value": "2014.1.1. 시행본(MST 149360)", "source": "법률 제12168호 부칙 제1조·제2조"},
+      {"start": "2014-11-19", "value": "2014.11.19. 시행본(MST 162087)", "source": "법률 제12844호 부칙 제1조·제6조제8항"}
+    ]
+  },
+  "old_gift_credit": {
+    "basis": "국외 재산 증여일(gift_date)",
+    "kind": "date",
+    "through": "2020-12-31",
+    "rows": [
+      {
+        "start": "2015-02-03",
+        "value": true,
+        "source": "구 시행령 제38조의2제2항 [본조신설 2015.2.3], 대통령령 제26078호 부칙 제1조·제2조"
+      }
+    ]
+  },
   "foreign_gift": {
     "basis": "국외 재산 증여일(gift_date)",
     "kind": "date",
@@ -146,6 +249,48 @@
     "through": "2027-12-31",
     "rows": [
       {"start": "2018-01-01", "value": true, "source": "소득세법 제118조의9~제118조의18, 법률 제14389호 부칙 제9조"}
+    ]
+  },
+  "exit_sale_application": {
+    "basis": "실제 양도일(holdings[].sale_date)",
+    "kind": "date",
+    "through": "2018-12-31",
+    "rows": [
+      {"start": "2018-01-01", "value": {"months": 3, "law_mst": "199742"}, "source": "소득세법 제118조의11~제118조의15, 시행령 제178조의10~제178조의12(MST 204914), 대통령령 제27829호 부칙 제1조"},
+      {"start": "2018-09-21", "value": {"months": 3, "law_mst": "202803"}, "source": "소득세법 제118조의11~제118조의15, 시행령 제178조의10~제178조의12(MST 204914), 대통령령 제27829호 부칙 제1조"}
+    ]
+  },
+  "exit_sale_claim": {
+    "basis": "실제 양도일(holdings[].sale_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2019-01-01",
+        "value": true,
+        "source": "소득세법 제118조의15제5항, 법률 제16104호 부칙 제1조·제13조제2항"
+      }
+    ]
+  },
+  "exit_refund_penalty": {
+    "basis": "환급 사유 발생일(refund_event_date)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2022-01-01",
+        "value": true,
+        "source": "소득세법 제118조의17제3항, 법률 제18578호 부칙 제1조"
+      }
+    ]
+  },
+  "exit_return_basis": {
+    "basis": "재입국 후 실제 양도일",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2027-01-01",
+        "value": true,
+        "source": "소득세법 제118조의17제5항, 법률 제22151호"
+      }
     ]
   },
   "exit_progressive": {

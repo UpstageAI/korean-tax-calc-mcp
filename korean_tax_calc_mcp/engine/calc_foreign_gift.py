@@ -5,7 +5,7 @@
   — 혼인·출산 증여재산공제 제53조의2는 준용하지 않음). 2027.1.1. 시행본도 같음(법률 제22146호 대조 — verified2027).
 - 같은 법 시행령 제72조(외국납부세액공제): 2021.2.17. 시행본, 2026.2.27. 시행본 — ② 공제한도 계산식은 두 시행본이 같고 ②에 개정 표시 없음
   (2022.2.15. 개정은 ①의 '가산세 및 가산금' → '가산세', ⑤ 2개월 → 3개월). 제71조(시가 산정)는 2026.2.27. 시행본만 — 평가는 호출자라 계산에 쓰지 않음.
-- 2021.1.1.~2.16. 증여분의 외국납부세액공제는 시행령 제72조(2021.2.17. 시행) 전이라 그때 시행령을 대조하지 않아 계산하지 않음(공제 전 세액은 계산).
+- 구법 제21조와 구 시행령 제38조·제38조의2를 증여일로 선택한다. 2021.1.1.~2.16.에는 두 시행령의 공제한도가 같다.
 계산은 기존 증여세 엔진(calc_inhgift.gift_tax)을 그대로 쓴다 — ⑥이 상증법 제47조(합산)·제53조(증여재산공제)·제54조~제58조(공제·세율·할증·납부세액공제)·
 제68조(신고기한)·제69조②(신고세액공제)를 준용하기 때문.
 """
@@ -22,8 +22,11 @@ from . import rounding as RD
 from . import verified2027 as V27
 from .errors import input_error as _err
 
-_START, _LAST = rate_bounds("intl_transfer.foreign_gift")          # 법률 제17651호(2020.12.22. 전부개정) 부칙 제1조: 2021.1.1. 시행 — 그 전 증여는 구 제21조(대조 전)
-_RYEONG72 = rate_bounds("intl_transfer.gift_credit")[0]      # 대조한 시행령 제72조 시행본 중 가장 이른 것 — 그 전 증여분의 외국납부세액공제는 확인 필요
+_START, _LAST = rate_bounds("intl_transfer.foreign_gift")
+_OLD_START = rate_bounds("intl_transfer.old_foreign_gift")[0]
+_RYEONG72 = rate_bounds("intl_transfer.gift_credit")[0]
+_TRANSITION = ("구 시행령 제38조의2②와 신 시행령 제72조② 대조. 두 시행령의 한도 식이 같아 어느 쪽을 적용해도 같은 금액. "
+               "대통령령 제31448호 부칙 제3조는 과세연도, 제15조는 소득세·법인세에 관한 규정이어서 증여일에 적용할 시행령은 확인 필요")
 
 
 def _floor(x) -> int:
@@ -57,23 +60,142 @@ def _one(d, gift_value, relation, resident_deduction, kw, foreign_tax_paid, fore
     return r, out
 
 
+def _old_gift(d, row, gift_value, relation, exempt, domestic_gift_tax, kw, paid, foreign_base):
+    rule = row.value
+    basis = [["국제조세조정에 관한 법률", "제21조", "", row.source],
+             ["국제조세조정에 관한 법률 시행령", "제38조", "", "국외 증여재산의 시가 산정"]]
+    exception = rule["excluded_property"]
+    exemption = ("수증자가 특수관계인이 아니고 외국 증여세가 부과된 경우(세액 면제 포함)" if rule["unrelated_required"]
+                 else "특수관계 여부와 관계없이 상증법 또는 외국 법령에 따라 증여세가 부과된 경우(세액 면제 포함)")
+    judgment = {"납세의무": {"결론": "거주자가 비거주자에게 국외 재산을 증여하면 증여자가 납부. 사인증여 제외", "근거": row.source},
+                "면제": {"결론": exemption, "근거": "구 국조법 제21조제1항 단서"},
+                "시가": {"결론": "재산 소재국에서 증여 당시 현황을 반영한 시가를 원화로 입력", "근거": rule["valuation"] + ", 구 시행령 제38조"},
+                "준용": {"결론": "상속세 및 증여세법 " + rule["references"], "근거": rule["incorporation"]}}
+    if exception:
+        judgment["제외재산"] = {"결론": f"상증법 {exception}에 따른 재산 중 국외에 있는 재산은 제외", "근거": row.source}
+    if exception and domestic_gift_tax:
+        result = {"납세의무": "특례 대상 아님", "납부할세액": 0, "신고기한": None}
+        return {"결과": result, "판단": judgment, "근거": basis, "한계": ["상증법에 따른 별도 납세의무는 이 금액에 포함하지 않음"]}
+    if exempt:
+        return {"결과": {"납세의무": "면제", "납부할세액": 0, "신고기한": None},
+                "판단": judgment, "근거": basis, "한계": ["제21조 특례에 따른 납부세액"]}
+    due = DL.month_end_plus(d, 3)
+    result = {"납세의무": "있음(증여자)", "신고기한": DL.roll(due)["날짜"].isoformat()}
+    limits = ["증여 당시의 시가 평가·원화 환산과 면제 요건에 해당하는 사실은 호출자 확인 필요"]
+    if note := DL.outside_note_for(due):
+        limits.append(note)
+    issues = []
+    domestic = select_rate("intl_transfer.old_gift_domestic", d)
+    credit_rule = select_rate("intl_transfer.old_gift_credit", d)
+    credit_pending = None
+    fee_pending = domestic is not None and kw["appraisal_fee"] > 0
+    if domestic:
+        kw = dict(kw, _offshore_rules=domestic.value)
+        edition = select_rate("intl_transfer.old_gift_edition", d)
+        basis.append(["상속세 및 증여세법", "제26·47·53·55~58·68조, 제69조②", "", f"{edition.value}, {edition.source}"])
+        # 종전 단일 납부세액 칸은 유지하고, 계산한 금액은 제53조 적용·미적용 칸에 각각 싣는다.
+        result["납부할세액"] = None
+        limits.append("상증법 제53조를 적용한 경우와 미적용한 경우의 납부할세액은 각 갈래에 표시")
+        if fee_pending:
+            kw["appraisal_fee"] = 0
+            issues.append("상증법 제55조①의 감정평가수수료 공제 대상·한도는 당시 시행령 확인 필요. 수수료 차감 전 과세표준을 표시")
+        if kw["generation_skip"]:
+            limits.append("제57조 단서의 최근친 사망 예외에 해당하면 세대생략 할증을 적용하지 않음(generation_skip=false)")
+        if kw["assumed_debt"]:
+            limits.append("제47조③에 따라 배우자·직계존비속 간에는 객관적으로 인정되는 인수채무를 입력")
+    if rule["foreign_credit"]:
+        judgment["외국납부세액공제"] = {"결론": "실제 외국에 납부한 세액을 한도 내 공제(가산세·가산금 제외)", "근거": "구 국조법 제21조제3항"}
+        if not credit_rule:
+            transition = ("제38조의2 신설 전(MST 151405에는 제38조 다음이 제39조, MST 168111에서 신설). "
+                          "대통령령 제26078호 부칙 제1조는 공포일 시행, 제2조는 2015.1.1. 이후 개시 과세연도, "
+                          "제3조는 제38조②에 따른 평가에 관한 적용례. 시행 전 증여에 제38조의2를 적용하는지는 확인 필요")
+            basis.append(["국제조세조정에 관한 법률 시행령", "부칙 제26078호", "제1~3조", transition])
+            judgment["외국납부세액공제"] = {"결론": "실제 외국에 납부한 세액에 대한 법률상 공제. 시행 전 증여의 한도 적용은 확인 필요",
+                                     "근거": "구 국조법 제21조제3항. " + transition}
+            if paid:
+                credit_pending = transition
+        elif paid:
+            basis.append(["국제조세조정에 관한 법률 시행령", "제38조의2", "①~③", "외국납부세액공제·한도·환산"])
+            judgment["외국납부세액공제"]["결론"] += ". 한도는 산출세액 × min(1, 외국 과세표준 ÷ 국내 과세표준)"
+            if domestic:
+                basis[-1][-1] += " (2015.2.3. 시행본 MST 168111)"
+            if not foreign_base:
+                message = "foreign_tax_paid를 넣으면 foreign_tax_base(외국 과세표준, 원화로 0보다 큰 값)도 넣어야 함 — 구 시행령 제38조의2제2항"
+                if not domestic:
+                    return _err(message)
+                credit_pending = message
+            if kw["generation_skip"]:
+                limits.append("한도의 산출세액에 세대생략 할증을 포함할지는 확인 필요. 할증 전 금액으로 계산")
+    if credit_pending:
+        issues.append(credit_pending)
+    amounts = []
+    for resident in (True, False):
+        r, amounts_for_case = _one(d, gift_value, relation, resident, kw, 0 if credit_pending or fee_pending else paid, foreign_base)
+        if amounts_for_case is None:
+            return r
+        if resident:
+            for key, value in r["판단"].items():
+                if key not in ("증여재산공제_한도", "남은_공제한도"):
+                    judgment.setdefault(key, value)
+        if fee_pending:
+            amounts_for_case["수수료 차감 전 과세표준"] = amounts_for_case["과세표준"]
+            for key in ("감정평가수수료", "과세표준", "산출세액", "할증세액", "기납부세액공제", "신고세액공제", "납부할세액"):
+                if amounts_for_case[key] or key in ("감정평가수수료", "과세표준"):
+                    amounts_for_case[key] = None
+            judgment.pop("과세최저한", None)
+            judgment.pop("납부세액공제", None)
+        if (credit_pending or fee_pending) and paid and amounts_for_case["산출세액"] != 0:
+            amounts_for_case["외국납부세액공제_한도"] = amounts_for_case["외국납부세액공제"] = None
+            if amounts_for_case["납부할세액"]:
+                amounts_for_case["납부할세액"] = None
+            if amounts_for_case["신고세액공제"]:
+                amounts_for_case["신고세액공제"] = None
+        if amounts_for_case["납부할세액"] is None:
+            amounts_for_case.pop(RD.PAY_KEY, None)
+        amounts.append(amounts_for_case)
+    a, b = amounts
+    result.update(두_결과=a != b, 증여재산공제_적용=a, 증여재산공제_미적용=b)
+    judgment["증여재산공제"] = {"결론": "비거주자 수증자에게 제53조 공제를 적용하는지는 해석 확인 필요. 적용·미적용 금액을 함께 표시",
+                         "근거": rule["incorporation"] + ", 상증법 제53조"}
+    if domestic and not issues:
+        issues.append("상증법 제53조의 비거주자 준용 여부는 해석 확인 필요. 납부할세액은 두 갈래에 표시" if a != b else
+                      "상증법 제53조의 증여재산공제 적용·미적용 금액이 같음")
+    return {"결과": result, "판단": judgment, "근거": basis, "한계": limits, "문제": issues or [limits[0]]}
+
+
 def foreign_gift_tax(gift_date, gift_value, relation="기타", exempt=False, recipient_minor=False, generation_skip=False,
                      prior_gifts_same_donor=0, prior_gift_tax_paid=0, prior_tax_base_same_donor=None, prior_deduction_same_donor=None,
-                     assumed_debt=0, appraisal_fee=0, foreign_tax_paid=0, foreign_tax_base=None, filed=True) -> dict:
+                     assumed_debt=0, appraisal_fee=0, foreign_tax_paid=0, foreign_tax_base=None, filed=True,
+                     related_party=None, foreign_tax_assessed=None, domestic_gift_tax=False) -> dict:
     try:
         d = date.fromisoformat(str(gift_date)[:10])
     except ValueError:
         return _err(f"gift_date={gift_date!r} — 증여일 YYYY-MM-DD")
-    if d < _START:
-        return _err(f"gift_date={gift_date} — 2021.1.1. 전 증여분은 계산하지 않음: 구 국제조세조정에 관한 법률 제21조가 적용되는데 "
+    if d < _OLD_START:
+        return _err(f"gift_date={gift_date} — 2014.1.1. 전 증여분은 계산하지 않음: 구 국제조세조정에 관한 법률 제21조가 적용되는데 "
                     "이 도구는 대조 전 — 확인 필요"
                     "(korean-tax-mcp law_article(as_of=증여일)로 그날 조문)")
     if d > _LAST:
         return _err(f"gift_date={gift_date} — 2028.1.1. 이후 증여분은 대조 전")
-    if foreign_tax_paid and d < _RYEONG72:
-        return _err(f"gift_date={gift_date} — 2021.1.1.~2.16. 증여분의 외국납부세액공제는 시행령 제72조(2021.2.17. 시행) 전 시행령이 적용되는데 대조 전 — 확인 필요. "
-                    "외국 납부세액 없이(foreign_tax_paid=0) 부르면 공제 전 세액은 계산함")
-    if foreign_tax_paid and not foreign_tax_base:
+    kw = dict(recipient_minor=recipient_minor, generation_skip=generation_skip, prior_gifts_same_donor=prior_gifts_same_donor,
+              prior_gift_tax_paid=prior_gift_tax_paid, prior_tax_base_same_donor=prior_tax_base_same_donor,
+              prior_deduction_same_donor=prior_deduction_same_donor, assumed_debt=assumed_debt, appraisal_fee=appraisal_fee, filed=filed)
+    old = select_rate("intl_transfer.old_foreign_gift", d)
+    if foreign_tax_assessed is False and foreign_tax_paid:
+        return _err("foreign_tax_assessed=false와 실제 외국 증여세 납부액을 함께 입력할 수 없음")
+    assessed = bool(foreign_tax_paid) if foreign_tax_assessed is None else foreign_tax_assessed
+    needs_unrelated = old is None or old.value["unrelated_required"]
+    if exempt and foreign_tax_assessed is False and (needs_unrelated or not domestic_gift_tax):
+        return _err("입력한 외국 증여세 미부과 사실과 면제 판정(exempt=true)이 일치하지 않음")
+    if not needs_unrelated:
+        exempt = exempt or assessed or domestic_gift_tax
+    elif related_party is not None:
+        if exempt and related_party:
+            return _err("특수관계인(related_party=true)은 납부의무 면제(exempt=true) 대상이 아님")
+        exempt = exempt or (not related_party and assessed)
+    if old:
+        return _old_gift(d, old, gift_value, relation, exempt, domestic_gift_tax, kw, foreign_tax_paid, foreign_tax_base)
+    if foreign_tax_paid and not foreign_tax_base and not (d < _RYEONG72 and exempt):
         return _err("foreign_tax_paid를 넣으면 foreign_tax_base(외국 법령에 따른 증여세 과세표준, 원화 환산, 0보다 큰 값)도 넣어야 함 — 공제한도 = 산출세액 × 외국 과세표준 ÷ 국내 과세표준(시행령 제72조②)")
     last = DL.month_end_plus(d, 3)
     due = DL.roll(last)["날짜"]
@@ -83,9 +205,6 @@ def foreign_gift_tax(gift_date, gift_value, relation="기타", exempt=False, rec
                 "판단": {"면제": {"결론": "수증자가 증여자의 특수관계인이 아니고 외국 법령에 따라 증여세(실질적으로 같은 성질의 조세 포함)가 부과된 경우(세액을 면제받은 경우 포함) — 납부의무 면제",
                                "근거": "국제조세조정에 관한 법률 제35조제3항(요건 판정은 호출자 — korean-tax-mcp)"}},
                 "근거": 근거, "한계": ["면제 요건(특수관계·외국 증여세 부과)은 입력값 exempt — 판정하지 않음"]}
-    kw = dict(recipient_minor=recipient_minor, generation_skip=generation_skip, prior_gifts_same_donor=prior_gifts_same_donor,
-              prior_gift_tax_paid=prior_gift_tax_paid, prior_tax_base_same_donor=prior_tax_base_same_donor,
-              prior_deduction_same_donor=prior_deduction_same_donor, assumed_debt=assumed_debt, appraisal_fee=appraisal_fee, filed=filed)
     rA, a = _one(d, gift_value, relation, True, kw, foreign_tax_paid, foreign_tax_base)
     if a is None:
         return rA
@@ -128,8 +247,14 @@ def foreign_gift_tax(gift_date, gift_value, relation="기타", exempt=False, rec
     근거 += [["국제조세조정에 관한 법률 시행령", "제71조", "", "국외 증여재산의 시가 산정"], ["상속세 및 증여세법", "제53조~제58조·제68조·제69조②", "", "준용"]]
     if foreign_tax_paid:
         근거.append(["국제조세조정에 관한 법률 시행령", "제72조", "①②", "외국납부세액공제·한도"])
-    return {"결과": 결과, "판단": 판단, "근거": 근거,
+    out = {"결과": 결과, "판단": 판단, "근거": 근거,
             "한계": ["gift_value는 국외 재산의 시가(시행령 제71조: 증여일 전후 6개월 매매·감정·보상가액, 어려우면 상증법 제61조~제65조 준용)를 원화로 환산한 값 — 평가·환산은 호출자",
                     "외국 납부세액·외국 과세표준의 원화 환산(시행령 제72조③: 과세표준은 증여일 기준환율·재정환율, 납부세액은 재정경제부령)은 호출자",
                     "면제 요건(제35조③)·거주자 판정·국외 재산 여부·사인증여 여부는 판정하지 않음(korean-tax-mcp)",
                     "원 미만: 공제한도는 원 미만 버림, 나머지는 기존 증여세 계산과 같음. 국고에 낼 때 10원 미만 끝수 버림 — " + RD.ROUNDING_BASIS]}
+    if foreign_tax_paid and d < _RYEONG72:
+        out["한계"][1] = "외국 과세표준은 증여일 기준환율·재정환율, 납부세액은 기획재정부령에 따라 원화 환산한 값을 입력(구 제38조의2③·신 제72조③)"
+        판단["외국납부세액공제"]["근거"] = "국조법 제35조제5항. " + _TRANSITION
+        근거.append(["국제조세조정에 관한 법률 시행령", "구 제38조의2·신 제72조", "②", _TRANSITION])
+        out["문제"] = [_TRANSITION]
+    return out
