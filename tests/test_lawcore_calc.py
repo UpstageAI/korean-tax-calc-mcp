@@ -147,9 +147,9 @@ def isolated(monkeypatch):
 @pytest.mark.parametrize("on, mst, query_jo, has_body", [
     ("20110101", None, "제2조", False),             # 기준일 뒤의 판만 있음
     ("20190211", "20", "제87조", True),
-    ("20190212", "21", "제2조", True),              # 같은 날의 첫 판
+    ("20190212", "22", "제2조", True),              # 같은 날 시행된 두 판 중 늦게 공포한 판
     ("20240101", "23", "제2조", True),
-    ("", "21", "제2조", True),                      # 계산 MCP 시계
+    ("", "22", "제2조", True),                      # 계산 MCP 시계
     ("2019-02-12", "20", "제87조", True),           # 기존 함수는 구분 기호를 정규화하지 않음
     ("20190211", "20", "제2조", False),             # 시행본은 있고 본문은 없음
 ])
@@ -160,10 +160,18 @@ def test_version_and_article(monkeypatch, on, mst, query_jo, has_body):
     old_version, old_body = version(name, on), article(name, query_jo, on)
     old_calls = calls.copy()
     calls.clear()
-    assert law.version(name, on) == old_version
-    assert law.article(name, query_jo, on) == old_body
+    expected_version, expected_body = old_version, old_body
+    if mst == "22":
+        assert old_version == ("21", "20190212") and "⑤" in old_body
+        expected_version = ("22", "20190212")
+        expected_body = old_body.replace("⑤", "⑥")
+        path, query = old_calls[1]
+        assert path == "lawService.do" and query["MST"] == "21"
+        old_calls[1] = path, {**query, "MST": "22"}
+    assert law.version(name, on) == expected_version
+    assert law.article(name, query_jo, on) == expected_body
     assert calls == old_calls
-    assert old_version[0] == mst
+    assert expected_version[0] == mst
     if has_body:
         assert old_body.startswith(f"{query_jo}(특수관계인의 범위)\n")
         assert old_body.endswith("\n1. 다음 각 목의 사람\n가. 첫째\n나. 둘째\n다. 셋째")
@@ -177,7 +185,66 @@ def test_unadapted_edition_breaks_ties_by_promulgation_and_mst():
     later = source.RecordedSource(handler=lambda path, query: data)
     with source.use(source=later):
         assert edition.version(name, "20190212") == ("22", "20190212")
-    assert law.version(name, "20190212") == version(name, "20190212") == ("21", "20190212")
+    assert version(name, "20190212") == ("21", "20190212")
+    assert law.version(name, "20190212") == ("22", "20190212")
+
+
+@pytest.mark.parametrize("name, day, editions, expected, default_mst", [
+    ("소득세법 시행규칙", "20270101",
+     [("267943", "20241231", "01098"), ("284987", "20260320", "00022")], "284987", "284987"),
+    ("법인세법 시행령", "20201210",
+     [("223717", "20201208", "31221"), ("224001", "20201208", "31220")], "223717", "224001"),
+    ("소득세법", "19900101",
+     [("53001", "19891230", "04165"), ("53002", "19891230", "04163")], "53001", "53002"),
+])
+def test_recorded_ties(monkeypatch, name, day, editions, expected, default_mst):
+    # 기록 목록의 첫 행을 먼저 두고, 같은 행을 역순으로 받은 경우도 확인한다.
+    rows = [{**search_row(name, mst, day, published), "공포번호": number}
+            for mst, published, number in editions]
+    for ordered in (rows, rows[::-1]):
+        install_transport(monkeypatch, lambda p, q: {"LawSearch": {"law": ordered}})
+        _versions.cache_clear()
+        law._versions.cache_clear()
+        assert version(name, day) == (ordered[0]["법령일련번호"], day)
+        assert edition.version(name, day) == (default_mst, day)
+        assert law.version(name, day) == (expected, day)
+
+
+def test_ties_compare_numbers_then_serials_as_integers(monkeypatch):
+    name, day = "예시법", "20260101"
+    rows = [{**search_row(name, mst, day, day), "공포번호": number}
+            for mst, number in [("100", "9"), ("9", "10"), ("10", "10")]]
+    install_transport(monkeypatch, lambda p, q: {"LawSearch": {"law": rows}})
+    assert law.version(name, day) == ("10", day)
+
+
+@pytest.mark.parametrize("field, bad_date", [("시행일자", "20190230"), ("공포일자", "날짜 미상")])
+def test_unreadable_edition_dates(monkeypatch, field, bad_date):
+    name, day = NAMES["법인"], "20190301"
+    good = search_row(name, "22", "20190212", "20190211")
+    bad = {**good, "법령일련번호": "99", field: bad_date}
+    rows = [bad, good]
+    install_transport(monkeypatch, lambda p, q: {"LawSearch": {"law": rows}})
+    assert law.version(name, day) == ("22", "20190212")
+
+    rows.remove(good)
+    law._versions.cache_clear()
+    assert law.version(name, day) == (None, None)
+    assert related.cite_at("법인", "2019-03-01") == related._cite_fixed("법인", "2019-03-01")
+
+
+@pytest.mark.parametrize("broken", [{"법령일련번호": None}, {"법령일련번호": "가나"}, "drop"])
+def test_unreadable_edition_serial(monkeypatch, broken):
+    # 일련번호가 없거나 숫자가 아닌 행도 건너뛴다(검토 12/27).
+    name, day = NAMES["법인"], "20190301"
+    good = search_row(name, "22", "20190212", "20190211")
+    bad = {**good, "시행일자": "20190220"}
+    if broken == "drop":
+        del bad["법령일련번호"]
+    else:
+        bad.update(broken)
+    install_transport(monkeypatch, lambda p, q: {"LawSearch": {"law": [bad, good]}})
+    assert law.version(name, day) == ("22", "20190212")
 
 
 def test_search_scope_and_exact_name(monkeypatch):
@@ -211,22 +278,25 @@ def test_article_preserves_response_order_and_all_string_lists(monkeypatch):
     )
 
 
-def compare_cite(monkeypatch, key, on):
+def legacy_citation(monkeypatch, key, on):
     with monkeypatch.context() as legacy:
         legacy.setattr(law, "article", article)
         legacy.setattr(related, "_CITE_CACHE", {})
-        old = related.cite_at(key, on)
-    new = related.cite_at(key, on)
-    assert new == old
-    return new
+        return related.cite_at(key, on)
 
 
 @pytest.mark.parametrize("key", NAMES)
 @pytest.mark.parametrize("on", DATES)
 def test_cite_at_boundaries(monkeypatch, key, on):
-    name, jo, quote = compare_cite(monkeypatch, key, on)
+    old = legacy_citation(monkeypatch, key, on)
+    name, jo, quote = related.cite_at(key, on)
+    if key == "법인" and on in ("2019-02-12", "2023-12-31"):
+        assert old[1] == related._cite_fixed(key, on)[1] == "제2조⑤"
+        assert (name, jo, quote) == (old[0], "제2조⑥", old[2].replace("⑤", "⑥"))
+    else:
+        assert (name, jo, quote) == old
+        assert jo == related._cite_fixed(key, on)[1]
     assert name == NAMES[key]
-    assert jo == related._cite_fixed(key, on)[1]
     assert f"(기준일 {on} 시행본) — " in quote
 
 
@@ -246,7 +316,7 @@ def test_cite_at_fixed_on_failure(monkeypatch, key, failure):
     if failure == "no_key":
         monkeypatch.delenv("LAW_OC")
     on = "2019-02-12"
-    assert compare_cite(monkeypatch, key, on) == related._cite_fixed(key, on)
+    assert legacy_citation(monkeypatch, key, on) == related.cite_at(key, on) == related._cite_fixed(key, on)
     assert bool(calls) == (failure != "no_key")
 
 

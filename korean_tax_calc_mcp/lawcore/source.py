@@ -72,7 +72,11 @@ class FixedClock:
 
 
 class DrfSource:
-    """request는 바이트를 반환한다. 전송 계층에서 이미 정리한 예외는 그대로 전달할 수 있다."""
+    """request는 바이트를 반환한다. 전송 계층에서 이미 정리한 예외는 그대로 전달할 수 있다.
+
+    mask는 호스트가 따로 넘긴다. 오류에는 mask(text), JSON 해석 전에는
+    mask(raw, literal=False)를 호출한다. 두 꼴을 받으면 엔진과 같은 함수를 써도 된다.
+    """
     passthrough_errors = ()
 
     def __init__(self, *, request=None, oc, base, ctx=None, mask=None, scrub=None, user_agent=None):

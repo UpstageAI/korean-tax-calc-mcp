@@ -5,6 +5,12 @@
 import re
 
 
+PUBLIC_NAMES = (
+    "ARTICLE_RE", "as_list", "payload_units", "jo_label", "title_compress", "title_score",
+    "normalize_article", "article_scope", "requested_ho", "ho_text", "hang_circled", "hang_num",
+)
+
+
 def _list(x): return x if isinstance(x, list) else ([x] if x else [])
 
 
@@ -137,7 +143,11 @@ def _payload_units(p):
     return [u for u in _list(p.get("조문", {}).get("조문단위")) if isinstance(u, dict)] if p else []
 
 
-def _jo_str(no, br): return f"제{int(no)}조" + (f"의{int(br)}" if br and br != "00" else "")
+def _jo_str(no, br, *, zero_is_main=False):
+    """zero_is_main을 켜면 문자열 '0'을 포함한 영 가지번호도 본조로 읽는다."""
+    if zero_is_main:
+        br = int(br or 0)
+    return f"제{int(no)}조" + (f"의{int(br)}" if br and br != "00" else "")
 
 
 def _article_mentioned(line, norm):
@@ -212,6 +222,14 @@ def _title_score(keyword, title, kw_words):
     if all(w.lower() in tl for w in kw_words):
         return 100 + sum(title.count(w) for w in kw_words)
     return sum(1 for w in kw_words if w.lower() in tl)
+
+
+ARTICLE_RE = _ARTICLE_RE
+as_list = _list
+payload_units = _payload_units
+jo_label = _jo_str
+title_compress = _title_compress
+title_score = _title_score
 
 
 def _항_번호_파싱(s):

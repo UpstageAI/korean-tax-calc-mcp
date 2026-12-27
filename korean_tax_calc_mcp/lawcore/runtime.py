@@ -1,4 +1,8 @@
-"""호스트는 엔진을 처음 읽기 전에 전송·시간·실행기와 분야별 설정을 등록한다."""
+"""호스트는 엔진 모듈을 import하기 전에 configure(runtime)를 호출한다.
+
+엔진은 import할 때 캐시와 검색표를 만든다. 등록을 생략하면 캐시를 쓰지 않는
+함수와 빈 검색표가 확정되고, 이후에는 configure로 바꿀 수 없다.
+"""
 from __future__ import annotations
 
 import time
@@ -52,6 +56,7 @@ class Profile:
     find_key_hint: str = "법제처 조회 인증 정보를 확인하세요."
     law_name_hint: str = "법령 정식 명칭을 확인하세요."
     english_key_error: str = "No official English translation found. Check access to English laws."
+    date_rules: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -60,6 +65,8 @@ class Runtime:
 
     job_scope(workers)는 한 묶음의 자원 수명을 정한다. batch는 입력 순서대로
     (값, 예외)를 반환한다. ttl_cache에는 수명을 정한 장식자 공장을 넘긴다.
+    엔진은 mask(text)로 오류 문구를 가린다.
+    DrfSource와 함수를 공유하려면 mask(raw, literal=False)도 받을 수 있어야 한다.
     """
     open_request: Callable = _no_transport
     monotonic: Callable[[], float] = time.monotonic
@@ -77,15 +84,22 @@ class Runtime:
 
 
 active = Runtime()
+_configured = False
 _bound = False
 _caches = []
 
 
 def configure(runtime: Runtime):
-    global active
+    global active, _configured
     if _bound:
         raise RuntimeError("법령 엔진을 불러오기 전에 런타임을 등록하세요")
     active = runtime
+    _configured = True
+
+
+def is_configured() -> bool:
+    """호스트가 configure를 호출했으면 빈 검색표를 넘긴 경우에도 참이다."""
+    return _configured
 
 
 def bind() -> Runtime:

@@ -1,21 +1,49 @@
 """연혁 비교, 시행본의 부칙과 사건일 적용례."""
 import re
 from functools import partial
+from typing import NamedTuple
 
 from .runtime import cached, job_result
 from . import reading
 from . import law_article
 from .law_article import texts as _texts
 from .law_text import _AMEND_TAG, _article_mentioned, _jo_str, _list, _name_key, normalize_article
-from .edition import runtime, _versions, as_of_or_today, jo6, today, version
-from .text import _eflaw, _jo
+from .edition import runtime, _versions, as_of_or_today, edition_day, edition_order, jo6, today, version, version_row
+from .text import _eflaw, _jo, search_articles
 
 
-def history(law, article_no, last=8):
-    """조문의 연혁: 최근 시행본들(시행예정 포함)에서 이 조 본문이 바뀐 시점."""
+PUBLIC_NAMES = (
+    "ordered_editions", "body_changes", "history", "SupplementSection", "supplement_sections",
+    "edition_addenda", "addenda", "addenda_for_event",
+)
+
+
+def ordered_editions(rows):
+    """같은 날 시행된 서로 다른 MST는 남기고 중복 시행본만 합친다."""
+    editions = {(str(row["법령일련번호"]), edition_day(row["시행일자"])): row for row in rows}
+    return sorted(editions.values(), key=edition_order)
+
+
+def body_changes(bodies):
+    """읽지 못한 판(None)은 건너뛰고 직전에 확인한 본문과 비교한다."""
+    previous = None
+    for body in bodies:
+        if body is None:
+            yield "확인 불가"
+        else:
+            yield "기준" if previous is None else ("그대로" if body == previous else "바뀜")
+            previous = body
+
+
+def history(law, article_no, last=8, *, compare_editions=False):
+    """최근 시행본에서 본문이 바뀐 시점. compare_editions는 같은 날 시행된 각 판도 비교한다."""
     norm, _ = normalize_article(article_no)
     day = today()
-    allv = sorted({v["시행일자"]: v for v in _versions(law)}.values(), key=lambda x: x["시행일자"])
+    versions = _versions(law)
+    if compare_editions:
+        allv = [{**v, "시행일자": edition_day(v["시행일자"])} for v in ordered_editions(versions)]
+    else:
+        allv = sorted({v["시행일자"]: v for v in versions}.values(), key=lambda x: x["시행일자"])
     past = [v for v in allv if v["시행일자"] <= day]
     future = [v for v in allv if v["시행일자"] > day]
     vs = past[-last:] + future      # 시행 예정본이 많아도 지난 시행본 last개는 항상 비교
@@ -32,13 +60,11 @@ def history(law, article_no, last=8):
     with runtime.job_scope(6):
         jobs = [runtime.start_job(partial(body, v)) for v in vs]
         bodies = [job_result(wait) for wait in jobs]
-    rows, prev = [], None
-    for v, b in zip(vs, bodies):
-        changed = None if b is None or prev is None else (b != prev)
-        상태 = "시행예정" if v["시행일자"] > day else ("현행" if past and v["시행일자"] == past[-1]["시행일자"] else "연혁")
+    rows = []
+    for v, change in zip(vs, body_changes(bodies)):
+        상태 = "시행예정" if v["시행일자"] > day else ("현행" if past and v is past[-1] else "연혁")
         rows.append({"시행일": v["시행일자"], "공포일": v.get("공포일자", ""), "제개정": v.get("제개정구분명", ""),
-                     "상태": 상태, "이 조 변경": "확인 불가" if b is None else ("기준" if prev is None else ("바뀜" if changed else "그대로"))})
-        if b is not None: prev = b
+                     "상태": 상태, "이 조 변경": change})
     upcoming = [r for r in rows if r["상태"] == "시행예정" and r["이 조 변경"] == "바뀜"]
     changed_past = [r for r in rows if r["상태"] != "시행예정" and r["이 조 변경"] == "바뀜"]
     요약 = [("지난 시행본에서 이 조가 바뀐 시행일: " + ", ".join(f"{r['시행일']}(공포 {r['공포일']})" for r in changed_past)) if changed_past
@@ -61,11 +87,16 @@ _PROVISION_PART = (rf"(?:{_PROVISION_NUMBER}|[가-힣]목|별표\s*\d+|부칙"
                    r"|각\s*호\s*외의\s*부분|본문|단서|전단|후단|제목)")
 _CITED_PROVISIONS = (rf"\s*(?:(?:{_PROVISION_PART}|같은\s*[법조항호목]|\([^()]+\)"
                      r"|부터|까지|및|또는|[·ㆍ,와과의])\s*)*")
-_CITED_BASIS = re.compile(rf"{_CITED_PROVISIONS}에\s*따(?:라|른)")
+_CITED_BASIS = re.compile(
+    rf"{_CITED_PROVISIONS}(?:에\s*(?:따(?:라|른)|의(?:하여|한)|근거하여)"
+    r"|(?:에|[을를])\s*적용할\s*때|의\s*규정에\s*따(?:라|른))"
+)
 _WRAPPED_CHANGE = re.compile(rf"{_CITED_PROVISIONS}중")
+_CHANGE_VERB = r"(?:한다|하고|하며|하되)(?=[\s.,]|$)"
+_WRAPPED_PART = re.compile(rf"다음\s*각\s*호\s*외의\s*부분을\s*다음과\s*같이\s*{_CHANGE_VERB}")
 _PROVISION_CHANGE = re.compile(
     rf"\s*(?:{_PROVISION_PART}\s*)*"
-    r"(?:중\s+.+?[을를]\s*(?:.+?로\s*(?:한다|하고|하며)|삭제한다)"
+    rf"(?:중\s+.+?[을를]\s*(?:.+?로\s*{_CHANGE_VERB}|삭제한다)"
     r"|[을를]\s*(?:다음과\s*같이\s*(?:한다|개정|신설)|삭제한다)"
     rf"|에\s*{_PROVISION_NUMBER}[을를]\s*(?:다음과\s*같이\s*)?신설한다)"
 )
@@ -79,13 +110,13 @@ _AMENDMENT_END = re.compile(
     rf"|{_PROVISION_PART}(?:까지)?\s*[을를]\s*(?:각각\s*)?"
     rf"(?:다음과\s*같이|(?:{_PROVISION_PART}[^.]*?|{_QUOTED_WORDS}|[^\s.]+)(?:으)?로)"
     rf'|중\s+(?!{_REPLACEMENT_PHRASE})(?:{_QUOTED_WORDS}|[^.“”"]+?)\s*[을를]\s*[^.]+?로)'
-    r"\s*(?:한다|하고|하며)\s*[.,]?$"
+    r"\s*(?:(?:한다|하고|하며)\s*[.,]?$|하되(?=[\s.,]|$))"
 )
 _WORD_REPLACEMENT = re.compile(
-    rf"{_REPLACEMENT_PHRASE}(?:$|\s*(?:한다|하고|하며)(?=[\s.,]|$))"
+    rf"{_REPLACEMENT_PHRASE}(?:$|\s*{_CHANGE_VERB})"
 )
 _PROVISION_MOVE_OR_TITLE = re.compile(
-    rf"{_PROVISION_NUMBER}\s*[을를]\s*{_PROVISION_NUMBER}\s*(?:으)?로(?=[\s.,]|$)"
+    rf"{_PROVISION_NUMBER}\s*[을를]\s*{_PROVISION_NUMBER}\s*(?:으)?로\s*(?:$|[.,]|{_CHANGE_VERB})"
     rf'|제\s*\d+\s*조(?:의\s*\d+)?의\s*제목\s*(?!{_REPLACEMENT_PHRASE})(?=[“"]|$)'
 )
 _OMITTED_ARTICLES = re.compile(r"제\d+조(?:의\d+)?\s*(?:부터\s*제\d+조(?:의\d+)?까지\s*)?생략")
@@ -95,12 +126,16 @@ def _addenda_text(unit):
     return "\n".join(_texts({"부칙내용": unit.get("부칙내용")}))
 
 
-def _amends_cited_law(body, next_line):
+def _amends_cited_law(body, lines, index):
     # 인용한 조항에 따른다는 문장은 뒤에 삭제·교체 표현이 있어도 신설 조문의 본문이다.
     if _CITED_BASIS.match(body):
         return False
     if _WRAPPED_CHANGE.fullmatch(body):
-        return bool(_WORD_REPLACEMENT.match(next_line.strip()))
+        for following in range(index + 1, len(lines)):
+            continuation = lines[following].strip()
+            if continuation:
+                return bool(_WORD_REPLACEMENT.match(continuation) or _WRAPPED_PART.match(continuation))
+        return False
     return any(marker.search(body) for marker in (_AMENDMENT_END, _WORD_REPLACEMENT, _PROVISION_MOVE_OR_TITLE))
 
 
@@ -135,8 +170,7 @@ def _foreign_amendment_excerpt(text, name):
             same_law = _name_key(quoted[1]) == _name_key(name)
             if article_paragraphs and not same_law:
                 starts_target = False
-                next_line = lines[index + 1] if index + 1 < len(lines) else ""
-                amends = _amends_cited_law(clause[quoted.end():], next_line)
+                amends = _amends_cited_law(clause[quoted.end():], lines, index)
             elif item:
                 amends = amends or _PROVISION_CHANGE.match(clause, quoted.end())
                 if article_paragraphs or amends:
@@ -351,24 +385,264 @@ def addenda(law, article_no=None, promulgated=None, since=None, n=8, as_of=None,
     return {"법령": law, **({"조": norm} if norm else {}), "부칙": out,
             "읽는 법": runtime.profile.addenda_guide,
             "주의": "부칙 문언 대조 결과 — 법적 판단은 원문으로 확인"}
-def addenda_for_event(law, article_no, event_date, last=20):
+
+
+_APPLICATION = re.compile(r"적용례|경과조치|적용한다|부터\s*적용|종전의?\s*(?:규정|예)")
+_INSTRUMENT = r"이\s*(?:법(?:률)?|영|규칙|고시|훈령|예규|규정|조례)"
+_GENERAL_SCOPE = re.compile(_INSTRUMENT + r"(?:[은는]|의?\s*시행)")
+_GENERAL_SUBJECT = re.compile(_INSTRUMENT + r"[은는]")
+_ARTICLE_REFERENCE = re.compile(r"제\s*\d+(?:-\d+)?\s*조")
+_ADDENDA_HEADER = re.compile(r"^\s*부\s*칙\s*(?:[（(][^）)]*[）)]\s*)?(?:<[^>]*>\s*)?")
+_ISSUE = re.compile(r"(?:제\s*)?([0-9]+(?:-[0-9]+)*)(?:\s*호)?")
+
+
+def _provision_excerpts(text, norm, name, *, foreign=False):
+    """같은 부칙에서도 시행일, 조문별 문언, 법 전체의 적용 문언을 구별한다."""
+    owner = _ADDENDA_OWNER.match(text)
+    if owner:
+        foreign = _name_key(owner[1]) != _name_key(name)
+    header = _ADDENDA_HEADER.match(text)
+    body = text[header.end():] if header else text
+    if not body.strip() or re.search(r"(?:^|\s|\()생략(?:\)|[.\s]*$)", body, re.M):
+        yield "확인 필요", "부칙에 생략 표시 또는 빈 본문이 있습니다."
+    # 행정규칙은 '…한다.제2조(적용례)…'처럼 한 줄로도 온다.
+    headings = re.finditer(r"(?:^|(?<=[>.]))[ \t]*제\s*\d+\s*조(?:의\s*\d+)?[ \t]*\([^\n)]+\)", body, re.M)
+    # 시행일 다음 줄에 조 제목 없이 법 전체의 적용 시점을 쓰는 부칙도 있다.
+    sentences = re.finditer(r"(?<=\.)\r?\n(?=[ \t]*" + _GENERAL_SCOPE.pattern + ")", body)
+    starts = sorted({0, len(body), *(m.start() for m in headings), *(m.end() for m in sentences)})
+    for start, end in zip(starts, starts[1:]):
+        section = body[start:end].rstrip()
+        heading = _ADDENDA_HEADING.match(section)
+        title = heading[1] if heading else ""
+        content = section[heading.end():] if heading else section
+        if foreign:
+            target = re.escape(norm) if norm else _ARTICLE_REFERENCE.pattern
+            if not re.search(r"(?<![가-힣])" + re.escape(name) + r"」?\s*(?:의\s*)?" + target + r"(?!의\d|\d)", section):
+                continue
+        if heading and not content.strip():
+            yield "확인 필요", "부칙 조의 제목만 있고 본문이 없습니다."
+            continue
+        if "시행일" in title or (not heading and re.search(r"부터\s*시행한다", content)):
+            yield "시행일", section
+        if not _APPLICATION.search(title + content):
+            continue
+        mention = (title + " " + content).replace("「" + name + "」", name)
+        reference = _ARTICLE_REFERENCE.search(mention)
+        general_title = re.search(r"일반(?:적)?\s*(?:적용례|경과조치)", title)
+        unqualified_title = not title or title in ("적용례", "경과조치", "시행일")
+        general_scope = _GENERAL_SUBJECT.match(content.lstrip()) or (not reference and _GENERAL_SCOPE.search(content))
+        if not foreign and (general_title or (unqualified_title and general_scope)):
+            yield "일반 적용례", section
+        elif not norm or _article_mentioned(mention, norm):
+            yield "조문별 적용례·경과조치", section
+        elif not foreign and not reference:
+            yield "확인 필요", "적용 범위를 특정할 수 없는 부칙 문구: " + section
+
+
+def application_excerpts(text, norm, name):
+    """이 조를 언급한 적용례·경과조치 원문 목록."""
+    return [excerpt for kind, excerpt in _provision_excerpts(text, norm, name)
+            if kind == "조문별 적용례·경과조치"]
+
+
+def _issue_number(raw):
+    match = _ISSUE.fullmatch(str(raw or "").strip())
+    return tuple(map(int, match[1].split("-"))) if match else ()
+
+
+def _valid_issue_date(date):
+    if not isinstance(date, str) or not re.fullmatch(r"[0-9]{8}", date):
+        return False
+    try:
+        as_of_or_today(date)
+    except ValueError:
+        return False
+    return True
+
+
+def _after_issue(date, number, selected_date, selected_number):
+    if not _valid_issue_date(date):
+        return None
+    if date != selected_date:
+        return date > selected_date
+    if not number or not selected_number or number[:-1] != selected_number[:-1]:
+        return None
+    return number > selected_number
+
+
+def statute_addenda_units(edition):
+    raw = _eflaw(edition["법령일련번호"], edition["시행일자"])
+    if raw.get("error") or not law_article._same_edition(edition, raw.get("기본정보") or {}, edition["법령명한글"]):
+        raise ValueError("부칙 원문과 선택한 시행본의 정보가 다릅니다.")
+    for unit in _list((raw.get("부칙") or {}).get("부칙단위")):
+        if not isinstance(unit, dict):
+            yield None, None, ""
+        else:
+            yield unit.get("부칙공포일자"), unit.get("부칙공포번호"), _addenda_text(unit)
+
+
+_STATUTE_FIELDS = ("공포일자", "공포번호", "법령일련번호")
+
+
+def _scope_date(day):
+    return f"{day[:4]}. {int(day[4:6])}. {int(day[6:])}."
+
+
+def _scope_edition(row, date_key, number_key):
+    number = _issue_number(row.get(number_key))
+    label = "제" + "-".join(map(str, number)) + "호" if number else "번호 미확인"
+    kind = row.get("법령구분명") or row.get("행정규칙종류") or ""
+    if isinstance(kind, dict):
+        kind = kind.get("content")
+    return " ".join(filter(None, (_scope_date(row[date_key]), kind, label)))
+
+
+def selected_provisions(name, norm, edition, read_units=statute_addenda_units, fields=_STATUTE_FIELDS):
+    date_key, number_key, _ = fields
+    date, number = edition.get(date_key), _issue_number(edition.get(number_key))
+    if not _valid_issue_date(date) or not number:
+        raise ValueError("선택 판 부칙의 날짜 또는 번호를 확인할 수 없습니다.")
+    result = {"공포일": date, "공포번호": edition[number_key], "시행일": [], "일반 적용례": [], "조문별 적용례·경과조치": []}
+    matched = False
+    reasons = []
+    for day, raw_number, text in read_units(edition):
+        unit_number = _issue_number(raw_number)
+        if not _valid_issue_date(day) or (day == date and not unit_number):
+            reasons.append("부칙의 날짜 또는 번호를 확인할 수 없습니다.")
+        if (day, unit_number) != (date, number):
+            continue
+        matched = True
+        for kind, excerpt in _provision_excerpts(text, norm, name, foreign=edition.get("제개정구분명") == "타법개정"):
+            if kind == "확인 필요":
+                reasons.append(excerpt)
+            else:
+                result[kind].append(excerpt)
+    if not matched:
+        reasons.append("선택 판의 날짜와 번호에 일치하는 부칙 원문을 받지 못했습니다.")
+    result["확인 상태"] = ("부분 결과" if matched else "확인 불가") if reasons else "원문 확인"
+    if not reasons:
+        label = _scope_edition(edition, date_key, number_key)
+        result["찾아본 범위"] = f"{label}의 날짜·번호에 일치하는 부칙 원문 전체"
+    return {"선택 판 부칙": result, **({"부분 결과": " ".join(dict.fromkeys(reasons))} if reasons else {})}
+
+
+def later_edition_provisions(name, norm, selected, versions, read_units, fields, *, include_heading):
+    date_key, number_key, id_key = fields
+    published, number = selected.get(date_key), _issue_number(selected.get(number_key))
+    if not _valid_issue_date(published) or not versions:
+        raise ValueError("선택 판의 공포일 또는 개정 연혁을 확인할 수 없습니다.")
+    if not selected.get(id_key) or not any(row.get(id_key) == selected[id_key] for row in versions):
+        raise ValueError("선택 판을 개정 연혁에서 확인할 수 없습니다.")
+    later, expected, foreign_keys = [], set(), set()
+    reasons = []
+
+    def follows(day, no):
+        after = _after_issue(day, no, published, number)
+        if after is None:
+            reasons.append("같은 날 공포·발령된 판의 번호로 선후를 가릴 수 없습니다." if day == published
+                           else "개정 부칙의 날짜를 확인할 수 없습니다.")
+        return after
+
+    for row in versions:
+        if row.get(id_key) == selected[id_key] and row.get("시행일자") == selected.get("시행일자"):
+            continue
+        day, no = row.get(date_key), _issue_number(row.get(number_key))
+        if day == published and no and no == number:
+            reasons.append("같은 날 다른 시행본의 공포·발령번호가 같아 선후를 가릴 수 없습니다.")
+        if follows(day, no):
+            later.append(row)
+            if (day, no) in expected:
+                reasons.append("같은 날짜·번호의 여러 시행본을 부칙 원문과 각각 대조할 수 없습니다.")
+            expected.add((day, no))
+            if row.get("제개정구분명") == "타법개정":
+                foreign_keys.add((day, no))
+    applications, effective, seen = [], [], set()
+    if later:
+        later.sort(key=lambda r: (r[date_key], _issue_number(r.get(number_key)), r["시행일자"]))
+        units = sorted(read_units(later[-1]), key=lambda u: (str(u[0] or ""), _issue_number(u[1])))
+        for day, raw_number, text in units:
+            no = _issue_number(raw_number)
+            if not follows(day, no):
+                continue
+            seen.add((day, no))
+            row = {"공포일": day}
+            if day == published and raw_number:
+                row["공포번호"] = raw_number
+            if include_heading and text.strip():
+                row["부칙"] = text.splitlines()[0]
+            for kind, excerpt in _provision_excerpts(text, norm, name, foreign=(day, no) in foreign_keys):
+                if kind == "확인 필요":
+                    reasons.append(excerpt)
+                elif kind == "시행일":
+                    effective.append({**row, "원문": excerpt})
+                elif kind == "일반 적용례":
+                    applications.append({**row, "구분": kind, "원문": excerpt})
+                else:
+                    applications.append({**row, "원문": excerpt})
+        if expected - seen or any(not no for _, no in expected | seen):
+            reasons.append("일부 개정의 번호 또는 일치하는 부칙 원문을 확인할 수 없습니다.")
+        if seen - expected:
+            reasons.append("일부 부칙의 날짜·번호를 개정 연혁에서 확인할 수 없습니다.")
+    out = {"뒤 개정 적용례": applications or "확인 불가"}
+    if not applications and not reasons:
+        action = "발령" if date_key == "발령일자" else "공포"
+        label = _scope_edition(selected, date_key, number_key)
+        scope = f"선택 판({label}) 뒤에 {action}된 판"
+        if later:
+            first = _scope_edition(later[0], date_key, number_key)
+            last = _scope_edition(later[-1], date_key, number_key)
+            span = first if len(later) == 1 else f"{first} ~ {last}"
+            scope += f" {len(later)}개({span})의 부칙 원문 전체에서 {norm} 언급 적용례·경과조치와 일반 적용례 없음"
+        else:
+            scope += f" 없음(연혁 {len(versions)}개 확인, 마지막 {action} {_scope_date(published)})"
+        out.update({"뒤 개정 적용례": "없음", "찾아본 범위": scope})
+    if effective:
+        out["뒤 개정 시행일"] = effective
+    if reasons:
+        out["부분 결과"] = " ".join(dict.fromkeys(reasons))
+    return out
+
+
+def _later_event_addenda(law, norm, selected):
+    return later_edition_provisions(law, norm, selected, _versions(law), statute_addenda_units,
+                                    _STATUTE_FIELDS, include_heading=True)
+
+
+def addenda_for_event(law, article_no, event_date, last=20, *, after_promulgated=None, with_search_scope=False):
     """사건 일자 기준 부칙 고르기(2026-11-18). 판단하지 않고 부칙 줄을 원문 그대로 낸다.
+    - after_promulgated: 선택 판의 공포일·공포번호 뒤의 적용례·경과조치 원문 전체(사건일 전 공포 포함).
     - 근거: 이 조를 직접 언급한 부칙(적용례·경과조치)을 사건 일자 전·후 공포로 나눔(시행 예정 개정 부칙 포함).
     - 참고: 이 조 본문이 바뀐 시행일(연혁). 연혁의 공포일은 같은 시행일에 다른 개정이 겹치면 다른 법 공포일이 붙어 있을 수 있어 근거로 쓰지 않음."""
     ev = as_of_or_today(event_date)
     norm = normalize_article(article_no)[0]
+    if after_promulgated is not None:
+        selected = after_promulgated
+        if not isinstance(selected, dict):
+            row = version_row(law, ev)
+            selected = row if row and row.get("공포일자") == after_promulgated else {"공포일자": after_promulgated}
+        return _later_event_addenda(law, norm, selected)
     h = history(law, norm, last=last)
     if h.get("error"): return h
     rows = h["연혁"]
     latest = max([r["시행일"] for r in rows] + [today()])
-    got = addenda(law, norm, None, None, 20, as_of=latest)   # 시행 예정 개정의 부칙까지 보려고 가장 늦은 시행본 기준
+    limit = 20
+    got = addenda(law, norm, None, None, limit, as_of=latest)   # 시행 예정 개정의 부칙까지 보려고 가장 늦은 시행본 기준
     if got.get("error"): return got
     units = got["부칙"]
-    before = [u for u in units if u["공포일"] and u["공포일"] <= ev][:3]
-    after = sorted([u for u in units if u["공포일"] > ev], key=lambda u: u["공포일"])[:3]
+    dated = [u for u in units if _valid_issue_date(u["공포일"])] if with_search_scope else units
+    before = [u for u in dated if u["공포일"] and u["공포일"] <= ev][:3]
+    after = sorted([u for u in dated if u["공포일"] > ev], key=lambda u: u["공포일"])[:3]
     try: in_force = version(law, ev)[1]
     except Exception: in_force = None
-    return {"법령": law, "조": norm, "사건 일자": ev,
+    scope = {}
+    if with_search_scope and (not before or not after):
+        sides = "·".join(label for label, rows in (("전", before), ("뒤", after)) if not rows)
+        scope["찾아본 범위"] = (f"사건 {sides} 공포 부칙(이 조 언급): {latest} 기준 시행본에서 "
+                           f"{norm}를 언급한 부칙 {len(units)}건(최근 최대 {limit}건)의 공포일을 사건일 {ev}와 대조")
+        if len(dated) != len(units):
+            unknown = "확인 불가 — 이 조를 언급한 부칙 중 공포일을 확인할 수 없는 항목이 있습니다."
+            before, after = before or unknown, after or unknown
+    return {"법령": law, "조": norm, "사건 일자": ev, **scope,
             "사건 일자 시행본": in_force or "찾지 못함 — law_article(as_of)로 확인",
             "사건 전 공포 부칙(이 조 언급)": before or runtime.profile.prior_addenda_hint,
             "사건 뒤 공포 부칙(이 조 언급)": after or "없음",
@@ -382,6 +656,42 @@ def addenda_for_event(law, article_no, event_date, last=20):
             "주의": "부칙 문언을 고른 것 — 어느 규정이 적용되는지는 원문으로 판단. 이 조를 언급하지 않는 일반 적용례는 위 목록에 없음"}
 
 
+class SupplementSection(NamedTuple):
+    text: str
+    edition_promulgated: str
+    promulgated: str
+
+
+_PRINTED_DATE = re.compile(r"(\d{4})[.\s]+(\d{1,2})[.\s]+(\d{1,2})")
+_SUPPLEMENT_HEAD = re.compile(
+    r"\s*부\s*칙\s*(?:<(?P<angle>[^>]+)>|\((?P<paren>\s*\d{4}[.\s][^)]*)\))"
+)
+_SUPPLEMENT_OPENING = re.compile(r"\s*(?:①|제\s*1\s*조\s*\(|이\s*(?:조례|규칙|법|영|훈령)\s*[은는])")
+
+
+def supplement_sections(body, *, unit_promulgated="", edition_promulgated=""):
+    """부칙 머리마다 본문과 두 공포일을 돌려준다. 머리 없는 첫 조각의 날짜는 미상이다."""
+    heads = []
+    for head in _SUPPLEMENT_HEAD.finditer(body):
+        if head["paren"] and head.start():
+            # 본문 중 '부칙 (날짜) 제1조에 따라' 같은 인용과 새 머리를 구별한다.
+            if body[head.start() - 1] not in ".다함" or not _SUPPLEMENT_OPENING.match(body, head.end()):
+                continue
+        heads.append(head)
+    sections = []
+    start = heads[0].start() if heads else len(body)
+    prefix = body[:start].strip()
+    fallback = unit_promulgated or edition_promulgated
+    if prefix:
+        sections.append(SupplementSection(prefix, edition_promulgated, "" if heads else fallback))
+    for index, head in enumerate(heads):
+        date = _PRINTED_DATE.search(head["angle"] or head["paren"])
+        issued = "{:04d}{:02d}{:02d}".format(*map(int, date.groups())) if date else fallback
+        stop = heads[index + 1].start() if index + 1 < len(heads) else len(body)
+        sections.append(SupplementSection(body[head.start():stop].strip(), edition_promulgated, issued))
+    return sections
+
+
 @cached(maxsize=32)
 def _fetch_law_articles_with_addenda(law, ef):
     """(법령, 기준일)의 전체 조문과 부칙을 같은 시행본 응답에서 읽는다."""
@@ -389,42 +699,8 @@ def _fetch_law_articles_with_addenda(law, ef):
     if not mst:
         return [], []
     law_obj = _eflaw(mst, actual_ef)   # 전문 다운로드는 _raw_units·_full_units와 같은 캐시에서 1회
-    units = [u for u in _list(law_obj.get("조문", {}).get("조문단위")) if isinstance(u, dict)]
     addenda_units = [u for u in _list(law_obj.get("부칙", {}).get("부칙단위")) if isinstance(u, dict)]
-
-    articles = []
-    for u in units:
-        # "전문"(장·절 머리)은 버리고 "조문"만 쓴다
-        if u.get("조문여부") != "조문":
-            continue
-        jo = _jo_str(u.get("조문번호", "0"), u.get("조문가지번호") or "00")
-        title = (u.get("조문제목") or "").strip()
-        content = u.get("조문내용") or ""
-        # 삭제 조문: 제목이 비어 있고 내용이 '제N조(의M)? 삭제'로 시작하면 버린다
-        if not title and re.match(r"^제\d+조(?:의\d+)?\s*삭제\b", content.strip()):
-            continue
-        # 본문: 조문내용 + 항→호→목 내용을 _full_units와 같은 순서로 이어붙인다
-        body_parts = []
-        for t in _texts({"조문내용": content}):
-            body_parts.append(t)
-        for h in _list(u.get("항")):
-            if not isinstance(h, dict):
-                continue
-            for t in _texts({"항내용": h.get("항내용")}):
-                body_parts.append(t)
-            for ho in _list(h.get("호")):
-                if not isinstance(ho, dict):
-                    continue
-                for t in _texts({"호내용": ho.get("호내용")}):
-                    body_parts.append(t)
-                for mk in _list(ho.get("목")):
-                    if isinstance(mk, dict):
-                        for t in _texts({"목내용": mk.get("목내용")}):
-                            body_parts.append(t)
-        body = "\n".join(body_parts).strip()
-        # 제목 정규화: <개정…>, <신설…> 태그 제거
-        title_clean = re.sub(r"<개정[^>]*>|<개정\b|<신설[^>]*>|<신설\b", "", title).strip()
-        articles.append({"조": jo, "제목": title_clean, "본문": body, "적용 시행일": actual_ef})
+    articles = search_articles(law_obj, actual_ef)
 
     for item in _list((law_obj.get("별표") or {}).get("별표단위")):
         if not isinstance(item, dict) or item.get("별표구분") == "서식" or not item.get("별표번호"):
