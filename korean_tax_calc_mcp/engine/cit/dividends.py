@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from ..rate_table import rate_bounds, rate_rows
-from ..inputs import is_ymd, to_date
+from ..inputs import is_impossible_ymd, is_ymd, to_date
 from ..periods import same_day_months_later
 from ..exact import exact as _x
 from ..exact import floor_won as _floor
@@ -254,6 +254,8 @@ def _dividend_investee_facts(
             return None
     try:
         received_on_key = _date_key(received_on, "received_on")
+        if not has_lots and is_impossible_ymd(inv.get("record_date"), allow_time=False):
+            _date_key(inv["record_date"], "record_date")
     except ValueError as exc:
         problems.append(f"{name}: {exc}")
         return None

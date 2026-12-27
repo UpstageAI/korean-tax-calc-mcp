@@ -1309,6 +1309,9 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
                      f"간주시가 합 {간주시가_합:,} × 면세비율 {면세비율*100:.1f}% = {과세표준:,}원"))
 
 
+_SIMPLIFIED_SUPPLY_DATES = _chk.input_path_tree(("공급[].공급일", "매입[].공급일"))
+
+
 def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_debt_confirmed, prepaid_assessed, business_start, closed_on, ledger, entertainment_venue, business_type_before_202107, e_filing, filed_on, e_invoice_count, e_invoice_credit_used, e_filing_source) -> dict:
     """server.simplified_vat_return의 본문(서명·설명은 그쪽 참조)."""
     from .server import MISSING, _attach_vat_filing, _simplified_annualize   # 순환 import 회피 — 호출 시점에 가져옴
@@ -1317,6 +1320,11 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
         SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, default_filed_on, simplified_electronic_credits,
     )
 
+    # 2021년 계산 때는 기존 반기 판정에서 각 행의 공급일을 검사한다.
+    if year != 2021 or e_filing is None or (e_filing is MISSING and e_filing_source is not None):
+        issue = _chk.impossible_date_issue(ledger, _SIMPLIFIED_SUPPLY_DATES, "ledger")
+        if issue:
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [issue]}
     filing = None
     if e_filing is MISSING and e_filing_source is None:
         e_filing = False

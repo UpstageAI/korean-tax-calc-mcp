@@ -226,6 +226,12 @@ def earned_income_gross_pay_impl(year, items) -> dict:
         k = it.get("kind", "")
         사실과있음 = bool(it.get("facts"))   # facts 키 자체가 없거나 빈 dict면 False
         facts = it.get("facts", {}) or {}
+        for field, label in (("paid_date", "지급일"), ("resolution_date", "결의일"),
+                             ("child_born_on", "출생일"), ("settlement_date", "정산일")):
+            value = facts.get(field) if isinstance(facts, dict) else None
+            if _chk.is_impossible_ymd(value, allow_time=False):
+                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.{field}={value!r} — {label} YYYY-MM-DD"],
+                        "필요 입력": {k: [field]}}
         필요 = _EGP_KIND_필요사실.get(k, ["amount"])
         빠진 = []
         for f in 필요:

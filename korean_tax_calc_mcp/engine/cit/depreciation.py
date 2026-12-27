@@ -557,8 +557,13 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
                             tax_action_date=None):
     """법인세 감가상각 시부인(법인세법 제23조, 시행령 제26조·제28조·제30조·제31조·제32조)."""
     from ... import vocab
-    from ..inputs import supported_year
+    from ..inputs import is_impossible_ymd, supported_year, ymd_error
 
+    prior_end = useful_life_change.get("prior_change_fy_end") if isinstance(useful_life_change, dict) else None
+    for field, value in (("in_service_date", in_service_date), ("tax_action_date", tax_action_date),
+                         ("useful_life_change.prior_change_fy_end", prior_end)):
+        if is_impossible_ymd(value, allow_time=False):
+            return _depreciation_error(field, ymd_error(field, value))
     try:
         supported_year("year", year, 2027)   # 제23조·영 제24조~제32조·규칙 별표가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
     except ValueError as exc:
