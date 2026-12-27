@@ -33,13 +33,13 @@ def check_output(before, value, path):
                 fail(field, shape_kind(child), "빠짐")
             check_output(child, value[key], field)
     if isinstance(before, list):
-        for i, child in enumerate(before):
+        # 목록 길이(주의 문구 수 등)는 값이라 고정하지 않는다 — 비어 있지 않던 목록이 비면 실패, 남은 원소는 꼴을 본다.
+        if any(child is not None for child in before) and not value:
+            fail(f"{path}[]", "원소 있음", "빈 목록")
+        for i, child in enumerate(before[:len(value)]):
             if child is None:
                 continue
-            field = f"{path}[{i}]"
-            if i >= len(value):
-                fail(field, shape_kind(child), "빠짐")
-            check_output(child, value[i], field)
+            check_output(child, value[i], f"{path}[{i}]")
 
 
 def schema_kind(node):
