@@ -1,7 +1,11 @@
 """호출 인자를 입력·가정 시트에 펼치고 신고 서식이 참조할 이름을 등록한다."""
 
+from decimal import Decimal
 from typing import Any
 
+from openpyxl.workbook.defined_name import DefinedName
+
+from . import asset_tax
 from .cells import _set_money, write_input_value, write_scalar
 from .formulas import define_row_name, _sanitize_dname
 from .state import WorkbookState
@@ -35,7 +39,7 @@ def create_input_sheet(book: WorkbookState):
     return ws_inp
 
 
-def write_input_rows(book: WorkbookState, ws_inp):
+def write_input_rows(book: WorkbookState, ws_inp, *, steps=False):
     행 = 1
     ws_inp.cell(행, 1, "call").font = book.bold
     ws_inp.cell(행, 2, "경로").font = book.bold
@@ -53,6 +57,23 @@ def write_input_rows(book: WorkbookState, ws_inp):
             ws_inp.cell(행, 2, 경로)
             vc = ws_inp.cell(행, 3)
             write_scalar(vc, 값)
+            if cd["tool"] in asset_tax.TOOLS and 값 is not None and not book.values_only:
+                name = asset_tax.input_name(cd["tool"], 경로)
+                if name:
+                    vc.value = int(Decimal(str(값)))
+                    name = f"호출{i + 1}_{name}"
+                    book.wb.defined_names[name] = DefinedName(name, attr_text=f"'입력·가정'!$C${행}")
+            if cd.get("상각범위액_참조") or (steps and cd["tool"] == "depreciation_adjustment"):
+                name = {"acquisition_cost": "취득가액", "booked_depreciation": "장부상각비",
+                        "accumulated_dep_begin": "기초감가상각누계", "prior_disallowed": "전기부인누계",
+                        "prior_deemed_capex": "전기즉시상각의제누계"}.get(경로)
+                prefix = f"호출{i + 1}_"
+                if 경로 == "expensed_capex" and cd["data"]["계산"]["즉시상각의제액"] == 값:
+                    name = "즉시상각의제"
+                if 경로 == "accumulated_dep_end":
+                    vc.value = f"={prefix}기초감가상각누계+{prefix}장부상각비"
+                elif name:
+                    vc.value = f"={prefix}{name}"
             행 += 1
     return 행
 

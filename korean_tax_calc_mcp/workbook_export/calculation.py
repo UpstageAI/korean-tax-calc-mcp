@@ -1,10 +1,13 @@
 """호출별 계산 시트의 수식, 결과, 세무조정, 확인 칸과 세부 표를 원래 순서로 쓴다."""
 
+from types import SimpleNamespace
 from typing import Any
 
 from openpyxl.styles import Alignment
 
+from . import asset_tax
 from .cells import MONEY_FORMAT, _cell_value, _numeric_items, _set_money, write_input_value, write_header
+from .depreciation import link_depreciation_results
 from .details import _write_detail_blocks
 from .formulas import define_row_name, _sanitize_dname, _이름_치환
 from .state import WorkbookState
@@ -20,13 +23,29 @@ def _write_error(ws, cd, bold):
     ws.column_dimensions["B"].width = 60
 
 
-def _write_formulas(wb, ws, sh_name, calc_idx, cd, formula, bold, header_fill):
+_NO_NAMES = SimpleNamespace(defined_names={})
+
+
+def _write_formulas(wb, ws, sh_name, calc_idx, cd, formula, bold, header_fill, link_inputs=True):
     호출접두사 = f"호출{calc_idx}_"
     dname_map: dict[str, str] = {}
-    for inp in (cd.get("data") or {}).get("계산식_입력", []) or []:
-        dname_map[inp["이름"]] = _sanitize_dname(f"{호출접두사}{inp['이름']}", wb=wb)
-    for s in formula:
-        dname_map[s["이름"]] = _sanitize_dname(f"{호출접두사}{s['이름']}", wb=wb)
+    shared = cd.get("상각범위액_참조")
+    linked: set[str] = set()
+    if not shared and link_inputs:
+        # 서식 모드는 '입력·가정'에 같은 계산식 입력이 이미 이름으로 있다 — 그 칸을 가리켜 한 곳만 고치면 이 시트도 따라가게 한다.
+        for item in cd["data"].get("계산식_입력", []):
+            if isinstance(item["값"], bool) or not isinstance(item["값"], (int, float)):
+                continue    # 빈 값·글자 입력은 연결하면 0으로 보이므로 원래대로 값을 쓴다
+            base = _sanitize_dname(호출접두사 + item["이름"], wb=_NO_NAMES)
+            dn = wb.defined_names.get(base)
+            if dn is not None and next(iter(dn.destinations), ("",))[0] == "입력·가정":
+                dname_map[item["이름"]] = base
+                linked.add(item["이름"])
+    for item in cd["data"].get("계산식_입력", []) + formula:
+        name = item["이름"]
+        if name in linked:
+            continue
+        dname_map[name] = 호출접두사 + name if shared else _sanitize_dname(호출접두사 + name, wb=wb)
 
     행 = 1
     write_header(ws, 행, ["이름", "값", "설명"], bold, header_fill)
@@ -37,7 +56,10 @@ def _write_formulas(wb, ws, sh_name, calc_idx, cd, formula, bold, header_fill):
         v = inp["값"]
         write_input_value(vc, v)
         _nm = dname_map[inp["이름"]]
-        define_row_name(wb, _nm, sh_name, 행)
+        if shared or inp["이름"] in linked:
+            vc.value = f"={_nm}"
+        else:
+            define_row_name(wb, _nm, sh_name, 행)
         ws.cell(행, 3, inp.get("설명", ""))
         행 += 1
 
@@ -48,8 +70,15 @@ def _write_formulas(wb, ws, sh_name, calc_idx, cd, formula, bold, header_fill):
         dname = dname_map[단계명]
         ws.cell(행, 1, 단계명)
         수식셀 = ws.cell(행, 2, f"={_이름_치환(s['식'], dname_map)}")
+        if shared and 단계명 == "상각범위액":
+            수식셀.value = f"={shared}"
+        if shared:
+            name = 호출접두사 + 단계명
+            sheet, address = next(wb.defined_names[name].destinations)
+            wb[sheet][address] = f"='{sh_name}'!B{행}"
         수식셀.number_format = MONEY_FORMAT
-        define_row_name(wb, dname, sh_name, 행)
+        if not shared:
+            define_row_name(wb, dname, sh_name, 행)
         도구값 = s["값"]
         vc = ws.cell(행, 3)
         if isinstance(도구값, (int, float)):
@@ -62,7 +91,7 @@ def _write_formulas(wb, ws, sh_name, calc_idx, cd, formula, bold, header_fill):
     return 행
 
 
-def _write_result_rows(ws, 행, res, calc_dict, bold, header_fill):
+def _write_result_rows(ws, 행, res, calc_dict, bold, header_fill, linked):
     ws.cell(행, 1, "항목").font = bold
     ws.cell(행, 2, "금액").font = bold
     ws.cell(행, 1).fill = header_fill
@@ -80,7 +109,9 @@ def _write_result_rows(ws, 행, res, calc_dict, bold, header_fill):
 
     for k, v in 항목맵.items():
         ws.cell(행, 1, k)
-        if isinstance(v, (int, float)):
+        if k in linked:
+            ws.cell(행, 2, linked[k]).number_format = MONEY_FORMAT
+        elif isinstance(v, (int, float)):
             _set_money(ws.cell(행, 2), v)
         else:
             ws.cell(행, 2, _cell_value(v))
@@ -213,8 +244,13 @@ def write_calculation_sheets(book: WorkbookState, *, form_layout):
         res = (cd.get("result", {}) if form_layout else cd["result"]) or {}
         calc_dict = (cd.get("data") or {}).get("계산") if isinstance(cd.get("data"), dict) else None
         formula = (cd.get("data") or {}).get("계산식") if isinstance(cd.get("data"), dict) else None
-        행 = _write_formulas(book.wb, ws, sh_name, calc_idx, cd, formula, book.bold, book.header_fill) if formula else 1
-        행 = _write_result_rows(ws, 행, res, calc_dict, book.bold, book.header_fill)
+        행 = (_write_formulas(book.wb, ws, sh_name, calc_idx, cd, formula, book.bold, book.header_fill,
+                              link_inputs=not book.values_only) if formula else 1)
+        linked = {}
+        if cd.get("상각범위액_참조") or (not form_layout and not book.values_only
+                                          and cd["tool"] == "depreciation_adjustment"):
+            linked = link_depreciation_results(book.wb, calc_idx, book.calls[_ci]["args"], cd["data"])
+        행 = _write_result_rows(ws, 행, res, calc_dict, book.bold, book.header_fill, linked)
         행 = _write_settlements(ws, 행, res, book.bold, book.header_fill)
         산식 = (cd.get("data") or {}).get("산식") or ""
         if 산식:
@@ -229,6 +265,8 @@ def write_calculation_sheets(book: WorkbookState, *, form_layout):
         _write_detail_blocks(ws, ws.max_row + 2, res, calc_dict,
                              bold=book.bold, header_fill=book.header_fill, money_fmt=MONEY_FORMAT)
 
+        if cd["tool"] in asset_tax.TOOLS and not book.values_only:
+            asset_tax.write_asset_tax(ws, cd, book.calls[_ci]["args"], calc_idx)
         ws.column_dimensions["A"].width = 32
         ws.column_dimensions["B"].width = 20
         ws.column_dimensions["C"].width = 16

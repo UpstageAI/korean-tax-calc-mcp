@@ -155,6 +155,10 @@ def write_forms_summary(book: WorkbookState, title, company, period, review_note
             review_notes = _json.loads(review_notes)
         except Exception:
             review_notes = [review_notes]
+    notes = [{"항목": cd.get("label") or cd["tool"], "내용": cd["서식_주의"]}
+             for cd in book.results if cd.get("서식_주의")]
+    if notes:
+        review_notes = notes + (review_notes if isinstance(review_notes, list) else [])
     _summary_sheet(book.wb, title, company, period, book.calls, book.results, review_notes if isinstance(review_notes, list) else None, book.bold, book.header_fill, _set_money,
                    key_tr=book.translator.label if book.translator else None)
     book.sheet_names.insert(0, "요약")
