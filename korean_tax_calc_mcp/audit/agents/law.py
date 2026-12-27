@@ -7,9 +7,9 @@ import json
 import os
 import re
 import ssl
-import urllib.parse
 import urllib.request
-from functools import lru_cache
+
+from . import _law_host
 
 DRF = "https://www.law.go.kr/DRF"
 CTX = ssl.create_default_context()  # 기본 TLS 검증 유지
@@ -76,8 +76,8 @@ def _get(path, query):
         raise RuntimeError(_mask_oc(str(e))) from None       # JSONDecodeError.doc(응답 원문)을 들고 다니지 않게
 
 
-def _list(x):
-    return x if isinstance(x, list) else ([x] if x else [])
+_edition, _text = _law_host.configure(NoKey, _mask_oc)
+_versions = _edition._versions
 
 
 def jo6(article):
@@ -88,16 +88,10 @@ def jo6(article):
     return f"{int(m.group(1)):04d}{int(m.group(2) or 0):02d}"
 
 
-@lru_cache(maxsize=128)
-def _versions(law):
-    d = _get("lawSearch.do", "target=eflaw&display=100&query=" + urllib.parse.quote(law))
-    return [v for v in _list(d.get("LawSearch", {}).get("law")) if v.get("법령명한글") == law]
-
-
 def version(law, as_of=""):
     """기준일(YYYYMMDD, 없으면 오늘)에 시행 중이던 연혁본 → (MST, 시행일자)."""
-    from ... import kst
-    day = as_of or kst.today().strftime("%Y%m%d")
+    day = as_of or _edition.today()
+    # 시행일이 같으면 목록의 첫 행을 쓴다. 공용 version_row는 공포일·일련번호로 동률을 깬다.
     vs = [v for v in _versions(law) if v.get("시행일자", "99999999") <= day]
     if not vs:
         return None, None
@@ -106,6 +100,7 @@ def version(law, as_of=""):
 
 
 def _texts(o):
+    """기존 인용문에 쓰인 응답 순서와 문자열 목록(개정문·부가 항목 포함)을 보존한다."""
     if isinstance(o, dict):
         for k, v in o.items():
             if k.endswith("내용") and k != "개정문내용" and isinstance(v, str):
@@ -128,6 +123,6 @@ def article(law, article_no, as_of=""):
     mst, ef = version(law, as_of)
     if not mst:
         return ""
-    d = _get("lawService.do", f"target=eflaw&MST={mst}&efYd={ef}&JO={jo6(article_no)}")
+    d = _text._jo(mst, ef, jo6(article_no))
     body = "\n".join(t.strip() for t in _texts(d.get("법령", d)) if t.strip())
     return body or "조문 없음 — 조번호 확인"

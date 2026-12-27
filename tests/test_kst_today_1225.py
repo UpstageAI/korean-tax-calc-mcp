@@ -31,6 +31,12 @@ def test_today_follows_korea_midnight(monkeypatch, utc, kor):
 def test_package_reads_today_only_through_kst():
     root = pathlib.Path(kst.__file__).parent
     pat = re.compile(r"\b(date|datetime)\.today\(\)|datetime\.now\(|time\.strftime\(|\butcnow\(|\blocaltime\(")
-    hits = [f"{p.relative_to(root)}:{i}" for p in sorted(root.rglob("*.py")) if p.name != "kst.py"
+    # lawcore/는 세법 MCP 정본의 바이트 사본이라 고치지 않는다. 정본의 기본 시계(datetime.now) 대신
+    # 계산 MCP가 kst를 시계로 넣는지 아래에서 확인한다.
+    hits = [f"{p.relative_to(root)}:{i}" for p in sorted(root.rglob("*.py"))
+            if p.name != "kst.py" and p.relative_to(root).parts[0] != "lawcore"
             for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if pat.search(line)]
     assert hits == []
+    from korean_tax_calc_mcp.audit.agents import law  # noqa: F401 — 법령 조회 시계를 등록한다
+    from korean_tax_calc_mcp.lawcore import source
+    assert source.clock() is kst
