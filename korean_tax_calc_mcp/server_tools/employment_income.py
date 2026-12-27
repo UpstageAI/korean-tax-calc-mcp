@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine.income._data import income_value
 from ..engine import calc_income as I, verified2027 as _V27
 from ..engine.calc_local_income import daily_local_withholding
 from ..engine.rounding import LOCAL_ROUNDING_BASIS
@@ -82,9 +83,9 @@ def _daily_worker_withholding_calc(daily_wage, year, work_date, work_days):
         기준연도 = wd.year
         if wd.year != year:
             주의 = f"근로 제공일 {wd}(지급연도 {year}년과 다름) — 근로소득공제는 발생(근로 제공) 기준이라 {wd.year}년 규정 적용(법률 제16104호 부칙)"
-    elif year == 2019:
+    elif income_value("income_withholding.daily_work_date_note", year):
         주의 = "2018.12.31. 이전에 근로를 제공하고 2019년에 지급했다면 근로소득공제는 1일 10만원(2019.1.1. 이후 발생분부터 15만원) — work_date를 넣어 다시 계산"
-    공제 = 100_000 if 기준연도 <= 2018 else 150_000   # 엔진 I.daily_worker_tax와 같은 연도표(제47조②)
+    공제 = income_value("income.daily_deduction", 기준연도)   # 엔진 I.daily_worker_tax와 같은 연도표(제47조②)
     if 기준연도 != year:
         national_tax = I.daily_worker_tax(daily_wage, 2026 if 기준연도 == 2027 else 기준연도, work_days)
     out = _ok({"원천징수세액": national_tax, "근로소득공제(1일)": 공제,

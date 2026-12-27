@@ -3,6 +3,8 @@
 from ... import vocab
 from ..errors import input_error
 from ..exact import exact as _x, floor_won as _floor
+from ..rate_table import rate_years
+from ._data import income_value
 from .personal import ALLOWED_RELATIONS, RELATION_SYNONYMS
 
 
@@ -91,7 +93,7 @@ def _validate_special_inputs(year, earner_type, persons, expenses):
     if earner_type != "근로":
         return input_error(f"earner_type='{earner_type}'은(는) 지원하지 않음 — '근로'만 계산")
 
-    if year < 2016 or year > 2027:      # 2027: 제59조의4는 제3항제1호라목(취학 전 아동 학원)만 개정 — engine/verified2027.py
+    if year not in rate_years("income.preschool_institution"):      # 2027: 제59조의4는 제3항제1호라목(취학 전 아동 학원)만 개정 — engine/verified2027.py
         problems.append(f"year={year}은(는) 지원 범위(2016~2027) 밖")
 
     # 본인 수 검사
@@ -158,7 +160,7 @@ def _validate_special_inputs(year, earner_type, persons, expenses):
 
     # 2027.1.1. 이후 지급하는 취학 전 아동 교육비: 학원은 '예능을 교습하는 학원으로서 대통령령으로 정하는 학원'만(제59조의4③1호라목, 법률 제22151호 부칙 제22조).
     # 대통령령이 공포되기 전이라 학원 지급분은 계산하지 않는다 — 지급처(institution)를 받아 그 경우만 막는다.
-    if not problems and year >= 2027:
+    if not problems and income_value("income.preschool_institution", year):
         for i, e in enumerate(expenses):
             if e.get("kind") != "교육비_취학전" or e.get("paid_before_2027"):
                 continue

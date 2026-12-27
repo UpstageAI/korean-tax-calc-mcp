@@ -4,6 +4,8 @@ from datetime import date
 from .engine import calc_income as I
 from . import vocab
 from .engine import calc_capgains as CG, calc_inhgift as IG, inputs as _chk, verified2027 as _V27
+from .engine.income._data import income_value
+from .engine.rate_table import rate_rows, rate_years, select_rate
 from .engine.exact import exact as _exact, floor_won as _floor_won, trunc_won as _trunc_won
 
 
@@ -33,7 +35,10 @@ _EGP_월한도_종류 = {"식사대", "자가운전보조금", "출산·보육�
 # 부칙이 '지급받는(받는) 분부터'인 종류 → 지급일 규칙에서 가져올 키. 경계 연도는 지급일을 안 넣었을 때 안내할 귀속연도.
 _EGP_지급일_종류 = {"식사대": ("월한도",), "출산·보육수당": ("월한도", "보육_자녀1명당"),
                  "연장근로수당": ("월정액급여한도", "직전연도총급여한도", "연한도")}
-_EGP_지급일_경계 = {"식사대": (2022,), "출산·보육수당": (2023, 2025), "연장근로수당": (2025,)}
+_EGP_지급일_경계 = {
+    kind: tuple(y for y in rate_years("income.wage_payment_note") if kind in income_value("income.wage_payment_note", y))
+    for kind in _EGP_지급일_종류
+}
 
 
 _EGP_근무월수_종류 = ("식사대", "자가운전보조금", "출산·보육수당")
@@ -46,7 +51,7 @@ def _egp_월정액급여_산정(year: int, items: list, 판정: dict, 제외_idx
       − 「근로기준법」 연장·야간·휴일근로 급여(·「선원법」 생산수당).
     판정: {원래 index: 항목별 dict(과세액·비과세액·비과세_성격)}, 제외_idx: {원래 index: 제외 사유}.
     반환: {"월정액급여", "근무월수", "포함", "제외", "산식"} 또는 {"error", ...}."""
-    복리후생_제외 = year >= 2021   # 영 제17조① 개정 2021.2.17 — 제17조의4 복리후생적 급여 제외 문구 추가
+    복리후생_제외 = income_value("income.welfare_exclusion", year)   # 영 제17조① 개정 2021.2.17 — 제17조의4 복리후생적 급여 제외 문구 추가
     포함: list[dict] = []
     포함_i: list[int] = []      # 포함 항목의 원래 index(계산식에서 항목 입력을 가리킬 때)
     제외: list[dict] = []
@@ -389,7 +394,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                     if 자녀1명당:
                         사유 = (f"6세 이하 자녀 {대상자녀수}명 보육 — 자녀 1명당 월 {r['월한도']:,}원 × {대상자녀수}명 × "
                                 f"{months}개월 이내 비과세({year}년~ 제12조3호머목2)"
-                                + (" — 2027.1.1. 이후 지급분부터 위탁아동(제50조제1항제3호마목) 포함" if year >= 2027 else ""))
+                                + (" — 2027.1.1. 이후 지급분부터 위탁아동(제50조제1항제3호마목) 포함" if income_value("income.foster_care", year) else ""))
                     else:
                         사유 = f"6세 이하 자녀 보육 — 월 {월한도:,}원 × {months}개월 이내 비과세"
                         if 대상자녀수 > 1:
@@ -401,7 +406,9 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                 if _chk.is_impossible_ymd(_born):
                     return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.child_born_on={_born!r} — 출생일 YYYY-MM-DD"],
                             "필요 입력": {k: ["child_born_on"]}}
-                특례_2024 = year == 2024 and _born >= "2021-01-01"
+                출생기준일 = income_value("income.birth_cutoff", year)
+                특례_2024 = 출생기준일 is not None and _born >= 출생기준일
+                출산규정 = income_value("income.birth_exemption", year)
                 # 2027.1.1. 이후 지급받는 분: '출산 전 임신기간과 해당 자녀의 출생일부터 2년까지의 기간 중'(법률 제22151호, 부칙 제2조제2항)
                 _지급연도 = year
                 if facts.get("paid_date") not in (None, ""):
@@ -409,12 +416,12 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                         _지급연도 = date.fromisoformat(str(facts["paid_date"])[:10]).year
                     except ValueError:
                         pass
-                임신기간 = bool(facts.get("during_pregnancy")) and _지급연도 >= 2027      # 부칙: 귀속연도가 아니라 지급받는 날 기준
+                임신기간 = bool(facts.get("during_pregnancy")) and income_value("income.pregnancy", _지급연도)      # 부칙: 귀속연도가 아니라 지급받는 날 기준
                 if facts.get("during_pregnancy") and not 임신기간:
                     지급일_주의.append("출산·보육수당(출산): 출산 전 임신기간에 받은 급여의 전액 비과세는 2027.1.1. 이후 지급받는 분부터(법률 제22151호 부칙 제2조제2항) — "
                                     "그 전 지급분은 출생일 이후 2년 이내 요건으로만 판정")
                 기간요건 = bool(within_2y) or 특례_2024 or 임신기간
-                if year >= 2024 and 출산전액 and 기간요건 and payment_count <= r.get("출산지급횟수한도", 2) and not related_party:
+                if 출산규정 and 출산전액 and 기간요건 and payment_count <= r.get("출산지급횟수한도", 2) and not related_party:
                     비과세액 = amount; 과세액 = 0
                     _기간 = ("출생 후 2년 이내" if within_2y else "출산 전 임신기간 중" if 임신기간 else f"2021.1.1. 이후 출생 자녀({_born})에 대해 2024년에 지급받은")
                     if 임신기간 and not within_2y:
@@ -424,14 +431,14 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                     사유 = (f"{_기간} {int(payment_count)}번째 출산 급여 — 전액 비과세"
                             "(특수관계자 제외, 법 제12조3호머목1)·영 제17조의2)")
                     비과세_성격 = "출산전액비과세"
-                    if year == 2024:
+                    if 출산규정 == "전액·월한도":
                         지급일_주의.append("출산·보육수당(출산): 출산 급여 전액 비과세(제12조제3호머목1))는 법률 제20615호 부칙상 2025.1.1. 이후 확정신고·연말정산하는 분부터 — "
                                         "2024년 중 중도퇴사 연말정산에서 반영하지 못했으면 종합소득세 확정신고로 반영")
-                elif year >= 2025:
+                elif 출산규정 == "전액":
                     # 2025.1.1. 이후 지급분: 머목은 1) 출산 급여 전액, 2) 6세 이하 자녀 보육 급여 월 한도뿐 — 요건을 못 갖춘 출산 급여에는 월 한도 없음
                     비과세액 = 0; 과세액 = amount
                     _미충족 = ("사용자와 특수관계" if related_party else
-                              ("출산 전 임신기간·출생일부터 2년까지의 기간이 아님" if _지급연도 >= 2027 else "출생일 이후 2년 이내가 아님") if not 기간요건 else
+                              ("출산 전 임신기간·출생일부터 2년까지의 기간이 아님" if income_value("income.pregnancy", _지급연도) else "출생일 이후 2년 이내가 아님") if not 기간요건 else
                               f"사용자별 {int(payment_count)}번째 지급(두 번째까지만)")
                     사유 = (f"출산 급여 전액 비과세 요건 미충족({_미충족}) — 전액 과세. {year}년 제12조3호머목은 1) 출산 급여 전액과 "
                             "2) 6세 이하 자녀 보육 급여 월 한도만 두므로, 보육과 관련해 받은 급여면 purpose='보육'으로 입력")
@@ -441,7 +448,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                     과세액 = amount - 비과세액
                     사유 = (f"출산 급여 — 월 {월한도:,}원 × {months}개월 이내 비과세"
                             + ("(2024년 지급분 전액 비과세 요건 미충족 — 종전 머목 월 한도 적용. 2021.1.1. 이후 출생 자녀면 child_born_on 입력)"
-                               if year == 2024 else "(2023년까지 출산·보육 월 한도)"))
+                               if 출산규정 == "전액·월한도" else "(2023년까지 출산·보육 월 한도)"))
                     비과세_성격 = "월한도비과세"
             else:
                 비과세액 = min(amount, 월한도 * months)
@@ -457,7 +464,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
             연한도 = r.get("연한도", 0)
             특수관계제외 = r.get("특수관계제외", False)
 
-            if year == 2016:
+            if income_value("income.invention_other", year):
                 제외_항목.append({"kind": k, "금액": amount, "사유": "기타소득(2016년까지는 근로소득 범위 밖 — 소득세법 제20조 2016 시행본에 직무발명보상금 없음)",
                                   "근거": b})
                 제외_idx[_idx] = 제외_항목[-1]["사유"]; continue
@@ -465,7 +472,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                 제외_항목.append({"kind": k, "금액": amount, "사유": "기타소득(퇴직 후 수령 — 발명진흥법 직무발명보상금, 소득세법 제21조 22호의2)",
                                   "근거": b})
                 제외_idx[_idx] = 제외_항목[-1]["사유"]; continue
-            if year >= 2024 and 특수관계제외 and related_party:
+            if income_value("income.invention_related", year) and 특수관계제외 and related_party:
                 과세액 = amount; 비과세액 = 0
                 사유 = "2024년부터 사용자등과 특수관계자는 비과세 제외(영 제17조의3 ②)"
                 비과세_성격 = "과세(특수관계)"
@@ -507,7 +514,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                                      "결론": f"월정액급여 {mrw:,}원 — {'한도 ' + format(월정액한도, ',') + '원 초과' if 월정액_초과 else '한도 ' + format(월정액한도, ',') + '원 이하'}",
                                      "포함": 산정["포함"], "제외": 산정["제외"], "산식": 산정["산식"],
                                      "근거": "소득세법 시행령 제17조① 후단(상여 등 부정기 급여·영 제12조 실비변상적 급여"
-                                             + ("·영 제17조의4 복리후생적 급여" if year >= 2021 else "")
+                                             + ("·영 제17조의4 복리후생적 급여" if income_value("income.welfare_exclusion", year) else "")
                                              + " 제외, 연장·야간·휴일근로 급여 차감)",
                                      "주의": "연간 금액을 근무월수로 나눈 평균 — 달마다 월정액급여가 달라 한도를 넘는 달이 있으면 monthly_regular_wage로 그 달 금액을 직접 입력"})
                 if 월정액_초과 is None:
@@ -564,7 +571,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                 과세액 = amount; 비과세액 = 0
                 사유 = "중소기업 종업원 아님 또는 해당 연도 중소기업 예외 없음 — 주택자금 대여이익 전액 과세(영 제38조①7호)"
                 비과세_성격 = "과세(비대상)"
-            elif year >= 2024 and 특수관계제외 and related_party:
+            elif income_value("income.loan_related", year) and 특수관계제외 and related_party:
                 # 영 제34265호 부칙 제4조①: 제17조의4제2호 단서는 이 영 시행(2024.2.29.) 이후 발생하는 소득부터 — 그 전 발생분은 종전대로 비과세
                 기준일 = str(r.get("특수관계제외_발생기준일") or "")
                 전_발생 = facts.get("accrued_before_20240229")
@@ -723,7 +730,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
         ]
         월정액_단계 += [
             {"이름": "월정액_포함합계", "식": "+".join(refs) if refs else "0*월정액_근무월수", "값": 산정["포함_합계"],
-             "설명": "매월 받는 봉급·수당 합계(상여 등 부정기 급여·실비변상적 급여" + ("·복리후생적 급여" if year >= 2021 else "") + " 제외, 연장근로 급여 차감)"},
+             "설명": "매월 받는 봉급·수당 합계(상여 등 부정기 급여·실비변상적 급여" + ("·복리후생적 급여" if income_value("income.welfare_exclusion", year) else "") + " 제외, 연장근로 급여 차감)"},
             {"이름": "월정액급여", "식": "ROUNDDOWN(월정액_포함합계/월정액_근무월수,0)", "값": 산정["월정액급여"], "설명": "포함 합계 ÷ 근무월수(영 제17조① 후단)"},
             {"이름": "연장근로_비과세", "식": "IF(월정액_포함합계>월정액급여한도*월정액_근무월수,0,IF(직전연도총급여>직전연도총급여한도,0,"
                                            "IF(광산일용여부,연장근로수당_지급액,MIN(연장근로수당_지급액,연장근로_연한도))))",
@@ -734,7 +741,7 @@ def earned_income_gross_pay_impl(year, items) -> dict:
     # 근로소득공제 구간표 (2016~2026 동일)
     # 500만 이하 70%, 1500만 이하 40%, 4500만 이하 15%, 1억 이하 5%, 초과 2%
     # 2020년부터 한도 2,000만
-    한도적용 = year >= 2020
+    공제한도 = income_value("income.earned_cap", year)
 
     if len(항목식_parts) > 0:
         총급여_식 = "+".join(항목식_parts)
@@ -749,14 +756,14 @@ def earned_income_gross_pay_impl(year, items) -> dict:
         f"IF(총급여액<=100000000,5000000*0.7+10000000*0.4+30000000*0.15+(총급여액-45000000)*0.05,"
         f"5000000*0.7+10000000*0.4+30000000*0.15+55000000*0.05+(총급여액-100000000)*0.02))))"
     )
-    if 한도적용:
-        공제_식 = f"MIN({공제_식},20000000)"
+    if 공제한도 is not None:
+        공제_식 = f"MIN({공제_식},{공제한도})"
 
     계산식 = 월정액_단계 + [
         {"이름": "총급여액", "식": 총급여_식, "값": 총급여액,
          "설명": f"총급여액 = Σ 항목별 과세액 = {총급여액:,}원 (비과세 판정 후 금액 합계)"},
         {"이름": "근로소득공제", "식": 공제_식, "값": 근로소득공제,
-         "설명": f"근로소득공제 = 구간별 공제율 적용 (500만↓70%, 1500만↓40%, 4500만↓15%, 1억↓5%, 초과2%) {'+ 한도 2,000만(2020~)' if 한도적용 else '(한도 없음)'} = {근로소득공제:,}원 (소득세법 제47조①)"},
+         "설명": f"근로소득공제 = 구간별 공제율 적용 (500만↓70%, 1500만↓40%, 4500만↓15%, 1억↓5%, 초과2%) {'+ 한도 2,000만(2020~)' if 공제한도 is not None else '(한도 없음)'} = {근로소득공제:,}원 (소득세법 제47조①)"},
         {"이름": "근로소득금액", "식": "총급여액-근로소득공제", "값": 근로소득금액,
          "설명": f"근로소득금액 = 총급여액 − 근로소득공제 = {총급여액:,} − {근로소득공제:,} = {근로소득금액:,}원"},
     ]
@@ -787,7 +794,7 @@ def retirement_income_tax_impl(income, years_of_service, retire_year, years_befo
                 "문제": [f"income={income:,} — 퇴직소득금액은 음수가 될 수 없음(비과세를 뺀 퇴직급여 합계, 0원 이상). 퇴직급여가 없으면 0을 넣으세요"]}
     if years_before_2013 > years_of_service:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"years_before_2013={years_before_2013} — 근속연수 {years_of_service}년 이내"]}
-    if retire_year < 2020:
+    if retire_year < rate_years("income_retirement.transition").stop:
         tr = I.retirement_tax_transition(income, years_of_service, retire_year, years_before_2013)
         new, old, share = tr["개정규정"], tr["종전규정"], tr["개정규정_비율"]
         p_new, p_old = int(share * 100), 100 - int(share * 100)
@@ -827,7 +834,7 @@ def retirement_income_tax_impl(income, years_of_service, retire_year, years_befo
                 "환산급여공제": st["환산급여공제"],
                 "퇴직소득과세표준": st["과세표준"],
                 "환산산출세액": st["환산산출세액"]},
-               "소득세법 제48조·제55조②" + (" (2022년 이전 퇴직 — 근속연수공제 구표)" if retire_year <= 2022 else ""),
+               "소득세법 제48조·제55조②" + (" (2022년 이전 퇴직 — 근속연수공제 구표)" if retire_year < rate_rows("income_retirement.service")[1].start else ""),
                산식=산식, **({"대조": [_V27.same("소득세법", "제22조·제48조·제55조(퇴직소득·퇴직소득공제·세율)"), _V27.LIMIT]}
                            if retire_year == 2027 else {}))
 
@@ -860,7 +867,7 @@ def executive_retirement_limit_impl(retire_date, retirement_pay, public_pension_
     except ValueError as exc:
         return _executive_retirement_error(exc)
     basis = "소득세법 제20조제1항제4호·제22조제3항·제4항, 시행령 제42조의2제5항·제6항, 법률 제16834호 부칙 제3조·제14조"
-    if retire_date[:4] >= "2020":
+    if income_value("income_retirement.multiplier", min(int(retire_date[:4]), 2026))[1]:
         basis += ", 시행령 제42조의2제7항"
     return _ok(
         detail.pop("결과"), basis,
@@ -924,9 +931,9 @@ def foreign_expert_income_reduction_impl(year, first_work_date, gross_pay, categ
         사유.append("대한민국 국적자는 외국인기술자 아님(시행령 제16조제1항)")
     if not category_requirements_met:
         사유.append(f"시행령 제16조제1항 {category} 요건 미충족(입력)")
-    if category == "우수해외인재" and year < 2025:
+    if category == "우수해외인재" and not income_value("income.foreign_talent", year):
         사유.append("우수 해외인재(시행령 제16조제1항제3호)는 2025 시행본부터 — 그 전 귀속연도에는 없음")
-    if category == "연구원" and related_party_employer and year >= 2021:
+    if category == "연구원" and related_party_employer and income_value("income.researcher_related", year):
         사유.append("연구원은 근로를 제공하는 기업과 친족관계·경영지배관계가 아니어야 함(시행령 제16조제1항제2호다목, 2021.2.17. 개정)")
     if flat_rate_elected:
         사유.append("단일세율 과세특례(제18조의2)를 적용하면 감면 규정을 적용하지 않음(제18조의2제3항)")
@@ -1024,7 +1031,7 @@ def dividend_tax_credit_impl(year, items, other_base, taxable_base, grossup, fin
             if k in _DTC_비영업대금:
                 if p2p_flags[i]:
                     r, why = I.withholding_rate("온투업이자", year), "온라인투자연계금융업자 경유 이자 — 제129조①1호나목 단서"
-                elif not withheld and year <= 2016:
+                elif not withheld and income_value("income.unwithheld_interest", year):
                     r, why = rate_14, "원천징수되지 않은 소득 — 2016년 제62조2호 가목 단서: 제129조①1호라목 14%"
                 else:
                     r, why = rate_25, "비영업대금의 이익 — 제129조①1호나목" + (" (원천징수되지 않음: 제62조2호 가목 2), 2017년부터)" if not withheld else "")
@@ -1154,10 +1161,10 @@ def religious_income_impl(year, amount, scholarship, meals_in_kind, meal_allowan
     from .server import _ok, _연도값, _종교인_보육_월한도, _종교인_식사대_월한도, _종교인_자가운전_임차포함, _종교인_필요경비_표   # 순환 import 회피 — 호출 시점에 가져옴
     # 금액 칸은 strict int — bool(True=1원)·문자열은 검증 단계에서 거부
     문제: list[str] = []
-    if year < 2018:
+    if not income_value("income.religious_tax", year):
         문제.append(f"{year}년은 종교인소득 과세 전 — 소득세법 제21조①26호는 2018.1.1. 시행(부칙 <제13558호,2015.12.15> 제1조 단서)")
     근로_안내 = ("종교인소득을 근로소득으로 원천징수하거나 확정신고하면 근로소득으로 본다(소득세법 제21조"
-               + ("③" if year <= 2020 else "④") + " — 2018~2020 ③, 2021~ ④). 그 경우 비과세는 제12조3호(근로소득 비과세)로 보고 "
+               + income_value("income.religious_wage_clause", year) + " — 2018~2020 ③, 2021~ ④). 그 경우 비과세는 제12조3호(근로소득 비과세)로 보고 "
                "earned_income_gross_pay(총급여) → wage_income_tax(근로소득공제·산출세액)로 계산한다.")
     if route == "근로소득":
         문제.append("route='근로소득' — 이 도구는 기타소득 경로만 계산. " + 근로_안내)
@@ -1789,8 +1796,8 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
         h = 산입주택[0]
         if h["소재"] == "국내" and h["기준시가"] <= 고가기준:
             판단.append({"항목": "1주택 비과세", "결론": f"1주택·국내·기준시가 {h['기준시가']:,}원 ≤ {고가기준:,}원 — 주택임대소득 전액 비과세",
-                         "근거": "소득세법 제12조2호나목, 시행령 제8조의2⑤" + (" (2022.12.31. 개정 부칙 제11조: 2023 귀속부터 12억)" if year >= 2023 else "")})
-            if year >= 2027:
+                         "근거": "소득세법 제12조2호나목, 시행령 제8조의2⑤" + (" (2022.12.31. 개정 부칙 제11조: 2023 귀속부터 12억)" if year >= rate_rows("income_business.home_price")[1].start else "")})
+            if income_value("income.resident_rent", year):
                 판단.append({"항목": "거주자 요건", "결론": "2027.1.1. 이후 발생하는 주택임대소득부터 1주택 비과세는 '1개의 주택을 소유하는 거주자'만 — 이 도구는 거주자로 보고 판정함(비거주자면 과세)",
                              "근거": "소득세법 제12조2호나목(2026.12.22. 개정), 법률 제22151호 부칙 제2조①"})
             return _ok({"과세": False, "구분": "비과세(1주택)", "주택_수": 1, "총수입금액": 0, "비과세_수입금액": h["월세"]},
@@ -1867,7 +1874,7 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
         종합참고(결과)
         종합참고식()
         return _ok(결과, "소득세법 제12조2호나목, 제14조③7호, 제25조①", 계산=계산, 판단=판단, 계산식_입력=식입력, 계산식=식단계)
-    if year <= 2018:
+    if income_value("income.small_rent_exempt", year):
         판단.append({"항목": "소액 비과세", "결론": f"총수입금액 {총수입:,}원 ≤ 2천만원 — 2018 귀속까지 비과세",
                      "근거": "소득세법 제12조2호나목 후단(2016.12.20. 개정: 2018.12.31. 이전에 끝나는 과세기간까지), 시행령 제8조의2⑥"})
         결과.update({"과세": False, "구분": "비과세(총수입금액 2천만원 이하)", "비과세_수입금액": 총수입})
@@ -1895,7 +1902,7 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
         등록수입 += r["등록기간_수입금액"]
         신청일 = h["원본"].get("등록신청일")
         if 신청일:
-            기간 = 10 if date.fromisoformat(신청일) >= date(2020, 8, 18) else 4
+            기간 = income_value("income_business.rental_term", date.fromisoformat(신청일)) or rate_rows("income_business.rental_term")[0].value
             의무.append({"주택": h["이름"], "등록신청일": 신청일, "의무임대기간_년": 기간})
         else:
             의무.append({"주택": h["이름"], "등록신청일": None, "의무임대기간_년": "2020.8.18. 전 신청 4년 / 이후 신청 10년 — 등록신청일 입력 시 확정"})
@@ -1961,7 +1968,7 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
 def estimated_business_income_impl(year, industry_group, prior_year_revenue, revenues, expenses, base_rate, simple_rate, new_business, multiplier, personal_service) -> dict:
     """server.estimated_business_income의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok, _rate_norm   # 순환 import 회피 — 호출 시점에 가져옴
-    if isinstance(year, int) and not isinstance(year, bool) and year > 2027:
+    if isinstance(year, int) and not isinstance(year, bool) and year > rate_years("income_business.estimate_multiplier")[-1]:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2016~2027 귀속연도"]}
     base_rate = _rate_norm(base_rate)
     simple_rate = _rate_norm(simple_rate)
@@ -1994,7 +2001,7 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"personal_service=true는 다군(수리 및 기타 개인서비스업 중 부가령 제42조제1호 인적용역)에서만 — industry_group='{industry_group}'"]}
     # 영 제143조④2호(2023.2.28. 개정, 부칙 제7조① 2023 과세기간 발생 소득부터): 수리 및 기타 개인서비스업 중 인적용역은 나목(3,600만원)
-    인적용역_나목 = personal_service and year >= 2023
+    인적용역_나목 = personal_service and income_value("income_business.service_group_b", year)
     단순기준 = 기준표["나"]["단순경비율"] if 인적용역_나목 else 기준["단순경비율"]
 
     # 장부구분
@@ -2009,12 +2016,9 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
     # 기획재정부령 제781호(2020.3.13.) 부칙 제2조(시행일이 속하는 과세기간 발생 소득분부터)·제9조(그 전 과세기간 발생 소득분은 종전 규정).
     배율_근거 = "소득세법 시행규칙 제67조(입력값)"
     if multiplier is None:
-        if year <= 2019:
-            multiplier = 2.6 if 장부구분 == "간편장부대상자" else 3.2
-            배율_근거 = "소득세법 시행규칙 제67조(2020.3.13. 개정 전 — 규칙 제781호 부칙 제9조, 2019 과세기간까지)"
-        else:
-            multiplier = 2.8 if 장부구분 == "간편장부대상자" else 3.4
-            배율_근거 = "소득세법 시행규칙 제67조(2020.3.13. 개정 후 — 규칙 제781호 부칙 제2조, 2020 과세기간부터)"
+        row = select_rate("income_business.estimate_multiplier", year)
+        multiplier = row.value[장부구분]
+        배율_근거 = row.source
 
     # 수입금액
     매출 = sum(int(r.get("금액", 0) or 0) for r in revenues if r.get("구분") == "매출")
@@ -2024,7 +2028,7 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
 
     수입금액 = 매출 + 보조금 + 기타
     수입금액_판단 = []
-    if 장부구분 == "복식부기의무자" and year >= 2018:
+    if 장부구분 == "복식부기의무자" and income_value("income_business.fixed_asset", year):
         수입금액 += 유형자산처분
         수입금액_판단.append(f"복식부기의무자 — 유형자산처분 {유형자산처분:,}원 포함(법 제19조①20호)")
     elif 장부구분 == "복식부기의무자":
@@ -2036,7 +2040,7 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
     # 2018년 귀속까지: 신규사업자만 해당 과세기간 수입 요건, 계속사업자는 직전 수입 기준만.
     직전_미달 = prior_year_revenue < 단순기준
     당해_미달 = 수입금액 < 기준["간편장부"]
-    if year >= 2019:
+    if income_value("income_business.current_revenue", year):
         단순대상 = (new_business or 직전_미달) and 당해_미달
     else:
         단순대상 = (new_business and 당해_미달) or (not new_business and 직전_미달)
@@ -2047,16 +2051,16 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
                  + (", 수리 및 기타 개인서비스업 중 인적용역 — 2023 과세기간부터 나목" if 인적용역_나목 else
                     ", 인적용역은 2022 과세기간까지 다목(2023 과세기간부터 나목 3,600만원)" if personal_service else "") + ")",
                  "근거": "소득령 제143조④" + ("2호나목(2023.2.28. 개정, 부칙 제7조①)" if 인적용역_나목 else "")})
-    if (industry_group == "다" and not personal_service and year >= 2023 and not new_business
+    if (industry_group == "다" and not personal_service and income_value("income_business.service_group_b", year) and not new_business
             and 기준["단순경비율"] <= prior_year_revenue < 기준표["나"]["단순경비율"]):
         판단.append({"항목": "확인", "결론": f"수리 및 기타 개인서비스업 중 부가령 제42조제1호 인적용역이면 2023 과세기간부터 단순경비율 직전 수입 기준 {기준표['나']['단순경비율']:,}원 — personal_service=true로 다시 계산",
                      "근거": "소득령 제143조④2호나목·다목(2023.2.28. 개정)"})
-    if year >= 2020 and not new_business:
+    if income_value("income_business.prior_asset", year) and not new_business:
         판단.append({"항목": "직전연도 수입금액(장부 구분)", "결론": "간편장부대상자 판정의 직전 과세기간 수입금액에서 사업용 유형자산 양도 수입(법 제19조①20호)은 뺀 금액으로 입력",
                      "근거": "소득령 제208조⑤2호(2020.2.11. 개정, 시행일이 속하는 과세기간 소득분부터)"})
     판단.append({"항목": "당해 수입금액", "결론": f"{수입금액:,}원 — {'간편장부 기준 미만' if 수입금액 < 기준['간편장부'] else '간편장부 기준 이상'} (기준 {기준['간편장부']:,}원)"
-                 + ("" if (year >= 2019 or new_business) else " — 2018년 귀속까지 계속사업자는 이 요건 없음"),
-                 "근거": "소득령 제143조④" + (" (2018.2.13. 개정, 2019년 귀속부터)" if year >= 2019 else " (2018.2.13. 개정 전)")})
+                 + ("" if (income_value("income_business.current_revenue", year) or new_business) else " — 2018년 귀속까지 계속사업자는 이 요건 없음"),
+                 "근거": "소득령 제143조④" + (" (2018.2.13. 개정, 2019년 귀속부터)" if income_value("income_business.current_revenue", year) else " (2018.2.13. 개정 전)")})
     판단.append({"항목": "적용방법", "결론": 적용방법, "근거": "소득령 제143조③④"})
 
     if 적용방법 == "단순경비율":
@@ -2180,7 +2184,7 @@ def other_income_aggregate_impl(year, items) -> dict:
                            "소득금액": 소득, "과세구분": 과세구분표시, "원천징수세액": 원천징수세액, "근거": basis})
             종합소득_합산_기타소득금액 += 소득
             기납부_원천징수세액 += 원천징수세액
-            if year < 2020 and 소득 > 0 and deposit_substituted > 0:
+            if not income_value("income.penalty_separate", year) and 소득 > 0 and deposit_substituted > 0:
                 # 2019 시행본까지 제14조③8호가목은 "제127조에 따라 원천징수된 소득"만 — 계약금 대체분(제127조①6호나목 원천징수 제외)은 빠짐
                 선택불가_소득 += min(deposit_substituted, 소득)
                 선택불가_설명.append(f"계약금 대체 위약금 {min(deposit_substituted, 소득):,}원(원천징수되지 않은 소득, 2020.1.1. 개정 전 제14조③8호가목)")
@@ -2225,7 +2229,7 @@ def other_income_aggregate_impl(year, items) -> dict:
             원천징수세율 = rule.get("원천징수세율", 0.2)
             원천징수세액 = _trunc_won(소득, 원천징수세율) if 소득 > 0 else 0
             비과세_합계 += 비과세
-            if year < 2020 and 소득 > 0:
+            if not income_value("income.retired_invention_separate", year) and 소득 > 0:
                 선택불가_소득 += 소득
                 선택불가_설명.append(f"직무발명보상금_퇴직후 {소득:,}원(제21조①22호의2는 2020.1.1. 개정 전 제14조③8호가목 열거에 없음)")
             종합소득_합산_기타소득금액 += 소득
@@ -2271,19 +2275,18 @@ def other_income_aggregate_impl(year, items) -> dict:
                         "문제": [f"승마투표권환급금: 단위투표금액 {unit_bet:,}원·개별투표당 환급금 {개별환급금:,}원은 환급금 {amount:,}원을 넘을 수 없음"]}
             소득 = amount - unit_bet
             # 2016.6.30.까지 원인 발생분(법률 제13558호 부칙): 제84조1호 = 권면 합계 10만원 이하이고 단위투표금액당 환급금이 단위투표금액의 100배 이하
+            종전, 개정 = rate_rows("income.racing_floor")
             종전84 = False
-            if year == 2016:
+            if income_value("income.gaming_midyear", year):
                 if not it.get("occurred_on"):
                     return {"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": ["승마투표권환급금: 2016년은 과세최저한(제84조1호)이 2016.7.1.에 바뀜 — occurred_on(환급금 지급 원인 발생일 YYYY-MM-DD) 필요"]}
-                종전84 = str(it["occurred_on"]) < "2016-07-01"
+                종전84 = str(it["occurred_on"]) < 개정.start.isoformat()
             # 제84조1호 가·나목: 권면 합계 요건을 빼고 먼저 본다
-            if 종전84:
-                가목 = False
-                나목 = unit_bet > 0 and 개별환급금 <= unit_bet * 100
-            else:
-                가목 = 개별환급금 <= 100000
-                나목 = unit_bet > 0 and 개별환급금 <= unit_bet * 100 and 개별환급금 <= 2000000
+            기준 = 종전.value if 종전84 else 개정.value
+            가목 = 기준["정액기준"] is not None and 개별환급금 <= 기준["정액기준"]
+            나목 = (unit_bet > 0 and 개별환급금 <= unit_bet * 100
+                  and (기준["배수기준상한"] is None or 개별환급금 <= 기준["배수기준상한"]))
             과세최저한_조건 = False
             if 가목 or 나목:
                 if it.get("ticket_total") in (None, ""):
@@ -2314,13 +2317,14 @@ def other_income_aggregate_impl(year, items) -> dict:
                 return {"error": "입력 확인 필요 — 계산하지 않음",
                         "문제": [f"슬롯머신당첨금: 투입금액 {stake:,}원이 당첨금 {amount:,}원을 초과"]}
             # 제84조2호: 2016.6.30.까지 발생분 건별 500만원 미만, 2016.7.1.부터 건별 200만원 이하(법률 제13558호 부칙)
+            종전, 개정 = rate_rows("income.slot_floor")
             종전84 = False
-            if year == 2016:
+            if income_value("income.gaming_midyear", year):
                 if not it.get("occurred_on"):
                     return {"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": ["슬롯머신당첨금: 2016년은 과세최저한(제84조2호)이 2016.7.1.에 바뀜(500만원 미만 → 200만원 이하) — occurred_on(당첨일 YYYY-MM-DD) 필요"]}
-                종전84 = str(it["occurred_on"]) < "2016-07-01"
-            과세최저한 = 5000000 if 종전84 else 2000000
+                종전84 = str(it["occurred_on"]) < 개정.start.isoformat()
+            과세최저한 = 종전.value if 종전84 else 개정.value
             if (amount < 과세최저한) if 종전84 else (amount <= 과세최저한):
                 소득, 원천징수세액, 과세구분표시 = 0, 0, "과세최저한"
             else:
@@ -2341,8 +2345,8 @@ def other_income_aggregate_impl(year, items) -> dict:
             held = int(it.get("held_years", 0) or 0)
             actual = int(it.get("actual_cost", 0) or 0)
             # 2020.2.11. 개정 시행령 부칙 제36조: 시행일이 속하는 과세기간 전 발생분만 종전 규정 → 2020 과세기간 전체가 구간제
-            구간제 = year >= 2020
-            if it.get("business_setup") and year >= 2021:
+            구간제 = income_value("income.art_expense_bands", year)
+            if it.get("business_setup") and income_value("income.art_business", year):
                 과세구분표시, 소득, 원천징수세액, 필요경비, 비과세 = "제외", 0, 0, 0, 0
                 산식_목록.append(f"{k}: 사업장을 갖추는 등 사업 형태 거래 → 기타소득이 아니라 사업소득(소득세법 제21조②, 2021.1.1. 이후)")
             elif it.get("museum"):
@@ -2354,8 +2358,10 @@ def other_income_aggregate_impl(year, items) -> dict:
                 산식_목록.append(f"{k}: {amount:,}원 — {사유} → 과세 대상 아님(소득세법 시행령 제41조⑭)")
             else:
                 if 구간제:   # 2020 과세기간부터: 1억 이하 90%, 초과분 80%(보유 10년 이상 90%)
-                    율경비 = _floor_won(amount, 0.9) if (held >= 10 or amount <= 100000000) else 90_000_000 + _floor_won(amount - 100000000, 0.8)
-                    율설명 = '보유 10년 이상 90%' if held >= 10 else ('1억 이하 90%' if amount <= 100000000 else '1억까지 90%·초과분 80%')
+                    기준금액 = 구간제["구간한도"]
+                    율경비 = (_floor_won(amount, 구간제["기본율"]) if (held >= 10 or amount <= 기준금액)
+                           else 구간제["기본경비"] + _floor_won(amount - 기준금액, 구간제["초과율"]))
+                    율설명 = '보유 10년 이상 90%' if held >= 10 else ('1억 이하 90%' if amount <= 기준금액 else '1억까지 90%·초과분 80%')
                 else:        # 2019 과세기간까지: 받은 금액의 80%(보유 10년 이상 90%)
                     율경비 = _trunc_won(amount, 0.9 if held >= 10 else 0.8)
                     율설명 = '2019년까지 — ' + ('보유 10년 이상 90%' if held >= 10 else '80%')
@@ -2404,7 +2410,7 @@ def other_income_aggregate_impl(year, items) -> dict:
             항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": int(필요경비),
                            "소득금액": int(소득), "과세구분": 과세구분표시, "원천징수세액": 원천징수세액, "근거": basis})
             if rule.get("주의"): 산식_목록.append(f"{k} 주의: {rule['주의']}")
-            if 수입일 and year == 2018:
+            if 수입일 and income_value("income.misc_expense_note", year):
                 산식_목록.append(f"{k}: 받은 날 {수입일} → 2018.3.31.까지 발생분 80%, 2018.4.1.부터 70%(시행령 제87조1호나목·1호의2) 중 {필요경비율 * 100:.0f}% 적용")
             if 소득 == 0:
                 산식_목록.append(f"{k}: {amount:,}원 − 필요경비 {int(필요경비):,}원 = 소득금액 {int(amount - 필요경비):,}원 → 건별 5만원 이하 과세최저한(제84조3호)으로 과세 제외, 원천징수 0")

@@ -92,3 +92,11 @@ def rate_applies(name: str, at: int | date) -> bool:
     """적용 여부 표에서 true인 구간만 적용한다. 범위 밖이나 false인 행은 제외한다."""
     row = select_rate(name, at)
     return row is not None and row.value is True
+
+
+def rate_years(name: str) -> range:
+    """끝 연도가 정해진 연도표의 지원 연도. 연도별 상수와 범위 검사에 쓴다."""
+    rows, end = _series(name)
+    if type(rows[0].start) is not int or end is None:
+        raise ValueError(f"{name}: 끝 연도가 있는 연도표 필요")
+    return range(rows[0].start, end + 1)

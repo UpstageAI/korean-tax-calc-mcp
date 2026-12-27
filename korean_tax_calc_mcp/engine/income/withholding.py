@@ -1,11 +1,13 @@
 """지급연도별 원천징수와 일용근로 세액, 납부지연·지급명세서 가산세를 계산한다."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from ..calc_vat import late_payment_rate_segments
 from ..errors import NoYearTable
 from ..exact import exact as _x, floor_won as _floor
 from ..periods import months_elapsed_counting_first_day as _civil_months_elapsed, same_day_years_later
+from ..rate_table import rate_rows, rate_years
+from ._data import income_value
 from .rates import _NOYEAR, _y
 
 
@@ -14,7 +16,7 @@ def daily_worker_tax(daily_wage, year=_NOYEAR, work_days=1):
     일용 근로소득공제(제47조②): 1일 10만(~2018) → 15만(2018.12.31. 개정, 2019.1.1. 시행)."""
     if type(work_days) is not int or work_days < 1:
         raise ValueError("근로일수(work_days)는 1 이상의 정수여야 합니다.")
-    ded = 100_000 if _y(year) <= 2018 else 150_000
+    ded = income_value("income.daily_deduction", int(_y(year)))
     daily_tax = _floor(max(0, daily_wage - ded), 0.06, 0.45)
     payment_tax = daily_tax * work_days
     return payment_tax if payment_tax >= 1_000 else 0
@@ -30,10 +32,10 @@ def withholding_late_penalty(unpaid, days, start=None):
     return _floor(min(_x(unpaid) * _x(0.03) + daily, _x(unpaid) * _x(0.10)))
 
 
-WL_AMEND_DATE = "2026-07-01"   # 법률 제21212호(2025.12.23.) 제47조의5 개정규정 시행일(부칙 제1조 단서)
+WL_AMEND_DATE = rate_rows("income_withholding.pre_notice")[0].start.isoformat()   # 법률 제21212호(2025.12.23.) 제47조의5 개정규정 시행일(부칙 제1조 단서)
 # 법률 제22143호(2026.12.22.) — 제47조의5①2호 '납부고지일의 전날(고지 전 납부는 그 납부일)까지', 3호 '납부일까지 경과한 개월 수'.
 # 부칙 제5조: 2호는 시행 이후 법정납부기한이 도래하는 경우부터, 3호는 시행 이후 지정납부기한이 도래하는 경우부터.
-WL_2027_DATE = "2027-01-01"
+WL_2027_DATE = rate_rows("income_withholding.pre_notice_due")[0].start.isoformat()
 
 
 def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=None, dunning_fee=0, notice_amount=None, pre2020=False, old_pre_rule=False):
@@ -44,8 +46,7 @@ def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=N
     고지 후(지정납부기한 다음 날부터 납부일): 부칙 제4조 — 2026.6.30. 이전에 지정납부기한이 지났으면 종전(2호 일수분, ④ 5년),
       아니면 개정 3호(월 1만분의 67 × 경과 개월 수, ④ 5년 = 60개월) + 4호 독촉비용, ⑤ 고지서별·세목별 150만원 미만이면 고지 후분 없음.
     전체 한도 미납세액 50%. 1일 이율은 영 제27조의4(이율 변경일 안분, late_payment_rate_segments)."""
-    amend = date.fromisoformat(WL_AMEND_DATE)
-    new_pre = until >= amend and not old_pre_rule      # old_pre_rule: 고지 전 일수를 종전 규정(납부일 포함)으로 — 걸친 경우의 비교 금액용
+    new_pre = income_value("income_withholding.pre_notice", until) and not old_pre_rule      # old_pre_rule: 고지 전 일수를 종전 규정(납부일 포함)으로 — 걸친 경우의 비교 금액용
     noticed = notice_due is not None
     if pre2020:
         # 2020.1.1. 전 납세의무 성립분(법률 제16841호 부칙 제21조): 종전 제47조의5① — 3% + "납부기한의 다음 날부터 자진납부일 또는 납세고지일까지" 일수분, 10% 한도.
@@ -59,8 +60,7 @@ def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=N
                 "한도_적용": q1 + q2 > c10, "고지후_규정": "구 국세징수법 가산금(계산 안 함)" if noticed else None, "고지후분": 0, "고지후_일수": 0,
                 "경과_개월": 0, "독촉비용": 0, "150만원미만_제외": False, "납부고지서_세액": None, "소액기준": None,
                 "한도_50%": _floor(u0 * _x(0.5)), "50%한도_적용": False, "가산세": _floor(min(q1 + q2, c10))}
-    y2027 = date.fromisoformat(WL_2027_DATE)
-    due_2027 = due >= y2027
+    due_2027 = income_value("income_withholding.pre_notice_due", due)
     days = (until - due).days - (1 if (noticed if due_2027 else (new_pre or noticed)) else 0)
     start = (due + timedelta(days=1)).isoformat()
     u = _x(unpaid)
@@ -73,16 +73,17 @@ def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=N
            "경과_개월": 0, "독촉비용": 0, "150만원미만_제외": False, "납부고지서_세액": None, "소액기준": None}
     post = _x(0)
     if noticed and paid_on > notice_due:
-        old_post = notice_due < amend          # 부칙 제4조: 2026.6.30. 이전에 지정납부기한 경과
+        old_post = not income_value("income_withholding.post_notice", notice_due)          # 부칙 제4조: 2026.6.30. 이전에 지정납부기한 경과
         out["고지후_규정"] = "종전" if old_post else "개정"
         고지세액 = notice_amount if notice_amount is not None else unpaid + _floor(pre)
         out["납부고지서_세액"] = 고지세액
         # ⑤ 소액 기준: 2020.1.1.~2021.12.31. 100만원 미만, 2022.1.1.부터 150만원 미만(법률 제18586호).
         # 부칙 제7조: 시행 전 100만원 이상 150만원 미만 체납분의 '그 미납기간에 대하여 납세의무가 성립한' 가산세는 종전 — 가산세는 1일마다
         # 성립(제21조②11호나목)하므로 2021.12.31.까지의 날만 종전(100만원 기준)으로 부과하고 2022.1.1.부터의 날은 150만원 기준으로 없음.
-        cut = date(2022, 1, 1)
-        split = notice_due < cut and 1_000_000 <= 고지세액 < 1_500_000
-        소액기준 = 1_000_000 if notice_due < cut else 1_500_000
+        old, revised = rate_rows("income_withholding.small_notice")
+        cut = revised.start
+        split = notice_due < cut and old.value <= 고지세액 < revised.value
+        소액기준 = old.value if notice_due < cut else revised.value
         out["소액기준"] = 소액기준
         if 고지세액 < 소액기준:
             out["150만원미만_제외"] = True
@@ -96,8 +97,9 @@ def withholding_late_penalty_full(unpaid, due, until, notice_due=None, paid_on=N
                 post = sum(u * _x(r) * n for n, r in late_payment_rate_segments((notice_due + timedelta(days=1)).isoformat(), pd))
                 out["고지후_일수"] = pd
             else:
-                last = paid_on if notice_due >= y2027 else paid_on - timedelta(days=1)
-                out["고지후_끝날"] = "납부일" if notice_due >= y2027 else "납부일 전날"
+                include_paid = income_value("income_withholding.post_month_end", notice_due)
+                last = paid_on if include_paid else paid_on - timedelta(days=1)
+                out["고지후_끝날"] = "납부일" if include_paid else "납부일 전날"
                 months = _civil_months_elapsed(notice_due + timedelta(days=1), last, cap=60)
                 post = u * _x(0.0067) * months
                 out["경과_개월"] = months
@@ -117,11 +119,12 @@ def payment_statement_penalty(amount, within_3m=False, due_date=None, daily_work
     - 제출기한이 2018.1.1. 이후: 1%, 기한 후 3개월 내 0.5%(2016.12.20. 개정, 부칙 제7조)
     - 제출기한이 2017.12.31. 이전(due_date 지정): 2%, 3개월 내 1%
     - 일용근로소득 지급명세서(daily_worker, 2021.7.1. 이후 지급분 — 2021.3.16. 개정 부칙 제2조): 0.25%, 기한 후 1개월 내 0.125%(within_3m=기한 후 제출 감면 구간 여부)"""
-    if daily_worker and (paid_on is None or paid_on >= "2021-07-01"):
-        return _floor(amount, 0.00125 if within_3m else 0.0025)
-    if due_date and due_date < "2018-01-01":
-        return _floor(amount, 0.01 if within_3m else 0.02)
-    return _floor(amount, 0.005 if within_3m else 0.01)
+    daily = rate_rows("income_withholding.daily_statement")[0]
+    if daily_worker and (paid_on is None or paid_on >= daily.start.isoformat()):
+        return _floor(amount, daily.value[1 if within_3m else 0])
+    old, revised = rate_rows("income_withholding.statement")
+    ordinary = old if due_date and due_date < revised.start.isoformat() else revised
+    return _floor(amount, ordinary.value[1 if within_3m else 0])
 
 
 # ── 원천징수세율(소득세법 제129조①②, 2025.1.1. 시행 법률 제20615호 기준) ─────────────────
@@ -145,9 +148,9 @@ WITHHOLDING_BUSINESS_3PCT = {
     "방문판매": "제129조①3호나목2)(방문판매·후원방문판매 판매수당·후원수당 등)",
     "음료배달": "제129조①3호나목3)(음료품 계약배달 판매수당 등)",
 }
-WITHHOLDING_BUSINESS_2PCT_FROM = 2027
+WITHHOLDING_BUSINESS_2PCT_FROM = next(row.start for row in rate_rows("income_withholding.rates") if row.value["사업"] == 0.02)
 # 지급연도 범위. 2027: 2027.1.1. 시행본의 제129조는 ①3호만 바뀌었고 나머지 호·②는 2026 시행본과 같음(시행본 대조 2026-12-24)
-WITHHOLDING_YEARS = range(2016, 2028)
+WITHHOLDING_YEARS = rate_years("income_withholding.rates")
 
 
 def withholding_kinds():
@@ -163,17 +166,12 @@ def withholding_rate(kind, year=_NOYEAR):
     이자·배당 14%, 비영업대금 25%, 기타 20%, 봉사료 5%, 일용 6%는 변동 없음."""
     if year not in WITHHOLDING_YEARS:
         raise NoYearTable(f"원천징수세율 연도표 없음: {year} (지원 2016~2027)")
-    y = year
     kind = WITHHOLDING_ALIASES.get(kind, kind)
     if kind in WITHHOLDING_BUSINESS_3PCT:
         return 0.03
     if kind not in WITHHOLDING_RATES:
         raise ValueError(f"입력 확인 필요 — 소득 종류 '{kind}'은(는) 지원하지 않음. 허용: {', '.join(withholding_kinds())}")
-    if kind == "비실명": return 0.38 if y <= 2017 else 0.40 if y == 2018 else 0.42 if y <= 2022 else 0.45
-    if kind == "외국인직업운동가" and y <= 2018: return WITHHOLDING_RATES["사업"]
-    if kind == "온투업이자" and y <= 2019: return WITHHOLDING_RATES["비영업대금"]
-    if kind == "사업" and y >= WITHHOLDING_BUSINESS_2PCT_FROM: return 0.02
-    return WITHHOLDING_RATES[kind]
+    return income_value("income_withholding.rates", int(year)).get(kind, WITHHOLDING_RATES[kind])
 
 
 def withholding_tax(kind, amount, year=_NOYEAR):

@@ -4,7 +4,8 @@ import math
 
 from .. import nonresident_issues as NI
 from ..exact import exact as _x, floor_won as _floor
-from ._data import _load_issues
+from ..rate_table import rate_rows, rate_years
+from ._data import _load_issues, income_value
 
 
 # ── 비거주자·외국법인 원천징수(소득세법 제156조 / 법인세법 제98조) ──────────────────
@@ -74,17 +75,18 @@ def _match(issue_match, *, income_kind, treaty_rate, related_party):
 
 
 def _domestic_withholding_rate(income_kind, service_location, bond_interest, year, side, 판단_목록):
-    old = year is not None and year <= 2018     # 지급 연도 2018년까지는 개정 전 호 배치
+    old = year is not None and year <= rate_years("income_withholding.legacy_articles")[-1]     # 지급 연도 2018년까지는 개정 전 호 배치
     if service_location == "국외" and income_kind == "인적용역":
         domestic = 0.0
         basis = ("소득세법 제119조제6호 / 법인세법 제93조제6호 — 국내원천 인적용역소득 = 국내에서 제공하는 인적용역"
                  if side == 0 else
                  "법인세법 제93조제6호 — 국내원천 인적용역소득 = 국내에서 제공하는 인적용역")
-        판단_목록.append("국외에서 제공한 인적용역은 국내원천소득이 아님 — 다만 조세조약이 국외 제공 용역을 국내 발생으로 보는 경우 "
-                     + ("3% 단서는 2016.12.20. 개정(2017.1.1. 시행)으로 신설 — 2016.12.31. 이전에 국외에서 제공한 용역에는 없음(법률 제14389호 부칙 경과조치: 지급일이 아닌 용역 제공일 기준, 조약 확인)"
-                        if year == 2016 else
-                        "제156조제1항제2호 단서 3%(조약 확인) — 2016.12.31. 이전에 국외에서 제공한 용역이면 단서 없음(법률 제14389호 부칙 경과조치, 용역 제공일 기준)" if year == 2017 else
-                        "제156조제1항제2호 단서 3%(조약 확인)" if old else "제156조제1항제4호 단서 3%(조약 확인)"))
+        note = (income_value("income_withholding.overseas_service", year) if year is not None
+                else rate_rows("income_withholding.overseas_service")[-1].value)
+        if note is None:
+            last_legacy_year = rate_years("income_withholding.legacy_articles")[-1]
+            note = income_value("income_withholding.overseas_service", last_legacy_year)
+        판단_목록.append(note)
         return domestic, basis
     if service_location is not None and income_kind != "인적용역":
         판단_목록.append(f"service_location은 인적용역 소득에서만 의미 — {income_kind}에는 적용하지 않음")
@@ -98,7 +100,7 @@ def _domestic_withholding_rate(income_kind, service_location, bond_interest, yea
         basis = (DOMESTIC_WH_BASIS_OLD if old else DOMESTIC_WH_BASIS)[income_kind].split(" / ")[side]
         if old:
             basis += " (2018.12.31. 개정 전 호)"
-        if year is not None and year >= 2027 and side == 1 and income_kind == "기타":
+        if year is not None and income_value("income_withholding.foreign_corp_other", year) and side == 1 and income_kind == "기타":
             # 법인세법 제98조①8호가 2027.1.1.부터 가·나·다목으로 나뉨(법률 제17652호) — 그 밖의 기타소득 20%는 다목
             basis = "법인세법 제98조①8호다목"
             판단_목록.append("2027.1.1. 이후 지급분 — 법인세법 제98조제1항제8호가 가목(제93조제10호차목 소득 15%)·나목(가상자산소득)·다목(그 밖의 기타소득 20%)으로 나뉨"
