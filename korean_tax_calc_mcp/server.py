@@ -374,7 +374,14 @@ async def _call_tool_strict(name, arguments, context=None):
     """모르는 맨 위 인자를 조용히 버리지 않고 오류로 — 버려지면 기본값으로 계산된 결과가 맞는 것처럼 나온다(1.0 전 동작 변경)."""
     tool = mcp._tool_manager.get_tool(name)
     if tool is not None and isinstance(arguments, dict):
-        msg = _unknown_arg_message(name, arguments, set((tool.parameters or {}).get("properties", {})))
+        properties = (tool.parameters or {}).get("properties", {})
+        allowed = set(properties)
+        # 선택 기능을 쓰지 않은 기존 호출은 오류의 인자 목록까지 종전 계약을 따른다.
+        if arguments.keys() - allowed:
+            additions = {key for key, schema in properties.items() if schema.get("x-opt-in")}
+            if additions.isdisjoint(arguments):
+                allowed -= additions
+        msg = _unknown_arg_message(name, arguments, allowed)
         if msg:
             from mcp.server.mcpserver.exceptions import ToolError
             raise ToolError(msg)
@@ -1021,7 +1028,9 @@ def _tool_catalog() -> dict[str, str]:
         cat = {}
         for t in mcp._tool_manager.list_tools():
             if t.name != "find_tool":
-                cat[t.name] = (t.title or "") + "\n" + (t.description or "")
+                # 일반 검색 점수는 기본 기능 설명을 사용한다. 선택 기능의 검색어는 별칭으로 등록한다.
+                summary = re.split(r"(?m)^\s*선택 입력:", t.description or "", maxsplit=1)[0]
+                cat[t.name] = (t.title or "") + "\n" + summary
         _CATALOG = cat
     return _CATALOG
 

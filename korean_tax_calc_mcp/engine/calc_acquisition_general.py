@@ -10,6 +10,7 @@ from fractions import Fraction
 
 from . import calc_deadline as DL
 from .inputs import need
+from .periods import period_end_excluding_first_day
 
 CAUSES = ("매매·교환", "상속", "증여", "원시취득", "합병·분할", "공유물·합유물 분할", "개수·지목변경")
 # 세율의 특례(지방세법 제15조제1항 — 제11조 세율에서 중과기준세율을 뺌) 가운데 플래그가 따로 없는 호: 입력값 → (호, 농어촌특별세 비과세 여부)
@@ -42,10 +43,43 @@ def _due(raw: date, 주의: list) -> dict:
     return out
 
 
+def _metro_judgment(facts, acquired_on):
+    """법인 설립·설치·전입(제1호)과 공장 신설·증설(제2호). 제16조제4항 위임기간은 확인된 사실로 받는다."""
+    event, event_on = facts["event"], facts["event_on"]
+    prior = event_on is not None and acquired_on < event_on
+    factory = event == "대도시 공장 신설·증설"
+    if factory:
+        need(event_on is None or prior, "공장 취득의 event_on은 취득 후 중과대상이 된 경우에만 넣으세요")
+    else:
+        need((event_on is None) == (event == "해당 없음"), "metro.event가 설립·설치·전입이면 event_on을 넣고, 해당 없음이면 생략하세요")
+    need((facts["direct_office_use"] is not None) == (prior and not factory), "metro.direct_office_use는 설립·설치·전입 전 취득에만 필요합니다")
+    need((facts["within_recapture_period"] is not None) == prior, "metro.within_recapture_period는 취득 후 중과 사유가 발생한 경우에만 필요합니다")
+    applies = False
+    if not facts["property_in_metro"] or event == "해당 없음":
+        reason = "해당 대도시 소재지 또는 법정 취득 사유 요건을 충족하지 않음"
+    elif facts["exempt_industry_direct_use"]:
+        reason = "대도시 중과 제외 업종에 직접 사용할 목적으로 취득(제13조제2항 단서)"
+    elif factory:
+        applies = not prior or facts["within_recapture_period"]
+        reason = "해당 대도시에서 공장을 신설·증설함에 따른 취득으로 확인"
+        if prior:
+            reason += f", 취득 후 {event_on} 중과대상 성립, 제16조제4항 추징기간 요건 {facts['within_recapture_period']}"
+    elif prior:
+        applies = facts["direct_office_use"] and facts["within_recapture_period"]
+        reason = f"{event_on} {event} 전 취득. 사무소 직접 사용 요건 {facts['direct_office_use']}, 제16조제4항 추징기간 요건 {facts['within_recapture_period']}"
+    else:
+        last = period_end_excluding_first_day(event_on, 5 * 12)
+        applies = acquired_on <= last
+        reason = f"{event_on} {event}, 취득일 {acquired_on}, 설립·설치·전입 후 5년 말일 {last}"
+    basis = "지방세법 제13조제2항제2호·제16조제4항, 시행령 제26조" if factory else "지방세법 제13조제2항제1호·제16조제4항, 시행령 제26조·제27조제3항"
+    return {"적용": applies, "사후 추징": applies and prior, "결론": reason, "근거": basis, "원문 기준일": "2024-11-01"}
+
+
 def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, nonprofit: bool = False,
                     one_house_inheritance: bool = False, rural_exempt: bool = False, heir_abroad: bool = False,
                     registered_on: date | None = None, qualified_merger: bool = False, burdened_gift: bool = False,
-                    special_case: str | None = None, disappearance_declared_on: date | None = None, total_price: int | None = None) -> dict:
+                    special_case: str | None = None, disappearance_declared_on: date | None = None, total_price: int | None = None,
+                    *, metro: dict | None = None) -> dict:
     need(cause in CAUSES, f"cause는 {' | '.join(CAUSES)}")
     need(asset in ASSETS, f"asset은 {' | '.join(ASSETS)}")
     need(type(tax_base) is int and tax_base >= 0, "tax_base(과세표준, 원)는 0 이상의 정수")
@@ -112,6 +146,14 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     elif 특례:
         판단.append({"항목": "세율의 특례", "결론": f"1가구 1주택 상속 — 표준세율 {표준 / 100:g}%에서 중과기준세율 {R['중과기준'] / 100:g}%를 뺀 {rate / 100:g}%",
                      "근거": "지방세법 제15조제1항제2호가목"})
+    metro_judgment = None
+    if metro is not None:
+        need(asset != "주택" and cause in ("매매·교환", "증여", "원시취득") and not 특례,
+             "metro는 비주택의 매매·교환, 증여, 원시취득 중 제13조제2항 단독 적용 여부를 계산합니다")
+        metro_judgment = _metro_judgment(metro, acquired_on)
+        판단.append({"항목": "대도시 중과", **metro_judgment})
+        if metro_judgment["적용"]:
+            rate = 표준 * 3 - R["중과기준"] * 2
     취득가액 = tax_base if total_price is None else total_price     # 연부취득: 과세표준은 연부금액(제10조 단서), 면세점은 취득가액(제17조)
     면세 = 취득가액 <= R["면세점"]
     if total_price is not None:
@@ -124,6 +166,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     교육 = Fraction(0) if 면세 or 중과기준만 else b * (표준 - R["중과기준"]) / 10_000 / 5     # 제15조제2항 취득은 지방교육세 과세표준에서 빠짐(제151조제1항제1호 괄호)
     if 중과기준만 and not 면세:
         판단.append({"항목": "지방교육세", "결론": "지방세법 제15조제2항에 해당하는 취득은 지방교육세 과세표준에서 빠짐", "근거": "지방세법 제151조제1항제1호 괄호"})
+    if metro_judgment and metro_judgment["적용"]:
+        교육 *= 3  # 제151조제1항제1호가목. 세액 끝수 처리는 세 배를 곱한 뒤에 한다.
     # 농어촌특별세: 표준세율을 2%로 적용해 산출한 취득세액의 10% (농어촌특별세법 제5조제1항제6호). 제15조제1항제1호~제3호 취득은 비과세(제4조제10호의4)
     농특_특례 = one_house_inheritance or qualified_merger or (special_case is not None and SPECIAL_CASES[special_case][1])     # 제15조제1항제1호~제3호만
     농특_비과세 = 면세 or 농특_특례 or rural_exempt
@@ -189,7 +233,7 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
         주의.append("연부로 취득하면 회차마다 연부금액을 과세표준으로 계산하고(지방세법 제10조 단서) 면세점은 취득가액으로 봄 — 총 취득가액을 total_price로, 이번 연부금 지급일을 acquired_on으로 넣으면 반영")
     if acquired_on > _VERIFIED_UNTIL:
         주의.append(f"{_VERIFIED_UNTIL.isoformat()}까지 시행되는 조문으로 계산함 — 지방세법 제10조의2·제11조·제15조·제20조는 2027.1.1. 이후 시행예정본까지 바뀌지 않음(2026.12.26. 조문 이력 대조). 제151조·농어촌특별세법 제5조도 그대로이고 지방세법 시행령 제10조의2·제11조·제18조의4는 2026.12.26. 현재 시행예정 개정이 없음(조문 이력 대조, 그 밖의 시행령 조문은 확인하지 않음). 제10조의3~제10조의6·제17조는 확인하지 않았으므로 2027년 취득분은 개정 여부를 조문 MCP에서 확인")
-    return {
+    out = {
         "결과": {"과세표준": tax_base, "세율": {"취득세": f"{rate / 100:g}%", "표준세율": f"{표준 / 100:g}%"}, **세, "합계": sum(세.values()),
                  "납세의무 성립일": acquired_on.isoformat(), **기한},
         "판단": [{"항목": "표준세율", "결론": f"{cause} · {asset} — {표준 / 100:g}%", "근거": "지방세법 " + 조},
@@ -199,6 +243,18 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
         "주의": 주의,
         "근거": "지방세법 제11조·제15조·제17조·제20조·제151조제1항제1호, 농어촌특별세법 제4조·제5조제1항제6호, 지방세기본법 제24조·제34조제1항제1호",
     }
+    if metro_judgment is not None:
+        out["결과"]["대도시 중과"] = metro_judgment
+        주의[0] = "2024-11-01 원문의 제13조제2항 단독 적용 기준. 제외 업종 직접 사용은 입력값이며, 제13조제3항의 사후 사용·매각과 중복 중과·조례 세율·감면은 별도 확인"
+        out["근거"] += ", " + metro_judgment["근거"] + ", 지방세법 제151조제1항제1호가목"
+        if metro_judgment["적용"]:
+            out["계산"]["취득세"] = f"과세표준 × (표준세율 {표준 / 100:g}% × 3 − 중과기준세율 2% × 2)"
+            out["계산"]["지방교육세"] += " × 3"
+        if metro_judgment["사후 추징"]:
+            ordinary = 0 if 면세 else _won(b * 표준 / 10_000) + _won(b * (표준 - R["중과기준"]) / 50_000)
+            metro_judgment["표준세율 납부 시 추가세액"] = 세["취득세"] + 세["지방교육세"] - ordinary
+            주의.append("신고·납부기한은 당초 취득분 기준. 추가세액은 표준세율로 납부한 경우의 차액이며 가산세는 별도")
+    return out
 
 
 MAJORITY_CASES = ("최초", "지분 증가", "다시 과점주주")

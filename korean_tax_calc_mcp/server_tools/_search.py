@@ -53,6 +53,8 @@ _TOOL_ALIASES: dict[str, list[str]] = {
     "지급이자 손금불산입": ["nonbusiness_interest_disallowance"], "채권자불분명": ["nonbusiness_interest_disallowance"],
     "건설자금이자": ["nonbusiness_interest_disallowance"], "가수금": ["nonbusiness_interest_disallowance"], "급료 가불": ["nonbusiness_interest_disallowance"],
     "기업구매자금": ["nonbusiness_interest_disallowance"], "미지급소득 대납": ["nonbusiness_interest_disallowance"],
+    "대도시 중과": ["acquisition_tax"], "대도시 취득세": ["acquisition_tax"],
+    "가업상속 사후관리": ["inheritance_tax"], "가업상속공제 추징": ["inheritance_tax"],
     "인정이자": ["deemed_interest"], "간주임대료": ["housing_deemed_rent_income", "vat_deemed_rent", "corporate_deemed_rent_income"],
     "주택 부수토지": ["vat_housing_land_rent_split"], "겸용주택 임대": ["vat_housing_land_rent_split"],
     "부수토지 면세 초과": ["vat_housing_land_rent_split"], "주택 임대 부가세": ["vat_housing_land_rent_split"],

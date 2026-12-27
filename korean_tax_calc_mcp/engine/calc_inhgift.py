@@ -272,6 +272,7 @@ def inheritance_tax(
     resident: bool = True,
     foreign_tax_imposed: int = 0,
     foreign_tax_base: int | None = None,
+    *, recapture_inclusion: int = 0,
 ):
     """상속세 과세가액·공제·과세표준·산출세액·납부할세액 계산.
     resident=False(비거주자 피상속인): 기초공제 2억원만(제18조 '거주자나 비거주자'), 제19조~제23조의2·가업·영농상속공제는 '거주자의 사망'
@@ -363,6 +364,8 @@ def inheritance_tax(
 
     # 5. 과세가액
     과세가액 = max(0, 상속재산가액 - nontaxable - excluded - 차감) + prior_gifts_heirs + prior_gifts_others
+
+    과세가액 += recapture_inclusion  # 가업상속 사후관리 추징분은 당초 과세가액에 산입
 
     # 6. 인적공제
     if resident:

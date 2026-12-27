@@ -2,13 +2,25 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..engine import calc_acquisition_general as _acq
 from . import Tool
 from ._common import CalendarDate, Won, _READ_ONLY
 
 Ratio = Annotated[float, Field(ge=0, le=1)]
+
+
+class MetroAcquisition(BaseModel):
+    """지방세법 제13조제2항 단독 적용. 제1항·제5항의 중복 중과, 조례·감면은 별도 확인."""
+    model_config = ConfigDict(extra="forbid")
+    event: Literal["대도시 설립", "대도시 지점·분사무소 설치", "대도시 전입", "대도시 공장 신설·증설", "해당 없음"] = Field(
+        description="법 제13조제2항의 원인. 공장은 제2호에 따른 신설·증설과 취득의 관련성 및 제2항 단독 적용을 확인한 경우")
+    property_in_metro: StrictBool = Field(description="해당 대도시 안의 부동산인지. 산업단지 제외, 제2호 공장은 유치지역·공업지역도 제외")
+    exempt_industry_direct_use: StrictBool = Field(description="시행령 제26조의 제외 업종에 직접 사용할 목적인지")
+    event_on: CalendarDate | None = Field(default=None, description="법인 설립·설치·전입일. 공장은 취득 후 중과대상이 된 경우에만 그 날짜를 입력")
+    direct_office_use: StrictBool | None = Field(default=None, description="사건 전 취득분이 본점·지점 등 직접 사용 목적이고 채권 보전·행사용이 아닌지")
+    within_recapture_period: StrictBool | None = Field(default=None, description="사건 전 취득분이 지방세법 제16조제4항의 위임기간 안에 중과대상이 되었는지 확인한 값")
 
 
 def acquisition_tax(
@@ -26,6 +38,7 @@ def acquisition_tax(
     special_case: Annotated[Literal["환매", "공유물 분할", "건축물 이전", "재산분할", "형식적 취득"] | None, Field(description="세율의 특례(지방세법 제15조제1항 — 표준세율에서 2%를 뺌) 대상(선택): 환매(제1호, cause=매매·교환), 공유물 분할(제4호, cause=공유물·합유물 분할), 건축물 이전(제5호, cause=원시취득), 재산분할(제6호 이혼, cause=증여), 형식적 취득(제7호) — 요건은 조문 MCP에서 확인")] = None,
     disappearance_declared_on: Annotated[CalendarDate | None, Field(description="실종으로 인한 상속의 실종선고일(선택) — 신고기한을 이 날이 속하는 달의 말일부터 셈")] = None,
     total_price: Annotated[Won | None, Field(description="연부로 취득하는 물건의 총 취득가액(원, 선택) — cause='매매·교환'일 때만. tax_base에는 이번 연부금액, acquired_on에는 그 지급일을 넣고, 면세점(50만원)은 이 가액으로 판정")] = None,
+    metro: Annotated[MetroAcquisition | None, Field(description="대도시 비주택 취득 중과 판정(지방세법 제13조제2항 단독 적용)", json_schema_extra={"x-opt-in": True})] = None,
 ) -> dict:
     """Korean real-estate acquisition tax at standard rates by cause, with local education tax, rural special tax and the filing due date (부동산 취득세).
     언제: 토지·상가·농지의 매매, 부동산의 상속·증여, 신축 등 원시취득, 법인 합병·분할로 취득할 때 취득세·지방교육세·농어촌특별세와 신고·납부기한이 필요할 때.
@@ -33,11 +46,14 @@ def acquisition_tax(
     결과: 과세표준, 세율, 취득세·지방교육세·농어촌특별세·합계, 성립일, 신고·납부기한(휴일이면 다음 날), 판단(세율 근거·과세표준에 넣을 가액), 계산식.
     예: 상가 매매 10억원 → 취득세 4%, 지방교육세 0.4%, 농어촌특별세 0.2%, 합계 4,600만원. 농지 외 부동산 상속 5억원 → 2.8%+0.16%+0.2%.
     공유물·합유물 분할(2.3%), 면적이 늘지 않는 개수·지목변경(2%, 지방교육세 없음), 세율의 특례(환매·재산분할 등 → special_case), 실종 상속(disappearance_declared_on), 연부취득(total_price)도 계산.
-    표준세율만 계산한다 — 대도시·과밀억제권역 법인 중과, 사치성 재산, 법인·다주택 주택 중과, 조례 세율, 감면은 조문 MCP(korean-tax-mcp)에서 확인.
+    metro를 넣으면 비주택 일반 취득의 법인 설립·설치·전입 또는 공장 신설·증설 중과 여부와 세목별 합계를 계산한다. 제외 업종 직접 사용 여부는 호출자가 확인한다.
+    Optional metro facts apply the metropolitan corporate surcharge to eligible non-residential acquisitions.
+    제13조제1항·제5항과 중복되는 취득, 법인 분할·합병 예외, 조례·감면은 별도 확인.
     개인의 주택 매매는 calc_acquisition_house, 차량은 vehicle_acquisition_tax, 과점주주는 deemed_acquisition_majority_shareholder, 가산세는 local_tax_penalty."""
     try:
         return _acq.acquisition_tax(cause, asset, tax_base, acquired_on, nonprofit, one_house_inheritance, rural_exempt, heir_abroad, registered_on, qualified_merger, burdened_gift,
-                                    special_case, disappearance_declared_on, total_price)
+                                    special_case, disappearance_declared_on, total_price,
+                                    metro=metro.model_dump() if metro is not None else None)
     except ValueError as exc:
         return {"error": str(exc)}
 
@@ -65,8 +81,8 @@ def deemed_acquisition_majority_shareholder(
 TOOLS = (
     Tool(
         fn=acquisition_tax, group="local_tax",
-        ko="부동산 취득세(일반) — 매매·상속·증여·원시취득·합병·공유물 분할·개수의 세율과 세율 특례, 지방교육세·농어촌특별세, 신고·납부기한",
-        en="Real-estate acquisition tax at standard rates by cause, with local education tax, rural special tax and due date",
+        ko="부동산 취득세(일반) — 매매·상속·증여·원시취득·합병·공유물 분할·개수의 세율과 세율 특례, 대도시 법인 중과, 지방교육세·농어촌특별세, 신고·납부기한",
+        en="Real-estate acquisition tax at standard rates by cause, with optional metropolitan corporate surcharge, local education tax, rural special tax and due date",
         sample={"cause": "매매·교환", "asset": "농지 외 부동산", "tax_base": 1_000_000_000, "acquired_on": "2026-03-10"},
         options=_READ_ONLY,
     ),

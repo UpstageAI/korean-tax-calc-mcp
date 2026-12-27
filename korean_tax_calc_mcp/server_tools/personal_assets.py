@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..engine import (
     calc_deadline as DL,
@@ -12,6 +12,8 @@ from ..engine import (
     verified2027 as _V27,
     inputs as _chk,
 )
+from ..engine.calc_business_recapture import business_recapture
+from ..tools._common import CalendarDate, Won
 from ..tools_income import (
     capital_gains_income_impl as _capital_gains_income_impl,
     gift_tax_impl as _gift_tax_impl,
@@ -67,6 +69,21 @@ _GIFT_KIN_DEGREE = {
     "사촌": ("혈족", 4),
     **{k: ("인척", 1) for k in ("사위", "며느리", "장인", "장모", "장인어른", "장모님", "시부모", "시아버지", "시어머니")},
 }
+
+
+class BusinessRecapture(BaseModel):
+    """최초 추징에 적용할 사실. 가업상속공제액은 business_farm_deduction에 입력한다."""
+    model_config = ConfigDict(extra="forbid")
+    reason: Literal["자산 처분", "가업 미종사", "지분 감소", "고용 요건 위반"] = Field(description="법정 사유를 확인한 경우. 지분 감소는 물납 예외 제외, 고용은 해당 시행본의 인원·총급여 요건 미달을 확인(2023년 규정은 5년 평균이 모두 미달)")
+    death_date: CalendarDate | None = Field(default=None, description="당초 상속세 입력에 상속개시일이 없으면 여기에 입력")
+    justified: StrictBool = Field(description="시행령상 정당한 사유에 해당하는지")
+    event_on: CalendarDate = Field(description="추징 사유 발생일")
+    disposal_ratio: Annotated[float, Field(ge=0, le=1, strict=True)] | None = Field(default=None, description="자산 처분일 때 상속개시 당시 가액 기준 누적 처분 비율(45%는 0.45) — 최초 추징 기준. 이미 추징한 뒤 다시 처분해 계산하면 종전 처분분을 빼야 함(시행령 제15조제15항 단서, 이 계산은 다루지 않음)")
+    assessed_on: CalendarDate | None = Field(default=None, description="추징 상속세 부과일. 생략하면 부과일 이율과 이자상당액을 미정으로 표시")
+    determined_tax: Won | None = Field(default=None, description="해당 사유로 결정된 추가 상속세액. 생략하면 추가 산출세액을 사용")
+    employment_year_end: CalendarDate | None = Field(default=None, description="구법 고용 요건 위반 시 상속이 개시된 과세기간·사업연도 말일")
+    longest_compliance_end: CalendarDate | None = Field(default=None, description="구법 제18조제6항제1호마목의 전체기간 고용 요건일 때 누적 기준을 충족한 최장기간의 말일(충족기간이 없으면 employment_year_end). 라목 연도별 위반이면 생략")
+    confirmed_rules: Literal[2019, 2020, 2023] | None = Field(default=None, description="개정 경계에서 부칙을 확인해 선택한 시행본 연도. 2023은 제18조의2 체계")
 
 
 def register(mcp, _guard):
@@ -147,15 +164,18 @@ def register(mcp, _guard):
         abroad: Annotated[bool, Field(description="피상속인이나 상속인이 외국에 주소 — 신고기한 9개월(death_date를 넣었을 때만 씀)")] = False,
         foreign_tax_imposed: Annotated[int, Field(ge=0, description="외국에 있는 상속재산에 외국 법령으로 부과된 상속세(원화) — 외국납부세액공제(상증법 제29조). 넣으면 foreign_tax_base 필수")] = 0,
         foreign_tax_base: Annotated[int | None, Field(ge=0, description="그 외국 법령에 따른 상속세 과세표준(원화) — 공제액 = 산출세액 × 이 값 ÷ 과세표준, 외국 부과세액까지(시행령 제21조제1항)")] = None,
+        recapture: Annotated[BusinessRecapture | None, Field(description="가업상속공제 사후관리 최초 추징. death_date와 실제 가업상속공제액을 함께 입력", json_schema_extra={"x-opt-in": True})] = None,
     ) -> dict:
         """Inheritance tax: taxable value, deductions, tax base, calculated tax and tax payable (상속세).
     언제: 거주자 피상속인의 상속공제와 납부할 상속세를 계산할 때.
-    입력: 상속개시연도(2016~2027)를 넣는다 — 세율·공제는 상속개시일 현재 법령이 기준이라 상속개시일(death_date)을 함께 넣으면 연도와 맞는지 확인하고 성립일·신고기한을 낸다. 기한 내 신고는 filed=true, 기한후 신고는 false와 late_filed_on을 함께 넣는다. 2020.1.1. 이후 기한후신고 공제는 실제 신고일 기준이다."""
+    입력: 상속개시연도(2016~2027)를 넣는다 — 세율·공제는 상속개시일 현재 법령이 기준이라 상속개시일(death_date)을 함께 넣으면 연도와 맞는지 확인하고 성립일·신고기한을 낸다. 기한 내 신고는 filed=true, 기한후 신고는 false와 late_filed_on을 함께 넣는다. 2020.1.1. 이후 기한후신고 공제는 실제 신고일 기준이다.
+    선택 입력: 가업상속공제 최초 추징은 recapture에 발생 사유와 날짜를 넣는다. 당초 상속세와 별도로 과세가액 산입액·추가 산출세액·부과일 기준 이자를 표시한다.
+    Optional recapture calculates family-business inheritance deduction recapture and interest at the assessment-date rate."""
         _dd = None
         if death_date is not None:
             _dd = _chk.to_date("death_date", death_date)
             _chk.need(_dd.year == year, f"death_date={death_date} — 상속개시일의 연도가 year={year}와 다름. year에는 상속개시일이 속하는 연도를 넣으세요")
-        out = IG.inheritance_tax(
+        original_args = dict(
             year=year, estate_value=estate_value, deemed_estate=deemed_estate,
             presumed_items=presumed_items, nontaxable=nontaxable, excluded=excluded,
             public_charges=public_charges, funeral_cost=funeral_cost, enshrinement_cost=enshrinement_cost,
@@ -170,15 +190,23 @@ def register(mcp, _guard):
             other_credits=other_credits, filed=filed, late_filed_on=late_filed_on,
             foreign_tax_imposed=foreign_tax_imposed, foreign_tax_base=foreign_tax_base,
         )
+        if recapture is not None:
+            _chk.need(_dd is None or recapture.death_date in (None, _dd), "두 death_date의 상속개시일이 다릅니다")
+            _dd = _dd or recapture.death_date
+            _chk.need(_dd is not None and _dd.year == year, "recapture에는 year와 일치하는 death_date(상속개시일)가 필요합니다")
+        out = IG.inheritance_tax(**original_args)
         if _dd is not None and isinstance(out, dict) and "error" not in out:
             _m = 9 if abroad else 6
             _raw = DL.month_end_plus(_dd, _m)
             _due, _note, _outside = DL.due_with_notes(_raw, "신고기한")
-            out["기준일"] = {"상속개시일": _dd.isoformat(), "납세의무 성립일": _ACC.accrual("상속세", _dd)["성립일"], "신고기한": _due.isoformat(),
-                            "신고기한(이월 전)": _raw.isoformat(),
-                            "근거": "국세기본법 제21조제2항제2호, 상속세 및 증여세법 제67조" + ("제4항" if abroad else "제1항") + (", 국세기본법 제5조제1항" if _note else "")}
-            if _outside:
-                out["기준일"]["확인"] = _outside
+            if death_date is not None:
+                out["기준일"] = {"상속개시일": _dd.isoformat(), "납세의무 성립일": _ACC.accrual("상속세", _dd)["성립일"], "신고기한": _due.isoformat(),
+                                "신고기한(이월 전)": _raw.isoformat(),
+                                "근거": "국세기본법 제21조제2항제2호, 상속세 및 증여세법 제67조" + ("제4항" if abroad else "제1항") + (", 국세기본법 제5조제1항" if _note else "")}
+                if _outside:
+                    out["기준일"]["확인"] = _outside
+            if recapture is not None:
+                out["결과"]["가업상속 사후관리 추징"] = business_recapture(original_args, out, _dd, _due, recapture, _raw)
         return out
 
     # ── 증여세 ──────────────────────────────────────────────────────────

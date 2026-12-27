@@ -13,8 +13,8 @@ LEGACY_GROUPS = {
                 "en": "entertainment limit",
             },
             "deemed_interest": {
-                "ko": "가지급금 인정이자",
-                "en": "deemed interest",
+                "ko": "가지급금 인정이자와 귀속자별 소득처분",
+                "en": "deemed interest and optional income disposition by recipient",
             },
             "unfair_transaction": {
                 "ko": "부당행위 기준",
@@ -313,8 +313,8 @@ LEGACY_GROUPS = {
                 "en": "capital gains, including residential pre-sale rights (tax base and tax with `apply_basic_deduction=True`)",
             },
             "inheritance_tax": {
-                "ko": "상속세",
-                "en": "inheritance tax",
+                "ko": "상속세와 가업상속 사후관리 추징세액·이자상당액",
+                "en": "inheritance tax with optional family-business deduction recapture and interest",
             },
             "gift_tax": {
                 "ko": "증여세",

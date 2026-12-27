@@ -235,8 +235,13 @@ def register(mcp, _guard):
                         deposits: Annotated[list[Deposit] | None, Field(description="동일인 가수금 [{date, amount(원, 입금 +, 반환 -), offset_blocked(상계 불가 여부), 이름?}]")] = None,
                         rate_mode: Annotated[Literal["입력", "가중평균", "당좌선택"], Field(description="이자율 계산 방식: '입력'(기본, market_rate 사용) | '가중평균'(borrowings로 가중평균차입이자율) | '당좌선택'(당좌대출이자율 4.6%, 2016.3.6.까지 발생분은 6.9%로 기간 안분, 이후 2개 사업연도 적용)")] = "입력",
                         borrowings: Annotated[list[Borrowing] | None, Field(description="차입금 [{borrowed_on, amount, rate, repaid_on?, related?, unclear_creditor?}] (rate_mode='가중평균'일 때)")] = None,
-                        foreign_related: Annotated[bool, Field(description="대여 상대가 국외특수관계인(해외 자회사 등)인지 — True면 법인세법 제52조가 아니라 국제조세조정에 관한 법률 제7조 정상가격 조정으로 계산(3억·5% 기준 없이 정상이자와의 차액 전부 익금산입). 2020년까지 개시한 사업연도는 구 국조법 제4조·구 시행령 제6조제7항으로 계산")] = False) -> dict:
+                        foreign_related: Annotated[bool, Field(description="대여 상대가 국외특수관계인(해외 자회사 등)인지 — True면 법인세법 제52조가 아니라 국제조세조정에 관한 법률 제7조 정상가격 조정으로 계산(3억·5% 기준 없이 정상이자와의 차액 전부 익금산입). 2020년까지 개시한 사업연도는 구 국조법 제4조·구 시행령 제6조제7항으로 계산")] = False,
+                        recipient: Annotated[Literal["대표자", "임원", "직원", "주주", "법인", "개인사업자", "기타", "귀속 불분명"] | None,
+                                             Field(description="국내 사외유출 귀속자. 임직원인 주주는 임원·직원 선택. 법인·개인사업자는 제106조제1항제1호다목의 국내 소득 구성 요건을 충족할 때 선택하며, 가~다목 밖이면 기타",
+                                                   json_schema_extra={"x-opt-in": True})] = None) -> dict:
         """Deemed interest on provisional payments to related parties and wrongful calculation check (가지급금 인정이자).
     언제: 특수관계인 가지급금의 적수로 인정이자와 부당행위계산 여부를 구할 때.
-    입력: 동일인 가수금과 실제 수입이자를 구분한다. 국내 대여는 rate_mode='당좌선택'도 고를 수 있다. 국외특수관계인 대여(foreign_related=True)는 3억·5% 기준 없이 정상이자를 적용하고 '가중평균' 대신 '당좌선택' 또는 '입력'을 쓴다 — 2017.2.7. 전 대여는 '입력', 2020년까지 개시분은 구법 기준, 현행 당좌선택은 선순위 방법으로 산출할 수 없을 때만."""
-        return _deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related)
+    입력: 동일인 가수금과 실제 수입이자를 구분한다. 국내 대여는 rate_mode='당좌선택'도 고를 수 있다. 국외특수관계인 대여(foreign_related=True)는 3억·5% 기준 없이 정상이자를 적용하고 '가중평균' 대신 '당좌선택' 또는 '입력'을 쓴다 — 2017.2.7. 전 대여는 '입력', 2020년까지 개시분은 구법 기준, 현행 당좌선택은 선순위 방법으로 산출할 수 없을 때만.
+    선택 입력: 국내 사외유출은 recipient를 넣으면 익금산입액의 귀속자별 소득처분을 표시한다.
+    Optional recipient classifies the domestic income adjustment as a dividend, bonus, other outflow or other income."""
+        return _deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related, recipient)

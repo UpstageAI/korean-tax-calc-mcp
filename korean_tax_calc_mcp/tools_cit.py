@@ -489,11 +489,21 @@ def retirement_allowance_adjustment_impl(year, allowance, prior_disallowed, esti
                계산식_입력=계산식_입력_목록, 서식_표=서식_표)
 
 
-def deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related) -> dict:
+# 법인세법 시행령 제106조제1항제1호: 사외유출이 분명한 경우의 귀속자별 처분
+_DEEMED_DISPOSITIONS = {
+    "주주": ("배당", "가목"), "대표자": ("상여", "나목"), "임원": ("상여", "나목"), "직원": ("상여", "나목"),
+    "법인": ("기타사외유출", "다목"), "개인사업자": ("기타사외유출", "다목"), "기타": ("기타소득", "라목"),
+    "귀속 불분명": ("상여", "단서(대표자 귀속)·나목"),
+}
+
+
+def deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related, recipient=None) -> dict:
     """server.deemed_interest의 본문(서명·설명은 그쪽 참조)."""
     from .server import _TP_DISP, _adj, _ok, _tp_disp, _weighted_average_rate   # 순환 import 회피 — 호출 시점에 가져옴
     from datetime import date as _date
     from fractions import Fraction
+    if recipient is not None and foreign_related:
+        return {"error": "recipient는 국내 사외유출의 귀속자입니다. 국외특수관계인 대여는 국제조세조정에 관한 법률의 소득처분을 적용합니다"}
     if received_interest is not None and charged_rate != 0.0:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["received_interest와 charged_rate를 함께 입력할 수 없음 — 둘 중 하나만 사용"]}
@@ -689,6 +699,11 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
                    주의=_주의)
     if all_notes:
         result["판단"] = "; ".join(all_notes)
+    if recipient is not None:
+        kind, clause = _DEEMED_DISPOSITIONS[recipient]
+        amount = result["익금산입"]
+        result["소득처분"] = {"귀속자": recipient, "처분": kind if amount else "해당 없음", "금액": amount,
+                            "근거": f"법인세법 시행령 제89조제3항·제106조제1항제1호 {clause}", "원문 기준일": "2025-01-01"}
     return _ok(result, "법인세법 제52조, 시행령 제88조③·제89조③, 시행규칙 제43조(이자율)")
 
 
