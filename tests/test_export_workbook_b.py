@@ -60,7 +60,10 @@ def test_check_cells_compare_numbers_not_strings(tmp_path):
 def test_unknown_tool_is_recorded_and_others_continue(tmp_path):
     r, wb = build(tmp_path, [{"label": "없는도구", "tool": "no_such_tool", "args": {}},
                              {"label": "차가감", "tool": "income_adjustment_total", "args": ADJ}])
-    assert r["결과"]["오류_call_정보"] == [{"순번": 1, "tool": "no_such_tool", "label": "없는도구"}]
+    assert r["결과"]["오류_call"] == ["없는도구"]
+    assert r["결과"]["오류_call_상세"] == [{
+        "순번": 1, "label": "없는도구", "tool": "no_such_tool", "오류": json.loads(wb["계산 1"]["B3"].value),
+    }]
     assert any(s.startswith("계산") for s in wb.sheetnames)
     assert "no_such_tool" in cells(wb["계산 1"])   # 계산 N = N번째 call — 오류 call도 시트(오류 내용)
     assert 106000000 in cells(wb["계산 2"])  # 100 + 8 − 2

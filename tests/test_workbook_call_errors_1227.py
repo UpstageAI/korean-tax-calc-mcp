@@ -39,8 +39,9 @@ def test_error_matches_direct_call_and_cells(tmp_path, tool, args, exception):
         "calls": [{"tool": tool, "args": args}],
     })["결과"]
 
-    assert result["오류_call"] == [expected]
-    assert result["오류_call_정보"] == [{"순번": 1, "label": "", "tool": tool}]
+    assert result["오류_call"] == [""]
+    assert result["오류_call_상세"] == [{"순번": 1, "label": "", "tool": tool, "오류": expected}]
+    assert "오류_call_정보" not in result
     book = load_workbook(result["파일"])
     assert json.loads(book["계산 1"]["B3"].value) == expected
     assert json.loads(book["요약"]["C5"].value) == expected
@@ -56,19 +57,24 @@ def test_english_workbook_preserves_errors_and_call_order(tmp_path):
         "title": "Call errors", "lang": "en", "output_dir": str(tmp_path),
         "calls": [{"label": "A", "tool": tool, "args": args},
                   {"label": "A", "tool": "corporate_tax", "args": {"year": 2025, "base": 1}},
-                  {"label": "A", "tool": tool, "args": args}],
+                  {"label": "A", "tool": tool, "args": args},
+                  {"label": "0", "tool": "corporate_tax", "args": "{"}],
     })["result"]
-    assert result["failed_calls"] == [expected, expected]
-    assert result["failed_call_info"] == [
-        {"call_number": n, "label": "A", "tool": tool} for n in (1, 3)
+    bad_json = {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["args — 올바른 JSON이 아님"]}
+    assert result["failed_calls"] == ["A", "A", "0"]
+    assert result["failed_call_details"] == [
+        {"call_number": 1, "label": "A", "tool": tool, "error": expected},
+        {"call_number": 3, "label": "A", "tool": tool, "error": expected},
+        {"call_number": 4, "label": "0", "tool": "corporate_tax", "error": bad_json},
     ]
+    assert "failed_call_info" not in result
     book = load_workbook(result["file"])
     for n in (1, 3):
         assert json.loads(book[f"Calc {n} (계산 {n})"]["B3"].value) == expected
     for sheet in ("Summary (요약)", "Sheet list (목록)"):
         details = [cell for row in book[sheet].values for cell in row
                    if isinstance(cell, str) and cell.startswith('{"error"')]
-        assert [json.loads(cell) for cell in details] == [expected, expected]
+        assert [json.loads(cell) for cell in details] == [expected, expected, bad_json]
     book.close()
 
 
@@ -82,8 +88,11 @@ def test_bad_encoded_arguments_are_local_to_call(tmp_path, encoded, reason):
         "calls": [{"tool": "corporate_tax", "args": encoded},
                   {"tool": "corporate_tax", "args": {"base": 1, "year": 2025}}],
     })["결과"]
-    assert result["오류_call"] == [{"error": "입력 확인 필요 — 계산하지 않음", "문제": [reason]}]
-    assert result["오류_call_정보"] == [{"순번": 1, "label": "", "tool": "corporate_tax"}]
+    assert result["오류_call"] == [""]
+    assert result["오류_call_상세"] == [{
+        "순번": 1, "label": "", "tool": "corporate_tax",
+        "오류": {"error": "입력 확인 필요 — 계산하지 않음", "문제": [reason]},
+    }]
 
 
 def test_long_error_survives_sheet_renaming_and_cell_limit(tmp_path):
@@ -99,7 +108,8 @@ def test_long_error_survives_sheet_renaming_and_cell_limit(tmp_path):
         "scenarios": [{"sheet": "Review", "columns": [1, 2]}],
     })["result"]
     expected = {"error": "입력 확인 필요 — 계산하지 않음", "문제": [sdk_message(raised.value)]}
-    assert result["failed_calls"] == [expected]
+    assert result["failed_calls"] == [""]
+    assert result["failed_call_details"] == [{"call_number": 1, "label": "", "tool": tool, "error": expected}]
     book = load_workbook(result["file"])
     for sheet, first, second in (("Call summary (호출 요약)", "C5", "D5"),
                                  ("Calc 1 (계산 1)", "B3", "C3"), ("Review", "B6", "B7")):
