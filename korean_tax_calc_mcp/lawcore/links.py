@@ -19,7 +19,7 @@ def _three_tier_rows(mst):
     return _list(d.get("LspttnThdCmpLawXService", {}).get("위임조문삼단비교", {}).get("법률조문"))
 
 
-_three_tier.cache_clear = _three_tier_rows.cache_clear
+_three_tier.cache_clear = _three_tier_rows.cache_clear  # type: ignore[attr-defined]  # 앞문 함수의 기존 캐시 초기화 속성
 
 
 _DEF_RE = re.compile(r"(?:법|영)\s*(제\d+조(?:의\d+)?)((?:제\d+항)?)(?:제\d+호(?:의\d+)?)?(?:[가-하]목)?[^\"\u201c]{0,40}?에서\s*[\"\u201c]([^\"\u201d]{2,40})[\"\u201d]\s*(?:이)?란")

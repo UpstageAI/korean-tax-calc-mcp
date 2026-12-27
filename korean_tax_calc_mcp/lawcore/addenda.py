@@ -8,7 +8,10 @@ from . import reading
 from . import law_article
 from .law_article import texts as _texts
 from .law_text import _AMEND_TAG, _article_mentioned, _jo_str, _list, _name_key, normalize_article
-from .edition import runtime, _versions, as_of_or_today, edition_day, edition_order, jo6, today, version, version_row
+from .edition import (
+    _day_key, _version_order, _versions, as_of_or_today,
+    edition_day, edition_order, jo6, runtime, today, version, version_row,
+)
 from .text import _eflaw, _jo, search_articles
 
 
@@ -43,9 +46,10 @@ def history(law, article_no, last=8, *, compare_editions=False):
     if compare_editions:
         allv = [{**v, "시행일자": edition_day(v["시행일자"])} for v in ordered_editions(versions)]
     else:
-        allv = sorted({v["시행일자"]: v for v in versions}.values(), key=lambda x: x["시행일자"])
-    past = [v for v in allv if v["시행일자"] <= day]
-    future = [v for v in allv if v["시행일자"] > day]
+        # 정렬한 뒤 같은 시행일의 마지막 행을 남긴다.
+        allv = list({_day_key(v["시행일자"]): v for v in sorted(versions, key=_version_order)}.values())
+    past = [v for v in allv if _day_key(v["시행일자"]) <= day]
+    future = [v for v in allv if _day_key(v["시행일자"]) > day]
     vs = past[-last:] + future      # 시행 예정본이 많아도 지난 시행본 last개는 항상 비교
     if not vs: return {"error": f"'{law}' 연혁을 찾지 못함 — 정식 법령명 확인"}
     jo = jo6(norm)
@@ -62,7 +66,7 @@ def history(law, article_no, last=8, *, compare_editions=False):
         bodies = [job_result(wait) for wait in jobs]
     rows = []
     for v, change in zip(vs, body_changes(bodies)):
-        상태 = "시행예정" if v["시행일자"] > day else ("현행" if past and v is past[-1] else "연혁")
+        상태 = "시행예정" if _day_key(v["시행일자"]) > day else ("현행" if past and v is past[-1] else "연혁")
         rows.append({"시행일": v["시행일자"], "공포일": v.get("공포일자", ""), "제개정": v.get("제개정구분명", ""),
                      "상태": 상태, "이 조 변경": change})
     upcoming = [r for r in rows if r["상태"] == "시행예정" and r["이 조 변경"] == "바뀜"]
@@ -227,7 +231,7 @@ def _own_article_addenda(edition, units, norm, raw):
         key = (row.get("공포일자"), str(row.get("공포번호")).lstrip("0"))
         if key in candidates and key[0] == latest_change:
             matches.append((row, candidates[key]))
-    return max(matches, key=lambda pair: (pair[0]["시행일자"], pair[0]["공포일자"]), default=None)
+    return max(matches, key=lambda pair: _version_order(pair[0]), default=None)
 
 
 def edition_addenda(edition, norm, event_date=""):
@@ -558,7 +562,14 @@ def later_edition_provisions(name, norm, selected, versions, read_units, fields,
                 foreign_keys.add((day, no))
     applications, effective, seen = [], [], set()
     if later:
-        later.sort(key=lambda r: (r[date_key], _issue_number(r.get(number_key)), r["시행일자"]))
+        # 누적 부칙은 공포 순서로 찾는다. 같은 공포의 시행본들은 시행일과 MST로 구분한다.
+        def published_order(row):
+            if fields == _STATUTE_FIELDS:
+                effective, issued, issue, serial = _version_order(row)
+                return issued, issue, effective, serial
+            return row[date_key], _issue_number(row.get(number_key)), row["시행일자"]
+
+        later.sort(key=published_order)
         units = sorted(read_units(later[-1]), key=lambda u: (str(u[0] or ""), _issue_number(u[1])))
         for day, raw_number, text in units:
             no = _issue_number(raw_number)

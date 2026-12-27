@@ -184,9 +184,27 @@ def check_editions():
     with source.use(source=recorded):
         assert edition.version(name, "20250101") == (None, None)
         assert edition.version(name, "20250101", by_identity=True) == ("7", "20240101")
-        assert edition.version_row(name, "20260101") == latest
+        assert edition.version_row(name, "20260101") == later
         assert edition.version_row(name, "20260101", by_identity=True) == later
         assert edition.version_row(name, "20270101", by_identity=True) is None
+    # 번호가 없는 두 판과 숫자로 읽을 수 없는 두 판 모두 MST의 숫자 순서를 쓴다.
+    for first_no, last_no in [(None, ""), ("별호", "미상"), ("09", "9")]:
+        first = {**latest, "공포번호": first_no, "법령일련번호": "9"}
+        last = {**later, "공포번호": last_no, "법령일련번호": "10"}
+        for rows in ([last, first], [first, last]):
+            records = source.RecordedSource(handler=lambda path, query: {"LawSearch": {"law": rows}})
+            with source.use(source=records):
+                for by_identity in (False, True):
+                    assert edition.version(name, "20260101", by_identity=by_identity) == ("10", "20260101")
+    # 영문 조문은 별도 목록을 읽으므로 실제로 어느 MST에 JO를 요청했는지도 확인한다.
+    from portable import text
+    recorded = source.RecordedSource(handler=lambda path, query: (
+        {"LawSearch": {"law": [latest, later]}} if path == "lawSearch.do"
+        else {"조문내용": query}
+    ))
+    with source.use(source=recorded):
+        assert "MST=28&" in text.article_en(name, "제1조")["본문"]
+
     assert edition.effective_edition([latest, {**later, "공포일자": "20260301"}], "2026-02-01") == latest
     # 이름이 우연히 같아 보이는 첫 쪽만으로 ID를 고르면, 다음 쪽의 다른 법령을 놓친다.
     incomplete = source.RecordedSource(handler=lambda path, query: {"LawSearch": {"law": latest, "totalCnt": 101}})
@@ -295,6 +313,22 @@ def check_mask():
     remote = source.DrfSource(oc="", base="https://example.invalid", mask=mask,
                               request=lambda *a, **kw: b'{"value":"original"}')
     assert remote.get("lookup", "") == {"value": "masked"}
+
+    from email.message import Message
+    from urllib.error import HTTPError
+    def failed(request, **options):
+        headers = Message()
+        headers["Location"] = "old-location"
+        raise HTTPError(request.full_url, 503, "unavailable", headers, None)
+
+    remote = source.DrfSource(oc="", base="https://example.invalid", mask=mask, request=failed)
+    try:
+        remote.get("lookup", "")
+    except HTTPError as error:
+        assert error.code == 503 and error.headers.get("Location") is None
+        assert not list(error.headers.items())
+    else:
+        raise AssertionError("HTTP 오류가 조회자에게 전달되어야 합니다")
 
 
 def check_lookup():

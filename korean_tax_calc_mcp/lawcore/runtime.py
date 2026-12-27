@@ -9,7 +9,7 @@ import time
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from functools import lru_cache, partial
-from typing import Callable
+from typing import Callable, Protocol
 from urllib.error import URLError
 
 from . import source
@@ -86,7 +86,13 @@ class Runtime:
 active = Runtime()
 _configured = False
 _bound = False
-_caches = []
+
+
+class _Clearable(Protocol):
+    def cache_clear(self) -> None: ...
+
+
+_caches: list[_Clearable] = []
 
 
 def configure(runtime: Runtime):
