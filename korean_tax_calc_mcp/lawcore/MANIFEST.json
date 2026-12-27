@@ -1,0 +1,17 @@
+{
+  "CORE_VERSION": "1",
+  "files": {
+    "__init__.py": "212a46c1524faf0b0d6d273a7a4ff7dc93e3da8b1a77bcaf078f7a4d21c53cb2",
+    "addenda.py": "5445063325c998088344cbeca8f26c12d8051e58a85bfc6a702ee51e4530544f",
+    "edition.py": "ed20ffa11f168f9af62eb446576dd869b9894c856867cbfc957d5697a78aa850",
+    "find.py": "9408a5ad065818704e3a85971ac2281403991d43fa61b88cd89fe0760f9583c7",
+    "law_article.py": "4c30e3238ead8ee479760110d06e70d7bb9124331b7adcfb09c04d01d5ea936a",
+    "law_text.py": "7eb9eead795d931889fe05a3ad36f8a32f4ceff0e8edede95f0fa42839e82d51",
+    "law_toc.py": "16d33f75cf664dcaa7f527b5141d1e7f5c0a8d4423fc0b1a78ecfa70f1957a2b",
+    "links.py": "6b3ae4e39939a18bff8b007e85db05021abc13279c9748afc57f290875479a96",
+    "reading.py": "d9a4971dde9dc3490df73661d04f15aa23f6b422e87bbcbf1ecb2623d803c1fe",
+    "runtime.py": "2f8793e2ff730f6caea174b767974fed4c517ef3310c428ff49f8d2c0a73275a",
+    "source.py": "85750a9e972cc586c67482c1dc4629a85dac0bca2c114775a8473379da7f530a",
+    "text.py": "6ba2dbc9417e9a0a45d05bf668445577410312961101e2308e108d80eaf2d1a2"
+  }
+}
