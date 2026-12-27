@@ -8,9 +8,10 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from email.message import Message
 from operator import itemgetter
 from threading import RLock
-from typing import Callable, Protocol
+from typing import Callable, Protocol, TypedDict
 from urllib.parse import parse_qsl
 
 
@@ -103,7 +104,7 @@ class DrfSource:
             message = self.mask(str(error)) if self.mask else str(error)
             if isinstance(error, urllib.error.HTTPError):
                 location = self.mask(error.url) if self.mask else error.url
-                raise urllib.error.HTTPError(location, error.code, message, None, None) from None
+                raise urllib.error.HTTPError(location, error.code, message, Message(), None) from None
             raise urllib.error.URLError(message) from None
         except Exception as error:
             raise RuntimeError(self.mask(str(error)) if self.mask else str(error)) from None
@@ -144,11 +145,11 @@ class RecordedSource:
 
 class _DefaultSource:
     """이전 조회원도 돌려줄 수 있게 공장의 실행을 첫 조회까지 미룬다."""
-    def __init__(self, factory):
+    def __init__(self, factory: Callable[[], Source] | None):
         self.factory = factory
-        self.instance = None
+        self.instance: Source | None = None
 
-    def resolve(self):
+    def resolve(self) -> Source:
         with _state["lock"]:
             if self.instance is None:
                 if self.factory is None:
@@ -160,7 +161,18 @@ class _DefaultSource:
         return self.resolve().get(path, query)
 
 
-_state = dict(lock=RLock(), source=_DefaultSource(None), clock=SystemClock(), callbacks=[])
+class _RequiredState(TypedDict):
+    lock: RLock
+    source: Source
+    clock: Clock
+    callbacks: list[Callable[[], None]]
+
+
+class _State(_RequiredState, total=False):
+    defaults: tuple[_DefaultSource, Clock]
+
+
+_state: _State = dict(lock=RLock(), source=_DefaultSource(None), clock=SystemClock(), callbacks=[])
 
 
 def configure(factory: Callable[[], Source], default_clock: Clock) -> None:

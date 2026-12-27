@@ -115,7 +115,7 @@ def _quote(text, start, end, match, limit):
 
 def extract_reading_notes(body: str, *, addenda=False, selected_lines=None, initial_hang="") -> list[dict]:
     """조건이 있는 문장 또는 괄호를 발췌한다."""
-    notes = []
+    notes: list[dict] = []
     cleaned = _TAG.sub(lambda match: "\n" * match[0].count("\n"), body)
     for sentence, location in _sentences_with_locations(
         cleaned, addenda=addenda, selected_lines=selected_lines, initial_hang=initial_hang
@@ -123,14 +123,14 @@ def extract_reading_notes(body: str, *, addenda=False, selected_lines=None, init
         spans = _parentheses(sentence)
         definitions = [(left, right) for left, right in spans
                        if _DEFINITION.fullmatch(sentence[left + 1:right - 1])]
-        clauses = {}
+        clauses: dict[str, list[str]] = {}
         for kind, pattern in _PATTERNS:
             for match in pattern.finditer(sentence):
                 if any(left <= match.start() < right for left, right in definitions):
                     continue
-                span = next(((left, right) for left, right in spans
+                start, end = next(((left, right) for left, right in spans
                              if left <= match.start() < right), (0, len(sentence)))
-                quote = _quote(sentence, *span, match, 120)
+                quote = _quote(sentence, start, end, match, 120)
                 clauses.setdefault(quote, [])
                 if kind not in clauses[quote]:
                     clauses[quote].append(kind)

@@ -149,11 +149,33 @@ def named_editions(law, rows):
     return candidates
 
 
+def _edition_key(row, day_key, serial):
+    number = str(row.get("공포번호") or "")
+    return (day_key(row.get("시행일자") or ""), day_key(row["공포일자"]) if row.get("공포일자") else "",
+            int(number) if number.isdecimal() else 0, serial)
+
+
 def edition_order(row):
     """같은 시행일이면 공포일, 숫자 공포번호, 시행본 일련번호 순으로 비교한다."""
-    number = str(row.get("공포번호") or "")
-    return (edition_day(row["시행일자"]), edition_day(row["공포일자"]) if row.get("공포일자") else "",
-            int(number) if number.isdecimal() else 0, int(row["법령일련번호"]))
+    return _edition_key(row, edition_day, int(row["법령일련번호"]))
+
+
+def _day_key(value):
+    return str(value or "").replace("-", "")
+
+
+def _version_order(row):
+    """같은 정렬 기준을 날짜나 MST가 생략된 연혁 요약에도 적용한다."""
+    serial = str(row.get("법령일련번호") or "")
+    # 숫자 MST끼리는 자릿수 제한 없이 비교한다. 문자 식별자는 기존의 문자열 순서를 쓴다.
+    serial_key = (0, int(serial or 0)) if not serial or serial.isdecimal() else (1, serial)
+    return _edition_key(row, _day_key, serial_key)
+
+
+def _group_as_of(rows, day):
+    eligible = [row for row in rows if "시행일자" in row and _day_key(row["시행일자"]) <= day]
+    effective = max((_day_key(row["시행일자"]) for row in eligible), default=None)
+    return [row for row in eligible if _day_key(row["시행일자"]) == effective]
 
 
 def is_repeal(row):
@@ -206,9 +228,7 @@ def version_row(law, as_of="", *, by_identity=False):
             # 제명 검색에서 빠진 개명 전후 판은 법령이 하나로 특정될 때만 합친다.
             rows = [*rows, *_versions(law, law_id=str(rows[0]["법령ID"]))]
         return effective_edition(rows, day)
-    vs = [v for v in _versions(law) if v.get("시행일자", "99999999") <= day]
-    return max(vs, key=lambda x: (x["시행일자"], x.get("공포일자") or "",
-                                  (str(x.get("법령일련번호") or "")).zfill(16))) if vs else None
+    return max(_group_as_of(_versions(law), day), key=_version_order, default=None)
 
 
 def version(law, as_of="", *, by_identity=False):

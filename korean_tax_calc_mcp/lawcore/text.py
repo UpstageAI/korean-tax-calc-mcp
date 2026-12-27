@@ -31,6 +31,7 @@ from .law_text import (
 from .edition import (
     runtime,
     _en_versions,
+    _version_order,
     _get,
     as_of_or_today,
     edition_day,
@@ -281,7 +282,7 @@ def article_en(law, article_no):
     vs = _en_versions(law)
     if not vs:
         return {"error": runtime.profile.english_key_error}
-    v = max(vs, key=lambda x: x.get("시행일자", ""))
+    v = max(vs, key=_version_order)
     d = _get("lawService.do", f"target=elaw&MST={v['법령일련번호']}&JO={jo6(norm)}")
     body = "\n".join(t.strip() for t in _texts(d) if t.strip())
     if not body:
