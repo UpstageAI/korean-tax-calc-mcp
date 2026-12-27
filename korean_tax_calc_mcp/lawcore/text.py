@@ -1,5 +1,6 @@
 """조문·별표의 본문, 목차와 근거 발췌."""
 import re
+from copy import deepcopy
 
 from .runtime import cached
 from . import law_article, law_toc
@@ -34,6 +35,7 @@ from .edition import (
     _en_versions,
     _version_order,
     _get,
+    _received_response,
     as_of_or_today,
     edition_day,
     jo6,
@@ -45,13 +47,13 @@ from .edition import (
 _ARTICLE_CHANGE_NOTE = re.compile(r"[ 	]*<(?:개정|신설)[ 	]+[\d., 	]+>(?=[ 	]*$)", re.M)
 
 
-def article(law, article_no, as_of="", *, edition=None):
+def article(law, article_no, as_of="", *, edition=None, fetch_article=None):
     return law_article.article(
         law, article_no, as_of,
         normalize_article=normalize_article,
         version_row=version_row,
         jo6=jo6,
-        fetch_article=_jo,
+        fetch_article=_article_for_reading if fetch_article is None else fetch_article,
         name_notes=name_notes,
         hang_circled=hang_circled,
         edition=edition,
@@ -61,14 +63,46 @@ def article(law, article_no, as_of="", *, edition=None):
 @cached(maxsize=256)
 def _jo(mst, ef, jo):
     """시행본의 조 하나(lawService eflaw JO) 응답 — law_article·verify_citations·article_history가 같은 조를 다시 받지 않게."""
-    return _get("lawService.do", f"target=eflaw&MST={mst}&efYd={ef}&JO={jo}")
+    return _get("lawService.do", f"{_edition_query(mst, ef)}&JO={jo}")
+
+
+def _edition_query(mst, ef):
+    return f"target=eflaw&MST={mst}&efYd={ef}"
+
+
+def _article_for_reading(mst, ef, jo, *, document=None):
+    """조문 본문을 읽기 위한 응답. 전문 유래 기본정보에는 별표편집여부가 없다.
+    기본정보 전체나 편·장·절 머리까지 비교하는 호출자는 단건 응답(_jo)을 쓴다.
+    """
+    query = _edition_query(mst, ef)
+    single = _received_response("lawService.do", f"{query}&JO={jo}")
+    if single is not None:
+        return deepcopy(single)
+    if document is None:
+        full = _received_response("lawService.do", query)
+        doc = (full or {}).get("법령", {})
+    else:
+        doc = document
+    info = doc.get("기본정보")
+    section = doc.get("조문")
+    if (not doc.get("법령키") or not isinstance(info, dict) or info.get("시행일자") != ef
+            or str(info.get("법령일련번호", doc.get("법령일련번호", mst))) != str(mst)
+            or not isinstance(section, dict)):
+        return _jo(mst, ef, jo)
+    units = [u for u in _list(section.get("조문단위")) if isinstance(u, dict) and u.get("조문번호")
+             and str(u["조문번호"]).zfill(4) + str(u.get("조문가지번호") or 0).zfill(2) == jo]
+    if (not any(u.get("조문여부") == "조문" for u in units)
+            or (document is not None and any(u.get("조문여부") != "조문" for u in units))):
+        return _jo(mst, ef, jo)
+    return {"법령": {"법령키": doc["법령키"], "기본정보": deepcopy(info),
+                   "조문": {"조문단위": deepcopy(units[0] if len(units) == 1 else units)}}}
 
 
 @cached(maxsize=32)
 def _eflaw(mst, ef):
     """시행본 전문(lawService eflaw — 조문단위·부칙단위) 1회 다운로드 → '법령' 객체.
     _raw_units·_full_units·_fetch_law_articles가 모두 여기서 나눠 쓴다(전에는 각자 받아 같은 전문을 최대 3번 내려받았음)."""
-    d = _get("lawService.do", f"target=eflaw&MST={mst}&efYd={ef}")
+    d = _get("lawService.do", _edition_query(mst, ef))
     return d.get("법령", d)
 
 

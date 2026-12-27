@@ -1,12 +1,13 @@
 """법률·시행령·시행규칙의 위임과 조문 연결."""
 import re
+from collections import Counter
 from functools import partial
 
 from .calls import CallBudgetExceeded
 from .runtime import cached, job_result
 from .law_text import _jo_str, _list, normalize_article
-from .edition import runtime, _get, _versions, as_of_or_today, jo6, today, version
-from .text import _full_units, article
+from .edition import runtime, _get, _valid_document, _versions, as_of_or_today, concurrent_version_searches, jo6, today, version, version_row
+from .text import _article_for_reading, _eflaw, _full_units, _jo, article
 
 
 def _three_tier(law):
@@ -158,12 +159,27 @@ def links(law_name, article_no, as_of=""):
     return {"상위": mark(dedup(up), "상위"), "하위": mark(dedup(down), "하위")}
 
 
+# 동시 6건에서 단건 13개는 세 묶음(약 2.1초), 전문 한 번은 약 1.55초다.
+_TIER_WORKERS = 6
+_DOCUMENT_THRESHOLD = 2 * _TIER_WORKERS + 1
+_DOCUMENT_SECONDS = 3.25  # 전문 1.55초와 느린 전송 한 칸(1.4초), 응답 처리 여유
+
+
+def _tier_document(name, as_of):
+    row = version_row(name, as_of)
+    if row is None:
+        return None, None
+    doc = _eflaw(row["법령일련번호"], row["시행일자"])
+    if not _valid_document(doc):
+        return row, None
+    return row, doc
+
+
 def tiers(law, article_no, as_of="", notes=None, *, edition=None):
     """법령 조문 → [상위·해당·하위 단계] 원문(기준일 시행본). 법률·시행령·시행규칙 모두 지원.
     notes(list)를 주면 연결 실패·시간 예산 초과로 못 받은 부분을 거기 적고 받은 단계만으로 계속한다
     (못 받은 단계는 {"단계","법령","조","error"}). 주지 않으면 전과 같이 예외를 올린다."""
     norm, _ = normalize_article(article_no)
-    j = jo6(norm); no, br = j[:4], j[4:]
 
     # 입력이 시행령·시행규칙이면 계열 법률 찾기
     base_law = law
@@ -172,18 +188,28 @@ def tiers(law, article_no, as_of="", notes=None, *, edition=None):
     elif law.endswith(" 시행규칙"):
         base_law = law[:-5]
 
-    with runtime.job_scope(4):
+    names = (base_law, base_law + " 시행령", base_law + " 시행규칙")
+    with concurrent_version_searches(base_law), runtime.job_scope(_TIER_WORKERS):
         tier = runtime.start_job(partial(_three_tier, base_law))
-        for name in (base_law, base_law + " 시행령", base_law + " 시행규칙"):
+        # 입력 조는 위임표에 행이 없어도 필요하다. 연혁과 공식표를 읽는 동안 본문을 시작한다.
+        primary = None
+        if notes is not None:
+            primary = runtime.start_job(partial(article, law, norm, as_of, edition=edition))
+        for name in names:
             runtime.start_job(partial(_versions, name))
         try:
-            tier = job_result(tier)
+            rows = job_result(tier)
         except (CallBudgetExceeded, *runtime.interrupted) as error:
             if notes is None: raise
             note = "위임체계: 3단비교 목록(입력한 조문만 조회)"
             notes.append(f"{note} ({error})" if isinstance(error, CallBudgetExceeded) else note)
-            tier = []
+            rows = []
+        return _read_tier_rows(law, norm, as_of, notes, edition, rows, names, primary)
 
+
+def _read_tier_rows(law, norm, as_of, notes, edition, tier, names, primary):
+    base_law = names[0]
+    j = jo6(norm); no, br = j[:4], j[4:]
     # 입력이 법률이면: 법률 조문 번호(no, br)로 행 찾기
     # 입력이 시행령이면: 시행령 조문 번호(no, br)로 행 찾기
     # 입력이 시행규칙이면: 시행규칙 조문 번호(no, br)로 행 찾기
@@ -226,9 +252,24 @@ def tiers(law, article_no, as_of="", notes=None, *, edition=None):
         for jo in dict.fromkeys(articles)
     ]
 
-    def one(x):
+    lower = names[names.index(law) + 1:]
+    counts = Counter(name for _, name, _ in steps if name in lower)
+    remaining = runtime.remaining()
+    # 전문 실패 뒤에도 단건 묶음마다 느린 응답과 마지막 전송의 시작 예산을 남긴다.
+    waves = (len(steps) + _TIER_WORKERS - 1) // _TIER_WORKERS
+    enough_time = remaining is not None and remaining >= _DOCUMENT_SECONDS + waves * 1.4 + 1
+    planned = [name for name, count in counts.items()
+               if count >= _DOCUMENT_THRESHOLD and enough_time]
+
+    def one(x, row=None, doc=None):
         try:
+            if primary is not None and x[1:] == (law, norm):
+                return {"단계": x[0], "법령": law, "조": norm, **job_result(primary)}
             selected = {"edition": edition} if edition is not None and x[1:] == (law, norm) else {}
+            if x[1] in lower:
+                selected["fetch_article"] = _jo if doc is None else partial(_article_for_reading, document=doc)
+                if row is not None:
+                    selected["edition"] = row
             return {"단계": x[0], "법령": x[1], "조": x[2], **article(x[1], x[2], as_of, **selected)}
         except (CallBudgetExceeded, *runtime.interrupted) as e:
             if notes is None: raise
@@ -236,10 +277,18 @@ def tiers(law, article_no, as_of="", notes=None, *, edition=None):
             notes.append(f"{note} ({e})" if isinstance(e, CallBudgetExceeded) else note)
             return {"단계": x[0], "법령": x[1], "조": x[2], "error": str(e)}
 
-    with runtime.job_scope(6):
-        jobs = [runtime.start_job(partial(one, x)) for x in steps]
-        rows = [job_result(wait) for wait in jobs]
-    return rows
+    documents = {name: runtime.start_timed_job(_DOCUMENT_SECONDS, partial(_tier_document, name, as_of))
+                 for name in planned}
+    # 전문을 기다리는 조가 작업 칸을 차지하지 않게 독립된 단건을 먼저 제출한다.
+    jobs = {x: runtime.start_job(partial(one, x)) for x in steps
+            if x[1] not in documents and not (primary is not None and x[1:] == (law, norm))}
+    for name, receive in documents.items():
+        result, fetch_error = receive()
+        row, doc = (None, None) if fetch_error is not None else result
+        for x in steps:
+            if x[1] == name:
+                jobs[x] = runtime.start_job(partial(one, x, row, doc))
+    return [job_result(jobs[x]) if x in jobs else one(x) for x in steps]
 
 
 # ── 영문 법령(법제처 공식 번역본, 법적 효력 없음) — OC 키에 「영문법령」 사용 신청 필요 ──

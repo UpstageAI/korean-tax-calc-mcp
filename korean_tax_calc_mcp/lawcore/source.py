@@ -14,7 +14,10 @@ from threading import RLock
 from typing import Callable, Protocol, TypedDict
 from urllib.parse import parse_qsl
 
-from . import calls
+from . import calls, memo
+
+
+PUBLIC_NAMES = ("get_response", "received_response", "valid_document")
 
 
 class Source(Protocol):
@@ -206,6 +209,19 @@ def source() -> Source:
         if isinstance(current, _DefaultSource):
             current = _state["source"] = current.resolve()
         return current
+
+
+def get_response(path: str, query: str) -> dict:
+    """도구 호출 중에는 같은 조회원에서 받은 법제처 JSON을 재사용한다."""
+    return memo.get(source(), path, query)
+
+
+def valid_document(document: dict) -> bool:
+    return memo._successful({"법령": document})
+
+
+def received_response(path: str, query: str, *, reader: Source | None = None) -> dict | None:
+    return memo.received(source() if reader is None else reader, path, query)
 
 
 def clock() -> Clock:

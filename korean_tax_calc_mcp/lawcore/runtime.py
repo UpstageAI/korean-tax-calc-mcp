@@ -81,6 +81,8 @@ class Runtime:
     no_key: type[Exception] = NoKey
     mask: Callable = str
     profile: Profile = field(default_factory=Profile)
+    remaining: Callable[[], float | None] = lambda: None
+    start_timed_job: Callable = lambda seconds, job: _inline(job)
 
 
 active = Runtime()

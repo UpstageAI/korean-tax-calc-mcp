@@ -1,6 +1,9 @@
 """시행본·기준일과 법제처 조회원."""
 import re
 import urllib.parse
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 
 from . import source as lawsource
@@ -15,16 +18,18 @@ _ttl_cache = runtime.ttl_cache
 PUBLIC_NAMES = (
     "get", "versions", "jo6", "version", "version_row", "upcoming", "name_notes",
     "today", "today_date", "as_of_or_today", "edition_day", "title_key", "named_editions",
-    "edition_order", "is_repeal", "effective_edition", "document_matches", "record_matches",
+    "concurrent_version_searches", "edition_order", "is_repeal", "effective_edition", "document_matches", "record_matches",
 )
 
 
 def _get(path, query):
     """현재 조회원에서 인증 정보가 지워진 법제처 JSON 응답을 받는다."""
-    return lawsource.source().get(path, query)
+    return lawsource.get_response(path, query)
 
 
 get = _get
+_received_response = lawsource.received_response
+_valid_document = lawsource.valid_document
 
 
 def jo6(article):
@@ -35,13 +40,97 @@ def jo6(article):
     return f"{int(m.group(1)):04d}{int(m.group(2) or 0):02d}"
 
 
-def _version_pages(lookup, *, require_complete):
+def _search_page_query(lookup, page):
+    return f"target=eflaw&display=100&page={page}&nw=1,2,3&{lookup}"
+
+
+# 병렬 검색은 갈라지는 시점의 완료된 쪽만 공유한다. 별도 하위 검색은 첫 쪽에서 확인한다.
+_parallel_parent: ContextVar[tuple | None] = ContextVar("parallel_parent_search", default=None)
+
+
+def _parent_pages(reader, parent):
+    lookup = "query=" + urllib.parse.quote(parent)
+
+    def saved(page):
+        response = _received_response("lawSearch.do", _search_page_query(lookup, page), reader=reader)
+        return (response or {}).get("LawSearch", {})
+
+    first = saved(1)
+    try:
+        total = int(first["totalCnt"])
+    except (KeyError, TypeError, ValueError):
+        return ()
+    if not 0 < total <= 2000:
+        return ()
+    pages = (first, *(saved(page) for page in range(2, (total + 99) // 100 + 1)))
+    return pages if all(pages) else ()
+
+
+@contextmanager
+def concurrent_version_searches(law):
+    parent = re.sub(r"\s*(시행령|시행규칙)$", "", law)
+    reader = lawsource.source()
+    active = _parallel_parent.get()
+    if active is not None and active[0] is reader and active[1] == parent:
+        yield
+        return
+    token = _parallel_parent.set((reader, parent, _parent_pages(reader, parent)))
+    try:
+        yield
+    finally:
+        _parallel_parent.reset(token)
+
+
+def _subordinate_rows(law, first, total):
+    """상위 제명 검색을 끝까지 받았고, 하위 검색 첫 쪽과 총수가 맞을 때만 뒤쪽을 채운다."""
+    match = re.fullmatch(r"(.+?)\s*(시행령|시행규칙)", law)
+    if not match or first.get("section") != "lawNm" or first.get("키워드") != law:
+        return None
+    parent = match[1]
+    reader = lawsource.source()
+    active = _parallel_parent.get()
+    pages = (active[2] if active is not None and active[0] is reader and active[1] == parent
+             else _parent_pages(reader, parent))
+    if not pages:
+        return None
+    parent_total = int(pages[0]["totalCnt"])
+    if total > parent_total:
+        return None
+    parent_key, child_key = _name_key(parent), _name_key(law)
+    selected = []
+    editions = set()
+    for page, data in enumerate(pages, 1):
+        offset = (page - 1) * 100
+        rows = _list(data.get("law"))
+        if (data.get("section") != "lawNm" or data.get("키워드") != parent
+                or str(data.get("totalCnt")) != str(parent_total) or str(data.get("page")) != str(page)
+                or len(rows) != min(100, parent_total - offset)):
+            return None
+        for rank, row in enumerate(rows, offset + 1):
+            if not isinstance(row, dict) or row.get("id") != str(rank):
+                return None
+            name = row.get("법령명한글")
+            if not isinstance(name, str) or parent_key not in _name_key(name):
+                return None
+            if child_key in _name_key(name):
+                edition = (row.get("법령일련번호"), row.get("시행일자"))
+                if not all(isinstance(v, str) and v.isdigit() for v in edition) or edition in editions:
+                    return None
+                editions.add(edition)
+                # 관련 제명도 검색 순위에 들어간다. 정확한 이름 선별은 _versions에서 한다.
+                selected.append({**row, "id": str(len(selected) + 1)})
+    if len(selected) == total and selected[:100] == first.get("law"):
+        return deepcopy(selected)
+    return None
+
+
+def _version_pages(lookup, *, require_complete, law=""):
     # 연혁은 한 페이지 100건까지라 끝까지 넘겨 읽는다 — 첫 페이지만 읽으면 개정이 잦은 시행령은
     # 몇 년 전 시행본이 통째로 빠진다.
     # 2026-10-30: 법제처 eflaw 검색이 nw 없이는 현행본 1건만 돌려주게 바뀜 → nw=1,2,3(연혁·시행예정·현행) 명시.
     # 빠지면 as_of 과거 시행본 조회·article_history·article_addenda가 전부 현행본으로 답하는 조용한 오류가 난다.
     def fetch(page):
-        data = _get("lawSearch.do", f"target=eflaw&display=100&page={page}&nw=1,2,3&{lookup}")
+        data = _get("lawSearch.do", _search_page_query(lookup, page))
         return data.get("LawSearch", {})
 
     first = fetch(1)
@@ -58,6 +147,12 @@ def _version_pages(lookup, *, require_complete):
     else:
         last_page = min(last_page, 20)
     if len(rows) >= 100:
+        if law and last_page > 1:
+            reused = _subordinate_rows(law, first, total)
+            if reused is not None:
+                for offset in range(100, last_page * 100, 100):
+                    yield reused[offset:offset + 100]
+                return
         for page_start in range(2, last_page + 1, runtime.max_concurrent):
             pages = range(page_start, min(page_start + runtime.max_concurrent, last_page + 1))
             for page, (data, error) in zip(pages, runtime.batch(fetch, pages)):
@@ -75,7 +170,8 @@ def _version_pages(lookup, *, require_complete):
 def _versions(law, *, by_identity=False, law_id=""):
     """이름 또는 지정한 법령ID로 판을 읽는다. 식별 조회는 전체 페이지를 대조한다."""
     lookup = "LID=" + urllib.parse.quote(law_id) if law_id else "query=" + urllib.parse.quote(law)
-    rows = [row for page in _version_pages(lookup, require_complete=bool(law_id or by_identity)) for row in page]
+    pages = _version_pages(lookup, require_complete=bool(law_id or by_identity), law="" if law_id else law)
+    rows = [row for page in pages for row in page]
     if law_id:
         return [row for row in rows if _law_id(row) == law_id.lstrip("0")]
     if by_identity:
