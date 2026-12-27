@@ -10,6 +10,7 @@ from fractions import Fraction
 
 from . import calc_deadline as DL
 from .inputs import need
+from .rate_table import rate_applies, rate_bounds, rate_rows, select_rate
 from .periods import period_end_excluding_first_day
 
 CAUSES = ("매매·교환", "상속", "증여", "원시취득", "합병·분할", "공유물·합유물 분할", "개수·지목변경")
@@ -22,11 +23,8 @@ ASSETS = ("농지", "농지 외 부동산", "주택")
 # 그 밖의 무상취득 35/1000(비영리사업자 28/1000), 원시취득 28/1000, 그 밖의 원인 농지 30/1000·그 밖 40/1000.
 # 과세표준 체계(제10조의2~제10조의6, 2021.12.28. 개정)는 2023.1.1. 시행. 제11조·제7조제5항은 2023.3.14.(법률 제19230호, 공포일 시행·시행 이후 성립분부터) 개정됐고
 # 그 전 조문을 대조하지 못해 2023.3.14. 전 취득분은 받지 않는다(원문 확인되면 표에 줄을 더해 연다).
-_RATES = {
-    date(2023, 3, 14): {"상속_농지": 230, "상속": 280, "증여": 350, "증여_비영리": 280, "원시취득": 280, "유상_농지": 300, "유상": 400, "분할": 230,
-                       "중과기준": 200, "농특_기준": 200, "면세점": 500_000},
-}
-_FIRST, _LAST = min(_RATES), date(2027, 12, 31)
+_RATES = {row.start: row.value for row in rate_rows("adj_local.acquisition")}
+_FIRST, _LAST = rate_bounds("adj_local.acquisition")
 
 
 def _won(x: Fraction) -> int:
@@ -83,7 +81,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     need(cause in CAUSES, f"cause는 {' | '.join(CAUSES)}")
     need(asset in ASSETS, f"asset은 {' | '.join(ASSETS)}")
     need(type(tax_base) is int and tax_base >= 0, "tax_base(과세표준, 원)는 0 이상의 정수")
-    need(_FIRST <= acquired_on <= _LAST, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()} 취득분만 지원(2023.3.14. 개정 전 조문은 이 도구가 다루지 않음 — 조문 MCP에서 확인)")
+    rule = select_rate("adj_local.acquisition", acquired_on)
+    need(rule is not None, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()} 취득분만 지원(2023.3.14. 개정 전 조문은 이 도구가 다루지 않음 — 조문 MCP에서 확인)")
     need(not (asset == "주택" and cause == "매매·교환"), "주택의 유상취득은 가액별 세율(1~3%)과 다주택·법인 중과가 걸림 — 개인의 주택 매매는 calc_acquisition_house, "
          "법인의 주택 취득(지방세법 제13조의2)은 조문 MCP에서 요건을 확인")
     need(not nonprofit or cause == "증여", "nonprofit(비영리사업자)은 cause='증여'일 때만(지방세법 제11조제1항제2호 단서)")
@@ -92,8 +91,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     need(registered_on is None or registered_on >= acquired_on, "registered_on(등기·등록 신청서 접수일)이 취득일보다 앞섬")
     need(not qualified_merger or cause == "합병·분할", "qualified_merger(법인세법 제44조제2항·제3항의 합병)는 cause='합병·분할'일 때만(지방세법 제15조제1항제3호)")
     need(not burdened_gift or cause == "매매·교환", "burdened_gift(부담부 증여의 채무 부분)는 cause='매매·교환'일 때만 — 채무액 부분을 유상취득으로 계산할 때 넣음")
-    need(not burdened_gift or acquired_on >= date(2024, 1, 1), "burdened_gift는 2024-01-01 이후 취득분만 — 부담부 증여의 신고기한 문구(지방세법 제20조제1항, 2023.12.29. 개정)는 2024.1.1. 시행본부터 있음. 그 전의 취득은 조문 MCP에서 확인")
-    need(cause != "합병·분할" or acquired_on >= date(2023, 3, 14), "합병·분할은 2023-03-14 이후 취득분만 — 지방세법 제11조제5항(2023.3.14. 신설) 전의 취득은 부칙을 조문 MCP에서 확인")
+    need(not burdened_gift or rate_applies("adj_local.burdened_gift", acquired_on), "burdened_gift는 2024-01-01 이후 취득분만 — 부담부 증여의 신고기한 문구(지방세법 제20조제1항, 2023.12.29. 개정)는 2024.1.1. 시행본부터 있음. 그 전의 취득은 조문 MCP에서 확인")
+    need(cause != "합병·분할" or rate_applies("adj_local.merger", acquired_on), "합병·분할은 2023-03-14 이후 취득분만 — 지방세법 제11조제5항(2023.3.14. 신설) 전의 취득은 부칙을 조문 MCP에서 확인")
     need(special_case is None or special_case in SPECIAL_CASES, f"special_case는 {' | '.join(SPECIAL_CASES)}")
     need(special_case is None or not (one_house_inheritance or qualified_merger), "special_case는 one_house_inheritance·qualified_merger와 함께 쓸 수 없음(제15조제1항의 호가 다름)")
     need(special_case is None or cause != "개수·지목변경", "cause='개수·지목변경'은 중과기준세율만 적용(제15조제2항) — special_case를 넣지 않음")
@@ -107,7 +106,7 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     need(disappearance_declared_on is None or cause == "상속", "disappearance_declared_on(실종선고일)은 cause='상속'일 때만")
     need(disappearance_declared_on is None or acquired_on <= disappearance_declared_on <= _LAST, "disappearance_declared_on(실종선고일)은 상속개시일 이후 2027-12-31 이전")
     need(total_price is None or (type(total_price) is int and total_price >= tax_base), "total_price(연부로 취득하는 물건의 총 취득가액, 원)는 tax_base(이번 연부금액) 이상의 정수")
-    R = _RATES[max(d for d in _RATES if d <= acquired_on)]
+    R = rule.value
     농지 = asset == "농지"
     판단, 주의 = [], []
 
@@ -267,12 +266,13 @@ def deemed_acquisition(case: str, ratio_after: float, property_total: int, acqui
     need(0.5 < ratio_after <= 1, f"ratio_after={ratio_after} — 과점주주는 주식·출자 비율이 50%를 넘어야 함(0.5 초과 1 이하의 소수, 지방세기본법 제46조제2호)")
     need(0 <= ratio_before_max <= 1, "ratio_before_max는 0~1의 소수")
     need(type(property_total) is int and property_total >= 0, "property_total(법인 장부상 부동산등 총가액, 원)은 0 이상의 정수")
-    need(_FIRST <= acquired_on <= _LAST, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원(지방세법 제7조제5항 2023.3.14. 개정 전 취득은 이 도구가 다루지 않음)")
+    rule = select_rate("adj_local.acquisition", acquired_on)
+    need(rule is not None, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원(지방세법 제7조제5항 2023.3.14. 개정 전 취득은 이 도구가 다루지 않음)")
     need(case == "최초" or ratio_before_max > 0, f"case='{case}'는 ratio_before_max(이전 비율)가 필요")
     need(case != "지분 증가" or ratio_before_max > 0.5, "case='지분 증가'는 이미 과점주주였던 경우 — ratio_before_max(이전 최고비율)가 50%를 넘어야 함")
     need(case != "다시 과점주주" or ratio_before_max > 0.5, "case='다시 과점주주'의 ratio_before_max는 그 이전에 과점주주가 된 당시의 비율(50% 초과) — 지금 비율 직전의 비율이 아님")
     need(not at_incorporation or case == "최초", "at_incorporation(법인설립 때 취득)은 case='최초'일 때만")
-    R = _RATES[max(d for d in _RATES if d <= acquired_on)]
+    R = rule.value
     after, before = Fraction(str(ratio_after)), Fraction(str(ratio_before_max))
     판단, 주의 = [], []
     if at_incorporation:

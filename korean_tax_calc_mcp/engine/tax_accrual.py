@@ -11,6 +11,7 @@ from datetime import date, timedelta
 
 from . import calc_deadline as DL
 from .inputs import need
+from .rate_table import rate_applies, rate_bounds
 
 # 세목 → (필요한 날짜의 뜻, 성립시기 문구, 근거 호)
 _END = "과세기간(사업연도)이 끝나는 날"
@@ -53,7 +54,7 @@ _SELF = ("소득세", "법인세", "청산소득 법인세", "부가가치세", 
 _AFTER_DESIGNATED = ("납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)")      # 제21조②11호 다목·라목
 _SECONDARY_NOTE = "국세기본법 제39조를 적용할 때는 이 가산세의 성립시기를 '법정납부기한이 경과하는 때'로 봄(제21조제2항제11호 단서) — 그 용도라면 법정납부기한 다음 날"
 _NOTE_2027 = "2027.1.1. 시행본(법률 제22143호, 2026.12.22. 공포)과 대조함 — 제21조는 제2항제11호나목(납부지연가산세 일수분)만 바뀌었고 제22조·제27조·제28조는 그대로. 2028.1.1. 시행예정 개정은 제21조제2항제5호에서 교통·에너지·환경세만 빼고 나머지는 그대로"
-NAMOK_2027 = date(2027, 1, 1)   # 제21조②11호나목: '법정납부기한 경과 후 1일마다' → '법정납부기한이 경과하는 때와 그 후 1일마다'(법률 제22143호, 2027.1.1. 시행)
+NAMOK_2027 = rate_bounds("adj_accrual.daily_penalty")[0]   # 제21조②11호나목: '법정납부기한 경과 후 1일마다' → '법정납부기한이 경과하는 때와 그 후 1일마다'(법률 제22143호, 2027.1.1. 시행)
 _AUTO = {"인지세": "제22조제4항제1호", "원천징수": "제22조제4항제2호", "납세조합 징수 소득세": "제22조제4항제3호"}
 
 
@@ -106,7 +107,7 @@ def accrual(tax: str, base_date: date) -> dict:
     need(tax in ACCRUAL, f"tax는 {', '.join(ACCRUAL)} 중 하나")
     뜻, 문구, 호 = ACCRUAL[tax]
     판단 = []
-    need(tax not in _AFTER_DESIGNATED or base_date >= date(2026, 7, 1),
+    need(tax not in _AFTER_DESIGNATED or rate_applies("adj_accrual.designated", base_date),
          f"base_date={base_date.isoformat()} — 지정납부기한 뒤의 납부지연가산세를 월 단위분과 3%분으로 나눈 규정은 지정납부기한이 2026.7.1. 이후인 경우부터(법률 제21212호 부칙 제1조 단서 — 2026.7.1. 시행. 세액 계산은 부칙 제3조(제47조의4)·제4조(제47조의5): "
          "2026.6.30. 이전에 지정납부기한이 지난 경우는 종전 규정). 지정납부기한이 2026.6.30. 당일인 경우를 어느 쪽으로 볼지는 조문 글자로 정해지지 않음. "
          "그 전의 지정납부기한은 이 도구가 다루지 않음 — 원천징수분의 종전 규정 금액은 withholding_late_payment_penalty, 성립시기는 조문 MCP에서 그때 시행본 확인")
@@ -131,7 +132,7 @@ def accrual(tax: str, base_date: date) -> dict:
         if tax in _NEXT_DAY:
             성립일 = 기한["날짜"] + timedelta(days=1)
             판단.append(f"기한 {DL.fmt(기한['날짜'])}이 지난 때 = {DL.fmt(성립일)} 0시")
-        elif 기한["날짜"] >= NAMOK_2027:              # 2027.1.1. 시행본: 기한이 경과하는 때(기한 다음 날 0시)에 첫날분, 그 뒤 1일마다
+        elif rate_applies("adj_accrual.daily_penalty", 기한["날짜"]):              # 2027.1.1. 시행본: 기한이 경과하는 때(기한 다음 날 0시)에 첫날분, 그 뒤 1일마다
             성립일 = 기한["날짜"] + timedelta(days=1)
             문구 = "법정납부기한이 경과하는 때와 그 후 1일마다 그 날이 경과하는 때"
             판단.append(f"법정납부기한 {DL.fmt(기한['날짜'])}이 지난 때 = {DL.fmt(성립일)} 0시에 첫날분이 성립하고, 그 뒤로 하루가 지날 때마다 하루치씩(제21조제2항제11호나목 2027.1.1. 시행본 — "
@@ -187,7 +188,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     """
     need(start in ("신고", "고지"), "start는 '신고'(신고한 세액) 또는 '고지'(납부고지한 세액) 중 하나")
     need(tax_amount >= 0, f"tax_amount={tax_amount:,} — 0 이상")
-    need(date(2016, 1, 1) <= due <= date(2027, 12, 31), f"due={due.isoformat()} — 기한 2016-01-01~2027-12-31만 계산(그 밖의 시행본은 대조하지 않음)")
+    need(rate_applies("adj_accrual.collection_due", due), f"due={due.isoformat()} — 기한 2016-01-01~2027-12-31만 계산(그 밖의 시행본은 대조하지 않음)")
     years = 10 if tax_amount >= _FIVE_HUNDRED_MILLION else 5
     판단, 주의 = [], []
     outside: list[int] = []
