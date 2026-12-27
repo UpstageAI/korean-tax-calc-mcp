@@ -71,9 +71,13 @@ _FE_VERIFIED = [
 ]
 
 
-def _daily_worker_withholding_calc(daily_wage, year, work_date, work_days):
+def _daily_worker_table_year(year):
     # 2027 지급분: 제47조②·제59조③·제129조①4호가 2027.1.1. 시행본에서 그대로 — 2026 표로 계산(소득세 연도표는 늘리지 않음). 그 밖의 연도표 밖은 오류
-    national_tax = I.daily_worker_tax(daily_wage, 2026 if year == 2027 else year, work_days)
+    return _rate_year(year) if year == _V27.YEAR_2027_START.year else year
+
+
+def _daily_worker_withholding_calc(daily_wage, year, work_date, work_days):
+    national_tax = I.daily_worker_tax(daily_wage, _daily_worker_table_year(year), work_days)
     기준연도, 주의 = year, None
     if work_date:
         try:
@@ -87,7 +91,7 @@ def _daily_worker_withholding_calc(daily_wage, year, work_date, work_days):
         주의 = "2018.12.31. 이전에 근로를 제공하고 2019년에 지급했다면 근로소득공제는 1일 10만원(2019.1.1. 이후 발생분부터 15만원) — work_date를 넣어 다시 계산"
     공제 = income_value("income.daily_deduction", 기준연도)   # 엔진 I.daily_worker_tax와 같은 연도표(제47조②)
     if 기준연도 != year:
-        national_tax = I.daily_worker_tax(daily_wage, 2026 if 기준연도 == 2027 else 기준연도, work_days)
+        national_tax = I.daily_worker_tax(daily_wage, _daily_worker_table_year(기준연도), work_days)
     out = _ok({"원천징수세액": national_tax, "근로소득공제(1일)": 공제,
                **daily_local_withholding(national_tax, year, work_days)},
               "소득세법 제134조③·제129조①4호·제47조②·제86조, 지방세법 제103조의13제1항, " + LOCAL_ROUNDING_BASIS,
@@ -132,7 +136,7 @@ def register(mcp, _guard):
         return _ok({"근로소득공제": ded, "근로소득금액": income_amt, "과세표준": tax_base, "산출세액": t, "근로소득세액공제": credit,
                     "표준세액공제": std, "결정세액(참고)": decided, "지방소득세(참고)": decided // 10},
                    "소득세법 제47조①·제55조·제59조·제59조의4⑨", 판단=판단, 주의="그 밖의 소득공제·세액공제는 별도",
-                   **({"대조": _wage_2027()} if year == 2027 else {}))
+                   **({"대조": _wage_2027()} if year == _V27.YEAR_2027_START.year else {}))
 
     @mcp.tool(annotations=CALC)
     @_guard
@@ -216,7 +220,7 @@ def register(mcp, _guard):
         return _ok(I.deemed_bonus_resettlement(gross_pay, tax_base, bonus, other_credits, prev_decided, year=_rate_year(year)),
                    "법인세법 제67조, 소득세법 시행령 제192조, 소득세법 제137조",
                    주의="총급여 연동 소득·세액공제(신용카드 공제 등)는 수기 보정 필요",
-                   **({"대조": _wage_2027(resettle=True)} if year == 2027 else {}))
+                   **({"대조": _wage_2027(resettle=True)} if year == _V27.YEAR_2027_START.year else {}))
 
     # ───────── 근로소득 총급여(본문·헬퍼는 tools_income.py) ─────────
     @mcp.tool(annotations=CALC)

@@ -1,4 +1,10 @@
 {
+  "asset_tax_years": {
+    "basis": "분양권 외 자산의 양도소득세 산출세액 계산에 쓰는 양도연도(transfer_date)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [{"start": 2016, "value": true, "source": "소득세법 제55조·제104조(2016~2027 양도분 지원), 법률 제22151호(2026.12.22. 공포, 2028.1.1. 시행 개정규정 반영 전)"}]
+  },
   "supported": {
     "basis": "양도일(transfer_date)",
     "kind": "date",
