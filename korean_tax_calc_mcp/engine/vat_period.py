@@ -6,6 +6,7 @@
 import calendar
 from datetime import date, timedelta
 
+from . import errors
 from . import calc_deadline as DL
 from . import tax_accrual as ACC
 from .rate_table import select_rate
@@ -36,7 +37,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
                change: str = "", waiver_filed_on: date | None = None) -> dict:
     """on(공급일 등)이 속하는 과세기간, 예정·확정 신고 기간과 기한, 납세의무 성립일."""
     need(business in BUSINESS, f"business는 {' | '.join(BUSINESS)}")
-    need(select_rate("vat_timing.filing_period", on) is not None, f"on={on.isoformat()} — 2016-01-01~2027-12-31만 지원")
+    errors.require_range(select_rate("vat_timing.filing_period", on) is not None, f"on={on.isoformat()} — 2016-01-01~2027-12-31만 지원")
     need(opened_on is None or opened_on <= on, f"opened_on={opened_on} — 사업 개시일이 on({on.isoformat()})보다 늦음")
     need(closed_on is None or on <= closed_on, f"closed_on={closed_on} — 폐업일이 on({on.isoformat()})보다 앞섬")
     need(change in CHANGES, f"change는 {' | '.join(c or '(없음)' for c in CHANGES)}")

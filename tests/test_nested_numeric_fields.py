@@ -8,6 +8,8 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
+
+from korean_tax_calc_mcp.engine.errors import ERROR_KINDS
 from jsonschema import Draft202012Validator
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
@@ -143,7 +145,7 @@ def test_rejects_nested_bool(name, sample, path, expected, flag, monkeypatch, tm
         monkeypatch.setenv("KTCM_WORK_DIR", str(tmp_path))
     args = with_value(sample, path, flag)
     error = {"error": "입력 확인 필요 — 계산하지 않음",
-             "문제": [f"{path_text(path)} — 숫자 칸에 참거짓을 넣을 수 없습니다"]}
+             "문제": [f"{path_text(path)} — 숫자 칸에 참거짓을 넣을 수 없습니다"], "오류 종류": "입력"}
     assert call(name, args) == error
     sdk_args = {key: val for key, val in args.items() if key not in ("_파일", "_먼저", "_mock")}
     assert asyncio.run(server.mcp._tool_manager.call_tool(name, sdk_args, context=None)) == error
@@ -162,6 +164,10 @@ def response_digest(name, args):
         result = {"검증 오류": [(item["loc"], item["type"]) for item in cause.errors()]}
     if name == "export_workbook" and "파일" in result.get("결과", {}):
         result["결과"]["파일"] = Path(result["결과"]["파일"]).name
+    # 1.6에서 더한 '오류 종류' 칸은 지문에서 뺀다(나머지 응답이 예전과 같은지만 본다).
+    if isinstance(result, dict) and "error" in result:
+        assert result["오류 종류"] in ERROR_KINDS
+        result = {k: v for k, v in result.items() if k != "오류 종류"}
     raw = json.dumps(result, ensure_ascii=False, sort_keys=True).encode()
     return hashlib.sha256(raw).hexdigest()[:16]
 
@@ -211,6 +217,7 @@ def test_workbook_checks_later_reserve_before_first_call(tmp_path, monkeypatch):
     assert server.export_workbook("기초잔액", json.dumps(calls)) == {
         "error": "입력 확인 필요 — 계산하지 않음",
         "문제": ["calls[1].args.prior_excess — 숫자 칸에 참거짓을 넣을 수 없습니다"],
+        "오류 종류": "입력",
     }
     assert not list(tmp_path.glob("*.xlsx"))
 
@@ -227,6 +234,7 @@ def test_stdio_checks_encoded_rows_and_preserves_boolean_fields():
         assert peer.call("child_tax_credit", **args) == {
             "error": "입력 확인 필요 — 계산하지 않음",
             "문제": ["children[1].age — 숫자 칸에 참거짓을 넣을 수 없습니다"],
+            "오류 종류": "입력",
         }
         children[1]["age"] = str(SAMPLES["child_tax_credit"]["children"][1]["age"])
         args["children"] = json.dumps(children)
@@ -358,6 +366,7 @@ def test_engine_numeric_fields_at_documented_paths():
                 assert tool.fn(**args) == {
                     "error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"{path_text(parts)} — 숫자 칸에 참거짓을 넣을 수 없습니다"],
+                    "오류 종류": "입력",
                 }, (name, source, path)
 
 
@@ -369,6 +378,7 @@ def test_actual_cost_is_a_flag_for_travel_and_an_amount_for_lottery(flag, gross)
     assert call("other_income_aggregate", {"year": 2025, "items": [lottery]}) == {
         "error": "입력 확인 필요 — 계산하지 않음",
         "문제": ["items[0].actual_cost — 숫자 칸에 참거짓을 넣을 수 없습니다"],
+        "오류 종류": "입력",
     }
 
 
@@ -382,6 +392,7 @@ def test_stdio_strict_nested_integer_precedes_sdk_validation():
             assert peer.call("national_tax_refund_interest", **args) == {
                 "error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["payments[0].amount — 숫자 칸에 참거짓을 넣을 수 없습니다"],
+                "오류 종류": "입력",
             }
 
 
@@ -408,6 +419,7 @@ def test_workbook_json_list_and_single_row(name, field, item, suffix):
         assert call(name, {**required, field: encoded}) == {
             "error": "입력 확인 필요 — 계산하지 않음",
             "문제": [f"{field}[0].{suffix} — 숫자 칸에 참거짓을 넣을 수 없습니다"],
+            "오류 종류": "입력",
         }
 
 

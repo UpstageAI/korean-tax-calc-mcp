@@ -38,6 +38,7 @@ from .engine import (
 from .engine.errors import NoYearTable as _NoYearTable
 from .server_tools._calendar_dates import DATE_FIELDS, calendar_input_error
 from .engine.errors import input_error as _input_error
+from .engine import errors as _errors
 from .engine.rounding import attach_pay_amount as _attach_pay_amount, tidy_amounts as _tidy_amounts
 from .security import HTTP_MODE, mask_secrets
 from .tool_catalog import ToolCatalog, request_connection
@@ -568,12 +569,12 @@ def _guard(fn):
             a, k = _normalize_call_dates(fn.__name__, sig, a, k)
         except ValueError as e:
             if fn.__name__ == "vat_inventory_input_credit":
-                return _inventory_credit_error(str(e))
+                return _inventory_credit_error(e)
             if fn.__name__ == "executive_retirement_limit":
                 return _executive_retirement_error(e)
             if fn.__name__ == "commercial_rental_income":
                 return _commercial_rental_input_error(e)
-            return {"error": f"입력 오류: {e}"}
+            return _errors.error(f"입력 오류: {e}", kind=_errors.exception_kind(e))
         key = (fn.__name__, _call_key(fn.__name__, a, k))
         count = _CALL_HISTORY.get().repeat_count(key)
         # HTTP인데 연결별 기록으로 바뀌지 않은 채 불렸다면(프로세스 공용 기록) 다른 사용자의 호출이 섞였을 수 있어 알리지 않는다
@@ -584,16 +585,18 @@ def _guard(fn):
             if fn.__name__ not in _NO_TIDY:
                 inner = _tidy_amounts(inner)   # 금액 키의 25000000.0 → 25000000(값 그대로, 표기만)
             r = _front(inner)
+            if isinstance(r, dict) and "error" in r and _errors.ERROR_KIND in r:
+                r[_errors.ERROR_KIND] = r.pop(_errors.ERROR_KIND)  # 도구가 덧붙인 안내 뒤에 놓는다
         except _NoYearTable as e:
-            r = {"error": str(e), "주의": "연도표 없는 해는 추정 계산하지 않음"}
+            r = _errors.with_kind({"error": str(e), "주의": "연도표 없는 해는 추정 계산하지 않음"}, _errors.exception_kind(e))
         except _chk.NumericBoolError as e:
             return _input_error(str(e))
         except (ValueError, KeyError, TypeError) as e:
-            r = {"error": f"입력 오류: {mask_secrets(_friendly_error(e, a, k))}"}
+            r = _errors.error(f"입력 오류: {mask_secrets(_friendly_error(e, a, k))}", kind=_errors.exception_kind(e))
         except Exception as e:
             # Pydantic ValidationError 등 프레임워크 검증 오류 — 문제 필드명을 결과에 포함
             msg = mask_secrets(str(e))
-            r = {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [msg]}
+            r = _input_error(msg, kind=_errors.exception_kind(e))
         if isinstance(r, dict) and "결과" in r and "error" not in r and fn.__name__ not in _NO_EXCEL_TAIL:
             args = dict(k)
             if a and sig is not None:
@@ -833,7 +836,7 @@ def tax_priority_distribution(
     try:
         return TP.distribute(sale_amount, execution_cost, sale_date, property_type, claims, prior_owner)
     except TP.입력확인 as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": e.문제, **e.extra}
+        return _errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": e.문제, **e.extra}, e.kind)
 
 
 _stocks.register(mcp, _guard)
@@ -910,10 +913,10 @@ def find_tool(query: Annotated[str | None, Field(description="계산할 세목·
     Call without arguments for groups, then set group and refresh tools/list."""
     q = (query or keyword or "").strip()
     if group and q:
-        return {"error": "검색(query)과 묶음 선택(group)은 한 번에 하나씩 요청하세요."}
+        return _errors.error("검색(query)과 묶음 선택(group)은 한 번에 하나씩 요청하세요.")
     if not q:
         if query is not None or keyword is not None:
-            return {"error": "입력 확인 필요 — query(찾는 계산)를 넣으세요"}
+            return _errors.error("입력 확인 필요 — query(찾는 계산)를 넣으세요")
         return _entry_catalog.browse(group)
     out = _find_tool(q, n)
     if _EXCEL_QUERY.search(q) and isinstance(out.get("결과"), dict):      # 엑셀을 찾는 말 — 담을 곳이 없어 보이는 표도 이 도구로

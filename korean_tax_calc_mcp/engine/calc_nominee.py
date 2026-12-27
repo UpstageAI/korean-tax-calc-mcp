@@ -10,6 +10,7 @@
 """
 from datetime import date, timedelta
 
+from . import errors
 from .. import vocab
 from .calc_deadline import due_with_notes
 from .calc_inhgift import _감정평가수수료, 증여세_산출세액
@@ -69,9 +70,9 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
     if not 문제:
         if trust_type == "명의개서해태" and no_shareholder_register:
             # 제45조의2제4항 후단의 '증여일'(신고서상 소유권이전일 등)이 명의개서 해태의 의제일(다음 해 말일의 다음 날)을 어떻게 바꾸는지는 조문 글자로 정해지지 않음 — 값을 내지 않음
-            return {"error": "이 도구가 다루지 않는 경우 — 계산하지 않음",
+            return errors.with_kind({"error": "이 도구가 다루지 않는 경우 — 계산하지 않음",
                     "문제": ["주주명부·사원명부가 없는 법인의 명의개서 해태 — 명의개서 여부는 주주등에 관한 서류·주식등변동상황명세서로 판정하고 증여일은 신고서상 소유권이전일 등으로 정하는데"
-                           f"({_L} 제45조의2제4항, 시행령 제34조의2), 이 경우 '다음 해 말일의 다음 날'(제1항 괄호)과의 관계는 조문 MCP nominee_trust_guide로 확인"]}
+                           f"({_L} 제45조의2제4항, 시행령 제34조의2), 이 경우 '다음 해 말일의 다음 날'(제1항 괄호)과의 관계는 조문 MCP nominee_trust_guide로 확인"]}, errors.OUT_OF_RANGE)
         if trust_type == "명의개서해태":
             if acq is None:
                 문제.append("acquisition_date — 명의개서해태는 소유권취득일이 필요(증여의제일은 다음 해 말일의 다음 날, 평가기준일은 취득일)")
@@ -83,19 +84,18 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
         elif dd is None:
             문제.append("deemed_gift_date — 명의자 명의로 등기등·명의개서를 한 날")
     if not 문제 and select_rate("wht_misc.nominee_supported", dd) is None:
-        문제.append(f"증여의제일 {dd} — 2016-01-01~2027-12-31 의제분만 지원(연도표 없는 해는 계산하지 않음. "
-                  "2028.1.1. 이후 증여분은 제68조·제69조 개정 규정 적용 — 법률 제22150호 부칙 제11조·제12조)")
+        문제.append(errors.RangeProblem(f"증여의제일 {dd} — 2016-01-01~2027-12-31 의제분만 지원(연도표 없는 해는 계산하지 않음. "
+                  "2028.1.1. 이후 증여분은 제68조·제69조 개정 규정 적용 — 법률 제22150호 부칙 제11조·제12조)"))
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     reg, why = regime(dd, trust_type, acq)
     # 종전 체계(2018.12.31. 이전 의제분 등): 제47조제1항 괄호(합산배제증여재산)에 제45조의2가 없어 같은 증여자 10년 내 증여재산가액을 가산(제47조제2항, 1천만원 이상).
     # 제55조제1항제1호는 명의신탁재산에 공제를 인정하지 않는다는 뜻이고 재차증여 가산을 배제하지 않음 — 서면-2016-상속증여-5376(2016.10.21.), 서울고등법원 2016누33027(2016.8.16.)
     합산 = reg == "종전" and prior_gifts_same_donor >= 10_000_000
     if 합산 and prior_gifts_deduction > prior_gifts_same_donor:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["prior_gifts_deduction이 prior_gifts_same_donor보다 큼"]}
+        return errors.input_error("prior_gifts_deduction이 prior_gifts_same_donor보다 큼")
     if not 합산 and (prior_gift_tax_paid or prior_gifts_deduction):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["prior_gift_tax_paid·prior_gifts_deduction은 종전 체계 의제분에 1천만원 이상의 prior_gifts_same_donor를 가산할 때만 씀(2019.1.1. 이후 의제분은 합산배제)"]}
+        return errors.input_error("prior_gift_tax_paid·prior_gifts_deduction은 종전 체계 의제분에 1천만원 이상의 prior_gifts_same_donor를 가산할 때만 씀(2019.1.1. 이후 의제분은 합산배제)")
     year = dd.year
     ymd = year * 10000 + dd.month * 100 + dd.day
     수수료 = _감정평가수수료(year, appraisal_fee, share_appraisal_fee, share_appraisal_count)

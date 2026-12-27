@@ -4,6 +4,7 @@
 응답 필드명은 브이월드 안내 기준(개별공시지가 pblntfPclnd 원/㎡, 공동주택 pblntfPc 원, 개별주택 housePc 원) — 처음 라이브 호출 때 확인. 작성 Claude 2026-10-30."""
 from __future__ import annotations
 
+from . import errors
 import json
 import os
 import urllib.parse
@@ -30,7 +31,7 @@ def vworld_fetch(path: str, params: dict) -> dict:
         with urllib.request.urlopen(url, timeout=20) as r:
             return json.loads(bounded_read(r).decode("utf-8"))
     except (OSError, ValueError) as e:
-        raise RuntimeError(mask_secrets(str(e))) from None
+        raise errors.LookupFailure(mask_secrets(str(e)), errors.lookup_kind(e)) from None
 
 
 def _walk(o, pred):
@@ -60,7 +61,7 @@ def address_to_pnu(address: str, fetch: Fetcher = vworld_fetch) -> dict[str, Any
         if out["candidates"]:
             break
     if not out["candidates"]:
-        return {"error": f"'{address}'에 맞는 필지를 찾지 못함 — 지번(시군구 동 번지) 또는 도로명 주소를 더 정확히"}
+        return errors.error(f"'{address}'에 맞는 필지를 찾지 못함 — 지번(시군구 동 번지) 또는 도로명 주소를 더 정확히")
     return out
 
 
@@ -78,7 +79,7 @@ def land_price(pnu: str, year: int | None, fetch: Fetcher = vworld_fetch) -> dic
     d = fetch("/ned/data/getIndvdLandPriceAttr", params)
     rows = [r for r in _walk(d, lambda x: any(k.lower() == "pblntfpclnd" for k in x))]
     if not rows:
-        return {"error": f"PNU {pnu}의 개별공시지가 자료 없음(연도 {year or '전체'}) — 토지가 아니거나 미공시 필지일 수 있음"}
+        return errors.error(f"PNU {pnu}의 개별공시지가 자료 없음(연도 {year or '전체'}) — 토지가 아니거나 미공시 필지일 수 있음", kind=errors.LOOKUP_FAILED)
     out = []; seen = set()
     for r in rows:
         g = {k.lower(): v for k, v in r.items()}
@@ -121,13 +122,13 @@ def apartment_price(pnu: str, year: int | None, dong: str = "", ho: str = "", fe
         if total is not None and page * page_size >= total:
             break
     if not rows_all:
-        return {"error": f"PNU {pnu}의 공동주택가격 자료 없음(연도 {year or '전체'})"}
+        return errors.error(f"PNU {pnu}의 공동주택가격 자료 없음(연도 {year or '전체'})", kind=errors.LOOKUP_FAILED)
     def row(g):
         return {"기준연도": g.get("stdryear"), "공시일": g.get("pblntfde"), "단지": g.get("aphusnm"), "동": g.get("dongnm"), "호": g.get("honm"), "층": g.get("floornm"), "전용면적_㎡": _num(g.get("prvusear")), "공동주택가격_원": _num(g.get("pblntfpc"))}
     근거 = "부동산 가격공시에 관한 법률 제18조(공동주택가격) — 상증법 제61조①4호, 소득세법 제99조①1호라목"
     if want_d or want_h:
         if not found:
-            return {"error": f"PNU {pnu}에서 동 '{dong}' 호 '{ho}'를 찾지 못함(조회 {len(rows_all):,}건/{total or '?'}건) — 동은 '28', 호는 '1207'처럼 자료 표기로", "단지": {k.lower(): v for k, v in rows_all[0].items()}.get("aphusnm")}
+            return errors.with_kind({"error": f"PNU {pnu}에서 동 '{dong}' 호 '{ho}'를 찾지 못함(조회 {len(rows_all):,}건/{total or '?'}건) — 동은 '28', 호는 '1207'처럼 자료 표기로", "단지": {k.lower(): v for k, v in rows_all[0].items()}.get("aphusnm")})
         return {"pnu": pnu, "종류": "공동주택(공동주택가격)", "연도별": [row(found)], "건수": len({(({k.lower(): v for k, v in r.items()}).get("dongnm"), ({k.lower(): v for k, v in r.items()}).get("honm")) for r in rows_all}), "근거": 근거}
     gs = []; seen = set()
     for r in rows_all:   # 같은 세대·연도·공시일 중복 행 제거(API가 두 번씩 주는 경우가 있음)
@@ -149,7 +150,7 @@ def house_price(pnu: str, year: int | None, fetch: Fetcher = vworld_fetch) -> di
     d = fetch("/ned/data/getIndvdHousingPriceAttr", params)
     rows = [r for r in _walk(d, lambda x: any(k.lower() == "housepc" for k in x))]
     if not rows:
-        return {"error": f"PNU {pnu}의 개별주택가격 자료 없음(연도 {year or '전체'})"}
+        return errors.error(f"PNU {pnu}의 개별주택가격 자료 없음(연도 {year or '전체'})", kind=errors.LOOKUP_FAILED)
     out = []
     for r in rows:
         g = {k.lower(): v for k, v in r.items()}
@@ -164,7 +165,7 @@ def official_price(address: str = "", pnu: str = "", kind: str = "토지", year:
     try:
         if not pnu:
             if not address:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["address(지번 또는 도로명 주소) 또는 pnu(19자리 필지번호)가 필요"]}
+                return errors.input_error("address(지번 또는 도로명 주소) 또는 pnu(19자리 필지번호)가 필요")
             a = address_to_pnu(address, fetch)
             if "error" in a:
                 return a
@@ -174,7 +175,7 @@ def official_price(address: str = "", pnu: str = "", kind: str = "토지", year:
         if k in ("토지", "땅", "대지", "임야", "전", "답"):
             r = land_price(pnu, year, fetch)
             if "error" in r:
-                return {**r, "판단": 판단}
+                return errors.with_kind({**r, "판단": 판단})
             latest = r["연도별"][0]
             total = (latest["공시지가_원_㎡"] or 0) * float(area_m2) if area_m2 and latest["공시지가_원_㎡"] else None
             res = {"pnu": pnu, "기준연도": latest["기준연도"], "공시일": latest["공시일"], "공시지가_원_㎡": latest["공시지가_원_㎡"], "면적_㎡": area_m2, "공시지가_총액_원": total}
@@ -184,20 +185,20 @@ def official_price(address: str = "", pnu: str = "", kind: str = "토지", year:
         elif k in ("아파트", "공동주택", "연립", "다세대", "오피스텔"):
             r = apartment_price(pnu, year, dong, ho, fetch)
             if "error" in r:
-                return {**r, "판단": 판단}
+                return errors.with_kind({**r, "판단": 판단})
             latest = r["연도별"][0]
             res = {"pnu": pnu, **latest, "같은 필지 세대수": r["건수"]} if r.get("요약") else {"pnu": pnu, "기준연도": latest["기준연도"], "단지": latest["단지"], "동": latest["동"], "호": latest["호"], "층": latest.get("층"), "전용면적_㎡": latest["전용면적_㎡"], "공동주택가격_원": latest["공동주택가격_원"], "같은 필지 세대수": r["건수"]}
             판단.append({"항목": "평가 사용", "결론": "공동주택가격이 상속·증여 보충적 평가액(법 제61조①4호)·양도세 기준시가(소득세법 제99조①1호라목). 다만 아파트는 유사매매사례가액이 시가로 잡히는 경우가 많아(영 제49조④) 시가 확인이 먼저", "근거": r["근거"]})
         elif k in ("단독", "단독주택", "다가구", "주택"):
             r = house_price(pnu, year, fetch)
             if "error" in r:
-                return {**r, "판단": 판단}
+                return errors.with_kind({**r, "판단": 판단})
             latest = r["연도별"][0]
             res = {"pnu": pnu, "기준연도": latest["기준연도"], "개별주택가격_원": latest["개별주택가격_원"], "대지면적_㎡": latest["대지면적_㎡"], "건물면적_㎡": latest["건물면적_㎡"]}
             판단.append({"항목": "평가 사용", "결론": "개별주택가격(토지+건물 일괄)이 상속·증여 보충적 평가액(법 제61조①4호)·양도세 기준시가(소득세법 제99조①1호라목)", "근거": r["근거"]})
         else:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"kind='{kind}' — 토지|아파트(공동주택)|단독주택"], "허용값": ["토지", "아파트", "단독주택"]}
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"kind='{kind}' — 토지|아파트(공동주택)|단독주택"], "허용값": ["토지", "아파트", "단독주택"]})
         판단.append({"항목": "기준일", "결론": f"공시가격은 매년 1월 1일 기준으로 공시(토지·단독 5월 말, 공동주택 4월 말 공시). 평가기준일이 그 해 공시 전이면 전년도 가격을 쓰는 것이 원칙(상증법 시행령 제50조③·소득세법 시행령 제164조) — 연도 선택은 year로", "근거": "부동산 가격공시에 관한 법률 제3조·제16조~제18조"})
         return {"결과": res, "연도별": r["연도별"][:10], "판단": 판단, "근거": r["근거"], "출처": "국토교통부 국가공간정보(브이월드 NED) — 외부로 나간 정보: 주소·PNU·연도"}
     except RuntimeError as e:
-        return {"error": str(e), "대안": "공시가격을 알면 unlisted_stock_valuation의 assets에 기준시가로, 또는 inheritance_gift_valuation의 supplementary_value로 직접"}
+        return errors.with_kind({"error": str(e), "대안": "공시가격을 알면 unlisted_stock_valuation의 assets에 기준시가로, 또는 inheritance_gift_valuation의 supplementary_value로 직접"}, errors.lookup_kind(e))

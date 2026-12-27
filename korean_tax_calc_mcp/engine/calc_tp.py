@@ -11,6 +11,7 @@
 거주자의 신고(구 법 제4조의2)에도 쓴다(대통령령 제30405호 부칙 제2조). 조문 연결은 tp_era."""
 from fractions import Fraction
 
+from . import errors
 from . import tp_era as ERA
 from .exact import fraction_from_text as _fr
 
@@ -109,11 +110,11 @@ def arm_length_range(comparables, tested_value, base_amount=None, range_type="�
     if base_amount is not None and (isinstance(base_amount, bool) or not isinstance(base_amount, (int, float)) or base_amount < 0):
         문제.append("base_amount — 지표의 분모 금액(원, 0 이상): 매출액 대비 이익률이면 매출액, 원가 대비면 원가")
     if year is not None and not (isinstance(year, int) and YEAR_MIN <= year <= YEAR_MAX):
-        문제.append(f"year={year!r} — 사업연도 개시연도 {YEAR_MIN}~{YEAR_MAX}")
+        문제.append(errors.year_problem(year, f"year={year!r} — 사업연도 개시연도 {YEAR_MIN}~{YEAR_MAX}"))
     if range_type == "사분위" and quartile_method == "exclusive" and len(vals) < 3:
         문제.append("quartile_method='exclusive'는 비교대상 셋 이상 필요")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     A = ERA.RANGE[ERA.era(year)]
     xs = sorted(vals)
@@ -138,7 +139,7 @@ def arm_length_range(comparables, tested_value, base_amount=None, range_type="�
         판단.append({"항목": "판정", "결론": f"분석대상 값 {float(t):.4%}이 범위 안 — 조정하지 않음", "근거": A["범위"] + ", OECD 지침 3.60"})
     else:
         if point == "직접입력" and not (lo <= ref <= hi):
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"point_value={float(ref)} — 기준점은 정상가격 범위({float(lo):.6f}~{float(hi):.6f}) 안의 값이어야 함({A['기준점']}: 그 범위 거래의 값)"]}
+            return errors.input_error(f"point_value={float(ref)} — 기준점은 정상가격 범위({float(lo):.6f}~{float(hi):.6f}) 안의 값이어야 함({A['기준점']}: 그 범위 거래의 값)")
         diff = ref - t
         below = t < lo
         # 소득 방향: 지표가 높을수록 그 당사자 소득이 큰 지표(이익률)인지, 분석대상이 거주자인지

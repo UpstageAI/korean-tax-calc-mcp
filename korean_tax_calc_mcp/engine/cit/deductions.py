@@ -1,5 +1,6 @@
 """법인세 신고에 쓰는 퇴직연금·대손충당금·기부금·결손금 한도와 가산세·세액공제를 계산한다."""
 
+from .. import errors
 from ..rate_table import rate_applies, rate_bounds, rate_rows
 from ..calc import won
 from ..exact import exact as _x
@@ -119,7 +120,7 @@ def accounting_correction_credit(correction_year, overpaid_tax, available_tax,
     """제58조의3 대상 과납액 한 건의 수정신고 우선공제와 사업연도별 이월."""
     first, last = rate_bounds("cit.correction_years")
     if not first <= correction_year <= last:
-        raise ValueError("경정 사업연도는 2021~2026년 지원")
+        raise errors.OutOfRange("경정 사업연도는 2021~2026년 지원")
     if not available_tax:
         raise ValueError("경정 사업연도부터 연속된 공제 전 법인세액을 입력")
     if any(type(amount) is not int or amount < 0

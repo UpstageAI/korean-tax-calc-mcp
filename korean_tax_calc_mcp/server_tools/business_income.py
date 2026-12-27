@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import (
     calc_excess_withdrawal as EXW,
     calc_income as I,
@@ -72,11 +73,11 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
                    rate: float | None = None) -> dict:
     """housing_deemed_rent_income 본체 — housing_rental_income도 같은 계산을 쓴다."""
     if not houses or not all(isinstance(h, dict) for h in houses):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["houses는 [{기준시가, 면적, 보증금, 일수?}] 목록"]}
+        return errors.input_error("houses는 [{기준시가, 면적, 보증금, 일수?}] 목록")
     days_in_year = 366 if calendar.isleap(year) else 365
     r = rate if rate is not None else 주택간주임대료_이자율.get(year)
     if r is None and not income_value("income_business.pending_rate", year):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{year}년 정기예금이자율 연도표 없음 — rate 입력"]}
+        return errors.input_error(f"{year}년 정기예금이자율 연도표 없음 — rate 입력")
     소형 = _소형주택_제외기준(year)
     판단, 대상 = [], []
     for i, h in enumerate(houses):
@@ -105,8 +106,8 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
         return _ok({"과세": False, "총수입금액_산입액": 0, "주택_수": 주택수}, "소득세법 제25조①",
                    판단=판단 + [{"항목": "간주임대료 과세 여부", "결론": why, "근거": "소득세법 제25조①"}])
     if r is None:      # 2027 귀속: 과세 요건을 넘어 이자율이 결과를 좌우하는 경우만 막음
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["간주임대료 과세 대상(" + 사유 + ") — " + _RENT_RATE_2027],
-                "필요 입력": {"rate": "정기예금이자율(소수, 예: 0.031)"}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["간주임대료 과세 대상(" + 사유 + ") — " + _RENT_RATE_2027],
+                "필요 입력": {"rate": "정기예금이자율(소수, 예: 0.031)"}})
     남은공제 = 300_000_000
     적수합 = 0
     계산 = []

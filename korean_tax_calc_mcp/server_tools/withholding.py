@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import calc_income as I, verified2027 as _V27, inputs as _chk
 from ..engine.income._data import income_value
 from ..engine.rate_table import rate_rows
@@ -94,7 +95,7 @@ def _wh_small(out: dict, kind: str, year: int, paid_date, cps: bool) -> dict:
             try:
                 d = date.fromisoformat(str(paid_date)[:10])
             except ValueError:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"paid_date={paid_date!r} — 지급일을 YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"]}
+                return errors.input_error(f"paid_date={paid_date!r} — 지급일을 YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)")
             예외 = income_value("income_withholding.small_business", d)
         elif income_value("income_withholding.small_business_year", year) == "지급일 확인":
             판단.append({"항목": "소액부징수", "결론": f"원천징수세액 {tax:,}원 < 1천원 — 인적용역 계속·반복 공급 사업소득은 2024.7.1. 이후 지급분부터 징수(그 전은 부징수). paid_date를 넣어 다시 계산 — 지금 값은 징수로 둠",

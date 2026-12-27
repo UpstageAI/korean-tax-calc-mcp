@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import calc_batch0300 as B, calc_nominee as NOM, calc_tax_crime_fine as TCF
 
 from ._common import CALC, _neg_err, _ok
@@ -103,7 +104,7 @@ def register(mcp, _guard, assessment_limitation):
       [증여후양도] 증여자_직접양도_간주·수증자_세액합계·증여자_직접양도세액·적용제외_사유.
     """
         if transfer_date and str(transfer_date) < "2016-01-01":   # 2016년 전 양도는 계산하지 않음(증여일은 그 전이어도 됨 — 2014 증여·2017 양도 등)
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"transfer_date={transfer_date} — 2016.1.1. 이후 양도분부터 지원(그 전 조문은 대조하지 않음)"]}
+            return errors.input_error(f"transfer_date={transfer_date} — 2016.1.1. 이후 양도분부터 지원(그 전 조문은 대조하지 않음)", kind=errors.OUT_OF_RANGE)
         _e = _neg_err(("market_value", market_value, "시가"), ("price", price, "거래가액"), ("donee_gift_tax", donee_gift_tax, "수증자가 낸 증여세"),
                       ("donee_capital_gains_tax", donee_capital_gains_tax, "수증자가 낸 양도소득세"),
                       ("donor_direct_capital_gains_tax", donor_direct_capital_gains_tax, "증여자가 직접 양도했을 때의 양도소득세"))

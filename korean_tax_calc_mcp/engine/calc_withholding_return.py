@@ -19,6 +19,7 @@
 범위 밖: 2016.1.1. 전 신고분, 부표(제4쪽 이후), 반기별 납부, 수정신고서의 상·하단 표기."""
 import datetime as _dt
 
+from . import errors
 from .rate_table import rate_applies, rate_bounds, rate_names, rate_rows, select_rate
 
 BASIS = "소득세법 제128조, 시행령 제185조, 시행규칙 별지 제21호서식(원천징수이행상황신고서) 작성방법"
@@ -86,7 +87,7 @@ def withholding_return(year, month, lines, paid_month=None, prior_unrefunded=0, 
         fd = None
     assumed = False
     if not isinstance(year, int) or isinstance(year, bool) or select_rate("wht_filing.income_year", year) is None:      # 2027: 서식은 신고일 기준(대조일 현재 <개정 2026. 3. 20.>이 최신)
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제 + [f"year={year!r} — 귀속연도 2016~2027"]}
+        return errors.input_error(*문제, errors.year_problem(year, f"year={year!r} — 귀속연도 2016~2027"))
     if fd is None and not rate_applies("wht_filing.default_old_form", year) and isinstance(month, int) and 1 <= month <= 12:
         # 신고일이 없으면 법정 신고기한(지급월의 다음 달 10일)에 신고한 것으로 보고 서식을 고른다 — 2025년 귀속은 종전처럼 <개정 2025. 3. 21.> 서식
         _pm = paid_month if isinstance(paid_month, int) and 1 <= paid_month <= 12 else month
@@ -97,7 +98,7 @@ def withholding_return(year, month, lines, paid_month=None, prior_unrefunded=0, 
         form, rows = FORM_OLD, form_for(OLD_FORM_FROM)[1]
     else:
         if select_rate("wht_filing.filing_supported", fd) is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제 + [f"filed_on={fd} — 2016.1.1. 전 신고분은 범위 밖"]}
+            return errors.input_error(*문제, errors.RangeProblem(f"filed_on={fd} — 2016.1.1. 전 신고분은 범위 밖"))
         form, rows = form_for(fd)
         if not assumed and isinstance(month, int) and 1 <= month <= 12 and fd < _dt.date(year, month, 1):
             문제.append(f"filed_on={fd} — 귀속연월({year}년 {month}월)보다 앞선 신고일")
@@ -141,7 +142,7 @@ def withholding_return(year, month, lines, paid_month=None, prior_unrefunded=0, 
     if not 문제 and prior_refund_claimed > prior_unrefunded:
         문제.append(f"prior_refund_claimed {prior_refund_claimed:,} > prior_unrefunded {prior_unrefunded:,} — ⑬기환급신청세액은 ⑫전월 미환급세액 이내")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     행 = {c: {"구분": CODES_[c][1], "항목": CODES_[c][2], **vals[c]} for c in CODES_}
     # 가감계: 인원·총지급액은 A01+A02+A03+A04, 세액은 A01+A02+A03+A06(작성방법 3.다) — A05 분납신청은 가감계에 넣지 않음
@@ -173,7 +174,7 @@ def withholding_return(year, month, lines, paid_month=None, prior_unrefunded=0, 
     당월조정계 = 조정대상 - 남은
     차월이월 = 남은
     if refund_claim > 차월이월:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"refund_claim {refund_claim:,} > ⑳차월이월 환급세액 {차월이월:,}"]}
+        return errors.input_error(f"refund_claim {refund_claim:,} > ⑳차월이월 환급세액 {차월이월:,}")
     pos = lambda k: sum(max(행[u][k], 0) for u in UNITS_)
     행["A99"] = {"구분": "총합계", "항목": "총합계", "인원": sum(행[u]["인원"] for u in UNITS_), "총지급액": sum(행[u]["총지급액"] for u in UNITS_),
                 "소득세": pos("소득세"), "농어촌특별세": pos("농어촌특별세"), "가산세": pos("가산세"), "당월조정환급세액": 당월조정계,

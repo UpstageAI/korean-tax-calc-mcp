@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
+from ..engine import errors
 from ..engine import calc_acquisition_general as _acq
 from . import Tool
 from ._common import CalendarDate, Won, _READ_ONLY
@@ -61,7 +62,7 @@ def acquisition_tax(
                                     special_case, disappearance_declared_on, total_price,
                                     metro=metro.model_dump() if metro is not None else None)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 def deemed_acquisition_majority_shareholder(
@@ -81,7 +82,7 @@ def deemed_acquisition_majority_shareholder(
     try:
         return _acq.deemed_acquisition(case, ratio_after, property_total, acquired_on, ratio_before_max, at_incorporation)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

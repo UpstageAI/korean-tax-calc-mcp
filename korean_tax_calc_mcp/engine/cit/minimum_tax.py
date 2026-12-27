@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass
 
+from .. import errors
 from ..rate_table import rate_applies, rate_bounds, rate_row_from_first
 from ..calc import won
 from ..exact import floor_won as _floor
@@ -203,10 +204,10 @@ def _adjust_credit_codes_for_2027(코드표, year, reductions, 문제, 코드표
         for 항목 in list(reductions) + list(credits):
             코드 = 항목.get("code", "")
             if 코드 in MINTAX_2027_UNSETTLED:
-                문제.append(f"코드 {코드}({코드표.get(코드, {}).get('구분', '')}) — 2027 사업연도에는 계산하지 않음: 조세특례제한법 제132조①3호에서 종전 제29조의2·제29조의3이 빠졌고"
+                문제.append(errors.RangeProblem(f"코드 {코드}({코드표.get(코드, {}).get('구분', '')}) — 2027 사업연도에는 계산하지 않음: 조세특례제한법 제132조①3호에서 종전 제29조의2·제29조의3이 빠졌고"
                             "(두 조는 2027.1.1.부터 다른 내용의 조문), 부칙 제34조②는 시행 전에 개시한 과세연도만 종전 규정에 따르도록 정함. "
                             "종전 규정에 따라 이월된 이 공제가 2027.1.1. 이후 개시 과세연도에 최저한세 적용대상인지는 법률 원문만으로 정해지지 않음"
-                            "(부칙 제46조·제47조·제69조는 공제·이월공제를 종전 규정에 따르게 할 뿐) — 예규·개정 서식 확인 뒤 판단")
+                            "(부칙 제46조·제47조·제69조는 공제·이월공제를 종전 규정에 따르게 할 뿐) — 예규·개정 서식 확인 뒤 판단"))
     return 코드표
 
 
@@ -705,12 +706,12 @@ def min_tax_adjust(
     _check_exclusion_order(exclusion_order, amounts, 문제, 코드표, red_codes, cred_codes)
     _check_nonnegative_amounts(amounts, 문제, reductions, credits)
     if 문제:
-        out = {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        fields = {}
         if any("코드표에 없는 코드" in x for x in 문제):     # 다시 부를 때 한 번에 맞히도록 이 연도 코드표를 함께
             빼기 = set(MINTAX_2027_UNSETTLED) if rate_applies("cit_minimum.revised_codes", year) else set()     # 2027에 계산을 거절하는 코드는 싣지 않음
-            out["허용값"] = {"reductions": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외감면", "대상감면") and k not in 빼기},
+            fields["허용값"] = {"reductions": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외감면", "대상감면") and k not in 빼기},
                           "credits": {k: v["구분"] for k, v in 코드표.items() if v["묶음"] in ("제외공제", "대상공제") and k not in 빼기}}
-        return out
+        return errors.input_error(*문제, **fields)
 
     c118_2, c118_3 = _minimum_tax_bases(net_income, amounts)
 

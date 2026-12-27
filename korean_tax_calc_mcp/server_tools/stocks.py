@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import (
     calc_stock_price as SP,
     calc_stock as ST,
@@ -57,7 +58,9 @@ def register(mcp, _guard):
             except Exception as e:
                 problems.append(f"{tool}: 호출 오류 {e}"); continue
             if "error" in data:
-                problems.append(f"{tool}: {data['error']} {('— ' + ' / '.join(data.get('문제', []))) if data.get('문제') else ''}"); continue
+                msg = f"{tool}: {data['error']} {('— ' + ' / '.join(data.get('문제', []))) if data.get('문제') else ''}"
+                problems.append(errors.RangeProblem(msg) if data.get(errors.ERROR_KIND) == errors.OUT_OF_RANGE else msg)
+                continue
             res = data.get("결과", {})
             for 구분, 항목, keys in _VAL_LINK[tool]:
                 ks = keys if isinstance(keys, list) else [keys]
@@ -132,7 +135,7 @@ def register(mcp, _guard):
         if exit_departure_date or exit_reentry_date or exit_transfer_price is not None or exit_tax_paid is not None:
             from ..engine.calc_branch_exit import reentry_acquisition_price
             if gain is not None:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["exit_* 입력(재입국 후 양도의 취득가액 조정)은 gain 대신 transfer_price·acquisition_price로"]}
+                return errors.input_error("exit_* 입력(재입국 후 양도의 취득가액 조정)은 gain 대신 transfer_price·acquisition_price로")
             acquisition_price, 조정 = reentry_acquisition_price(exit_departure_date, exit_reentry_date, transfer_date, transfer_price,
                                                                acquisition_price, exit_transfer_price, exit_tax_paid)
         out = _stock_2027(transfer_date, True, ST.stock_gains_tax(transfer_date, market, major_shareholder=major_shareholder, sme=sme, mid_sized=mid_sized, otc_trade=otc_trade,
@@ -194,7 +197,7 @@ def register(mcp, _guard):
                 if isinstance(it, dict) and it.get("calls"):
                     it2, lines, probs = _link_income_calls(it)
                     if probs:
-                        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": probs}
+                        return errors.input_error(*probs)
                     연결.append({"사업연도": it2.get("사업연도") or it2.get("year"), "연결": lines}); it = it2
                 new_items.append(it)
             incomes = new_items

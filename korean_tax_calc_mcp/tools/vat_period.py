@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import vat_period as _vp
 from . import Tool
 from ._common import CalendarDate, _READ_ONLY
@@ -26,7 +27,7 @@ def vat_period_due(
     try:
         return _vp.vat_period(on, business, opened_on, closed_on, change, waiver_filed_on)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

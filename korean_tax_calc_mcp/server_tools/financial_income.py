@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine.income._data import income_value
 from ..engine.rate_table import rate_rows
 from .. import vocab
@@ -281,9 +282,9 @@ def register(mcp, _guard):
             elif k == "투자신탁환매이익":
                 comps = it.get("components") or []
                 if comps and not (isinstance(comps, list) and all(isinstance(c, dict) for c in comps)):   # dict 형태 components는 크래시 대신 형식 안내
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": [f"항목({k}): 'components'는 [{{'asset': '상장주식'|'채권'|'비상장주식'|…, 'gain': 원(손실은 음수)}}] 목록이어야 함 — 집합투자기구 이익 중 상장주식 양도차익은 제외(소득세법 시행령 제26조의2④)"],
-                            "예시": {"kind": "투자신탁환매이익", "amount": 12000000, "components": [{"asset": "상장주식", "gain": 10000000}, {"asset": "채권", "gain": -3000000}, {"asset": "비상장주식", "gain": 5000000}]}}
+                            "예시": {"kind": "투자신탁환매이익", "amount": 12000000, "components": [{"asset": "상장주식", "gain": 10000000}, {"asset": "채권", "gain": -3000000}, {"asset": "비상장주식", "gain": 5000000}]}})
                 net = sum(int(c.get("gain", 0)) for c in comps if c.get("asset") != "상장주식") if comps else amt
                 add(k, "배당", max(net, 0), "소득세법 제17조①5호, 시행령 제26조의2", "상장주식 양도·평가 손익 제외, 나머지 손익 통산", gu=False)
             elif k == "파생결합사채이익":
@@ -300,8 +301,7 @@ def register(mcp, _guard):
                 if k == "의제배당_감자":
                     if _r.get("Gross-up_제외_법인세미과세"):
                         if it.get("corp_tax_paid") is None:
-                            return {"error": "입력 확인 필요 — 계산하지 않음",
-                                    "문제": [f"의제배당_감자 {amt:,}원({_기준}): 2025.1.1. 이후 자본의 감소로 취득한 의제배당은 법인의 소득에 법인세가 과세되지 않은 배당이면 Gross-up 제외(소득세법 제17조③1호) — corp_tax_paid(감자 재원에 법인세가 과세됐는지 true/false) 입력 필요"]}
+                            return errors.input_error(f"의제배당_감자 {amt:,}원({_기준}): 2025.1.1. 이후 자본의 감소로 취득한 의제배당은 법인의 소득에 법인세가 과세되지 않은 배당이면 Gross-up 제외(소득세법 제17조③1호) — corp_tax_paid(감자 재원에 법인세가 과세됐는지 true/false) 입력 필요")
                         if it["corp_tax_paid"] is False:
                             add(k, "배당", amt, "소득세법 제17조②1호, 제17조③1호(법률 제20615호 부칙)", f"자본 감소 의제배당 중 법인세가 과세되지 않은 배당 — Gross-up 제외({_기준}, 2025.1.1. 이후분)", gu=False)
                         else:
@@ -335,12 +335,12 @@ def register(mcp, _guard):
                         지급일_주의.append(f"{k} {amt:,}원: 특례는 '2028년 12월 31일이 속하는 사업연도까지 발생하는 배당소득'(제104조의27제1항) — 지급일 {_pd}이면 발생 사업연도를 확인")
                 else:
                     if _r.get("특례대상"):
-                        return {"error": "입력 확인 필요 — 계산하지 않음",
+                        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                                 "문제": [f"고배당기업배당 {amt:,}원({'지급일 ' + str(_pd) if _pd else str(year) + '년 귀속'}): 조세특례제한법 제104조의27제3항 합산배제 신청 여부 — separate_election(true/false) 입력 필요"],
-                                "안내": "신청했으면 separate_election=true(분리 산출세액 14·20·25·30%), 신청하지 않았으면 false(일반 상장법인 배당, Gross-up 대상)."}
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                                "안내": "신청했으면 separate_election=true(분리 산출세액 14·20·25·30%), 신청하지 않았으면 false(일반 상장법인 배당, Gross-up 대상)."})
+                    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": [f"고배당기업배당 {amt:,}원({'지급일 ' + str(_pd) if _pd else str(year) + '년 귀속'}): {_r.get('미지원', '조세특례제한법 제104조의27 특례 미지원')}"],
-                            "안내": "2025.12.31.까지 받은 배당에는 제104조의27(2025.12.23. 신설, 법률 제21223호 부칙 제23조: 2026.1.1. 이후 받는 배당부터) 특례가 없음 — 상장법인현금배당으로 입력."}
+                            "안내": "2025.12.31.까지 받은 배당에는 제104조의27(2025.12.23. 신설, 법률 제21223호 부칙 제23조: 2026.1.1. 이후 받는 배당부터) 특례가 없음 — 상장법인현금배당으로 입력."})
             elif k == "의제배당_잉여금자본전입":
                 src, shift = it.get("source", ""), int(it.get("self_stock_shift", 0))
                 _non, _tax, _gu_false = _bonus_share_sources(year)

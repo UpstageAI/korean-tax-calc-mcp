@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from .. import vocab
 from ..engine import calc_vat as V, verified2027 as _V27, inputs as _chk
 from ..tools_vat import (
@@ -212,7 +213,7 @@ def register(mcp, _guard):
             # 2027년 공급분: 제46조①3호의 1.3%·연 1천만원 기한이 2027.12.31.까지로 연장(법률 제22149호) — 이 도구만 2027을 받는다
             _chk.supported_year("supplied_on", supplied_on, 2027)
         except ValueError as e:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+            return errors.input_error(str(e), kind=errors.exception_kind(e))
         if simplified_food_lodging:
             simplified = True
         _on = supplied_on

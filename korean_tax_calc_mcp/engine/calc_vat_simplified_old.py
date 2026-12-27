@@ -18,6 +18,7 @@ import re
 from datetime import timedelta
 from fractions import Fraction
 
+from . import errors
 from .. import vocab
 from .exact import floor_won as _floor
 from .rate_table import rate_bounds, rate_rows
@@ -81,20 +82,20 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
     if business_type_before_202107 and not 두반기:
         문제.append("business_type_before_202107는 year=2021일 때만 사용")
     if 구업종 is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"{'business_type_before_202107' if business_type_before_202107 else 'business_type'}="
                         f"'{business_type_before_202107 or business_type}' 은(는) 2021.6.30.까지의 업종별 부가가치율 표(시행령 제111조제2항)에 없음"
                         + (" — 2021년은 상반기 공급분에 종전 표를 쓰므로 종전 표의 업종명을 business_type_before_202107에 입력" if 두반기 else "")],
                 "허용값": {k: {"설명": f"부가가치율 {v}"} for k, v in 구규칙["부가가치율"].items()},
-                "안내": "허용 업종 목록에서 선택하세요."}
+                "안내": "허용 업종 목록에서 선택하세요."})
     신업종 = None
     if 두반기:
         신업종 = _resolve_type(신규칙, business_type)
         if 신업종 is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"business_type='{business_type}' 은(는) 2021.7.1. 이후 업종별 부가가치율 표에 없음"],
                     "허용값": {k: {"설명": f"부가가치율 {v}"} for k, v in 신규칙["부가가치율"].items()},
-                    "안내": "2021년은 business_type에 2021.7.1. 이후 표의 업종명, business_type_before_202107에 종전 표의 업종명을 넣습니다."}
+                    "안내": "2021년은 business_type에 2021.7.1. 이후 표의 업종명, business_type_before_202107에 종전 표의 업종명을 넣습니다."})
 
     # ── 원장 ──
     공급 = {_H1: 0, _H2: 0}; 카드 = {_H1: 0, _H2: 0}; 마일리지 = {_H1: 0, _H2: 0}
@@ -117,20 +118,19 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
                 elif role == "세금계산서미수취": 미수취[h] += amt
                 elif role == "면세농산물": 농산물[h] += amt
     if 모르는항목:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"어휘에 없는 항목명: {', '.join(모르는항목)}"],
-                "허용값": {r: {"키워드": i.get("키워드", [])} for r, i in {**공급표, **매입표}.items()}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"어휘에 없는 항목명: {', '.join(모르는항목)}"],
+                "허용값": {r: {"키워드": i.get("키워드", [])} for r, i in {**공급표, **매입표}.items()}})
     if 반기없음:
         문제.append(f"year=2021 — 항목마다 기간('상반기'=2021.6.30.까지 공급하거나 공급받은 분, '하반기'=2021.7.1. 이후) 또는 공급일(YYYY-MM-DD) 필요: {', '.join(반기없음)}"
                   " (법률 제17653호 부칙 제8조·제10조·제11조·제12조 — 2021.7.1. 전후 산식이 다름)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     구율 = 구규칙["부가가치율"][구업종]
     신율 = 신규칙["부가가치율"][신업종] if 신업종 else None
     미수취_규칙 = vocab.rule_on("간이과세자_세금계산서미수취가산세", _SPLIT)
     if 두반기 and 미수취[_H2] > 0 and prior_year_supplies is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"2021.7.1. 이후 세금계산서 미수취 매입 {미수취[_H2]:,}원이 있어 가산세 판정에 prior_year_supplies(직전연도 공급대가)가 필요"]}
+        return errors.input_error(f"2021.7.1. 이후 세금계산서 미수취 매입 {미수취[_H2]:,}원이 있어 가산세 판정에 prior_year_supplies(직전연도 공급대가)가 필요")
     직전연도 = int(prior_year_supplies or 0)
     예정고지 = int(prepaid_assessed or 0)
 

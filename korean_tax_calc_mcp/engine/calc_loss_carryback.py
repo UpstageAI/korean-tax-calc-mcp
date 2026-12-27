@@ -10,6 +10,7 @@
 """
 from datetime import date
 
+from . import errors
 from . import calc_cit as CC
 from . import calc_income as INC
 from .inputs import need
@@ -45,7 +46,7 @@ def _refund(kind: str, prior_year: int, prior_base: int, carryback: int, limit: 
 
 
 def _check_year(year) -> None:
-    need(isinstance(year, int) and not isinstance(year, bool) and select_rate("wht_loss.supported", year) is not None,
+    errors.require_year(isinstance(year, int) and not isinstance(year, bool) and select_rate("wht_loss.supported", year) is not None, year,
          f"year={year!r} — 결손금이 발생한 연도 {YEAR_FIRST}~{YEAR_LAST}만 계산합니다(직전 연도 세율표가 2016년부터).")
 
 

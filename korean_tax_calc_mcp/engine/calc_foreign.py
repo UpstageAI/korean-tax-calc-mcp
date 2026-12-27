@@ -4,6 +4,7 @@
 """
 from datetime import date
 
+from . import errors
 from .rate_table import rate_bounds, select_rate
 from .calc_deadline import after_months, due_with_notes, month_end_plus
 from . import verified2027 as V27
@@ -244,7 +245,7 @@ def foreign_exchange_reporting(
     except (ValueError, TypeError):
         raise ValueError(f"event_date 날짜 형식 오류: {event_date!r} (YYYY-MM-DD)")
     if select_rate("intl_filings.fx_supported", ed) is None:
-        raise ValueError(f"event_date={event_date} — 2016.1.1.~2027.12.31.만 지원(외국환거래규정 연혁을 그 범위만 대조, 대조일 {V27.VERIFIED_ON_TEXT})")
+        raise errors.OutOfRange(f"event_date={event_date} — 2016.1.1.~2027.12.31.만 지원(외국환거래규정 연혁을 그 범위만 대조, 대조일 {V27.VERIFIED_ON_TEXT})")
     if not fiscal_year_end:
         fy = date(ed.year, 12, 31)
     else:

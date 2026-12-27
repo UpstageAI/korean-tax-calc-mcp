@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 from fractions import Fraction
 
+from .. import errors
 from ..rate_table import rate_bounds, rate_rows
 from ..calc import won
 from ..exact import exact as _x
@@ -78,7 +79,7 @@ _MINE_REMAINING_UNITS_FROM = rate_bounds("cit_expense.mine_units")[0]      # 이
 
 
 def _depreciation_error(field, problem):
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [problem], "필요 입력": [field]}
+    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [problem], "필요 입력": [field]})
 
 
 def _depreciation_changes(method, useful_life, method_change, life_change, fy_start):
@@ -240,8 +241,8 @@ def _check_intangible_method(기타무형, fy_e, fy_s, 적용방법, rate, metho
     if 기타무형:
         문제 = []
         if fy_e < rate_bounds("cit_expense.other_intangible")[0].isoformat():
-            문제.append(f"사업연도 {fy_s}~{fy_e} — 영 제24조①2호차목(기타 무형자산)은 2025.2.28.이 속하는 사업연도부터(대통령령 제35350호 부칙 제6조). "
-                      "그 전 사업연도에는 차목이 없어 감가상각자산 목록 밖 — 이 도구 범위 밖(확인 필요)")
+            문제.append(errors.RangeProblem(f"사업연도 {fy_s}~{fy_e} — 영 제24조①2호차목(기타 무형자산)은 2025.2.28.이 속하는 사업연도부터(대통령령 제35350호 부칙 제6조). "
+                      "그 전 사업연도에는 차목이 없어 감가상각자산 목록 밖 — 이 도구 범위 밖(확인 필요)"))
         if 적용방법 in ("정률법", "생산량비례법"):
             문제.append("기타 무형자산은 영 제26조①9호(신고 내용연수 경과월수 비례) 또는 ④6호(무신고 5년 균등)만 — method='정액법'(내용연수 신고) 또는 '무신고'")
         if rate is not None:
@@ -249,7 +250,7 @@ def _check_intangible_method(기타무형, fy_e, fy_s, 적용방법, rate, metho
         if method == "정액법" and (useful_life is None or useful_life < 1):
             문제.append("기타 무형자산 신고분은 useful_life에 연 단위로 신고한 내용연수(기업회계기준 내용연수, 1년 이상) 필요(영 제26조①9호)")
         if 문제:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제, "필요 입력": ["기타 무형자산 적용 조건 확인"]}
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제, "필요 입력": ["기타 무형자산 적용 조건 확인"]})
 
 
 def _resolve_depreciation_method(
@@ -260,7 +261,7 @@ def _resolve_depreciation_method(
         적용방법, useful_life, 방법변경, 연수변경 = _depreciation_changes(
             method, useful_life, method_change, useful_life_change, fy_s)
     except (ValueError, TypeError, OverflowError) as exc:
-        return _depreciation_error("method_change 또는 useful_life_change", str(exc))
+        return _depreciation_error("method_change 또는 useful_life_change", errors.problem_text(exc))
     방법전환 = bool(방법변경 and 방법변경["승인"] and 방법변경["변경전"] != 적용방법)
     if 연수변경:
         판단_목록.append({"항목": "내용연수 변경", "결론": f"{useful_life}년 적용",
@@ -504,7 +505,7 @@ def _depreciation_limit(
                 production_units, asset_class, method_change, plan.방법전환, tax_action_date,
                 세무상취득가액, 기초세무상미상각, 당기즉시상각의제)
         except (ValueError, TypeError, OverflowError) as exc:
-            return _depreciation_error("production_units, tax_action_date 또는 method_change", str(exc))
+            return _depreciation_error("production_units, tax_action_date 또는 method_change", errors.problem_text(exc))
         기준구분 = 생산량내역["기준금액_구분"]
         최종상각률 = float(ratio)
         범위액 = min(max(0, _x(생산량내역["기준금액"]) * ratio), 상각종료상한)
@@ -525,7 +526,7 @@ def _depreciation_limit(
                 try:
                     정액기준 = _changed_depreciation_base(method_change) + 당기즉시상각의제
                 except ValueError as exc:
-                    return _depreciation_error("method_change.change_year_tax_base", str(exc))
+                    return _depreciation_error("method_change.change_year_tax_base", errors.problem_text(exc))
                 기준구분 = "변경연도"
         범위액 = max(0, _x(정액기준) * _x(최종상각률) * 월할계수)
         정액상한 = bool(plan.방법변경 or plan.연수변경 or 범위액 > 기초세무상미상각)
@@ -567,7 +568,7 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
     try:
         supported_year("year", year, 2027)   # 제23조·영 제24조~제32조·규칙 별표가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
     except ValueError as exc:
-        return _depreciation_error("year", str(exc))
+        return _depreciation_error("year", errors.problem_text(exc))
 
     # ── 연도별 판단 규칙 ──────────────────────────────────────────────
     rule_data = vocab.rule("감가상각_시부인", year)
@@ -586,7 +587,7 @@ def depreciation_adjustment(year, method, acquisition_cost, booked_depreciation,
     fy_e = fy_end or f"{year}-12-31"
     총월수 = months_in(fy_s, fy_e)
     if 총월수 != 12:
-        return _depreciation_error("사업연도 12개월 확인", f"사업연도 월수가 {총월수}개월 — 12개월만 지원")
+        return _depreciation_error("사업연도 12개월 확인", errors.RangeProblem(f"사업연도 월수가 {총월수}개월 — 12개월만 지원"))
 
     plan = _resolve_depreciation_method(
         useful_life, rate, method, method_change, useful_life_change, fy_s, 판단_목록,

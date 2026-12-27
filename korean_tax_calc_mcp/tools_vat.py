@@ -3,6 +3,7 @@ import re
 from datetime import date
 from fractions import Fraction
 
+from .engine import errors
 from .engine.exact import floor_won as _floor_won, trunc_won as _trunc_won
 from . import vocab
 from .engine import calc_vat as V, inputs as _chk, verified2027 as _V27
@@ -51,29 +52,29 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
 
     # 기간 유효성 검사
     if period not in ("1기", "2기"):
-        return {"error": f"period='{period}' 은(는) 지원하지 않음 — '1기' 또는 '2기'여야 함"}
+        return errors.error(f"period='{period}' 은(는) 지원하지 않음 — '1기' 또는 '2기'여야 함")
 
     # 정산(영 제82조): 입력을 먼저 검증한다
     if settlements and filing != "확정":
-        return {"error": "입력 확인 필요 — 공통매입세액 정산은 확정신고 때 함(부가가치세법 시행령 제82조). filing='확정'으로 입력하세요"}
+        return errors.error("입력 확인 필요 — 공통매입세액 정산은 확정신고 때 함(부가가치세법 시행령 제82조). filing='확정'으로 입력하세요")
     정산_행 = []
     for s in settlements or []:
         행, 문제 = _settlement_row(s)
         if 문제:
-            return {"error": f"입력 확인 필요 — 정산 항목: {문제}"}
+            return errors.error(f"입력 확인 필요 — 정산 항목: {문제}")
         정산_행.append(행)
 
     # 빈 원장 거부
     if not ledger and not 정산_행:
-        return {"error": "입력 확인 필요 — 원장 항목이 없음",
-                "허용값": {"사용처": ["과세", "면세", "공통", "실지귀속", "불공제"]}}
+        return errors.with_kind({"error": "입력 확인 필요 — 원장 항목이 없음",
+                "허용값": {"사용처": ["과세", "면세", "공통", "실지귀속", "불공제"]}})
 
     # 공급가액 검증
     예정 = supplies.get("예정")
     확정 = supplies.get("확정")
     if (예정 is None or 예정.get("taxable") is None or 예정.get("exempt") is None) and \
        (확정 is None or 확정.get("taxable") is None or 확정.get("exempt") is None) and not 정산_행:
-        return {"error": "공급가액 입력 필요 — 예정·확정 중 하나는 과세·면세 공급가액을 모두 입력해야 함"}
+        return errors.error("공급가액 입력 필요 — 예정·확정 중 하나는 과세·면세 공급가액을 모두 입력해야 함")
 
     # 어휘에서 기준값 읽기
     안분_규칙 = vocab.rule("공통매입세액_안분", year)
@@ -124,16 +125,16 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
         # 모르는 키 검사
         모르는키 = sorted(set(item.keys()) - _ledger_허용키)
         if 모르는키:
-            return {"error": f"입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": f"입력 확인 필요 — 계산하지 않음",
                     "문제": [f"항목 '{항목명}': 모르는 키 {모르는키} — 허용 키: {_ledger_허용키}"],
-                    "모르는 키": 모르는키, "허용 키": sorted(_ledger_허용키)}
+                    "모르는 키": 모르는키, "허용 키": sorted(_ledger_허용키)})
 
         if 매입세액 is not None:
             금액 = int(매입세액)
         elif 매입가액 is not None:
             금액 = int(매입가액) * 10 // 100
         else:
-            return {"error": f"입력 확인 필요 — 항목 '{항목명}': 매입세액 또는 매입가액 필요"}
+            return errors.error(f"입력 확인 필요 — 항목 '{항목명}': 매입세액 또는 매입가액 필요")
 
         if 사용처 == "과세":
             taxable_only += 금액
@@ -148,13 +149,13 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
                 과세 = 면적.get("과세", 0)
                 총면적 = 과세 + 면적.get("면세", 0)
                 if 총면적 == 0:
-                    return {"error": f"입력 확인 필요 — 항목 '{항목명}': 신축건물인데 면적 합계 0"}
+                    return errors.error(f"입력 확인 필요 — 항목 '{항목명}': 신축건물인데 면적 합계 0")
                 비율 = 과세 / 총면적
                 attributed.append({"input_tax": 금액, "taxable_ratio": 비율})
                 판단_목록.append({"항목": f"{항목명}", "결론": f"건물 신축·취득 겸용 예정 → 예정사용면적비율 {비율:.4f} 우선 적용 (영 제81조④ 단서)", "근거": "부가가치세법 시행령 제81조④"})
                 산식_목록.append(f"{항목명}: 건물 신축·취득 겸용 예정 → 예정사용면적비율 {비율:.4f} = {과세}/{총면적} 우선 적용, 공제 = {금액:,} × {비율:.4f} = {int(금액 * 비율):,}원 (영 제81조④ 단서)")
             elif 신축 and 면적 is None:
-                return {"error": f"입력 확인 필요 — 항목 '{항목명}': 신축건물인데 면적 없음"}
+                return errors.error(f"입력 확인 필요 — 항목 '{항목명}': 신축건물인데 면적 없음")
             else:
                 if filing == "확정":
                     common_확정 += 금액
@@ -168,20 +169,20 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
                 면세 = 횟수.get("면세", 0)
                 합계 = 과세 + 면세
                 if 합계 == 0:
-                    return {"error": f"입력 확인 필요 — 항목 '{항목명}': 실지귀속 횟수 합계 0"}
+                    return errors.error(f"입력 확인 필요 — 항목 '{항목명}': 실지귀속 횟수 합계 0")
                 비율 = 과세 / 합계
             elif 면적 is not None:
                 과세 = 면적.get("과세", 0)
                 총면적 = 과세 + 면적.get("면세", 0)
                 if 총면적 == 0:
-                    return {"error": f"입력 확인 필요 — 항목 '{항목명}': 실지귀속 면적 합계 0"}
+                    return errors.error(f"입력 확인 필요 — 항목 '{항목명}': 실지귀속 면적 합계 0")
                 비율 = 과세 / 총면적
             else:
-                return {"error": f"입력 확인 필요 — 항목 '{항목명}': 실지귀속인데 과세비율·횟수·면적 없음"}
+                return errors.error(f"입력 확인 필요 — 항목 '{항목명}': 실지귀속인데 과세비율·횟수·면적 없음")
 
             attributed.append({"input_tax": 금액, "taxable_ratio": 비율})
         else:
-            return {"error": f"입력 확인 필요 — 항목 '{항목명}': 사용처='{사용처}' 은(는) 지원하지 않음 — '과세'|'면세'|'공통'|'실지귀속'|'불공제'"}
+            return errors.error(f"입력 확인 필요 — 항목 '{항목명}': 사용처='{사용처}' 은(는) 지원하지 않음 — '과세'|'면세'|'공통'|'실지귀속'|'불공제'")
 
     if prior_common_input_tax is not None:
         common_예정 = int(prior_common_input_tax)
@@ -191,7 +192,7 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
     if filing == "예정":
         총예정 = 예정_과세 + 예정_면세
         if 총예정 == 0:
-            return {"error": "예정신고 기간 공급가액이 없음 — 안분 불가"}
+            return errors.error("예정신고 기간 공급가액이 없음 — 안분 불가")
         면세비율_예정 = 예정_면세 / 총예정
         면세비율_과세기간 = 면세비율_예정  # 예정신고는 과세기간 개념 없음
     else:  # 확정
@@ -199,7 +200,7 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
         총확정 = 확정_과세 + 확정_면세
         총과세기간 = 총예정 + 총확정
         if 총과세기간 == 0 and (not 정산_행 or common_예정 + common_확정 > 0):
-            return {"error": "확정신고 과세기간 전체 공급가액이 없음 — 안분 불가"}
+            return errors.error("확정신고 과세기간 전체 공급가액이 없음 — 안분 불가")
         면세비율_과세기간 = (예정_면세 + 확정_면세) / 총과세기간 if 총과세기간 else 0.0
         if 총예정 > 0:
             면세비율_예정 = 예정_면세 / 총예정
@@ -319,7 +320,7 @@ def common_input_tax_impl(year, period, filing, supplies, new_business, prior_no
                                   "근거": "부가가치세법 시행령 제63조①"})
                 산식_목록.append(f"과세표준 = {sale_price:,} × 직전 과세비율 {직전_과세비율:.4f} = {과세표준:,}원 (영 제63조①)")
             else:
-                return {"error": f"공통사용재화 공급가액 {sale_price:,}원 — 신규 사업이 아니고 직전 과세기간 자료가 없음 → 안분 불가"}
+                return errors.error(f"공통사용재화 공급가액 {sale_price:,}원 — 신규 사업이 아니고 직전 과세기간 자료가 없음 → 안분 불가")
 
             공통사용재화_공급_과세표준 += 과세표준
             추가_매출세액 += 과세표준 // 10
@@ -581,8 +582,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
         return _e
     # items와 purchase/purchase_total 동시 입력 거부
     if items is not None and (purchase > 0 or purchase_total > 0):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["items와 purchase/purchase_total을 동시에 입력할 수 없음 — 둘 중 하나만 사용"]}
+        return errors.input_error("items와 purchase/purchase_total을 동시에 입력할 수 없음 — 둘 중 하나만 사용")
 
     # items 기반 계산
     품목별_결과 = None
@@ -604,8 +604,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
                 # usage 비율 합 검증
                 usage_sum = sum(usage.values()) if usage else 0
                 if usage_sum != 100:
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
-                            "문제": [f"품목 '{name}'의 usage 비율 합이 {usage_sum}%로 100이 아님"]}
+                    return errors.input_error(f"품목 '{name}'의 usage 비율 합이 {usage_sum}%로 100이 아님")
 
                 # 기준 매입가액 계산
                 if imported:
@@ -631,8 +630,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
                         elif 구분 in 제외_usage:
                             판단_부분.append(f"{구분} {비율_int}% 제외")
                         else:
-                            return {"error": "입력 확인 필요 — 계산하지 않음",
-                                    "문제": [f"품목 '{name}'의 usage 구분 '{구분}'은(는) 허용되지 않음 — 허용: 제조, 재판매, 재고, 종업원제공, 면세사업"]}
+                            return errors.input_error(f"품목 '{name}'의 usage 구분 '{구분}'은(는) 허용되지 않음 — 허용: 제조, 재판매, 재고, 종업원제공, 면세사업")
                     판단_문구 = ", ".join(판단_부분) if 판단_부분 else ""
 
                 품목별_결과.append({
@@ -644,8 +642,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
                 총_공제대상 += 공제대상
             eligible_purchase = 총_공제대상
         except Exception:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [_USAGE_ERROR_FORMAT]}
+            return errors.input_error(_USAGE_ERROR_FORMAT)
     else:
         품목별_결과 = None
 
@@ -687,8 +684,7 @@ def vat_deemed_input_credit_impl(period, industry, purchase, items, base, indivi
         # used_taxable이 매입가액 초과 시 오류
         매입가액 = purchase if purchase > 0 else max(0, purchase_total - freight_included)
         if used_taxable > 매입가액 and 매입가액 > 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"used_taxable({used_taxable:,}원) > 매입가액({매입가액:,}원) — used_taxable이 매입가액보다 클 수 없음"]}
+            return errors.input_error(f"used_taxable({used_taxable:,}원) > 매입가액({매입가액:,}원) — used_taxable이 매입가액보다 클 수 없음")
 
     # 기존 방식(purchase, base 사용)의 공제율·한도율
     num, den = deemed_input_rate(industry, calc_period, individual, effective_base, sme)
@@ -826,7 +822,7 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
     try:
         _chk.supported_year("year", year, max_year=2027)
     except ValueError as _e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(_e)]}
+        return errors.input_error(str(_e), kind=errors.exception_kind(_e))
     regime = select_rate("vat.simplified_mode", year).value
     _splits = {"invoice_purchase": (invoice_purchase_incl_vat, invoice_purchase_before_202107),
                "card_cash_receipt": (card_cash_receipt_supply_incl_vat, card_cash_receipt_before_202107),
@@ -852,12 +848,11 @@ def vat_simplified_taxpayer_impl(supply_incl_vat, value_added_rate, invoice_purc
     if industries is not None and _before["invoice_purchase"]:
         _문제.append("겸영(industries)이면서 2021.6.30. 이전 매입분이 있음 — 종전 매입 공제는 업종별 부가가치율을 곱하므로 업종을 나눠 각각 계산")
     if _문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": _문제}
+        return errors.input_error(*_문제)
 
     # 입력 검증: supply_incl_vat와 industries 동시 제공 시 error
     if industries is not None and supply_incl_vat != 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["supply_incl_vat와 industries를 같이 입력할 수 없음 — 둘 중 하나만 사용"]}
+        return errors.input_error("supply_incl_vat와 industries를 같이 입력할 수 없음 — 둘 중 하나만 사용")
 
     # industries 제공 시: 공급대가 합계, 업종별 납부세액 계산(제63조2항 후문)
     if industries is not None:
@@ -1025,7 +1020,7 @@ def vat_bad_debt_credit_impl(bad_debt_incl_vat, supply_receivable, recovered, re
     if period is not None:
         _m = re.fullmatch(r"(\d{4})-([12])", str(period))
         _chk.need(_m is not None, f"period={period!r} — 과세기간은 'YYYY-1'(1기) 또는 'YYYY-2'(2기)로 넣으세요(예: 2025-2)")
-        _chk.need(int(_m.group(1)) >= _chk.YEAR_MIN, f"period={period} — {_chk.YEAR_MIN}년 이후 과세기간만 지원(그 전 과세기간은 계산하지 않음)")
+        errors.require_range(int(_m.group(1)) >= _chk.YEAR_MIN, f"period={period} — {_chk.YEAR_MIN}년 이후 과세기간만 지원(그 전 과세기간은 계산하지 않음)")
     _chk.to_date("reason_date", reason_date)
     if supply_date:
         _chk.need(_chk.to_date("supply_date", supply_date) <= _chk.to_date("reason_date", reason_date),
@@ -1115,7 +1110,7 @@ def vat_supply_timing_impl(transactions, business, period, closed_on=None) -> di
     try:
         r, rows, 판단 = VT.judge(transactions, business, period, closed_on)
     except VT.InputError as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+        return errors.input_error(str(e), kind=errors.exception_kind(e))
     # ── 계산식 단계: 거래별·공급시기별 금액(공급시기 판정 결과)을 입력으로, 기간별 합계는 그 행들의 합 ──
     계산식_입력: list[dict] = []
     기간행: dict[str, list[str]] = {}
@@ -1166,7 +1161,7 @@ def vat_inventory_input_credit_impl(switch_date, items, value_added_rate, switch
     try:
         result = inventory_input_credit(switch_date, items, value_added_rate, switch_reason)
     except ValueError as exc:
-        return _inventory_credit_error(str(exc))
+        return _inventory_credit_error(exc)
 
     rows = result["계산"]["자산별"]
     return _ok(
@@ -1200,8 +1195,7 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     _chk.supported_year("use_date", use_date)
     if mode == "일부" and (supplies is None or not isinstance(supplies, dict) or "taxable" not in supplies or "exempt" not in supplies):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["일부 전용 시 supplies={taxable, exempt} 필요"]}
+        return errors.input_error("일부 전용 시 supplies={taxable, exempt} 필요")
 
     판단 = []
     자산별 = []
@@ -1215,20 +1209,16 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
         시가 = a.get("시가")
         취득구분 = a.get("취득구분", "자기매입")  # 기본: 자기매입
         if 취득구분 not in ("자기매입", "사업양수", "수출영세율"):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"취득구분 '{취득구분}' — 허용값: 자기매입, 사업양수, 수출영세율"]}
+            return errors.input_error(f"취득구분 '{취득구분}' — 허용값: 자기매입, 사업양수, 수출영세율")
 
         if 구분 not in ("건물", "구축물", "기타", "토지", "비상각"):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"assets: 구분='{구분}'은(는) 허용값 아님 — '건물'|'구축물'|'기타'|'토지'|'비상각'"]}
+            return errors.input_error(f"assets: 구분='{구분}'은(는) 허용값 아님 — '건물'|'구축물'|'기타'|'토지'|'비상각'")
 
         # 아직 취득하지 않은 재화는 면세사업에 쓸 수 없음 — 구분과 무관하게 서로 맞지 않는 입력(0.59.1, 상각 자산은 종전에도 아래 경과 계산에서 막음)
         if _chk.is_impossible_ymd(취득일):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"자산 '{구분}': 취득일={취득일!r} — YYYY-MM-DD 형식의 실제 날짜가 필요"]}
+            return errors.input_error(f"자산 '{구분}': 취득일={취득일!r} — YYYY-MM-DD 형식의 실제 날짜가 필요")
         if _chk.is_ymd(취득일[:10]) and 취득일[:10] > str(use_date)[:10]:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"자산 '{구분}': 취득일 {취득일}이 전용일 use_date={use_date}보다 뒤 — 취득 전에 면세사업에 쓸 수 없음. 날짜를 확인하세요"]}
+            return errors.input_error(f"자산 '{구분}': 취득일 {취득일}이 전용일 use_date={use_date}보다 뒤 — 취득 전에 면세사업에 쓸 수 없음. 날짜를 확인하세요")
 
         # 토지 제외
         if 구분 == "토지":
@@ -1257,8 +1247,7 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
         # 비상각 재화
         if 구분 == "비상각":
             if 시가 is None:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"assets: 비상각 자산은 시가 필수"]}
+                return errors.input_error(f"assets: 비상각 자산은 시가 필수")
             간주시가 = int(시가)
             자산별.append({"구분": 구분, "경과과세기간수": 0, "간주시가": 간주시가})
             간주시가_합 += 간주시가
@@ -1271,8 +1260,7 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
         체감률 = 0.05 if 구분 in ("건물", "구축물") else 0.25
         경과 = V.elapsed_periods(취득일, use_date)
         if 경과 < 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"자산 '{구분}': 전용일이 취득일보다 앞섬"]}
+            return errors.input_error(f"자산 '{구분}': 전용일이 취득일보다 앞섬")
         간주시가 = _trunc_won(max(0, _exact(취득가액) * (1 - _exact(체감률) * 경과)))
         자산별.append({"구분": 구분, "경과과세기간수": 경과, "간주시가": 간주시가})
         간주시가_합 += 간주시가
@@ -1325,7 +1313,7 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
     if year != _SPLIT_YEAR or e_filing is None or (e_filing is MISSING and e_filing_source is not None):
         issue = _chk.impossible_date_issue(ledger, _SIMPLIFIED_SUPPLY_DATES, "ledger")
         if issue:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [issue]}
+            return errors.input_error(issue)
     filing = None
     if e_filing is MISSING and e_filing_source is None:
         e_filing = False
@@ -1345,9 +1333,9 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
 
     # ── 빈 원장 거부 ──
     if not ledger.get("공급"):
-        return {"error": "입력 확인 필요 — 원장 항목이 없음",
+        return errors.with_kind({"error": "입력 확인 필요 — 원장 항목이 없음",
                 "허용값": {"공급": {"필수": "공급 항목 목록 [{항목, 금액}]"},
-                           "매입": {"선택": "매입 항목 목록 [{항목, 금액}]"}}}
+                           "매입": {"선택": "매입 항목 목록 [{항목, 금액}]"}}})
 
     # 2016~2020 과세기간·2021 과세기간(상반기 종전 + 하반기 개정, 법률 제17653호 부칙 제8조·제10조~제13조)은 종전 산식 모듈에서 계산
     regime = select_rate("vat.simplified_mode", year)
@@ -1359,8 +1347,7 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
                                        e_invoice_count=e_invoice_count, e_invoice_credit_used=e_invoice_credit_used)
         return _attach_vat_filing(result, filing)
     if entertainment_venue or business_type_before_202107:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["entertainment_venue·business_type_before_202107은 2021.6.30.까지 공급분(year 2016~2021)에만 씀"]}
+        return errors.input_error("entertainment_venue·business_type_before_202107은 2021.6.30.까지 공급분(year 2016~2021)에만 씀")
 
     # ── 원장형 입력 처리 ──
     원장항목_규칙 = vocab.rule("간이과세자_원장항목", year)
@@ -1419,15 +1406,15 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
 
     if 문제_항목:
         허용값 = {역할명: {"키워드": 역할정보.get("키워드", [])} for 역할명, 역할정보 in {**공급_역할목록, **매입_역할목록}.items()}
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"어휘에 없는 항목명: {', '.join(문제_항목)}"], "허용값": 허용값}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"어휘에 없는 항목명: {', '.join(문제_항목)}"], "허용값": 허용값})
 
     # 업종 유효성 검사 — vocab.rule에서 연도별로 부가가치율 표 읽기
     vat_rule = vocab.rule("간이과세자_납부세액", year)
     부가가치율표 = vat_rule["부가가치율"]
     if not 부가가치율표:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"year={year}의 부가가치율 표를 vocab에서 읽을 수 없음"],
-                "허용값": {}, "안내": "연도표 없는 해는 추정하지 않음"}
+                "허용값": {}, "안내": "연도표 없는 해는 추정하지 않음"}, errors.OUT_OF_RANGE)
     if business_type not in 부가가치율표:
         # 법령 표(영 제111조②) 표기 — 띄어쓰기·'및'·가운뎃점·'관련' 차이는 같은 업종으로, 흔한 줄임말은 어휘 업종_별칭으로
         def _업종키(t):
@@ -1437,15 +1424,14 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
         if 찾은 in 부가가치율표:
             business_type = 찾은
     if business_type not in 부가가치율표:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"business_type='{business_type}' 은(는) 지원하지 않음"],
                 "허용값": {k: {"설명": f"부가가치율 {v}"} for k, v in 부가가치율표.items()},
-                "안내": "허용 업종 목록에서 선택하세요."}
+                "안내": "허용 업종 목록에서 선택하세요."})
     대손확정 = int(bad_debt_confirmed)
     if prior_year_supplies is None:
         if 미수취매입 > 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"세금계산서 미수취 매입 {미수취매입:,}원이 있어 가산세 판정에 prior_year_supplies(직전연도 공급대가)가 필요"]}
+            return errors.input_error(f"세금계산서 미수취 매입 {미수취매입:,}원이 있어 가산세 판정에 prior_year_supplies(직전연도 공급대가)가 필요")
         prior_year_supplies = 0   # 미수취 매입이 없으면 가산세 0이라 값과 무관
     직전연도 = int(prior_year_supplies)
     예정고지 = int(prepaid_assessed)
@@ -1704,9 +1690,9 @@ def input_tax_recalculation_impl(asset_type, acquired, ratios, input_tax, bundle
 
     # ── 입력 충돌 검사 ──
     if input_tax is not None and bundle is not None:
-        return {"error": "입력 확인 필요 — input_tax와 bundle을 함께 입력할 수 없음. 한 가지 방식으로 입력하세요"}
+        return errors.error("입력 확인 필요 — input_tax와 bundle을 함께 입력할 수 없음. 한 가지 방식으로 입력하세요")
     if input_tax is None and bundle is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["해당 재화 매입세액 input_tax(원) 또는 토지·건물 일괄공급 안분 입력 bundle 중 하나가 필요"]}
+        return errors.input_error("해당 재화 매입세액 input_tax(원) 또는 토지·건물 일괄공급 안분 입력 bundle 중 하나가 필요")
 
     # ── bundle 처리 ──
     if bundle is not None:
@@ -1730,7 +1716,7 @@ def input_tax_recalculation_impl(asset_type, acquired, ratios, input_tax, bundle
             기준_토지 = float(book_value["land"])
             판단_목록.append({"항목": "안분 기준", "결론": f"장부가액(건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 우선순위 3순위", "근거": "부가가치세법 시행령 제64조①2호"})
         else:
-            return {"error": "안분 기준 없음 — bundle에 appraisal·standard_value·book_value 중 하나 필요"}
+            return errors.error("안분 기준 없음 — bundle에 appraisal·standard_value·book_value 중 하나 필요")
 
         기준_총계 = 기준_건물 + 기준_토지
         건물비율 = 기준_건물 / 기준_총계
@@ -1754,11 +1740,11 @@ def input_tax_recalculation_impl(asset_type, acquired, ratios, input_tax, bundle
     변동기준 = 재계산_규칙["변동기준"]
     체감률표 = 재계산_규칙["체감률"]
     if asset_type not in 체감률표:
-        return {"error": f"지원하지 않는 자산 종류 '{asset_type}'", "허용값": list(체감률표)}
+        return errors.with_kind({"error": f"지원하지 않는 자산 종류 '{asset_type}'", "허용값": list(체감률표)})
     체감률 = 체감률표[asset_type]
 
     if asset_type not in ("건물·구축물", "기타감가상각자산"):
-        return {"error": f"asset_type='{asset_type}' 은(는) 지원하지 않음 — '건물·구축물' 또는 '기타감가상각자산'"}
+        return errors.error(f"asset_type='{asset_type}' 은(는) 지원하지 않음 — '건물·구축물' 또는 '기타감가상각자산'")
 
     acq_year = int(acquired["year"])
     acq_period = acquired["period"]
@@ -1782,7 +1768,7 @@ def input_tax_recalculation_impl(asset_type, acquired, ratios, input_tax, bundle
             기준비율 = float(r["exempt_ratio"])
             break
     if 기준비율 is None:
-        return {"error": f"취득 과세기간({acq_year}-{acq_period}) 비율이 ratios에 없음"}
+        return errors.error(f"취득 과세기간({acq_year}-{acq_period}) 비율이 ratios에 없음")
 
     이력 = []
     당기_세액 = 0
@@ -1841,7 +1827,7 @@ def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_val
     from .server import _bundled_supply_general, _neg_err, _range_err, _rows   # 순환 import 회피 — 호출 시점에 가져옴
     issue = _chk.numeric_bool_issue(standard_value, ("building", "land"), "standard_value")
     if issue:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [issue]}
+        return errors.input_error(issue)
     _e = _neg_err(*[(f"{_n}.{_k}", _v.get(_k), "감정가액·기준시가·장부가액") for _n, _v in (("appraisal", appraisal), ("standard_value", standard_value), ("book_value", book_value))
                     if isinstance(_v, dict) for _k in ("building", "land")],
                   *[(f"other_assets[{_i}].{_k}", _x.get(_k), "다른 자산의 가액") for _i, _x in _rows(other_assets) for _k in ("book_value", "standard_value", "appraisal")])
@@ -1852,7 +1838,7 @@ def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_val
         return _e
 
     if not 0 <= building_taxable_ratio <= 1:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"building_taxable_ratio는 0~1 (입력 {building_taxable_ratio})"]}
+        return errors.input_error(f"building_taxable_ratio는 0~1 (입력 {building_taxable_ratio})")
     시점_판단 = []
     if appraisal:
         if appraisal_date and supply_date:
@@ -1908,7 +1894,7 @@ def bundled_supply_split_impl(total_price, vat_included, appraisal, standard_val
                           "근거": "부가가치세법 시행령 제64조①2호"})
         산식_목록.append(f"안분 기준: 장부가액 (건물 {기준_건물:,.0f}원, 토지 {기준_토지:,.0f}원) — 영 제64조①2호")
     else:
-        return {"error": "안분 기준 없음 — 감정평가가액·기준시가·장부가액 중 하나를 입력하세요"}
+        return errors.error("안분 기준 없음 — 감정평가가액·기준시가·장부가액 중 하나를 입력하세요")
 
     기준_총계 = 기준_건물 + 기준_토지
     건물비율 = 기준_건물 / 기준_총계

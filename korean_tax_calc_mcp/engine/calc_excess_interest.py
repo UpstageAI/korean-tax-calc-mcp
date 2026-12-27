@@ -8,7 +8,7 @@
 """
 from fractions import Fraction
 
-from . import tp_era, verified2027
+from . import errors, tp_era, verified2027
 from .inputs import need
 from .rate_table import rate_applies, rate_bounds, select_rate
 
@@ -30,7 +30,7 @@ def _arts(year):
 
 def excess_interest_limits(year: int, interest_paid: int, interest_received: int, income: int, depreciation: int,
                            thin_cap_disallowed: int = 0, hybrid_untaxed: int = 0, financial: bool = False) -> dict:
-    need(type(year) is int and select_rate("wht_interest.supported", year) is not None, f"year는 {_FIRST}~{_LAST}(사업연도 개시일이 속하는 해)")
+    errors.require_year(type(year) is int and select_rate("wht_interest.supported", year) is not None, year, f"year는 {_FIRST}~{_LAST}(사업연도 개시일이 속하는 해)")
     need(all(type(v) is int and v >= 0 for v in (interest_paid, interest_received, depreciation, thin_cap_disallowed, hybrid_untaxed)),
          "interest_paid·interest_received·depreciation·thin_cap_disallowed·hybrid_untaxed는 0 이상의 정수(원)")
     need(type(income) is int, "income(각 사업연도의 소득금액, 원)은 정수 — 결손이면 음수")

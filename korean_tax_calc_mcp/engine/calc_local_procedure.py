@@ -6,6 +6,7 @@
 """
 from datetime import date, timedelta
 
+from . import errors
 from . import calc_deadline as DL
 from .calc_deadline import rolled_skip_reasons as _skips
 from .inputs import need
@@ -24,7 +25,7 @@ def assessment_limitation(base_date: date, start: str = "신고납부", case: st
     need(start in START_KINDS, f"start는 {', '.join(START_KINDS)} 중 하나여야 합니다.")
     need(case in LIMITATION_YEARS, "case는 일반·무신고·부정행위 중 하나여야 합니다.")
     rule = select_rate("proc_local.limitation", base_date)
-    need(rule is not None, f"base_date={base_date.isoformat()} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
+    errors.require_range(rule is not None, f"base_date={base_date.isoformat()} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
     need(not (case == "무신고" and start != "신고납부"),
          "무신고는 신고납부하도록 규정된 지방세(start='신고납부')에만 해당합니다. 그 밖에는 case='일반' 또는 '부정행위'로 넣으세요.")
     need(not inherited_gift_or_nominee or case == "무신고",
@@ -90,7 +91,7 @@ def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, kn
     due_rule = select_rate("proc_local.claim_due", due_date) if due_date is not None else None
     known_rule = select_rate("proc_local.claim_known", known_on) if known_on is not None else None
     for name, value, rule in (("due_date", due_date, due_rule), ("known_on", known_on, known_rule)):
-        need(value is None or rule is not None, f"{name}={value} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
+        errors.require_range(value is None or rule is not None, f"{name}={value} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
 
     기한명 = "특별징수세액 납부기한" if special_collection else "법정신고기한"
     판단, 결과, outside = [], {}, []

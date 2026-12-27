@@ -1,5 +1,6 @@
 """해외 파견 인건비의 청구액과 손금, 국외근로 비과세를 계산한다."""
 
+from .. import errors
 from ..rate_table import rate_row_from_first, rate_years, select_rate
 from ..exact import exact as _x
 from ..exact import trunc_won
@@ -20,7 +21,7 @@ def _expat_cost_item(it, i, 귀속허용, 유형허용, 특례시대, sme_or_mid
     # 기본값을 적용하면 False가 0으로 바뀌므로 입력값에서 먼저 검사한다.
     issue = numeric_bool_issue(it, ("급여", "사회보험", "체재비", "청구액", "국외근로_개월", "마크업", "공통비율"), f"items[{i}]")
     if issue:
-        return {"error": f"입력 오류: {issue}"}
+        return errors.error(f"입력 오류: {issue}")
     급여 = it.get("급여", 0) or 0
     사회보험 = it.get("사회보험", 0) or 0
     체재비 = it.get("체재비", 0) or 0
@@ -34,46 +35,46 @@ def _expat_cost_item(it, i, 귀속허용, 유형허용, 특례시대, sme_or_mid
 
     # 입력 검증
     if 귀속 not in 귀속허용:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"항목 {i+1}({이름}): 귀속='{귀속}' 은(는) 지원하지 않음 — '본사'|'현지법인'|'공통'"],
-                "허용값": {"귀속": ["본사", "현지법인", "공통"]}}
+                "허용값": {"귀속": ["본사", "현지법인", "공통"]}})
     if not isinstance(급여, int) or 급여 < 0:
-        return {"error": "입력 오류: 급여 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: 급여 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(사회보험, int) or 사회보험 < 0:
-        return {"error": "입력 오류: 사회보험 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: 사회보험 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(체재비, int) or 체재비 < 0:
-        return {"error": "입력 오류: 체재비 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: 체재비 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not is_number(마크업) or 마크업 < 0:
-        return {"error": "입력 오류: 마크업 — 0 이상의 소수로 넣으세요(예: 5%면 0.05)"}
+        return errors.error("입력 오류: 마크업 — 0 이상의 소수로 넣으세요(예: 5%면 0.05)")
     if not isinstance(청구액, int) or 청구액 < 0:
-        return {"error": "입력 오류: 청구액 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: 청구액 — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(국외근로_개월, int) or not (0 <= 국외근로_개월 <= 12):
-        return {"error": "입력 오류: 국외근로_개월은 0~12"}
+        return errors.error("입력 오류: 국외근로_개월은 0~12")
     if 국외근로_유형 not in 유형허용:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"항목 {i+1}({이름}): 국외근로_유형='{국외근로_유형}' 은(는) 지원하지 않음 — '일반'|'건설·선박'"],
-                "허용값": {"국외근로_유형": ["일반", "건설·선박"]}}
+                "허용값": {"국외근로_유형": ["일반", "건설·선박"]}})
     if 귀속 == "공통":
         if 공통비율 is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"항목 {i+1}({이름}): 공통 귀속인데 공통비율 없음"],
-                    "허용값": {"공통비율": ["0~1 사이 소수"]}}
+                    "허용값": {"공통비율": ["0~1 사이 소수"]}})
         try:
             공통비율_x = _x(공통비율)
         except Exception:
-            return {"error": "입력 오류: 공통비율은 0~1"}
+            return errors.error("입력 오류: 공통비율은 0~1")
         if not (0 <= 공통비율_x <= 1):
-            return {"error": "입력 오류: 공통비율은 0~1"}
+            return errors.error("입력 오류: 공통비율은 0~1")
     완전자회사 = it.get("완전자회사", None)
     현지법인_지급인건비 = it.get("현지법인_지급인건비", None)
     내국법인_지급인건비 = it.get("내국법인_지급인건비", None)
     원천징수 = it.get("근로소득_원천징수", None)
     for _k, _v in (("완전자회사", 완전자회사), ("근로소득_원천징수", 원천징수)):
         if _v is not None and not isinstance(_v, bool):
-            return {"error": f"입력 오류: {_k} — true 또는 false로 넣으세요"}
+            return errors.error(f"입력 오류: {_k} — true 또는 false로 넣으세요")
     for _k, _v in (("현지법인_지급인건비", 현지법인_지급인건비), ("내국법인_지급인건비", 내국법인_지급인건비)):
         if _v is not None and (not isinstance(_v, int) or isinstance(_v, bool) or _v < 0):
-            return {"error": f"입력 오류: {_k} — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+            return errors.error(f"입력 오류: {_k} — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
 
     # 원가
     원가 = 급여 + 사회보험 + 체재비
@@ -153,12 +154,12 @@ def expat_cost_recharge(args: dict):
     items = args.get("items", None)
     # 2027: 법인세법 제15조·제19조, 영 제19조제3호·제106조, 국조법 제7조, 소득세법 제12조제3호 거목·영 제16조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
     if not isinstance(year, int) or year not in rate_years("cit.expat_years"):
-        return {"error": "입력 오류: year은 2016~2027"}
+        return errors.error("입력 오류: year은 2016~2027", kind=errors.year_kind(year))
     if not isinstance(items, list) or not items:
-        return {"error": "입력 오류: items(목록) 필요"}
+        return errors.error("입력 오류: items(목록) 필요")
     sme_or_midsize = args.get("sme_or_midsize", None)
     if sme_or_midsize is not None and not isinstance(sme_or_midsize, bool):
-        return {"error": "입력 오류: sme_or_midsize — true 또는 false로 넣으세요"}
+        return errors.error("입력 오류: sme_or_midsize — true 또는 false로 넣으세요")
     특례시대 = _파견인건비_특례_시대(year)
 
     귀속허용 = {"본사", "현지법인", "공통"}

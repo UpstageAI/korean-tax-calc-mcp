@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ...engine import errors
 from ...security import bounded_read
 
 CTX = ssl.create_default_context()  # 기본 TLS 검증 유지
@@ -35,7 +36,7 @@ def _req(method, url, body=None, headers=None, timeout=120, raw=None):
     if body is not None: h["Content-Type"] = "application/json"; raw = json.dumps(body).encode()
     h.update(headers or {})
     r = urllib.request.Request(url, method=method, headers=h, data=raw)
-    with urllib.request.urlopen(r, context=CTX, timeout=timeout) as res:
+    with errors.external_lookup(), urllib.request.urlopen(r, context=CTX, timeout=timeout) as res:
         return json.loads(bounded_read(res))
 
 
@@ -74,9 +75,10 @@ def repair_json(t):
 
 
 def chat_json(prompt, system=None, max_tokens=2000):
-    t = chat(prompt + "\n\n출력은 들여쓰기 없는 한 줄 JSON.", system, max_tokens, json_mode=True)
-    try: return json.loads(t)
-    except Exception: return repair_json(t)
+    with errors.external_lookup():
+        t = chat(prompt + "\n\n출력은 들여쓰기 없는 한 줄 JSON.", system, max_tokens, json_mode=True)
+        try: return json.loads(t)
+        except Exception: return repair_json(t)
 
 
 def _pdf_data(path):

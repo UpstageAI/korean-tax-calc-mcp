@@ -7,6 +7,7 @@
 from datetime import date
 from fractions import Fraction
 
+from . import errors
 from . import calc_deadline as DL
 from .inputs import is_number, need
 from .rate_table import rate_applies, rate_bounds, rate_rows, select_rate
@@ -85,7 +86,7 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
     need(type(tax_base) is int and tax_base >= 0, "tax_base(법인세 과세표준, 원)는 0 이상의 정수")
     need(fiscal_start <= fiscal_end, "fiscal_end(사업연도 종료일)가 fiscal_start보다 앞섬")
     rule = select_rate("adj_local.corporate_income", fiscal_start)
-    need(rule is not None, f"fiscal_start={fiscal_start.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}에 개시한 사업연도만 지원(2023.1.1. 전 개시분은 종전 세율)")
+    errors.require_range(rule is not None, f"fiscal_start={fiscal_start.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}에 개시한 사업연도만 지원(2023.1.1. 전 개시분은 종전 세율)")
     need(fiscal_end < _year_later(fiscal_start), "사업연도는 1년을 넘을 수 없음")
     _, 월수 = _month_span(fiscal_start, fiscal_end)       # 역에 따라 계산하되 1월 미만의 일수는 1월(시행령 제100조의11)
     need(months is None or (type(months) is int and months == 월수), f"months={months} — {fiscal_start.isoformat()}~{fiscal_end.isoformat()}은 {월수}개월인 사업연도"
@@ -93,7 +94,7 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
     months = 월수
     need(all(type(v) is int and v >= 0 for v in (foreign_tax, credits, withheld, occasional, preliminary)), "foreign_tax·credits·withheld·occasional·preliminary는 0 이상의 정수(원)")
     start, table = rule.start, rule.value
-    need(not small_sincere or "소규모" in table, "small_sincere(법인세법 제60조의2제1항제1호 법인의 세율표)는 2025.1.1. 이후 개시하는 사업연도부터")
+    errors.require_range(not small_sincere or "소규모" in table, "small_sincere(법인세법 제60조의2제1항제1호 법인의 세율표)는 2025.1.1. 이후 개시하는 사업연도부터")
     판단, 주의 = [], []
     base = max(Fraction(tax_base - foreign_tax), 0)
     if foreign_tax:
@@ -153,7 +154,7 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
 
 def resident_tax_site(year: int, owner: str, area: float, capital: int | None = None, polluter: bool = False, big_city: bool = False) -> dict:
     """주민세 사업소분 — 기본세율 + 연면적분, 지방교육세(지방세법 제80조~제83조, 제151조제1항제5호)."""
-    need(type(year) is int and rate_applies("adj_local.resident_site", year), "year는 2021~2027(사업소분은 2021년부터)")
+    errors.require_year(type(year) is int and rate_applies("adj_local.resident_site", year), year, "year는 2021~2027(사업소분은 2021년부터)")
     need(owner in ("개인", "법인"), "owner는 개인 | 법인")
     need(is_number(area) and area >= 0, "area(사업소 연면적, ㎡)는 0 이상")
     need(owner == "개인" or capital is not None, "법인은 capital(자본금액 또는 출자금액, 원)이 필요 — 기본세율이 자본금 구간으로 정해짐(지방세법 제81조제1항제1호나목). 자본금·출자금이 없는 그 밖의 법인은 0")
@@ -190,7 +191,7 @@ def resident_tax_employee(pay_month: str, payroll: int, avg_monthly_payroll: int
          "pay_month는 급여를 지급한 달 YYYY-MM")
     y, m = int(pay_month[:4]), int(pay_month[5:])
     exemption = select_rate("adj_local.payroll_exemption", date(y, m, 1))
-    need(exemption is not None, "pay_month는 2025-01~2027-12(그 전은 면세점 기준금액이 다름)")
+    errors.require_range(exemption is not None, "pay_month는 2025-01~2027-12(그 전은 면세점 기준금액이 다름)")
     need(all(type(v) is int and v >= 0 for v in (payroll, avg_monthly_payroll, deduction)), "payroll·avg_monthly_payroll·deduction은 0 이상의 정수(원)")
     need(deduction <= payroll, "deduction(중소기업 고용지원 공제액)이 그 달 급여총액보다 큼")
     need(employees is None or (type(employees) is int and employees >= 1), "employees(해당 월의 종업원 수)는 1 이상의 정수")

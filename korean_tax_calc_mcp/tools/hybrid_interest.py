@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import Field, StrictBool, StrictInt
 
+from ..engine import errors
 from ..engine import calc_hybrid_interest as _h
 from . import Tool
 from ._common import CalendarDate, _READ_ONLY
@@ -32,7 +33,7 @@ def hybrid_instrument_interest(
         return _h.hybrid_instrument_interest(paid_on, fiscal_start, fiscal_end, interest_paid, dividend_untaxed, dividend_received,
                                             period_end, inclusion_fy_end, already_deducted, tax_difference, payment_date)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

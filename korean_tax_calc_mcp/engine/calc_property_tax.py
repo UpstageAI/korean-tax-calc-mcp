@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from . import errors
 from . import calc_deadline as DL
 from .rate_table import select_rate, year_values
 from .exact import exact, floor_won
@@ -54,7 +55,7 @@ def residential_property_tax(
 ) -> dict:
     basis = {"과세기준일": f"{year}-06-01", "법령 확인 기준일": "2026-12-03", **_BASIS}
     if year not in _MARKET_RATES:
-        return {"error": "2021~2029년분만 지원합니다.", "미확인": "해당 연도 적용 규정 ○○○", "근거": basis}
+        return errors.with_kind({"error": "2021~2029년분만 지원합니다.", "미확인": "해당 연도 적용 규정 ○○○", "근거": basis}, errors.year_kind(year))
     amounts = (prior_official_price, prior_tax_equivalent, prior_urban_tax_equivalent)
     if official_price <= 0 or any(amount is not None and amount < 0 for amount in amounts):
         raise ValueError("공시가격은 양수, 직전 연도 입력 금액은 0 이상이어야 합니다.")

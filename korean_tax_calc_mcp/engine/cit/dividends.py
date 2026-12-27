@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from .. import errors
 from ..rate_table import rate_bounds, rate_rows
 from ..inputs import is_impossible_ymd, is_ymd, to_date
 from ..periods import same_day_months_later
@@ -368,7 +369,7 @@ def dividend_received_deduction(
 
     first, last = rate_bounds("cit.dividend_years")
     if year < first or year > last:   # 2027: 제18조의2·영 제17조의2가 2027.1.1. 시행본에서 그대로
-        problems.append(f"year({year})가 2016~2027 범위 밖")
+        problems.append(errors.year_problem(year, f"year({year})가 2016~2027 범위 밖"))
 
     if not investees:
         problems.append("investees 목록이 비어 있음")
@@ -383,7 +384,7 @@ def dividend_received_deduction(
         fy_start_key = _date_key(fy_start, "fy_start")
         fy_end_key = _date_key(fy_end, "fy_end")
     except ValueError as exc:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(exc)], "필요 입력": needed}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(exc)], "필요 입력": needed}, errors.exception_kind(exc))
     is_calendar_year = (fy_start == f"{year}-01-01" and fy_end == f"{year}-12-31")
 
     # 차감 이자 계산
@@ -463,7 +464,7 @@ def dividend_received_deduction(
         })
 
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems, "필요 입력": needed}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": problems, "필요 입력": needed})
 
     # ── 8. 합계 익금불산입액 = max(0, Σ대상액 - Σ차감액) ──
     총익금불산입액 = max(0, 대상액_합계 - 차감액_합계)

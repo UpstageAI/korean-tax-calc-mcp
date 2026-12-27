@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine.rate_table import select_rate
 from ..engine import calc_overseas_reporting as _o
 from . import Tool
@@ -81,7 +82,7 @@ def overseas_reporting_obligations(
                     r["주의"].append(_m)       # 만료일이 공휴일표 밖의 해면 그 알림을 함께 싣는다
         return r
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

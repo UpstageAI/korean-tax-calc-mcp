@@ -1,5 +1,6 @@
 """인적공제 도구의 가족 관계와 소득 요건, 기본·추가공제 판정 및 사람별 명세를 담는다."""
 
+from .. import errors
 from ..errors import input_error
 from ..rate_table import rate_rows, rate_years
 from ._data import _load_income_rules, income_value
@@ -311,7 +312,7 @@ def personal_deduction(year, taxpayer, persons):
     결과: {"기본공제", "추가공제", "공제 전 합계", "인적공제", "사람별": [{name, 기본공제(bool), 사유(str|null), 추가공제:[{항목, 금액}], 소득처리내역(선택)}]}
     """
     if year not in rate_years("income.dependent_limits"):
-        return input_error(f"year={year}은(는) 지원 범위(2016~2027) 밖")
+        return input_error(f"year={year}은(는) 지원 범위(2016~2027) 밖", kind=errors.year_kind(year))
     소득한도, 총급여한도 = income_value("income.dependent_limits", year)
     error = _validate_personal_family(taxpayer, persons)
     if error:

@@ -1,5 +1,6 @@
 """법인세 외국납부세액공제의 자회사 간접세액과 국가별 공제한도·이월액을 계산한다."""
 
+from .. import errors
 from ..rate_table import rate_bounds
 from ... import vocab
 from ..inputs import is_ymd
@@ -20,34 +21,34 @@ def _check_foreign_income(subsidiaries, ci, foreign_income):
         received_on = s.get("received_on", "")
         if received_on and not is_ymd(received_on):
             field = f"countries[{ci}].subsidiaries[{si}].received_on"
-            return {
+            return errors.with_kind({
                 "error": "입력 확인 필요 — 계산하지 않음",
                 "필요 입력": {field: ["배당 받은 날 — YYYY-MM-DD 형식의 실제 날짜"]},
                 "안내": "배당을 받은 날로 적용 규정을 판정하므로 실제 수령일이 필요함",
-            }
+            })
         pe = s.get("participation_exempt", None)
         if received_on >= _PARTICIPATION_FROM:
             if pe is None:
                 누락키 = f"countries[{ci}].subsidiaries[{si}].participation_exempt"
-                return {
+                return errors.with_kind({
                     "error": "입력 확인 필요 — 계산하지 않음",
                     "필요 입력": {누락키: [
                         "제18조의4 익금불산입 적용 여부 (2023.1.1. 이후 받은 배당 필수)"
                     ]},
                     "안내": "2023년 이후 받은 배당은 participation_exempt(적용 여부) 입력이 필요함"
-                }
+                })
             if not pe:
                 과세대상배당금합계 += dividend
         else:
             과세대상배당금합계 += dividend
     if subsidiaries and foreign_income < 과세대상배당금합계:
-        return {
+        return errors.with_kind({
             "error": "입력 확인 필요 — 계산하지 않음",
             "필요 입력": {f"countries[{ci}].foreign_income": [
                 f"국외원천소득({foreign_income:,}원)이 과세 대상 수입배당금 합({과세대상배당금합계:,}원)보다 작음 (익금불산입 배당 제외)"
             ]},
             "안내": "국외원천소득에 수입배당금이 포함되어야 함 (영 §94②). 익금불산입(participation_exempt) 배당은 제외됨"
-        }
+        })
 
 
 def _subsidiary_tax_credit(ci, si, sub, indirect_rule, method):
@@ -99,11 +100,11 @@ def _subsidiary_tax_credit(ci, si, sub, indirect_rule, method):
         participation_exempt = bool(participation_exempt)
 
     if missing:
-        return {
+        return errors.with_kind({
             "error": "입력 확인 필요 — 계산하지 않음",
             "필요 입력": {f"countries[{ci}].subsidiaries[{si}]": missing},
             "안내": "자회사 필수 사실이 누락됨 — 계산하지 않음"
-        }
+        })
 
     # ── 요건 판정 ──────────────────────────────────────────
     # 지분율 요건은 배당 받은 날(received_on) 기준(2022.12.31.까지 25%, 2023.1.1.~ 10%)
@@ -345,9 +346,9 @@ def foreign_tax_credit(year, base, base_includes_grossup, method, countries, mon
 
     # ── 입력 검증 ───────────────────────────────────────────────────
     if not countries or len(countries) == 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "필요 입력": {"countries": ["국가별 foreign_income, direct_tax 등"]},
-                "안내": "최소 1개 이상 국가 정보가 필요합니다"}
+                "안내": "최소 1개 이상 국가 정보가 필요합니다"})
 
     # ── 연도별 규칙·근거 ──────────────────────────────────────────
     fta_rule = vocab.rule("외국납부세액공제", year)       # 방법, 이월공제기간 등
@@ -358,9 +359,9 @@ def foreign_tax_credit(year, base, base_includes_grossup, method, countries, mon
     # ── method 검증 ────────────────────────────────────────────────
     허용방법 = fta_rule.get("방법", ["세액공제"])
     if method not in 허용방법:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "필요 입력": {"method": 허용방법},
-                "안내": f"{year} 사업연도부터 손금산입방법은 삭제됨 — method='세액공제' 사용"}
+                "안내": f"{year} 사업연도부터 손금산입방법은 삭제됨 — method='세액공제' 사용"})
 
     # 이월공제기간: 발생 사업연도 다음 사업연도부터 10년
     # 2021.1.1. 이후 개시 사업연도 발생분 → 10년 (법 제57조②, 법률 17652)

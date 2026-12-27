@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from fractions import Fraction
 
+from .. import errors
 from ..errors import input_error
 from .dividends import _date_key
 
@@ -201,42 +202,42 @@ def foreign_subsidiary_dividend(args: dict):
     # ── 입력 검증 ──────────────────────────────────────────────────────
     in_kind = args.get("in_kind_restructuring", False)
     if not isinstance(in_kind, bool):
-        return {"error": "입력 오류: in_kind_restructuring — true 또는 false로 넣으세요"}
+        return errors.error("입력 오류: in_kind_restructuring — true 또는 false로 넣으세요")
     if not isinstance(cfc_no_retained, bool):
-        return {"error": "입력 오류: cfc_no_retained_earnings — true 또는 false로 넣으세요"}
+        return errors.error("입력 오류: cfc_no_retained_earnings — true 또는 false로 넣으세요")
     for _k, _v in (("borrowing_interest", borrowing_interest), ("subsidiary_book_value_daily_sum", sub_book_days),
                    ("total_assets_daily_sum", assets_days)):
         if _v is not None and (not isinstance(_v, int) or isinstance(_v, bool) or _v < 0):
-            return {"error": f"입력 오류: {_k} — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+            return errors.error(f"입력 오류: {_k} — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if borrowing_interest and (sub_book_days is None or not assets_days):
         return input_error("borrowing_interest(차입금 이자)를 넣으면 subsidiary_book_value_daily_sum(외국자회사 주식 장부가액 일별 잔액 합계)과 "
                          "total_assets_daily_sum(자산총액 일별 잔액 합계, 0 초과)도 필요 — 조세특례제한법 시행령 제20조제2항 차감금액 = 이자 × 장부가액 합계 ÷ 자산총액 합계")
     if sub_book_days is not None and assets_days and sub_book_days > assets_days:
-        return {"error": "입력 오류: subsidiary_book_value_daily_sum이 total_assets_daily_sum보다 큼"}
+        return errors.error("입력 오류: subsidiary_book_value_daily_sum이 total_assets_daily_sum보다 큼")
     if not isinstance(received_on, str) or received_on == "":
-        return {"error": "입력 오류: received_on(YYYY-MM-DD) 필요"}
+        return errors.error("입력 오류: received_on(YYYY-MM-DD) 필요")
     try:
         ymd = _date_key(received_on)
     except ValueError:
-        return {"error": "입력 오류: received_on — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"}
+        return errors.error("입력 오류: received_on — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)")
     if not (0 < ownership <= 1):
-        return {"error": "입력 오류: ownership_ratio는 0 초과 1 이하"}
+        return errors.error("입력 오류: ownership_ratio는 0 초과 1 이하")
     if not isinstance(held_months, int) or held_months < 0:
-        return {"error": "입력 오류: held_months — 0 이상의 정수로 넣으세요(예: 12)"}
+        return errors.error("입력 오류: held_months — 0 이상의 정수로 넣으세요(예: 12)")
     if not isinstance(dividend, int) or dividend <= 0:
-        return {"error": "입력 오류: dividend — 0보다 큰 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: dividend — 0보다 큰 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(foreign_withholding, int) or foreign_withholding < 0:
-        return {"error": "입력 오류: foreign_withholding — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: foreign_withholding — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(subsidiary_tax, int) or subsidiary_tax < 0:
-        return {"error": "입력 오류: subsidiary_tax — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: subsidiary_tax — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(subsidiary_income, int):
-        return {"error": "입력 오류: subsidiary_income — 원 단위 정수로 넣으세요(손실·감소는 음수, 예: -1500000)"}
+        return errors.error("입력 오류: subsidiary_income — 원 단위 정수로 넣으세요(손실·감소는 음수, 예: -1500000)")
     # 자회사 법인세액·소득금액은 선택 입력 — 둘 다 넣었을 때만 대소를 본다(안 넣으면 간접외국납부세액 없이 계산)
     if _tax_in is not None and _inc_in is not None and subsidiary_income <= subsidiary_tax:
-        return {"error": "입력 오류: subsidiary_income(≤ subsidiary_tax) — 간접외국납부세액 계산 불가 (소득 ≤ 법인세)"}
+        return errors.error("입력 오류: subsidiary_income(≤ subsidiary_tax) — 간접외국납부세액 계산 불가 (소득 ≤ 법인세)")
 
     if in_kind and ymd < 20270101:
-        return input_error(f"in_kind_restructuring — 법인세법 제18조의4제5항(현물배당 100% 익금불산입)은 2027.1.1. 이후 받는 수입배당금액부터(법률 제22148호 부칙 제4조). received_on={received_on}")
+        return input_error(f"in_kind_restructuring — 법인세법 제18조의4제5항(현물배당 100% 익금불산입)은 2027.1.1. 이후 받는 수입배당금액부터(법률 제22148호 부칙 제4조). received_on={received_on}", kind=errors.OUT_OF_RANGE)
     if in_kind and ownership != 1:
         return input_error(f"in_kind_restructuring — 내국법인이 발행주식총수를 전부 소유한 외국자회사여야 함(제18조의4제5항제1호). ownership_ratio={ownership}")
 

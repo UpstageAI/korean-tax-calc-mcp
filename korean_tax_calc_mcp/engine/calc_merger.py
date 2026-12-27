@@ -7,6 +7,7 @@
 그 차액은 장부에 이미 반영돼 있으므로 세무조정으로는 자산조정계정 쪽 한 줄만 나온다.
 """
 
+from . import errors
 _BASIS = [["법인세법", "제44조의3", "①", "적격합병 — 피합병법인의 자산을 장부가액으로 양도받은 것으로 하고 시가와의 차액을 자산별로 계상"],
           ["법인세법 시행령", "제80조의4", "①", "시가 − 장부가액 > 0: 익금산입 + 자산조정계정 손금산입, < 0: 손금산입 + 자산조정계정 익금산입. 감가상각자산은 감가상각비와 상계·가산, 그 밖의 자산은 처분 사업연도에 전액"],
           ["법인세법", "제42조", "①", "자산의 장부가액을 증액·감액한 경우 세무상 장부가액은 평가 전 가액"]]
@@ -14,20 +15,20 @@ _BASIS = [["법인세법", "제44조의3", "①", "적격합병 — 피합병법
 
 def qualified_merger_asset_adjustment(assets):
     if not isinstance(assets, list) or not assets:
-        return {"error": "입력 확인 필요 — assets에 자산을 1개 이상 넣는다"}
+        return errors.error("입력 확인 필요 — assets에 자산을 1개 이상 넣는다")
     rows, adj, 주의 = [], [], []
     for i, a in enumerate(assets):
         if not isinstance(a, dict):
-            return {"error": f"입력 확인 필요 — assets[{i}]는 객체여야 함"}
+            return errors.error(f"입력 확인 필요 — assets[{i}]는 객체여야 함")
         name = str(a.get("자산") or a.get("name") or f"자산{i + 1}")
         try:
             basis = int(a["세무상장부가액"]); fair = int(a["시가"])
         except (KeyError, TypeError, ValueError):
-            return {"error": f"입력 확인 필요 — '{name}': 세무상장부가액(피합병법인)과 시가는 필수(원, 정수)"}
+            return errors.error(f"입력 확인 필요 — '{name}': 세무상장부가액(피합병법인)과 시가는 필수(원, 정수)")
         booked = a.get("계상액")
         booked = fair if booked is None else int(booked)
         if min(basis, fair, booked) < 0:
-            return {"error": f"입력 확인 필요 — '{name}': 금액은 0 이상"}
+            return errors.error(f"입력 확인 필요 — '{name}': 금액은 0 이상")
         dep = bool(a.get("감가상각자산", False))
         diff, over = fair - basis, booked - fair
         후속 = ("감가상각비와 상계(익금산입분은 감가상각비에 가산), 처분하면 남은 금액을 그 사업연도에 전액 익금·손금(영 제80조의4①1호)" if dep

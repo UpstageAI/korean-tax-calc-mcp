@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import verified2027 as _V27
 from ..tools_adjustments import (
     deemed_dividend_capital_reduction_impl as _deemed_dividend_capital_reduction_impl,
@@ -24,13 +25,12 @@ from ._year_rules import YEAR_TO_2027, _TREASURY_DIVIDEND_2027, _dates_2027, _op
 
 def _treasury_acquisition_error(acquired: date, on_market):
     if acquired < _V27.YEAR_2027_START:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"event='자기주식취득' — 자기주식 취득에 따른 의제배당은 2027.1.1. 이후 취득분부터(법률 제22148호 부칙 제2조). {acquired.isoformat()} 취득분은 종전 규정: "
-                       "소각 목적이면 '주식소각'으로, 그 밖의 매매이면 주식 양도로 판단"]}
+        return errors.input_error(f"event='자기주식취득' — 자기주식 취득에 따른 의제배당은 2027.1.1. 이후 취득분부터(법률 제22148호 부칙 제2조). {acquired.isoformat()} 취득분은 종전 규정: "
+                       "소각 목적이면 '주식소각'으로, 그 밖의 매매이면 주식 양도로 판단", kind=errors.OUT_OF_RANGE)
     if not isinstance(on_market, bool):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["on_market 필요(true 또는 false) — 증권시장·다자간매매체결회사를 통한 취득은 의제배당으로 보지 않음(법인세법 제16조제1항제1호의2 단서, 소득세법 제17조제2항제1호의2가목)"],
-                "필요 입력": ["on_market — true(증권시장·다자간매매체결회사) | false(장외에서 직접 취득)"]}
+                "필요 입력": ["on_market — true(증권시장·다자간매매체결회사) | false(장외에서 직접 취득)"]})
     return None
 
 

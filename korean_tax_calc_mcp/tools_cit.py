@@ -1,5 +1,6 @@
 """퇴직급여충당금·퇴직연금충당금 세무조정(retirement_allowance_adjustment) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
 from datetime import date, timedelta
+from .engine import errors
 from . import vocab
 from .engine import calc as K, calc_cit as C, calc_foreign as F, inputs as _chk, tp_era as TPE, verified2027 as _V27
 from .engine.rate_table import rate_applies, rate_bounds, rate_rows, select_rate
@@ -35,25 +36,25 @@ def retirement_allowance_adjustment_impl(year, allowance, prior_disallowed, esti
     if paid_pension > 0 and pension is None:
         missing.append("pension.prior_deducted — 세무상 퇴직연금충당금 기초잔액")
     if missing:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"input 누락: {', '.join(missing)}"],
-                "필요 입력": missing}
+                "필요 입력": missing})
 
     # ── 장부 증감 검증 ──
     calc_closing = opening + provision + other_increase - paid_cash - paid_pension
     if calc_closing != closing:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"장부 증감 불일치: opening({opening:,}) + provision({provision:,}) + other_increase({other_increase:,}) − paid_cash({paid_cash:,}) − paid_pension({paid_pension:,}) = {calc_closing:,} ≠ closing({closing:,})"],
-                "필요 입력": ["opening + provision + other_increase − paid_cash − paid_pension = closing 확인"]}
+                "필요 입력": ["opening + provision + other_increase − paid_cash − paid_pension = closing 확인"]})
 
     # ── 어휘 규칙 ──
     rule_h = vocab.rule("퇴직급여충당금_한도", year)
     급여_비율 = rule_h.get("총급여_비율")
     적립비율 = rule_h.get("추계액_적립비율")
     if 급여_비율 is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["vocab '퇴직급여충당금_한도'에 총급여_비율이 없음"],
-                "필요 입력": ["vocab 확인"]}
+                "필요 입력": ["vocab 확인"]}, errors.OUT_OF_RANGE)
 
     # ── 추정 추계액 ──
     lump_sum = int(estimate.get("lump_sum", 0) or 0) if estimate else 0
@@ -92,7 +93,7 @@ def retirement_allowance_adjustment_impl(year, allowance, prior_disallowed, esti
             _문제.append("allowance.dc_conversion.paid — 설정 전 근무기간분 부담금으로 지출하고 장부 충당금과 상계한 금액(0 이상, paid_cash 이하 — paid_cash에 포함해 입력)")
             dc_paid = 0
         if _문제:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": _문제}
+            return errors.input_error(*_문제)
         # 법인세과-1032(2009.9.21.)·법인세과-4271(2008.12.30.): 설정 전 근무기간분 부담금 지출액은 시행규칙 제31조②에 따라 누적액에서 차감된
         # 퇴직급여충당금(⑤)에서 먼저 지출한 것으로 봄(초과 지출분은 손금) — ⑤에서 쓴 만큼은 ⑧ 기중 지급액(그 밖의 충당금 상계)에서 뺀다.
         dc_used = min(dc_paid, dc_transferred)
@@ -525,7 +526,7 @@ def _disposition_edition(event_on):
     for effective, mst in reversed(_DISPOSITION_EDITIONS):
         if effective <= event_on:
             return effective, mst
-    raise ValueError(f"원문 필요 — {event_on}에 시행 중인 법인세법 시행령 제106조제1항제1호 다목·라목을 확인하세요")
+    raise errors.OutOfRange(f"원문 필요 — {event_on}에 시행 중인 법인세법 시행령 제106조제1항제1호 다목·라목을 확인하세요")
 
 
 def _business_disposition(recipient, facts, amount, event_on, edition):
@@ -553,12 +554,11 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
     from datetime import date as _date
     from fractions import Fraction
     if recipient_income is not None and foreign_related:
-        return {"error": "recipient_income은 법인세법상 소득처분에 사용합니다. 국외특수관계인 대여에는 국제조세조정에 관한 법률을 적용합니다"}
+        return errors.error("recipient_income은 법인세법상 소득처분에 사용합니다. 국외특수관계인 대여에는 국제조세조정에 관한 법률을 적용합니다")
     if recipient is not None and foreign_related:
-        return {"error": "recipient는 국내 사외유출의 귀속자입니다. 국외특수관계인 대여는 국제조세조정에 관한 법률의 소득처분을 적용합니다"}
+        return errors.error("recipient는 국내 사외유출의 귀속자입니다. 국외특수관계인 대여는 국제조세조정에 관한 법률의 소득처분을 적용합니다")
     if received_interest is not None and charged_rate != 0.0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["received_interest와 charged_rate를 함께 입력할 수 없음 — 둘 중 하나만 사용"]}
+        return errors.input_error("received_interest와 charged_rate를 함께 입력할 수 없음 — 둘 중 하나만 사용")
     mv = [(m.date, int(m.amount)) for m in movements]
     y_end = _chk.to_date("year_end", year_end)
     if recipient_income is not None:
@@ -570,7 +570,7 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
         if rate_mode == "가중평균":
             문제.append("rate_mode='가중평균' — 가중평균차입이자율은 법인세법 방식. 국외특수관계인 대여는 rate_mode='당좌선택'(국조칙 제3조제1호 간주 정상이자율) 또는 '입력'(직접 산출한 정상이자율)")
         if 문제:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+            return errors.input_error(*문제)
     for d_str, _amt in mv:
         _chk.need(_chk.to_date("movements.date", d_str) <= y_end,
                   f"movements.date={d_str} — 사업연도 종료일 year_end={year_end} 뒤의 증감은 이 사업연도 적수에 넣지 않음")
@@ -588,10 +588,9 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
         _from, _rule = _date(*TPE.DEEMED_RATE_FROM), _date(*TPE.DEEMED_RULE_FROM)
         _lent = [_date.fromisoformat(d_) for d_, a_ in mv if a_ > 0]
         if any(d_ < _from for d_ in _lent):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"rate_mode='당좌선택' — 2017.2.7. 전에 대여한 금액({min(_lent).isoformat()})이 있음. 간주 정상이자율(구 국조령 제6조제7항제2호)은 2017.2.7. 이후 자금거래분부터라"
+            return errors.input_error(f"rate_mode='당좌선택' — 2017.2.7. 전에 대여한 금액({min(_lent).isoformat()})이 있음. 간주 정상이자율(구 국조령 제6조제7항제2호)은 2017.2.7. 이후 자금거래분부터라"
                            "(대통령령 제27837호 부칙 제2조, 제31448호 부칙 제17조) 그 전 대여분은 채무액·만기·보증·신용을 고려해 산출한 정상이자율을 rate_mode='입력'으로 넣는다. "
-                           "2017.2.7. 이후 대여분만 따로 나눠 호출하면 '당좌선택' 가능"]}
+                           "2017.2.7. 이후 대여분만 따로 나눠 호출하면 '당좌선택' 가능")
         _deemed_gap = any(_from <= d_ < _rule for d_ in _lent)
     days = (y_end - fs).days + 1
     # 개시일 전 증감은 모두 개시일 잔액으로 합산
@@ -668,9 +667,8 @@ def deemed_interest_impl(movements, year_end, market_rate, charged_rate, receive
         loan_tranches = None
         if fs < _CUT:
             if deposits:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": ["사업연도에 2016.3.6. 이전 기간이 있어 당좌대출이자율이 6.9%(~2016.3.6.)와 4.6%(2016.3.7.~)로 나뉨 — 가수금 상계와 함께는 계산하지 않음. "
-                               "가수금을 반영한 순 잔액으로 movements를 넣거나 기간을 나눠 계산"]}
+                return errors.input_error("사업연도에 2016.3.6. 이전 기간이 있어 당좌대출이자율이 6.9%(~2016.3.6.)와 4.6%(2016.3.7.~)로 나뉨 — 가수금 상계와 함께는 계산하지 않음. "
+                               "가수금을 반영한 순 잔액으로 movements를 넣거나 기간을 나눠 계산", kind=errors.OUT_OF_RANGE)
             before = [(d_, a_) for d_, a_ in fy_movements if _date.fromisoformat(d_) < _CUT]
             j_before = C.jeoksu(before, (_CUT - timedelta(days=1)).isoformat()) if before else 0
             overdraft_split = (j_before, j - j_before)
@@ -777,8 +775,7 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
     if _e:
         return _e
     if log_kept and business_ratio is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["log_kept=True(운행기록부 작성)면 business_ratio(운행기록상 업무사용비율, 소수 0~1) 필요 — 운행기록부를 쓰지 않았으면 log_kept=False"]}
+        return errors.input_error("log_kept=True(운행기록부 작성)면 business_ratio(운행기록상 업무사용비율, 소수 0~1) 필요 — 운행기록부를 쓰지 않았으면 log_kept=False")
     plate_applies = (acquisition_cost is None) or (acquisition_cost >= 80_000_000)
     주의, 기준 = [], None
     # ── 감가상각비 연 한도(제27조의2③): 취득·임차일과 차량 구분으로 ──
@@ -790,25 +787,23 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
         try:
             acq = date.fromisoformat(acquired_on)
         except ValueError:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"acquired_on='{acquired_on}' — YYYY-MM-DD 형식"]}
+            return errors.input_error(f"acquired_on='{acquired_on}' — YYYY-MM-DD 형식")
         if acq.year > year + 1:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"acquired_on={acquired_on} — {year} 사업연도가 끝난 뒤의 날짜"]}
+            return errors.input_error(f"acquired_on={acquired_on} — {year} 사업연도가 끝난 뒤의 날짜")
     취득일필수 = rate_applies("cit_expense.car_requires_acquisition", year)
     if 임대법인_400:
         한도_기준 = "부동산임대업 주업 등 법인 — 연 400만원(제27조의2⑤, 취득·임차일·차량 구분과 무관)"
     elif acq is not None:
         if acq >= C.CAR_CAP_NEW_FROM and vehicle_type is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"acquired_on={acquired_on} — 2027.1.1. 이후 취득·임차한 업무용승용차는 감가상각비 연 한도가 전기·수소차 1,000만원, 그 밖 700만원으로 갈림"
-                             "(법인세법 제27조의2③2호, 법률 제22148호). vehicle_type('전기'|'수소'|'그밖') 필요"]}
+            return errors.input_error(f"acquired_on={acquired_on} — 2027.1.1. 이후 취득·임차한 업무용승용차는 감가상각비 연 한도가 전기·수소차 1,000만원, 그 밖 700만원으로 갈림"
+                             "(법인세법 제27조의2③2호, 법률 제22148호). vehicle_type('전기'|'수소'|'그밖') 필요")
         dep_cap, 한도_기준 = C.car_depreciation_cap(acq, vehicle_type)
         if acq >= C.CAR_CAP_NEW_FROM and year == C.CAR_CAP_NEW_FROM.year - 1:
             주의.append("2026 개시 사업연도에 2027.1.1. 이후 취득·임차한 차량 — 개정 한도를 적용했음(법률 제22148호 부칙 제1조 시행일·제7조: 시행 전 취득·임차 차량만 종전). "
                       "사업연도가 2027년까지 걸치는 경우에만 해당하므로 fy_start·fy_end를 확인")
     elif 취득일필수:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["2027 사업연도는 감가상각비 연 한도가 차량마다 다름 — 2027.1.1. 전에 취득·임차한 차량은 800만원(법률 제22148호 부칙 제7조), "
-                         "그 뒤 차량은 전기·수소차 1,000만원·그 밖 700만원(법인세법 제27조의2③2호). acquired_on(취득일 또는 임차 개시일)과, 2027.1.1. 이후 차량이면 vehicle_type 필요"]}
+        return errors.input_error("2027 사업연도는 감가상각비 연 한도가 차량마다 다름 — 2027.1.1. 전에 취득·임차한 차량은 800만원(법률 제22148호 부칙 제7조), "
+                         "그 뒤 차량은 전기·수소차 1,000만원·그 밖 700만원(법인세법 제27조의2③2호). acquired_on(취득일 또는 임차 개시일)과, 2027.1.1. 이후 차량이면 vehicle_type 필요")
     _cap_now = 4_000_000 if 임대법인_400 else (dep_cap if dep_cap is not None else 8_000_000)
     _산식_한도 = f"감가상각 업무사용분 연 {_cap_now // 10_000:,}만원 한도"
     _extra27 = {}
@@ -828,7 +823,7 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
         try:
             reg = date.fromisoformat(registered_on)
         except ValueError:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"registered_on='{registered_on}' — YYYY-MM-DD 형식"]}
+            return errors.input_error(f"registered_on='{registered_on}' — YYYY-MM-DD 형식")
         if not rate_applies("cit_expense.plate_registration", reg) and plate_applies:
             plate_applies, 등록_전차량 = False, True
     elif not plate_ok and plate_applies:
@@ -1075,11 +1070,10 @@ def corporate_deemed_rent_income_impl(year, rentals, financial_income, rate, deb
     if rate is None and applies:
         rate = C.CORP_DEEMED_RENT_RATE.get(year)
         if rate is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"rate: {year} 사업연도에 쓸 정기예금이자율(조세특례제한법 시행규칙 제59조제4항 → 법인세법 시행규칙 제6조)이 아직 정해지지 않아 계산하지 않음 — "
+            return errors.input_error(f"rate: {year} 사업연도에 쓸 정기예금이자율(조세특례제한법 시행규칙 제59조제4항 → 법인세법 시행규칙 제6조)이 아직 정해지지 않아 계산하지 않음 — "
                              "법인세법 시행규칙 제6조는 2027.1.1. 시행본에서도 2026 시행본과 같은 연 1천분의 31이지만(조회일 2026-12-26), "
                              "이 이율은 시행규칙 개정으로 바뀌어 왔고 원문으로 본 2020·2021·2023·2024·2025년 개정 규칙의 부칙이 '그 해 1월 1일 이후 개시하는 사업연도'부터 적용했으므로(연도표 2016~2026: 1.2~3.5%) 2027년에 개시하는 사업연도의 이율로 확정되지 않았고 지난해 이율로 대신하지 않음. 개정이 공포되면(또는 개정 없이 유지되면) korean-tax-mcp "
-                             "law_article(law_name='법인세법 시행규칙', article='제6조', as_of=해당일)과 그 부칙 적용례로 확인해 rate에 넣으면 계산"]}
+                             "law_article(law_name='법인세법 시행규칙', article='제6조', as_of=해당일)과 그 부칙 적용례로 확인해 rate에 넣으면 계산")
 
     if not applies:
         return _ok({"간주익금": 0, "세무조정": []},
@@ -1115,8 +1109,7 @@ def corporate_deemed_rent_income_impl(year, rentals, financial_income, rate, deb
                          "결론": f"적용 — 보증금적수 {보증금*일수:,}원, 건설비상당액적수 {건설비*임대면적비율*일수:,}원",
                          "근거": "조특법 제138조①, 조특령 제132조"})
         else:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"rentals: 구분='{구분}'은(는) 허용값 아님 — '주택'|'비주택'"]}
+            return errors.input_error(f"rentals: 구분='{구분}'은(는) 허용값 아님 — '주택'|'비주택'")
 
     net_jeoksu = max(0, 보증금적수 - 건설비상당액적수)
     간주익금 = _trunc_won(max(0, _exact(net_jeoksu) / year_days * _exact(rate) - financial_income))
@@ -1313,7 +1306,7 @@ def foreign_subsidiary_dividend_impl(received_on, ownership_ratio, held_months, 
     try:
         _chk.supported_year("received_on", received_on)
     except ValueError as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+        return errors.input_error(str(e), kind=errors.exception_kind(e))
     r = C.foreign_subsidiary_dividend({
         "received_on": received_on,
         "ownership_ratio": ownership_ratio,

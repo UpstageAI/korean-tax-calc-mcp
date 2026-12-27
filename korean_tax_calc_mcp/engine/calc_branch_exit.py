@@ -16,6 +16,7 @@ from fractions import Fraction
 from itertools import permutations
 from math import ceil
 
+from . import errors
 from .rate_table import rate_bounds, rate_rows, select_rate
 from .calc_deadline import month_end_plus, outside_note_for, roll
 from .periods import period_end_excluding_first_day, same_day_years_later
@@ -40,7 +41,7 @@ def branch_profits_tax(year: int, pe_income: int, corporate_tax: int, credits_re
                        remitted_profit: int | None = None, prior_year_taxable: int | None = None, pe_closed: bool = False) -> dict:
     first, last = rate_bounds("intl_transfer.branch_labels")
     if not first <= year <= last:   # 2027: 제96조·제98조제1항제2호·영 제134조가 2027.1.1. 시행본에서 그대로
-        raise ValueError("year는 2016~2027")
+        raise errors.OutOfRange("year는 2016~2027")
     for k, v in (("corporate_tax", corporate_tax), ("credits_reductions", credits_reductions), ("penalties_additional", penalties_additional),
                  ("local_income_tax", local_income_tax), ("thin_cap_disallowed", thin_cap_disallowed)):
         if v < 0:
@@ -287,7 +288,7 @@ def _departure_tax(d, residence_years_in_10, major_shareholder, holdings, holdin
         return {"결과": {"납세의무": "없음", "사유": "국외전출세(소득세법 제118조의9~제118조의18)는 2018.1.1. 이후 출국하는 경우부터 적용(2016.12.20. 법률 제14389호 부칙 제1조·제9조)"},
                 "근거": "소득세법 부칙(2016.12.20. 제14389호) 제1조·제9조"}
     if select_rate("intl_transfer.exit_supported", d) is None:
-        raise ValueError("2028.1.1. 이후 출국분은 계산하지 않음 — 2027.1.1. 시행 예정본(법률 제21221호·대통령령 제36129호)까지만 대조")
+        raise errors.OutOfRange("2028.1.1. 이후 출국분은 계산하지 않음 — 2027.1.1. 시행 예정본(법률 제21221호·대통령령 제36129호)까지만 대조")
     if not holdings:
         raise ValueError("holdings에 출국 당시 소유한 국내주식등을 1건 이상 넣어야 함")
     reasons = []
@@ -460,7 +461,7 @@ def _interest(amount: int, due: date, applied_on: date, paid_on: date) -> dict:
     from .calc_refund_interest import _RATE_PERIODS, RATE_RANGE
     rate = next((rt for s, e, rt in _RATE_PERIODS if s <= applied_on <= e), None)
     if rate is None:
-        raise ValueError(f"deferral_applied_on={applied_on.isoformat()} — 이자율 표({RATE_RANGE}) 밖이라 계산하지 않음(확인 필요). "
+        raise errors.OutOfRange(f"deferral_applied_on={applied_on.isoformat()} — 이자율 표({RATE_RANGE}) 밖이라 계산하지 않음(확인 필요). "
                          "신청일 현재 이율(국세기본법 시행규칙 제19조의3)은 그날 시행 중인 판으로 정하는데, 2028년 이후 시행본은 아직 대조하지 않음 — "
                          "2027년 출국분은 신청일(과세표준 신고 때)이 보통 2028년이라 여기에 걸림")
     days = (paid_on - due).days      # 신고기한 다음 날부터 납부일까지
@@ -475,7 +476,7 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
                                    paid_on: str | None = None) -> dict:
     d = _d(departure_date, "departure_date")
     if d < _FIRST:
-        raise ValueError("2018년 출국분은 계산하지 않음 — 2018 시행본은 국외전출세를 내면 출국일 시가로 다시 취득한 것으로 보고(제118조의15제4항), "
+        raise errors.OutOfRange("2018년 출국분은 계산하지 않음 — 2018 시행본은 국외전출세를 내면 출국일 시가로 다시 취득한 것으로 보고(제118조의15제4항), "
                          "실제 양도 후 경정청구(제118조의15제5항)는 2019.1.1. 이후 양도분부터라 적용 관계 대조 전(확인 필요)")
     r = emigration_exit_tax(departure_date, residence_years_in_10, major_shareholder, holdings, holdings_reported, unreported_face_value,
                             manager_reported, foreign_worker_exempt)

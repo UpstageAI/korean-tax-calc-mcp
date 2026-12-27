@@ -1,5 +1,6 @@
 """연금소득 도구의 과세 구분과 연금소득공제. 인적공제의 소득 항목 처리도 같은 공제를 쓴다."""
 
+from .. import errors
 from ..errors import input_error
 from ..exact import floor_won as _floor
 from ..inputs import numeric_bool_issue
@@ -29,7 +30,7 @@ def pension_income(year, public_pension=0, private_pension=0,
     결과: {"총연금액", "분리과세연금소득", "연금소득공제", "연금소득금액", 안내(선택), 근거}
     """
     if year not in rate_years("income.pension_threshold"):
-        return input_error(f"year={year}은(는) 지원 범위(2016~{PENSION_YEAR_MAX}) 밖")
+        return input_error(f"year={year}은(는) 지원 범위(2016~{PENSION_YEAR_MAX}) 밖", kind=errors.year_kind(year))
 
     # public_pension_detail 처리
     if public_pension_detail is not None:

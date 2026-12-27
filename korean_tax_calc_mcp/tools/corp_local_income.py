@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
+from ..engine import errors
 from ..engine import calc_corp_local_income as _c
 from . import Tool
 from ._common import CalendarDate, Won, _READ_ONLY
@@ -41,7 +42,7 @@ def corporate_local_income_tax(
         return _c.corporate_local_income_tax(tax_base, fiscal_start, fiscal_end, months, small_sincere, foreign_tax, credits, withheld, sincere_filing,
                                              [{"이름": s.name, "종업원수": s.employees, "연면적": s.floor_area} for s in sites] if sites else None, occasional, preliminary, no_withheld_credit)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 def resident_tax_business(
@@ -68,13 +69,13 @@ def resident_tax_business(
     try:
         if kind == "사업소분":
             if year is None or owner is None or area is None:
-                return {"error": "사업소분은 year, owner, area가 필요"}
+                return errors.error("사업소분은 year, owner, area가 필요")
             return _c.resident_tax_site(year, owner, area, capital, polluter, big_city)
         if pay_month is None or payroll is None or avg_monthly_payroll is None:
-            return {"error": "종업원분은 pay_month, payroll, avg_monthly_payroll이 필요"}
+            return errors.error("종업원분은 pay_month, payroll, avg_monthly_payroll이 필요")
         return _c.resident_tax_employee(pay_month, payroll, avg_monthly_payroll, deduction, employees, prior_avg_employees)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from . import errors
 from .rate_table import rate_bounds, select_rate, year_values
 
 @dataclass(frozen=True)
@@ -56,11 +57,11 @@ def rent_tax_credit(
 ) -> dict:
     rule = RULES.get(year)
     if rule is None:
-        raise ValueError("월세액 세액공제는 2024~2027 귀속만 지원합니다.")
+        raise errors.OutOfRange("월세액 세액공제는 2024~2027 귀속만 지원합니다.")
     youth_rule = select_rate("vat_local.rent_youth", int(year)) is not None
     spouse_rule = select_rate("vat_local.rent_spouse", int(year)) is not None
     if youth and not youth_rule:
-        raise ValueError("youth(청년 17%)는 2027.1.1. 이후 지급분부터입니다(법률 제22152호 제95조의2제1항제2호).")
+        raise errors.OutOfRange("youth(청년 17%)는 2027.1.1. 이후 지급분부터입니다(법률 제22152호 제95조의2제1항제2호).")
     if min(gross_pay, annual_rent, standard_value, dependent_children) < 0 or exclusive_area <= 0:
         raise ValueError("총급여·월세액·기준시가·자녀 수는 0 이상이고 전용면적은 0보다 커야 합니다.")
     if head_claimed_rent is not None and (not spouse_rule or head_claimed_rent <= 0):
@@ -105,11 +106,11 @@ def rent_tax_credit(
                              and comprehensive_income <= rule.high_rate_income_limit)
         if youth and not high_rate_applies:
             # 제1항제2호: 공제율(15%·17%)이 '대통령령으로 정하는 청년'인지에 달렸는데 그 대통령령이 없다 — 이 경우만 계산하지 않는다
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": ["youth=true — 청년 17%(조세특례제한법 제95조의2제1항제2호, 2027.1.1.~2029.12.31. 지급분)는 '대통령령으로 정하는 청년'이 대상인데, "
                            "대조일(2026-12-24) 현재 그 범위를 정한 시행령이 공포되지 않음(시행령 제95조 2027.1.1. 시행본에 규정 없음). "
                            "총급여 5,500만원·종합소득금액 4,500만원 이하이면 청년 여부와 관계없이 17%이고, 그 밖에는 youth=false로 15% 금액을 볼 수 있음"],
-                    "근거": VERIFIED_2027}
+                    "근거": VERIFIED_2027}, errors.OUT_OF_RANGE)
         rate = rule.high_rate if high_rate_applies else rule.standard_rate
     eligible_rent = min(annual_rent, limit) if not reasons else 0
     result = {

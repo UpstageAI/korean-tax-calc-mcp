@@ -2,6 +2,7 @@
 from datetime import timedelta
 from fractions import Fraction
 
+from . import errors
 from . import calc_inhgift, calc_refund_interest
 from .inputs import need
 from .rate_table import rate_applies, rate_rows, select_rate
@@ -18,7 +19,7 @@ _RULES = {
 
 def _applicable_rules(death, event, confirmed):
     cohort_row = select_rate("adj_recapture.cohort", death.year)
-    need(cohort_row is not None, "가업상속 사후관리 원문 범위는 2019~2026년 상속개시분입니다")
+    errors.require_range(cohort_row is not None, "가업상속 사후관리 원문 범위는 2019~2026년 상속개시분입니다")
     cohort = cohort_row.start
     if confirmed is not None:
         need(cohort <= confirmed <= event.year, "confirmed_rules는 상속개시 당시 또는 이후 사유 발생일까지의 확인된 적용 규정이어야 합니다")

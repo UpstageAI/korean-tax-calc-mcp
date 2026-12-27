@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
+from ..engine import errors
 from ..engine import calc_local_procedure as _proc
 from ..engine import calc_refund_interest as _interest
 from . import Tool
@@ -28,7 +29,7 @@ def local_assessment_limitation(
     try:
         return _proc.assessment_limitation(base_date, start, case, inherited_gift_or_nominee)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 def local_refund_claim_deadline(
@@ -43,7 +44,7 @@ def local_refund_claim_deadline(
     try:
         return _proc.refund_claim_deadline(kind, due_date, known_on, special_collection)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 def local_tax_refund_interest(
@@ -60,7 +61,7 @@ def local_tax_refund_interest(
         result = _interest.local_tax_refund_interest(
             refund_amount, [(p.paid_on, p.amount) for p in payments], end_date, one_and_half=appeal_paid_after_40_days)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
     return {"결과": result, "근거": " / ".join(_interest.LOCAL_BASIS),
             "주의": ["고충민원 처리로 환급하면 경정청구·불복 결정에 따른 경우가 아닌 한 가산하지 않음(제62조제3항) — 판정하지 않음"]}
 

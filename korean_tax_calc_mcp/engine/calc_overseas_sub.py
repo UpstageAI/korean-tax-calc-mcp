@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 from datetime import date
+from . import errors
 from .inputs import is_impossible_ymd, ymd_error
 from .rate_table import rate_bounds, select_rate
 from .periods import month_end_months_later as _month_end_plus
@@ -64,9 +65,9 @@ _근거 = ("국제조세조정에 관한 법률 제58조제1항, 시행령 제98
 
 
 def _오류(문제: list[str]) -> dict:
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제,
+    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제,
             "허용값": {"year": "2016~2027", "filer": "법인 | 개인", "비율": "0 이상 1 이하",
-                     "financials": "별지 제48호서식 코드 문자열(01~93 중 서식에 있는 번호) → 원"}}
+                     "financials": "별지 제48호서식 코드 문자열(01~93 중 서식에 있는 번호) → 원"}})
 
 
 def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_direct=0.0, ownership_indirect=0.0,
@@ -76,7 +77,7 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
     문제: list[str] = []
     term = select_rate("intl_filings.sub_months", year) if isinstance(year, int) and not isinstance(year, bool) else None
     if term is None:
-        문제.append(f"year={year} — 2016~2027")
+        문제.append(errors.year_problem(year, f"year={year} — 2016~2027"))
     if filer not in ("법인", "개인"):
         문제.append(f"filer='{filer}' — 법인 또는 개인")
     for 이름, v in (("ownership_direct", ownership_direct), ("ownership_indirect", ownership_indirect)):

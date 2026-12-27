@@ -9,6 +9,7 @@ import os
 from datetime import date
 from typing import Any
 
+from . import errors
 from .calc_capgains import held_years
 from .exact import floor_won
 from .inputs import parse_named_date, parse_ymd as _d
@@ -42,7 +43,7 @@ def _period(items: list[dict], d: date) -> dict:
     for it in items:
         if _d(it["from"]) <= d <= _d(it["to"]):
             return it
-    raise ValueError(f"{d.isoformat()} — 2016~2027 양도분만 지원")
+    raise errors.OutOfRange(f"{d.isoformat()} — 2016~2027 양도분만 지원")
 
 
 def verified_2027(transfer_date: str, tax: bool) -> list[str] | None:
@@ -116,16 +117,16 @@ def major_shareholder(transfer_date: str, market: str, own_ratio=None, own_mcap=
     해석: list[str] = []
     std, note = normalize_market(market)
     if std is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"market='{market}'은(는) 알 수 없는 시장"],
-                "허용값": {"코스피": "유가증권시장 상장", "코스닥": "코스닥 상장", "코넥스": "코넥스 상장", "비상장": "상장되지 않은 법인(장외)", "K-OTC": "금융투자협회 장외시장 거래 비상장주식", "국외": "국외 주식(대주주 판정 없음)"}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"market='{market}'은(는) 알 수 없는 시장"],
+                "허용값": {"코스피": "유가증권시장 상장", "코스닥": "코스닥 상장", "코넥스": "코넥스 상장", "비상장": "상장되지 않은 법인(장외)", "K-OTC": "금융투자협회 장외시장 거래 비상장주식", "국외": "국외 주식(대주주 판정 없음)"}})
     if note:
         해석.append(note)
     if std == "국외":
-        return {"error": "국외주식은 대주주 판정이 없음 — 세율은 중소기업 여부로만 갈림(법 제104조①12호). stock_capital_gains_tax를 바로 부르세요"}
+        return errors.error("국외주식은 대주주 판정이 없음 — 세율은 중소기업 여부로만 갈림(법 제104조①12호). stock_capital_gains_tax를 바로 부르세요", kind=errors.OUT_OF_RANGE)
     try:
         P = _period(R["대주주 요건"], td)
     except ValueError as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+        return errors.input_error(str(e), kind=errors.exception_kind(e))
     if is_corporation and P.get("법인 제외"):
         return {"결과": {"판정": "대상 아님", "이유": "2025.2.28. 이후 양도분부터 주주 1인은 법인을 제외 — 법인 주주의 주식 양도차익은 법인세로 과세"},
                 "근거": "소득세법 시행령 제157조①1호(2025.2.28. 개정)", "판단": [{"항목": "주주 구분", "결론": "법인 주주 — 소득세법 대주주 판정 대상 아님", "근거": P["근거"]}]}
@@ -133,9 +134,9 @@ def major_shareholder(transfer_date: str, market: str, own_ratio=None, own_mcap=
     명부 = None
     if total_shares is not None or own_shares is not None or holders:
         if any(v is not None for v in (own_ratio, own_mcap, related_ratio, related_mcap)):   # 리뷰 반영: 명부와 직접 입력이 섞이면 조용히 덮어쓰지 않음
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["주주 명부(total_shares·own_shares·holders)와 직접 입력(own_ratio·own_mcap·related_ratio·related_mcap)을 함께 주지 마세요 — 명부를 주면 지분율·시가총액은 도구가 계산합니다. 둘 중 하나만"]}
+            return errors.input_error("주주 명부(total_shares·own_shares·holders)와 직접 입력(own_ratio·own_mcap·related_ratio·related_mcap)을 함께 주지 마세요 — 명부를 주면 지분율·시가총액은 도구가 계산합니다. 둘 중 하나만")
         if own_shares is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["own_shares(직전 사업연도 종료일 현재 본인 보유 주식 수)가 필요"]}
+            return errors.input_error("own_shares(직전 사업연도 종료일 현재 본인 보유 주식 수)가 필요")
         명부 = holdings_to_inputs(P, listed, td, is_max_group, int(total_shares or 0), int(own_shares), holders, price, int(lent_shares or 0), int(pef_shares or 0))
         if "error" in 명부:
             return 명부
@@ -151,8 +152,8 @@ def major_shareholder(transfer_date: str, market: str, own_ratio=None, own_mcap=
     own_m = floor_won(own_mcap) if own_mcap is not None else None      # 시가총액은 원 단위 정수(원 미만 버림 — 기준 금액과의 대소는 같음)
     rel_m = floor_won(related_mcap) if related_mcap is not None else None
     if own_r is None and own_m is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["own_ratio(직전 사업연도 종료일 현재 본인 지분율) 또는 own_mcap(본인 보유 시가총액) 중 하나는 필요"],
-                "필요 입력": {"own_ratio": "0~1 또는 %", "own_mcap": "원"}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["own_ratio(직전 사업연도 종료일 현재 본인 지분율) 또는 own_mcap(본인 보유 시가총액) 중 하나는 필요"],
+                "필요 입력": {"own_ratio": "0~1 또는 %", "own_mcap": "원"}})
 
     if std in ("코스피", "코스닥", "코넥스"):
         thr_r, thr_m = P["상장"][std]; 시장명 = f"{std} 상장법인"
@@ -329,7 +330,7 @@ def holdings_to_inputs(P: dict, listed: bool, td: date, is_max: bool | None, tot
                        price, lent_shares: int = 0, pef_shares: int = 0) -> dict[str, Any]:
     """주주 명부 → 본인·합산 지분율·시가총액과 주주별 판단."""
     if not total_shares or total_shares <= 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["total_shares(해당 법인 주식등 합계 — 보통주·우선주·자기주식 포함, 신주인수권증권·출자지분 포함)가 필요"]}
+        return errors.input_error("total_shares(해당 법인 주식등 합계 — 보통주·우선주·자기주식 포함, 신주인수권증권·출자지분 포함)가 필요")
     own_total = int(own_shares or 0) + int(lent_shares or 0) + int(pef_shares or 0)
     판단 = [{"항목": "본인 보유", "결론": f"본인 {int(own_shares or 0):,}주" + (f" + 대여 중 {int(lent_shares):,}주(영 제157조⑦ 대여자 소유로 봄)" if lent_shares else "") + (f" + 사모집합투자기구 간접 보유 안분 {int(pef_shares):,}주(영 제157조⑧)" if pef_shares else "") + f" = {own_total:,}주 / 합계 {int(total_shares):,}주 = {own_total / total_shares * 100:.4f}%", "근거": "소득세법 시행령 제157조①·⑦·⑧, 법 제88조2호(주식등: 주식·출자지분·신주인수권·증권예탁증권)"}]
     rel_shares = 0; cond_shares = 0; 주주별 = []; 조건부 = []
@@ -339,8 +340,8 @@ def holdings_to_inputs(P: dict, listed: bool, td: date, is_max: bool | None, tot
         sh = int(h.get("주식수") or h.get("shares") or 0)
         pr = parse_relation(rel)
         if pr is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"holders '{name or rel}'의 관계 '{rel}'을(를) 알 수 없음"],
-                    "허용값": "배우자·부모·자녀·조부모·손자녀·형제자매·삼촌·조카·사촌·장인·장모·사위·며느리·처남·시동생 등 평소 말, 또는 '혈족 4촌'·'인척 3촌', 경영지배 관계 법인은 '경영지배' 또는 '법인'"}
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"holders '{name or rel}'의 관계 '{rel}'을(를) 알 수 없음"],
+                    "허용값": "배우자·부모·자녀·조부모·손자녀·형제자매·삼촌·조카·사촌·장인·장모·사위·며느리·처남·시동생 등 평소 말, 또는 '혈족 4촌'·'인척 3촌', 경영지배 관계 법인은 '경영지배' 또는 '법인'"})
         kind, chon, lineal, note = pr
         dec, why = scope_decision(P["합산"], listed, is_max, kind, chon, lineal, td)
         row = {"주주": name or rel, "관계": note, "주식수": sh, "지분율": round(sh / total_shares, 6), "판정": dec, "이유": why}
@@ -351,9 +352,8 @@ def holdings_to_inputs(P: dict, listed: bool, td: date, is_max: bool | None, tot
             cond_shares += sh; 조건부.append(row["주주"])
     listed_sum = own_total + sum(r["주식수"] for r in 주주별)
     if listed_sum > total_shares:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"보유 주식 수 합계 {listed_sum:,}주(본인 {own_total:,}주" + (f" + holders {listed_sum - own_total:,}주" if listed_sum > own_total else "")
-                         + f")가 total_shares {int(total_shares):,}주(발행주식 등 합계)보다 많음 — 주식 수나 total_shares를 확인하세요"]}
+        return errors.input_error(f"보유 주식 수 합계 {listed_sum:,}주(본인 {own_total:,}주" + (f" + holders {listed_sum - own_total:,}주" if listed_sum > own_total else "")
+                         + f")가 total_shares {int(total_shares):,}주(발행주식 등 합계)보다 많음 — 주식 수나 total_shares를 확인하세요")
     out = {"own_ratio": own_total / total_shares, "related_ratio": rel_shares / total_shares, "cond_ratio": cond_shares / total_shares,
            "own_mcap": None, "related_mcap": None, "cond_mcap": None, "판단": 판단, "주주별": 주주별, "조건부": 조건부}
     if price is not None:
@@ -397,23 +397,23 @@ def stock_gains_tax(transfer_date: str, market: str, major_shareholder: bool | N
     해석: list[str] = []
     std, note = normalize_market(market)
     if std is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"market='{market}'은(는) 알 수 없는 시장"], "허용값": list(_MARKETS)}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"market='{market}'은(는) 알 수 없는 시장"], "허용값": list(_MARKETS)})
     if note:
         해석.append(note)
     try:
         RT = _period(R["세율"], td); PR = _period(R["예정신고"], td); SM = _period(R["중소기업 판정"], td)
     except ValueError as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+        return errors.input_error(str(e), kind=errors.exception_kind(e))
     판단: list[dict] = []
     # 1. 과세 대상
     if std == "국외":
         if RT["국외"] is None:
-            return {"error": "지원하지 않음 — 2019.12.31. 이전 양도 국외주식(소득세법 제118조의2 국외자산 양도소득, 별도 기본공제·세율 제118조의5)", "근거": RT["근거"]}
+            return errors.with_kind({"error": "지원하지 않음 — 2019.12.31. 이전 양도 국외주식(소득세법 제118조의2 국외자산 양도소득, 별도 기본공제·세율 제118조의5)", "근거": RT["근거"]}, errors.OUT_OF_RANGE)
         판단.append({"항목": "과세 대상", "결론": "국외주식 — 과세(대주주 판정 없음, 중소기업 여부로 세율)", "근거": "소득세법 제94조①3호다목(2020.1.1.~)"})
     elif std in ("코스피", "코스닥", "코넥스"):
         if major_shareholder is None and not otc_trade:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["상장주식은 대주주 양도 또는 장외 양도만 과세 — major_shareholder(대주주 여부, stock_major_shareholder로 판정) 또는 otc_trade(장외 양도)를 주세요"],
-                    "필요 입력": {"major_shareholder": "true 또는 false", "otc_trade": "true 또는 false"}}
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["상장주식은 대주주 양도 또는 장외 양도만 과세 — major_shareholder(대주주 여부, stock_major_shareholder로 판정) 또는 otc_trade(장외 양도)를 주세요"],
+                    "필요 입력": {"major_shareholder": "true 또는 false", "otc_trade": "true 또는 false"}})
         if not major_shareholder and not otc_trade:
             return {"결과": {"과세대상": False, "산출세액": 0, "이유": "대주주가 아닌 자가 증권시장에서 양도한 상장주식 — 양도소득세 과세 대상 아님(증권거래세만)"},
                     "근거": "소득세법 제94조①3호가목", "판단": [{"항목": "과세 대상", "결론": "과세 대상 아님", "근거": R["과세대상"]["상장"]}]}
@@ -424,13 +424,13 @@ def stock_gains_tax(transfer_date: str, market: str, major_shareholder: bool | N
                     "근거": "소득세법 제94조①3호나목 단서(2018.1.1.~)", "판단": [{"항목": "과세 대상", "결론": "과세 제외", "근거": R["과세대상"]["비상장"]}]}
         판단.append({"항목": "과세 대상", "결론": "비상장주식 — 과세", "근거": "소득세법 제94조①3호나목"})
         if major_shareholder is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["비상장주식 세율은 대주주 여부로 갈림 — major_shareholder를 주세요(stock_major_shareholder로 판정)"], "필요 입력": {"major_shareholder": "true 또는 false"}}
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["비상장주식 세율은 대주주 여부로 갈림 — major_shareholder를 주세요(stock_major_shareholder로 판정)"], "필요 입력": {"major_shareholder": "true 또는 false"}})
     if sme is None:   # 국외주식도 중소기업 여부로 세율이 갈림(제104조①12호) — 기본값을 두지 않고 묻는다(리뷰 반영)
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"sme(중소기업 여부)가 필요 — 판정 기준: {SM['기준']}" + (" (국외주식도 중소기업 10%·그 밖 20%)" if std == "국외" else "")], "필요 입력": {"sme": "true 또는 false"}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"sme(중소기업 여부)가 필요 — 판정 기준: {SM['기준']}" + (" (국외주식도 중소기업 10%·그 밖 20%)" if std == "국외" else "")], "필요 입력": {"sme": "true 또는 false"}})
     # 2. 양도차익
     if gain is None:
         if transfer_price is None or acquisition_price is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["gain(양도차익) 또는 transfer_price·acquisition_price(필요경비는 expenses)를 주세요"]}
+            return errors.input_error("gain(양도차익) 또는 transfer_price·acquisition_price(필요경비는 expenses)를 주세요")
         gain_v = int(transfer_price) - int(acquisition_price) - int(expenses or 0)
         식 = f"{int(transfer_price):,} − {int(acquisition_price):,} − {int(expenses or 0):,}"
     else:
@@ -449,7 +449,7 @@ def stock_gains_tax(transfer_date: str, market: str, major_shareholder: bool | N
         under1y = False
         if not sme:
             if not acquisition_date:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["대주주·중소기업 아닌 법인 주식은 1년 미만 보유 여부로 세율이 갈림 — acquisition_date(취득일)를 주세요"], "필요 입력": {"acquisition_date": "YYYY-MM-DD"}}
+                return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["대주주·중소기업 아닌 법인 주식은 1년 미만 보유 여부로 세율이 갈림 — acquisition_date(취득일)를 주세요"], "필요 입력": {"acquisition_date": "YYYY-MM-DD"}})
             ad = _d(acquisition_date)
             under1y = held_years(ad, td) < 1      # 취득일을 넣어 셈(재산46014-205)
             판단.append({"항목": "보유기간", "결론": f"취득일 {acquisition_date} → 양도일 {transfer_date}: " + ("1년 미만" if under1y else "1년 이상"), "근거": "소득세법 제104조②"})

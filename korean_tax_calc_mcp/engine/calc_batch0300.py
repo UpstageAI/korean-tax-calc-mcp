@@ -13,6 +13,7 @@ from __future__ import annotations
 from fractions import Fraction
 from datetime import date
 
+from . import errors
 from .exact import trunc_won as _trunc_won, exact as _exact
 from . import calc_deadline as _DL
 from .inputs import is_impossible_ymd, is_ymd
@@ -29,10 +30,8 @@ def _ok(result, basis, *, 주의=None, 판단=None):
 
 
 def _오류(문제, 허용값=None):
-    d = {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
-    if 허용값:
-        d["허용값"] = 허용값
-    return d
+    fields = {"허용값": 허용값} if 허용값 else {}
+    return errors.input_error(*문제, **fields)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -386,7 +385,7 @@ def overseas_account_reporting(
             return _오류([f"assessed_on='{assessed_on}' — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"], {"assessed_on": "YYYY-MM-DD"})
         기준행 = select_rate("wht_batch0300.assessment", 부과일)
         if 기준행 is None:
-            return _오류([f"assessed_on={assessed_on} — 2016.1.1. 이후 부과분만(연도표 범위)"], {"assessed_on": "2016-01-01 이후 또는 생략(현행 기준)"})
+            return _오류([errors.RangeProblem(f"assessed_on={assessed_on} — 2016.1.1. 이후 부과분만(연도표 범위)")], {"assessed_on": "2016-01-01 이후 또는 생략(현행 기준)"})
     부과표 = 기준행.value
     구기준 = bool(부과표["구간상한"])
     한도 = 부과표["한도"]

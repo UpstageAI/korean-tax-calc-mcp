@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from fractions import Fraction
 
+from . import errors
 from .rate_table import rate_bounds, select_rate
 from .exact import trunc_won as _trunc_won
 
@@ -32,7 +33,7 @@ _허용값 = {"year": "2016~2027", "pretax_incomes": "길이 1~3 (원)", "taxes_
 
 
 def _오류(문제: list[str]) -> dict:
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제, "허용값": _허용값}
+    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제, "허용값": _허용값})
 
 
 def _F(x) -> Fraction:
@@ -137,7 +138,7 @@ def cfc_deemed_dividend(
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
 
     if not (isinstance(year, int) and not isinstance(year, bool) and select_rate("intl_cfc.basis", year) is not None):
-        문제.append(f"year={year} — 2016~2027만 지원(연도마다 기준세율·조문이 달라 범위 밖은 계산하지 않음)")
+        문제.append(errors.year_problem(year, f"year={year} — 2016~2027만 지원(연도마다 기준세율·조문이 달라 범위 밖은 계산하지 않음)"))
     if not isinstance(pretax_incomes, list) or not 1 <= len(pretax_incomes) <= 3 or not all(num(v) for v in pretax_incomes):
         문제.append("pretax_incomes — 최근 3개 사업연도 이내 세전이익 1~3개(숫자)")
     if not isinstance(taxes_paid, list) or not isinstance(pretax_incomes, list) or len(taxes_paid) != len(pretax_incomes):

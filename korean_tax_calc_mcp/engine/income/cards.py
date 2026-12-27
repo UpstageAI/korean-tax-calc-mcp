@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 
+from .. import errors
 from ..exact import exact as _x, floor_won as _floor
 from ..inputs import supported_year
 from ..rate_table import rate_rows, rate_years
@@ -44,7 +45,7 @@ _CARD_MILLION = 1_000_000
 
 
 def _card_error(problem, needed):
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [problem], "필요 입력": [needed]}
+    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [problem], "필요 입력": [needed]})
 
 
 def _card_item_bucket(item, year, culture_allowed):
@@ -178,7 +179,7 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
     try:
         supported_year("year", year, CARD_YEAR_MAX)
     except ValueError as exc:
-        return _card_error(str(exc), "귀속연도 (2016~2027)")
+        return _card_error(errors.problem_text(exc), "귀속연도 (2016~2027)")
     for name, value in (
         ("gross_pay", gross_pay), ("eligible_children", eligible_children),
         ("prior_year_total", prior_year_total), ("prior_year_market", prior_year_market),

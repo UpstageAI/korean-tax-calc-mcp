@@ -2,6 +2,7 @@
 import math
 from datetime import date, timedelta
 
+from .engine import errors
 from . import vocab
 from .engine.rate_table import rate_applies, rate_bounds, rate_rows, select_rate
 from .engine import calc_cit as C, calc_deadline as DL, inputs as _chk, verified2027 as _V27
@@ -100,8 +101,7 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
             시기 = 연도행.value if 연도행 else "시행 전"
             시행일 = rate_bounds("adj.settlement")[0]
             if 확정일 is None and 시기 == "시행 연도":
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": ["화해·확정판결 대손(영 제19조의2①10호)은 2019.2.12. 이후 확정분부터 — 2019 사업연도는 writeoffs 항목에 date(확정일 YYYY-MM-DD) 필요"]}
+                return errors.input_error("화해·확정판결 대손(영 제19조의2①10호)은 2019.2.12. 이후 확정분부터 — 2019 사업연도는 writeoffs 항목에 date(확정일 YYYY-MM-DD) 필요")
             # 대통령령 제29529호 부칙 제7조는 '확정되는 분'(확정일) 기준 — 사업연도 개시일과 관계없음. 2018 개시 사업연도도 그 사업연도 안에서 2019.2.12. 이후 확정되면 10호.
             #   사업연도는 fy_start·fy_end(없으면 역년). 확정일이 사업연도 밖이면 이 사업연도의 10호 대손이 아님(종전처럼 시행 전으로 처리하고 주의).
             _bd_fe = _bd_fy[1]
@@ -118,8 +118,7 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
                     화해_주의.append("화해·확정판결 대손 — 확정일(date)이 없어 2018 개시 사업연도를 10호 시행(2019.2.12.) 전으로 봤음. 사업연도가 2019년까지 걸쳐 "
                                   "2019.2.12. 이후 확정됐으면 fy_start·fy_end와 date를 넣는다(대통령령 제29529호 부칙 제7조: 확정되는 분부터)")
                 elif 시기 == "직전 연도" and _bd_fy[1] >= 시행일:
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
-                            "문제": [f"화해·확정판결 대손 — 사업연도 {_bd_fy[0].isoformat()}~{_bd_fy[1].isoformat()}가 10호 시행일(2019.2.12.)을 걸침. writeoffs 항목에 date(확정일) 필요"]}
+                    return errors.input_error(f"화해·확정판결 대손 — 사업연도 {_bd_fy[0].isoformat()}~{_bd_fy[1].isoformat()}가 10호 시행일(2019.2.12.)을 걸침. writeoffs 항목에 date(확정일) 필요")
                 시행전 = 시기 in ("시행 전", "직전 연도")
             if 시행전:
                 결론, 근거 = "손금불산입(유보) — 10호 시행 전", "법인세법 시행령 제19조의2①10호(2019.2.12. 신설), 대통령령 제29529호 부칙 제7조"
@@ -434,8 +433,8 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
 
     # ── 빈 원장 거부 ──
     if not ledger:
-        return {"error": "입력 확인 필요 — 원장 항목이 없음",
-                "허용값": {"증빙": _specs_from_vocab("entertainment_adjustment", "evidence")}}
+        return errors.with_kind({"error": "입력 확인 필요 — 원장 항목이 없음",
+                "허용값": {"증빙": _specs_from_vocab("entertainment_adjustment", "evidence")}})
 
     # ── 수입금액 원장형 입력(revenue) ──
     if revenue is not None:
@@ -447,7 +446,7 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
         revenue_related_calc = 특수관계매출 - 할인_특수관계
         revenue_general_calc = 매출액 - 특수관계매출 - 할인_일반
         if revenue_related_calc < 0 or revenue_general_calc < 0:
-            return {"error": "입력 확인 필요 — 수입금액이 음수: 매출액·특수관계매출·매출할인등 확인"}
+            return errors.error("입력 확인 필요 — 수입금액이 음수: 매출액·특수관계매출·매출할인등 확인")
         revenue_general = revenue_general_calc
         revenue_related = revenue_related_calc
     else:
@@ -511,9 +510,9 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
 
         # 증빙 허용값 밖이면 계산 거부(0.8.x의 '검토 필요' 대신 통일)
         if 증빙 not in 증빙_허용값:
-            return {"error": "입력 확인 필요 — 증빙 허용값 아님",
+            return errors.with_kind({"error": "입력 확인 필요 — 증빙 허용값 아님",
                     "허용값": {"증빙": 증빙_허용값},
-                    "문제": [f"증빙='{증빙}' 은(는) {list(증빙_허용값)} 중 하나여야 함"]}
+                    "문제": [f"증빙='{증빙}' 은(는) {list(증빙_허용값)} 중 하나여야 함"]})
 
         _현물_판단_이유 = None
         if 성격 == "현물":
@@ -526,7 +525,7 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
             elif 금액:
                 평가액 = int(금액); 시가 = 금액   # 시가·장부가액이 없으면 입력 금액을 평가액으로(영 제42조⑥ — 시가·장부가액 중 큰 금액을 알면 따로 입력)
             else:
-                return {"error": "입력 확인 필요 — 현물 항목인데 금액·시가·장부가액 중 하나 필요"}
+                return errors.error("입력 확인 필요 — 현물 항목인데 금액·시가·장부가액 중 하나 필요")
             if include_vat:
                 금액 = int(평가액 * 11 // 10)
                 if 시가 is not None and 장부가액 is not None:
@@ -812,38 +811,39 @@ def deemed_dividend_bonus_shares_impl(year, source, capitalized_amount, par_valu
         return _e
     source = source.strip()
     if source not in _NON_TAXABLE_SOURCES and source not in _TAXABLE_SOURCES and source not in _TAXABLE_SOURCES_GU_FALSE:
-        return {"error": f"지원하지 않는 재원 '{source}' — facts_vocab.json '의제배당_잉여금자본전입.판단.재원별' 허용값 확인 필요",
+        return errors.with_kind({"error": f"지원하지 않는 재원 '{source}' — facts_vocab.json '의제배당_잉여금자본전입.판단.재원별' 허용값 확인 필요",
                 "허용값": {"과세 제외(의제배당 아님, 단 자기주식 미배정 시 지분율 상승분은 과세)": list(_NON_TAXABLE_SOURCES),
                            "과세 대상·Gross-up 대상": list(_TAXABLE_SOURCES),
-                           "과세 대상·Gross-up 비대상": list(_TAXABLE_SOURCES_GU_FALSE)}}
+                           "과세 대상·Gross-up 비대상": list(_TAXABLE_SOURCES_GU_FALSE)}})
 
     from fractions import Fraction
 
     if source == "자기주식처분이익" and rate_applies("adj.check_treasury_gain", year):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["2027 사업연도의 자기주식처분이익 자본전입은 계산하지 않음 — 2026.12.22. 개정(법률 제22148호)으로 2027.1.1. 이후 처분하는 자기주식등의 처분이익이 "
-                        "익금불산입 금액(법인세법 제17조제1항제7호, 부칙 제3조)이 됨. 자본전입 때 의제배당에서 빼는 자본준비금은 시행령 제12조제1항이 "
-                        "'법 제17조제1항 각 호의 금액'으로 정하므로, 2027.1.1. 이후 처분분의 처분이익을 전입하면 의제배당이 아닌 것으로 읽히나 "
-                        "(2026.12.31. 이전 처분분은 종전대로 과세 대상) 이에 맞춘 시행령 개정은 대조일(2026-12-24) 현재 공포 전",
-                        "필요한 것: 전입 재원이 된 자기주식의 처분일(2027.1.1. 전·후)과 개정 시행령 제12조제1항(공포 뒤) — korean-tax-mcp law_article(as_of=자본전입일)로 확인"]}
+        return errors.input_error(
+            "2027 사업연도의 자기주식처분이익 자본전입은 계산하지 않음 — 2026.12.22. 개정(법률 제22148호)으로 2027.1.1. 이후 처분하는 자기주식등의 처분이익이 "
+            "익금불산입 금액(법인세법 제17조제1항제7호, 부칙 제3조)이 됨. 자본전입 때 의제배당에서 빼는 자본준비금은 시행령 제12조제1항이 "
+            "'법 제17조제1항 각 호의 금액'으로 정하므로, 2027.1.1. 이후 처분분의 처분이익을 전입하면 의제배당이 아닌 것으로 읽히나 "
+            "(2026.12.31. 이전 처분분은 종전대로 과세 대상) 이에 맞춘 시행령 개정은 대조일(2026-12-24) 현재 공포 전",
+            "필요한 것: 전입 재원이 된 자기주식의 처분일(2027.1.1. 전·후)과 개정 시행령 제12조제1항(공포 뒤) — korean-tax-mcp law_article(as_of=자본전입일)로 확인",
+            kind=errors.OUT_OF_RANGE)
     _chk.need(par_value > 0, f"par_value={par_value} — 신주 1주의 액면금액(원)은 1 이상")
     taxable_source = source in _TAXABLE_SOURCES or source in _TAXABLE_SOURCES_GU_FALSE
     전입시기_주의 = None
     if _chk.is_impossible_ymd(capitalized_on, allow_time=False):
-        return {"error": f"capitalized_on='{capitalized_on}' — YYYY-MM-DD 형식", "허용값": {"capitalized_on": "YYYY-MM-DD"}}
+        return errors.with_kind({"error": f"capitalized_on='{capitalized_on}' — YYYY-MM-DD 형식", "허용값": {"capitalized_on": "YYYY-MM-DD"}})
     if source == "상환주식_주식발행초과금":
         # 법인세법 시행령 제12조①5호(2024.2.29. 신설), 부칙 제4조: 시행 이후 자본에 전입하는 경우부터 (Claude 11-11, 연도 점검)
         if capitalized_on is not None:
             try:
                 과세시기 = rate_applies("adj.redemption_premium", date.fromisoformat(capitalized_on))
             except ValueError:
-                return {"error": f"capitalized_on='{capitalized_on}' — YYYY-MM-DD 형식", "허용값": {"capitalized_on": "YYYY-MM-DD"}}
+                return errors.with_kind({"error": f"capitalized_on='{capitalized_on}' — YYYY-MM-DD 형식", "허용값": {"capitalized_on": "YYYY-MM-DD"}})
         else:
             연도행 = select_rate("adj.redemption_year", year)
             if 연도행 is not None and 연도행.value == "전입일 필요":
-                return {"error": "입력 확인 필요 — 계산하지 않음",
+                return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                         "문제": ["상환주식_주식발행초과금은 2024.2.29. 이후 전입분부터 과세 — year=2024이면 capitalized_on(자본전입일)이 필요"],
-                        "허용값": {"capitalized_on": "YYYY-MM-DD"}}
+                        "허용값": {"capitalized_on": "YYYY-MM-DD"}})
             과세시기 = 연도행 is not None and 연도행.value == "과세"
         if not 과세시기:
             taxable_source = False
@@ -976,13 +976,13 @@ def depreciation_adjustment_impl(year, method, acquisition_cost, booked_deprecia
                 method_change, useful_life_change, production_units, tax_action_date,
             ))
         ):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": ["상각방법·내용연수 변경 및 생산량비례법 입력은 정방향 시부인에서 지원합니다"],
-                    "필요 입력": ["observed_disallowed 생략"]}
+                    "필요 입력": ["observed_disallowed 생략"]})
         if prior_book_value is None or expensed_capex != 0 or repair_total is not None:
             raise ValueError("수선비 역산에는 prior_book_value 필요, expensed_capex·repair_total 생략")
         if asset_class in ("무형자산", "기타무형자산", "광업권"):
-            raise ValueError("수선비 역산은 유형자산 지원")
+            raise errors.OutOfRange("수선비 역산은 유형자산 지원")
         if in_service_date and not (fy_start or f"{year}-01-01") <= in_service_date <= (fy_end or f"{year}-12-31"):
             raise ValueError("사용 개시일은 해당 사업연도 중 날짜")
         return C.reverse_deemed_repair(
@@ -1146,9 +1146,9 @@ def deemed_dividend_capital_reduction_impl(shareholder_type, event, resolution_d
     try:
         res_dt = date.fromisoformat(resolution_date)
     except (ValueError, TypeError):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"resolution_date='{resolution_date}' YYYY-MM-DD 형식 아님"],
-                "필요 입력": ["resolution_date (YYYY-MM-DD)"]}
+                "필요 입력": ["resolution_date (YYYY-MM-DD)"]})
 
     res_yyyymmdd = res_dt.year * 10000 + res_dt.month * 100 + res_dt.day
 
@@ -1170,12 +1170,12 @@ def deemed_dividend_capital_reduction_impl(shareholder_type, event, resolution_d
                                     "개인": "소득세법 제17조제2항제1호의2(법률 제22151호: 2027.1.1. 이후 취득분)."}}
     if event not in 사유별근거:
         허용 = list(사유별근거.keys())
-        return {"error": f"지원하지 않는 사유 '{event}' — 계산 안 함",
-                "허용값": {"event": 허용}}
+        return errors.with_kind({"error": f"지원하지 않는 사유 '{event}' — 계산 안 함",
+                "허용값": {"event": 허용}})
     if shareholder_type not in ("법인", "개인"):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"shareholder_type='{shareholder_type}' 은(는) 지원하지 않음"],
-                "허용값": {"shareholder_type": ["법인", "개인"]}}
+                "허용값": {"shareholder_type": ["법인", "개인"]}})
 
     # ── acquisitions 검증 ──
     problems: list[str] = []
@@ -1221,11 +1221,11 @@ def deemed_dividend_capital_reduction_impl(shareholder_type, event, resolution_d
     has_missing_unit_cost = any(a.get("kind") == "유상취득" and a.get("unit_cost") is None for a in (acquisitions or []))
 
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": problems,
                 "필요 입력": _capital_reduction_필요입력(has_taxable_bonus, short_term_event, problems, event, has_missing_unit_cost),
                 "허용값": {"kind": {"유상취득": "주식 유상 매입", "무상주_과세": "과세 무상주(액면가)", "무상주_비과세": "비과세 무상주(취득가액 0)", "처분": "보유 주식 처분"},
-                           "단기소각_재원": {"주식발행초과금": "주식발행초과금 전입", "자본준비금": "자본준비금 전입", "재평가적립금": "재평가적립금 전입"}}}
+                           "단기소각_재원": {"주식발행초과금": "주식발행초과금 전입", "자본준비금": "자본준비금 전입", "재평가적립금": "재평가적립금 전입"}}})
 
     if treasury_on_market:
         return _treasury_on_market_result(shareholder_type)
@@ -1248,11 +1248,11 @@ def deemed_dividend_capital_reduction_impl(shareholder_type, event, resolution_d
                     continue  # 개인: 주식발행초과금 전입분 제외
                 # 개인: 단기소각기간 내 비과세 무상주는 재원(source) 필수 — 재원 따라 단기소각 포함/제외 결정
                 if shareholder_type == "개인" and not src:
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": [f"항목 ({a['date']}, 무상주_비과세): 개인 주주의 단기소각기간 내 비과세 무상주는 source(재원) 필요"],
                             "필요 입력": ["acquisitions[i].source — 무상주 재원(주식발행초과금·자본준비금·재평가적립금)"],
                             "허용값": {"kind": {"유상취득": "주식 유상 매입", "무상주_과세": "과세 무상주(액면가)", "무상주_비과세": "비과세 무상주(취득가액 0)", "처분": "보유 주식 처분"},
-                                       "단기소각_재원": {"주식발행초과금": "주식발행초과금 전입", "자본준비금": "자본준비금 전입", "재평가적립금": "재평가적립금 전입"}}}
+                                       "단기소각_재원": {"주식발행초과금": "주식발행초과금 전입", "자본준비금": "자본준비금 전입", "재평가적립금": "재평가적립금 전입"}}})
                 단기소각_대상_프로필.append((a["date"], int(a["shares"]), src))
 
     # (2) 처분 목록 (단기소각 기간 중 여부 표시)
@@ -1333,9 +1333,9 @@ def deemed_dividend_capital_reduction_impl(shareholder_type, event, resolution_d
                         "_is_within_period": is_within})
 
     if held < 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"취득이력상 보유 주식 음수({held}) — 처분의 합계 > 취득 합계"],
-                "필요 입력": ["취득·처분 이력 합계 확인"]}
+                "필요 입력": ["취득·처분 이력 합계 확인"]})
 
     # 처분 후 단기소각 대상 프로필 재구성
     단기소각_대상_프로필 = [(dp_key, dp_val["shares"], dp_val["source"]) for dp_key, dp_val in 단기_프로필_상태.items() if dp_val["shares"] > 0]
@@ -1348,13 +1348,13 @@ def deemed_dividend_capital_reduction_impl(shareholder_type, event, resolution_d
         cs = int(cancelled_shares)
 
     if cs > held:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"cancelled_shares({cs}) > 결의일 보유 주식({held})"],
-                "필요 입력": [f"cancelled_shares ≤ 결의일 보유 주식({held})"]}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"cancelled_shares({cs}) > 결의일 보유 주식({held})"],
+                "필요 입력": [f"cancelled_shares ≤ 결의일 보유 주식({held})"]})
 
     if cs == 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["소멸 주식 수 0 — 계산할 대상 없음"],
-                "필요 입력": ["cancelled_shares ≥ 1"]}
+                "필요 입력": ["cancelled_shares ≥ 1"]})
 
     # ── 소멸 주식 배분: 단기소각 먼저, 나머지를 일반소각 ──
     D = min(단기소각_대상_주식수, cs)
@@ -1567,7 +1567,7 @@ def income_adjustment_total_impl(net_income, items, donation_excess, donation_ca
     if _모름:
         문제.insert(0, f"사전에 없는 종류 {len(_모름)}건: {', '.join(_모름)} — 종류를 아래 중에서 고르거나 조정('익금산입'|'손금불산입'|'손금산입'|'익금불산입') 또는 방향('가산'|'차감'|'없음')을 주세요")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제, "허용 종류": list(kinds), "허용 소득처분": list(_소득처분_허용)}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제, "허용 종류": list(kinds), "허용 소득처분": list(_소득처분_허용)})
 
     익금산입 = 0
     손금산입 = 0

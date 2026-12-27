@@ -1,6 +1,7 @@
 """국외지배주주 차입금의 과소자본 지급이자와 소득처분을 계산한다."""
 from fractions import Fraction as Fr
 
+from .. import errors
 from ..rate_table import rate_bounds
 from ..errors import input_error
 from ..inputs import to_date
@@ -96,7 +97,7 @@ def _read_thin_cap_loans(loans, 문제, D):
             try:
                 bd = to_date(f"{tag}.borrowed_on", l["borrowed_on"])
             except ValueError as e:
-                문제.append(str(e))
+                문제.append(errors.problem_text(e))
         if len(문제) > n_err:
             continue
         src = given[0]
@@ -120,7 +121,7 @@ def thin_capitalization_loans(equity, loans, ratio=2, year=None, days_in_year=No
     D = int(days_in_year) if days_in_year else (366 if (year and isleap(year)) else 365)
     rows = _read_thin_cap_loans(loans, 문제, D)
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     # 같은 이자율 차입금은 차입시기가 있어야 순서를 정할 수 있음(영 제48조②, 구 영 제25조①)
     by_rate = {}

@@ -8,6 +8,7 @@ import re
 import ssl
 import urllib.error
 
+from ...engine import errors
 from ...lawcore.source import DrfSource
 from . import _law_host
 
@@ -43,7 +44,7 @@ def scrub_oc(obj):
     return obj
 
 
-class NoKey(RuntimeError):
+class NoKey(errors.LookupFailure):
     pass
 
 
@@ -68,7 +69,7 @@ def _get(path, query):
     except UnicodeDecodeError:
         raise
     except (urllib.error.URLError, ValueError) as e:
-        raise RuntimeError(_mask_oc(str(e))) from None
+        raise errors.LookupFailure(_mask_oc(str(e)), errors.lookup_kind(e)) from None
 
 
 _edition, _text = _law_host.configure(NoKey, _mask_oc)

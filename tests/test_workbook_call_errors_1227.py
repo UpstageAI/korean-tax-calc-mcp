@@ -32,6 +32,7 @@ def test_error_matches_direct_call_and_cells(tmp_path, tool, args, exception):
         expected = {"error": "입력 확인 필요 — 계산하지 않음", "문제": [sdk_message(raised.value)]}
     else:
         expected = call_raw(tool, args)
+        assert expected.pop("오류 종류") == "입력"
         assert "error" in expected
     server._reset_call_memo()
     result = call_raw("export_workbook", {
@@ -52,6 +53,7 @@ def test_english_workbook_preserves_errors_and_call_order(tmp_path):
     tool = "child_tax_credit"
     args = {"year": 2025, "children": [{"age": False}]}
     expected = call_raw(tool, args)
+    assert expected.pop("오류 종류") == "입력"
     assert "문제" in expected
     result = call_raw("export_workbook", {
         "title": "Call errors", "lang": "en", "output_dir": str(tmp_path),

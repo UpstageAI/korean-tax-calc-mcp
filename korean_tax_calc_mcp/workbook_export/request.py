@@ -5,6 +5,7 @@ import json as _json
 import os
 import re
 
+from ..engine import errors
 from ..engine.errors import input_error
 from ..forms_workbook import export_form_inputs, form_cell_inputs
 from ..security import mask_secrets
@@ -17,26 +18,26 @@ def prepare_request(calls, output_dir, extra_sheets, actions, key_figures, scena
         try:
             parsed = _json.loads(calls)
         except Exception:
-            return {"error": "입력 확인 필요 — calls는 [{label, tool, args}] 목록(JSON 배열)", "안내": "calls가 올바른 JSON 배열이 아님"}
+            return errors.with_kind({"error": "입력 확인 필요 — calls는 [{label, tool, args}] 목록(JSON 배열)", "안내": "calls가 올바른 JSON 배열이 아님"})
         if not isinstance(parsed, list):
-            return {"error": "입력 확인 필요 — calls는 [{label, tool, args}] 목록(JSON 배열)", "안내": "calls가 JSON 객체 등으로 넘어옴 — 배열이어야 함"}
+            return errors.with_kind({"error": "입력 확인 필요 — calls는 [{label, tool, args}] 목록(JSON 배열)", "안내": "calls가 JSON 객체 등으로 넘어옴 — 배열이어야 함"})
         calls = parsed
 
     # ── 입력 검증 ──
     if not calls:
-        return {"error": "입력 확인 필요 — calls가 비어 있음", "안내": "1~30개 call을 주세요"}
+        return errors.with_kind({"error": "입력 확인 필요 — calls가 비어 있음", "안내": "1~30개 call을 주세요"})
     if len(calls) > 30:
-        return {"error": "입력 확인 필요 — calls가 30개 초과", "안내": "최대 30개까지"}
+        return errors.with_kind({"error": "입력 확인 필요 — calls가 30개 초과", "안내": "최대 30개까지"})
     if output_dir is None or output_dir == "":
-        return {"error": "입력 확인 필요 — output_dir 없음", "안내": "output_dir을 지정하세요"}
+        return errors.with_kind({"error": "입력 확인 필요 — output_dir 없음", "안내": "output_dir을 지정하세요"})
     from ..security import workspace_path
 
     try:
         output_dir = workspace_path(output_dir, allow_local_absolute=True)
     except (ValueError, OSError) as e:
-        return {"error": "입력 확인 필요 — output_dir이 허용되지 않음", "안내": str(e)}
+        return errors.with_kind({"error": "입력 확인 필요 — output_dir이 허용되지 않음", "안내": str(e)}, errors.exception_kind(e))
     if not os.path.isdir(output_dir):
-        return {"error": "입력 확인 필요 — output_dir이 폴더가 아님", "안내": f"'{output_dir}'은(는) 폴더가 아님"}
+        return errors.with_kind({"error": "입력 확인 필요 — output_dir이 폴더가 아님", "안내": f"'{output_dir}'은(는) 폴더가 아님"})
 
     # ── 통합 문서 선택 입력(scenarios·sources·issues) — 셋 다 없으면 _blend는 None이고 기존 출력 그대로 ──
     # ── 자유 형식 시트(extra_sheets)·조치·기한(actions) — 둘 다 없으면 기존 출력 그대로. actions는 통합 문서(요약 시트)에 실린다 ──
@@ -55,8 +56,8 @@ def prepare_request(calls, output_dir, extra_sheets, actions, key_figures, scena
     if _blend_err:
         return _blend_err
     if detail not in (None, "", "compact", "forms", "full"):
-        return {"error": "입력 확인 필요 — detail은 'compact'·'forms'·'full' 가운데 하나",
-                "안내": "compact = 앞 시트 + '계산 상세' 한 장(scenarios·sources·issues를 줄 때 기본), forms = compact + 신고 서식 시트, full = 서식·계산 N·입력·가정·판단·근거 전부"}
+        return errors.with_kind({"error": "입력 확인 필요 — detail은 'compact'·'forms'·'full' 가운데 하나",
+                "안내": "compact = 앞 시트 + '계산 상세' 한 장(scenarios·sources·issues를 줄 때 기본), forms = compact + 신고 서식 시트, full = 서식·계산 N·입력·가정·판단·근거 전부"})
     _detail = detail or "compact"     # 통합 문서일 때만 쓰임 — 선택 입력이 없으면 기존 출력 그대로
     # ── labels: 호출자가 주는 라벨 치환 표 {원래 키·라벨: 표시할 글} — 파일을 열어 고치지 않고 표기를 바꾸는 길 ──
     _labels = None
@@ -68,10 +69,10 @@ def prepare_request(calls, output_dir, extra_sheets, actions, key_figures, scena
             except Exception:
                 _표 = None
         if not isinstance(_표, dict) or not all(isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip() for k, v in _표.items()):
-            return {"error": "입력 확인 필요 — labels는 {원래 키·라벨: 표시할 글} 꼴의 객체(글자 → 글자)",
-                    "안내": "예: {\"약정_순액\": \"Agreed net amount\"} — 키는 시트에 찍힌 원래 이름(결과 키, 경로는 마디마다), 값은 표시할 글"}
+            return errors.with_kind({"error": "입력 확인 필요 — labels는 {원래 키·라벨: 표시할 글} 꼴의 객체(글자 → 글자)",
+                    "안내": "예: {\"약정_순액\": \"Agreed net amount\"} — 키는 시트에 찍힌 원래 이름(결과 키, 경로는 마디마다), 값은 표시할 글"})
         if any(v.lstrip().startswith("=") for v in _표.values()):
-            return {"error": "입력 확인 필요 — labels의 표시할 글은 '='로 시작할 수 없음", "안내": "수식이 아니라 글만 받음"}
+            return errors.with_kind({"error": "입력 확인 필요 — labels의 표시할 글은 '='로 시작할 수 없음", "안내": "수식이 아니라 글만 받음"})
         from ..workbook_i18n import Labels
         _labels = Labels(_표, en=lang == "en")
     return calls, output_dir, _extra, _blend, _detail, _labels
@@ -96,6 +97,7 @@ def sdk_message(error):
 
 def _failed_call(label, tool, error):
     # 응답에는 하위 도구의 사전을, 엑셀 오류 칸에는 같은 사전의 JSON을 쓴다.
+    error = {k: v for k, v in error.items() if k != errors.ERROR_KIND}
     return {"label": label, "tool": tool, "data": error, "result": None,
             "error": _json.dumps(error, ensure_ascii=False), "basis": ""}
 
@@ -129,8 +131,8 @@ def execute_calls(mcp, calls, *, link_inputs=False):
             call["args"] = args  # 뒷부분의 calls[i].get("args", …)도 dict를 받게 갱신
 
         if not tool or tool == "export_workbook":
-            return {"error": "입력 확인 필요 — 도구 이름 없음 또는 export_workbook 재귀 호출 금지",
-                    "안내": "calls에서 tool 이름을 확인하세요"}
+            return errors.with_kind({"error": "입력 확인 필요 — 도구 이름 없음 또는 export_workbook 재귀 호출 금지",
+                    "안내": "calls에서 tool 이름을 확인하세요"})
 
         try:
             r = asyncio.run(mcp.call_tool(tool, args))

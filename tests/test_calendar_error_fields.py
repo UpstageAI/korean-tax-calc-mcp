@@ -23,7 +23,7 @@ _SAMPLES = json.loads(CALLS.read_text(encoding="utf-8"))
 ])
 def test_calendar_error_names_field(tool, field, bad):
     result = call(tool, {**_SAMPLES[tool], field: bad})
-    assert set(result) == {"error"}
+    assert set(result) == {"error", "오류 종류"} and result["오류 종류"] == "입력"   # 1.6: 오류 종류 칸 더함
     assert f"{field}={bad!r}" in result["error"]
 
 
@@ -31,7 +31,7 @@ def test_calendar_error_names_field(tool, field, bad):
 @pytest.mark.parametrize("field", ["deemed_gift_date", "acquisition_date"])
 def test_nominee_gift_calendar_error_in_problem_list(field, bad):
     result = call("nominee_gift_tax", {**_SAMPLES["nominee_gift_tax"], field: bad})
-    assert set(result) == {"error", "문제"}
+    assert set(result) == {"error", "문제", "오류 종류"} and result["오류 종류"] == "입력"
     assert result["error"] == "입력 확인 필요 — 계산하지 않음"
     issue, = result["문제"]
     assert f"{field}={bad!r}" in issue
@@ -43,5 +43,5 @@ def test_reverse_charge_calendar_error_names_row(bad):
     first = {**sample["items"][0], "이름": bad}
     second = {**sample["items"][0], "지급일": bad}
     result = call("vat_reverse_charge", {**sample, "items": [first, second]})
-    assert set(result) == {"error"}
+    assert set(result) == {"error", "오류 종류"} and result["오류 종류"] == "입력"   # 1.6: 오류 종류 칸 더함
     assert f"items[1].지급일={bad!r}" in result["error"]

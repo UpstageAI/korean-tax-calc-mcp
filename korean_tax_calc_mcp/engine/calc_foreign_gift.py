@@ -15,6 +15,7 @@ from datetime import date
 from fractions import Fraction
 import math
 
+from . import errors
 from .rate_table import rate_bounds, select_rate
 from . import calc_inhgift as IG
 from . import calc_deadline as DL
@@ -213,9 +214,9 @@ def _foreign_gift_tax(gift_date, gift_value, relation="기타", exempt=False, re
     if d < _OLD_START:
         return _err(f"gift_date={gift_date} — 2014.1.1. 전 증여분은 계산하지 않음: 구 국제조세조정에 관한 법률 제21조가 적용되는데 "
                     "이 도구는 대조 전 — 확인 필요"
-                    "(korean-tax-mcp law_article(as_of=증여일)로 그날 조문)")
+                    "(korean-tax-mcp law_article(as_of=증여일)로 그날 조문)", kind=errors.OUT_OF_RANGE)
     if d > _LAST:
-        return _err(f"gift_date={gift_date} — 2028.1.1. 이후 증여분은 대조 전")
+        return _err(f"gift_date={gift_date} — 2028.1.1. 이후 증여분은 대조 전", kind=errors.OUT_OF_RANGE)
     kw = dict(recipient_minor=recipient_minor, generation_skip=generation_skip, prior_gifts_same_donor=prior_gifts_same_donor,
               prior_gift_tax_paid=prior_gift_tax_paid, prior_tax_base_same_donor=prior_tax_base_same_donor,
               prior_deduction_same_donor=prior_deduction_same_donor, assumed_debt=assumed_debt, appraisal_fee=appraisal_fee, filed=filed)

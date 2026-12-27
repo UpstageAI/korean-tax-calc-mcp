@@ -3,6 +3,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from . import errors
 from . import verified2027
 from .inputs import is_impossible_ymd
 from .calc_income import income_tax
@@ -52,11 +53,11 @@ def _installments(year: int, payable: int, filing_date: str | None) -> dict:
     try:
         filed = date(year + 1, 5, 1) if filing_date is None else date.fromisoformat(filing_date)
     except (TypeError, ValueError):
-        return {"error": "확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요."}
+        return errors.error("확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요.")
     if filing_date is not None and filing_date != filed.isoformat():
-        return {"error": "확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요."}
+        return errors.error("확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요.")
     if filed.year < year:
-        return {"error": "귀속연도 이후의 확정신고일을 YYYY-MM-DD로 입력하세요."}
+        return errors.error("귀속연도 이후의 확정신고일을 YYYY-MM-DD로 입력하세요.")
 
     guidance = {
         "as_of": filed.isoformat(),
@@ -69,7 +70,7 @@ def _installments(year: int, payable: int, filing_date: str | None) -> dict:
     }
     minimum = rule["minimum_exclusive"]
     if filed.isoformat() < rule["first_final_return"]:
-        return {"상태": "지원 밖", "error": "분납 적용 전 확정신고입니다.", **guidance}
+        return errors.with_kind({"상태": "지원 밖", "error": "분납 적용 전 확정신고입니다.", **guidance}, errors.OUT_OF_RANGE)
     if payable <= minimum:
         return {"상태": "분납 대상 아님", "납부할 금액": payable, "분납할 금액": 0,
                 "분납 안내": guidance}
@@ -146,23 +147,23 @@ def local_comprehensive_income_tax(
     조례 가감세율, 분리과세·비교과세 등 특례, 가산세는 지원 범위 밖이다.
     """
     if request not in ("확정신고", "분납", "분할납부"):
-        return {"상태": "지원 밖", "error": f"request={request!r} — '확정신고'·'분납'·'분할납부' 가운데 하나(종합소득분 확정신고와 분납을 지원). 일용근로 특별징수는 daily_worker_withholding에서 계산하세요."}
+        return errors.with_kind({"상태": "지원 밖", "error": f"request={request!r} — '확정신고'·'분납'·'분할납부' 가운데 하나(종합소득분 확정신고와 분납을 지원). 일용근로 특별징수는 daily_worker_withholding에서 계산하세요."})
     if income_type != "종합소득":
-        return {"error": "거주자의 일반 종합소득분만 지원합니다. 소득 유형을 확인하세요."}
+        return errors.error("거주자의 일반 종합소득분만 지원합니다. 소득 유형을 확인하세요.", kind=errors.OUT_OF_RANGE)
     if type(year) is not int or str(year) not in _RULES["years"]:
-        return {"error": "표준세율을 확인한 귀속연도를 입력하세요.", "지원연도": list(map(int, _RULES["years"]))}
+        return errors.with_kind({"error": "표준세율을 확인한 귀속연도를 입력하세요.", "지원연도": list(map(int, _RULES["years"]))}, errors.year_kind(year))
     if (tax_base is None) == (national_call is None):
-        return {"error": "직접 입력한 과세표준과 국세 계산 기록 중 하나가 필요합니다."}
+        return errors.error("직접 입력한 과세표준과 국세 계산 기록 중 하나가 필요합니다.")
     try:
         base = _won(tax_base, "과세표준") if national_call is None else _linked_tax_base(year, national_call)
         _won(local_credit, "지방세 세액공제")
         _won(local_reduction, "지방세 세액감면")
         prepaid = _prepaid_total(year, prepayments)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
     if is_impossible_ymd(filing_date, allow_time=False):
-        return {"error": "확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요."}
+        return errors.error("확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요.")
     schedule = _RULES["schedules"][_RULES["years"][str(year)]]
     brackets = schedule["brackets"]
     lower, fixed, rate = next((row for row in reversed(brackets) if base > row[0]), brackets[0])

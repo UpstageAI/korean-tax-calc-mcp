@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import calc_income as I, verified2027 as _V27
 from ..engine.rounding import num_text as _num_text
 
@@ -45,9 +46,8 @@ def register(mcp, _guard):
         if _e: return _e
         if treaty_rate is not None and not (0 <= treaty_rate <= 1):
             hint = f" — {_num_text(treaty_rate, 6)}%라면 {_num_text(treaty_rate / 100, 6)}" if 1 < treaty_rate <= 100 else ""
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"treaty_rate={_num_text(treaty_rate, 6)} — 조세조약 제한세율은 0~1 소수로 넣으세요(예: 15%면 0.15){hint}. "
-                             "퍼센트 숫자를 소수로 바꾸거나 국내세율로 대신 계산하지 않음"]}
+            return errors.input_error(f"treaty_rate={_num_text(treaty_rate, 6)} — 조세조약 제한세율은 0~1 소수로 넣으세요(예: 15%면 0.15){hint}. "
+                             "퍼센트 숫자를 소수로 바꾸거나 국내세율로 대신 계산하지 않음")
         r = I.nonresident_withholding(income_kind, amount, recipient_type, residence_country, treaty_rate, bond_interest, related_party,
                                       treaty_includes_local_tax, service_location, year, net_of_tax, payer_bears_local_tax,
                                       treaty_covered_taxes_article)
@@ -122,7 +122,7 @@ def register(mcp, _guard):
             증여전용 = [n for n, v in (("relation", relation != "기타"), ("recipient_minor", recipient_minor), ("prior_gifts_same_donor", prior_gifts_same_donor),
                                       ("assumed_debt", assumed_debt), ("generation_skip", generation_skip), ("prior_tax_base_same_donor", prior_tax_base_same_donor is not None)) if v]
             if 증여전용:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"상속에서 쓰지 않는 증여 입력: {', '.join(증여전용)}"]}
+                return errors.input_error(f"상속에서 쓰지 않는 증여 입력: {', '.join(증여전용)}")
             return NRT.inheritance_gift("상속", event_date, value, deemed_estate=deemed_estate, nontaxable=nontaxable, excluded=excluded,
                                         public_charges=public_charges, debts=debts, prior_gifts_heirs=prior_gifts_heirs, prior_gifts_others=prior_gifts_others,
                                         prior_gift_deductions=prior_gift_deductions, bequest_to_non_heirs=bequest_to_non_heirs, renounced_to_next=renounced_to_next,
@@ -132,7 +132,7 @@ def register(mcp, _guard):
                                   ("prior_gifts_others", prior_gifts_others), ("prior_gift_deductions", prior_gift_deductions), ("bequest_to_non_heirs", bequest_to_non_heirs),
                                   ("renounced_to_next", renounced_to_next), ("generation_skip_surcharge", generation_skip_surcharge), ("foreign_address", not foreign_address)) if v]
         if 상속전용:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"증여에서 쓰지 않는 상속 입력: {', '.join(상속전용)}"]}
+            return errors.input_error(f"증여에서 쓰지 않는 상속 입력: {', '.join(상속전용)}")
         return NRT.inheritance_gift("증여", event_date, value, relation=relation, recipient_minor=recipient_minor, prior_gifts_same_donor=prior_gifts_same_donor,
                                     nontaxable=nontaxable, excluded=excluded, assumed_debt=assumed_debt, appraisal_fee=appraisal_fee, generation_skip=generation_skip,
                                     prior_gift_tax_paid=prior_gift_tax_paid, prior_tax_base_same_donor=prior_tax_base_same_donor, other_credits=other_credits,

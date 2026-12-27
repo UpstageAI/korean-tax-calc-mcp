@@ -12,6 +12,7 @@
 """
 from fractions import Fraction
 
+from . import errors
 from .exact import fraction_from_text as _fr
 from .inputs import is_number, year_limit
 
@@ -49,14 +50,14 @@ def provision_reserve_ledger(grants, valid_years, usage_pattern, expected_usage_
         for i, g in enumerate(grants):
             y, a = (g or {}).get("year"), (g or {}).get("amount")
             if not isinstance(y, int) or not YEAR_MIN <= y <= max(YEAR_MAX, year_limit()):
-                문제.append(f"grants[{i}].year={y!r} — {YEAR_MIN}~{max(YEAR_MAX, year_limit())}")
+                문제.append(errors.year_problem(y, f"grants[{i}].year={y!r} — {YEAR_MIN}~{max(YEAR_MAX, year_limit())}"))
             elif y in seen:
                 문제.append(f"grants[{i}].year={y} — 같은 연도가 두 번(연도별로 합쳐 입력)")
             seen.add(y)
             if not isinstance(a, int) or isinstance(a, bool) or a < 0:
                 문제.append(f"grants[{i}].amount — 원(0 이상 정수)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     rates = [_fr(r) for r in usage_pattern] + [Fraction(0)] * (valid_years + 1 - len(usage_pattern))
     used_rate = sum(rates)

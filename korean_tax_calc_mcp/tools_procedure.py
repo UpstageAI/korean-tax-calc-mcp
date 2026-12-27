@@ -2,6 +2,7 @@
 import re
 from datetime import date, timedelta
 
+from .engine import errors
 from .engine import calc as K, calc_cit as C, calc_deadline as DL, calc_income as I, calc_vat as V, inputs as _chk
 from .engine import offshore_scope as _OS
 from .engine import tax_accrual as _ACC
@@ -20,9 +21,9 @@ def underreporting_penalty_impl(additional_tax, fraud, reduction, due, amended_o
         거래일 = _chk.to_date("traded_on", traded_on) if traded_on else None
         기한 = _chk.to_date("due", due) if due else None
     except ValueError as e:
-        문제.append(str(e))
+        문제.append(errors.problem_text(e))
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     if not (offshore and fraud):
         return _underreporting_core(additional_tax, fraud, reduction, due, amended_on, foreknown, prior_amended_on, fraud_tax, offshore, fraud_revenue, zero_rated_base)
     율, 판단 = _OS.penalty_offshore(offshore_kind, 거래일, 기한)
@@ -55,18 +56,18 @@ def _underreporting_core(additional_tax, fraud, reduction, due, amended_on, fore
     기한_넘김 = 표_밖 = None
 
     if reduction and not (due and amended_on):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["reduction을 주면 due(법정신고기한)와 amended_on(수정신고일)이 둘 다 필요"]}
+        return errors.input_error("reduction을 주면 due(법정신고기한)와 amended_on(수정신고일)이 둘 다 필요")
     종전_재수정 = False
     if prior_amended_on:
         try:
             _pa = date.fromisoformat(prior_amended_on)
             _am = date.fromisoformat(amended_on) if amended_on else None
         except ValueError as e:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+            return errors.input_error(str(e), kind=errors.exception_kind(e))
         if not reduction or _am is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["prior_amended_on은 수정신고 감면(reduction·due·amended_on)과 함께"]}
+            return errors.input_error("prior_amended_on은 수정신고 감면(reduction·due·amended_on)과 함께")
         if _pa >= _am:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"prior_amended_on={prior_amended_on} — 이번 수정신고일 amended_on={amended_on}보다 앞이어야 함"]}
+            return errors.input_error(f"prior_amended_on={prior_amended_on} — 이번 수정신고일 amended_on={amended_on}보다 앞이어야 함")
         old_prior = not rate_applies("proc_filing.prior_amend", _pa)
         종전_재수정 = old_prior and _am >= rate_rows("proc_filing.amend_relief")[1].start
     # 감면 적용
@@ -76,8 +77,8 @@ def _underreporting_core(additional_tax, fraud, reduction, due, amended_on, fore
         due_d, 기한_넘김, 표_밖 = due_with_notes(date.fromisoformat(due), "법정신고기한")
         amended_d = date.fromisoformat(amended_on)
         if amended_d <= due_d:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"amended_on={amended_on} — 법정신고기한({due_d.isoformat()})까지 고친 신고라 수정신고 감면을 계산할 일이 아님. "
-                                                             "법정신고기한 다음 날 이후 날짜를 입력하세요" + (f". {기한_넘김}" if 기한_넘김 else "") + (f". {표_밖}" if 표_밖 else "")]}
+            return errors.input_error(f"amended_on={amended_on} — 법정신고기한({due_d.isoformat()})까지 고친 신고라 수정신고 감면을 계산할 일이 아님. "
+                                                             "법정신고기한 다음 날 이후 날짜를 입력하세요" + (f". {기한_넘김}" if 기한_넘김 else "") + (f". {표_밖}" if 표_밖 else ""))
 
         # 감면 구간의 마지막 날 — 말일이 토요일·공휴일이면 그 다음 날(국세기본법 제4조·민법 제161조)
         _말일_주의 = []
@@ -182,29 +183,28 @@ def late_payment_penalty_impl(unpaid_tax, due, until, notice, accrued_on, tax_it
     """server.late_payment_penalty의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     if tax_item not in ("일반", "인지세") or exclusion not in ("", *_LPP_EXCLUSIONS) or overlap not in ("", *_LPP_OVERLAPS):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"tax_item은 일반·인지세, exclusion은 {'·'.join(_LPP_EXCLUSIONS)}(없으면 비움), overlap은 {' | '.join(_LPP_OVERLAPS)}(없으면 비움)"]}
+        return errors.input_error(f"tax_item은 일반·인지세, exclusion은 {'·'.join(_LPP_EXCLUSIONS)}(없으면 비움), overlap은 {' | '.join(_LPP_OVERLAPS)}(없으면 비움)")
     if tax_item == "인지세":
         # 제47조의4제1항 괄호: 「인지세법」 제8조제1항에 따른 인지세는 제외 — 일수분을 내지 않는다
         if str(due)[:4] < str(rate_rows("proc_payment.stamp")[0].start):     # 제9항은 2018.12.31. 신설 — 그 전 기한에는 현행 문언을 단정해 알리지 않는다
-            return {"error": _LPP_CLOSED,
+            return errors.with_kind({"error": _LPP_CLOSED,
                     "문제": [f"due={due} — 인지세의 납부지연가산세를 따로 정한 국세기본법 제47조의4제9항과 제1항의 인지세 제외 괄호는 2018.12.31. 개정으로 생김. "
-                           "그 전 법정납부기한의 인지세에 적용되는 규정은 이 도구가 대조하지 않음 — 조문 MCP law_article(as_of=그 기한)로 확인. 일수분을 계산하지 않음"]}
-        return {"error": _LPP_CLOSED,
+                           "그 전 법정납부기한의 인지세에 적용되는 규정은 이 도구가 대조하지 않음 — 조문 MCP law_article(as_of=그 기한)로 확인. 일수분을 계산하지 않음"]}, errors.OUT_OF_RANGE)
+        return errors.with_kind({"error": _LPP_CLOSED,
                 "문제": ["「인지세법」 제8조제1항에 따른 인지세는 일수분 납부지연가산세(국세기본법 제47조의4제1항) 대상이 아님(같은 항 괄호). 제9항: 납부하지 않거나 과소납부한 세액의 100분의 300 — "
                        "법정납부기한이 지난 후 3개월 이내 납부 100분의 100, 3개월 초과 6개월 이내 납부 100분의 200(과세표준과 세액을 경정할 것을 미리 알고 납부하는 경우는 제외). "
                        "부동산의 소유권 이전에 관한 증서에 대한 인지세는 제9항에서 빠져 있으니 적용 규정을 조문 MCP에서 확인. 이 도구는 제9항 금액을 계산하지 않음. "
-                       "제9항은 2018.12.31. 신설 뒤 2020.12.22.·2022.12.31. 개정 — 기한 무렵 문언과 적용례는 조문 MCP law_article(as_of)로 확인"]}
+                       "제9항은 2018.12.31. 신설 뒤 2020.12.22.·2022.12.31. 개정 — 기한 무렵 문언과 적용례는 조문 MCP law_article(as_of)로 확인"]}, errors.OUT_OF_RANGE)
     try:
         _d0 = _chk.to_date("due", due)
         _d1 = _chk.to_date("until", until)
         _da = _chk.to_date("accrued_on", accrued_on) if accrued_on else None
     except ValueError as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+        return errors.input_error(str(e), kind=errors.exception_kind(e))
     if not rate_applies("proc_payment.due", _d0):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"due={due} — 2016.1.1. 이후 법정납부기한만 지원(그 전 이율·규정은 대조하지 않음)"]}
+        return errors.input_error(f"due={due} — 2016.1.1. 이후 법정납부기한만 지원(그 전 이율·규정은 대조하지 않음)", kind=errors.OUT_OF_RANGE)
     if _da is not None and _da > _d0:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"accrued_on={accrued_on} — 납세의무 성립일이 법정납부기한 due={due}보다 뒤일 수 없음"]}
+        return errors.input_error(f"accrued_on={accrued_on} — 납세의무 성립일이 법정납부기한 due={due}보다 뒤일 수 없음")
     _d0, due, _d1, until, 주의 = _rolled_due(_d0, _d1, "법정납부기한")      # 기한이 토·일·공휴일·노동절이면 그 다음 날이 기한(국세기본법 제5조①)
     성립일_추정 = False
     if _da is None:
@@ -302,13 +302,13 @@ def _withholding_late_payment_penalty(unpaid_tax, due, until, notice_due, paid_o
     if tax == "local":
         return _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunning_fee, notice_amount, accrued_on)
     if tax != "national":
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"tax={tax!r} — 'national'(국세) 또는 'local'(지방소득세 특별징수분)만"]}
+        return errors.input_error(f"tax={tax!r} — 'national'(국세) 또는 'local'(지방소득세 특별징수분)만")
     try:
         d0, d1 = _chk.to_date("due", due), _chk.to_date("until", until)
         nd = _chk.to_date("notice_due", notice_due) if notice_due else None
         pd = _chk.to_date("paid_on", paid_on) if paid_on else None
     except ValueError as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+        return errors.input_error(str(e), kind=errors.exception_kind(e))
     문제 = []
     주의 = None
     if d1 >= d0 and rate_applies("proc_payment.withholding_due", d0):
@@ -332,7 +332,7 @@ def _withholding_late_payment_penalty(unpaid_tax, due, until, notice_due, paid_o
     if d1 < d0:
         문제.append(f"until={until} — 법정납부기한 due={due}보다 앞 날짜(기한 안 납부면 가산세 없음 — 기한 당일 납부는 until=due로 넣으면 가산세 0)")
     if not rate_applies("proc_payment.withholding_due", d0):
-        문제.append(f"due={due} — 2016.1.1. 이후 법정납부기한만 지원")
+        문제.append(errors.RangeProblem(f"due={due} — 2016.1.1. 이후 법정납부기한만 지원"))
     assumed = select_rate("proc_payment.withholding_assumed", d0)
     pre2020 = assumed is None or assumed.value == "종전 추정"
     성립일_추정 = accrued_on is None and assumed is not None and pre2020
@@ -343,7 +343,7 @@ def _withholding_late_payment_penalty(unpaid_tax, due, until, notice_due, paid_o
             if ad > d0:
                 문제.append(f"accrued_on={accrued_on} — 납세의무 성립일(지급일)이 법정납부기한 due={due}보다 뒤일 수 없음")
         except ValueError as e:
-            문제.append(str(e))
+            문제.append(errors.problem_text(e))
     if (nd is None) != (pd is None):
         문제.append("notice_due(지정납부기한)와 paid_on(고지 후 납부일)은 함께 — 고지 없이 납부했으면 둘 다 비우고 until=납부일")
     if nd is not None and nd < d1:
@@ -355,7 +355,7 @@ def _withholding_late_payment_penalty(unpaid_tax, due, until, notice_due, paid_o
     if notice_amount is not None and nd is None:
         문제.append("notice_amount — 납부고지가 있을 때만(notice_due와 함께)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     if d1 == d0 and nd is None:
         # 법정납부기한 당일 납부 — 미납이 아니므로 1호 3%·2호 일수분 모두 없음
         결과 = {"가산세": 0, "3%분": 0, "일수분": 0, "한도_10%": _floor_won(unpaid_tax, 0.10), "한도_적용": False, "일수": 0,
@@ -456,9 +456,8 @@ def invoice_penalty_impl(supply_amount, kind, supplied_on, e_invoice_transmitted
     if kind == "가공":
         발급일 = issued_on or supplied_on
         if not 발급일:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["kind='가공' — 세율이 세금계산서등 발급·수취일로 갈림(2017.12.31. 이전 2%, 2018.1.1. 이후 3%, 2026.1.1. 이후 4% — 부가가치세법 제60조제3항제1호·제2호, "
-                            "법률 제15223호 부칙 제6조·제21218호 부칙 제3조). issued_on(발급·수취일 YYYY-MM-DD)을 넣는다"]}
+            return errors.input_error("kind='가공' — 세율이 세금계산서등 발급·수취일로 갈림(2017.12.31. 이전 2%, 2018.1.1. 이후 3%, 2026.1.1. 이후 4% — 부가가치세법 제60조제3항제1호·제2호, "
+                            "법률 제15223호 부칙 제6조·제21218호 부칙 제3조). issued_on(발급·수취일 YYYY-MM-DD)을 넣는다")
         return _ok({"가산세": K.penalty_fake_invoice(supply_amount, 발급일), "세율": K.fake_invoice_rate(발급일), "기준일": 발급일},
                    "부가가치세법 제60조③1호·2호" + (", 법률 제21218호 부칙 제3조(2026.1.1. 전 발급·수취분은 종전 3%)" if 발급일 < rate_rows("proc_filing.fake_invoice")[0].start.isoformat() else ""))
 
@@ -494,12 +493,12 @@ def invoice_penalty_bundle_impl(items) -> dict:
                 for _i, _it in enumerate(items or []) if isinstance(_it, dict) and _it.get("kind") == "가공"
                 and not (_it.get("issued_on") or _it.get("supplied_on"))]
     if _no_date:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": _no_date}
+        return errors.input_error(*_no_date)
     # 공급가액은 음수일 수 없음(단건 invoice_penalty의 supply_amount도 0 이상) — 음수 항목이 다른 거래 가산세를 깎지 않게 막는다
     _neg = [f"items[{_i}].supply_amount={_it.get('supply_amount')!r} — 공급가액은 음수일 수 없음. 0원 이상의 정수(원)로 넣으세요"
             for _i, _it in enumerate(items or []) if isinstance(_it, dict) and not _nonneg_int(_it.get("supply_amount", 0))]
     if _neg:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": _neg}
+        return errors.input_error(*_neg)
     from .engine.calc_vat import invoice_penalties
 
     # 종류별 분류 (중복 배제용)
@@ -544,7 +543,7 @@ def invoice_penalty_bundle_impl(items) -> dict:
                     break
 
             if kind not in _BUNDLE_KINDS:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"kind '{kind}' — 허용값: {', '.join(sorted(_BUNDLE_KINDS))}"]}
+                return errors.input_error(f"kind '{kind}' — 허용값: {', '.join(sorted(_BUNDLE_KINDS))}")
             if 배제사유:
                 penalty = 0
             elif kind == "가공":
@@ -580,7 +579,7 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     문제 = _OS.check_kind(offshore, offshore_kind)
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     국제_부정 = case == "부정행위" and offshore_kind == "국제거래"    # 종전에도 15년 — 성립일로 가를 일이 없음
     try:
         d = _chk.to_date("due_date", due_date)
@@ -614,9 +613,9 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
             _chk.need(acc is not None, "start='추징사유발생일'이고 offshore면 accrued_on(당초 공제·감면받은 세금의 납세의무 성립일) 또는 tax+accrual_base가 필요 — "
                       "역외거래 가중(일반 7년·무신고 10년, 국제거래가 아닌 역외거래의 부정행위 15년)은 2019.1.1. 이후 성립분부터라 사유 발생일만으로는 가를 수 없음")
     except ValueError as e:
-        return {"error": f"입력 오류: {e}"}
+        return errors.error(f"입력 오류: {e}", kind=errors.exception_kind(e))
     if not rate_applies("proc_deadline.limitation_due", d):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"due_date={due_date} — 법정신고기한 2016.1.1. 이후만 지원(그 전 제척기간 조문은 대조하지 않음)"]}
+        return errors.input_error(f"due_date={due_date} — 법정신고기한 2016.1.1. 이후만 지원(그 전 제척기간 조문은 대조하지 않음)", kind=errors.OUT_OF_RANGE)
     # 역외거래 가산(일반 7년·무신고 10년)과 역외거래 전체의 부정행위 15년은 2019.1.1. 이후 납세의무 성립분부터(법률 제16097호 부칙 제10조).
     # 그 전 성립분은 일반 5년·무신고 7년이고, 부정행위 15년은 국제거래에서 발생한 부정행위만(구 제26조의2제1항제1호) — 거주자끼리의 국외 자산·용역 거래는 10년.
     역외_종전 = 부정_종전 = False
@@ -627,11 +626,11 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
             종전 = True
         elif rate_applies("proc_deadline.offshore_uncertain", d):
             무엇 = ("국제거래가 아닌 역외거래(거주자끼리의 국외 자산·용역 거래)의 부정행위 15년" if case == "부정행위" else "역외거래 7년·10년")
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"{무엇}은 2019.1.1. 이후 납세의무 성립분부터 — 법정신고기한이 2019년이면 성립일에 따라 갈리므로 accrued_on(납세의무 성립일)이 필요"
                              + (". 국제거래에서 발생한 부정행위면 offshore_kind='국제거래'(종전에도 15년)" if case == "부정행위" else "")],
                     "허용값": {"accrued_on": "YYYY-MM-DD (예: 2018년 귀속 소득세·12월 결산 법인세 2018-12-31, 2018년 2기 부가가치세 2018-12-31)",
-                                "tax + accrual_base": "세목과 그 기준일을 넣으면 성립일을 계산(예: tax='법인세', accrual_base='2018-12-31')"}}
+                                "tax + accrual_base": "세목과 그 기준일을 넣으면 성립일을 계산(예: tax='법인세', accrual_base='2018-12-31')"}})
         else:
             종전 = False
         if case == "부정행위":
@@ -651,15 +650,14 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
                               f"아니면 {_OS.DOMESTIC} — 10년(offshore_kind='국외자산·용역')"]}
         return _OS.both(_OS.CASE15, a, _OS.CASE10, b, 판단0)
     if case == "거짓·누락신고" and not inheritance_gift:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["case='거짓·누락신고'는 상속세·증여세(inheritance_gift=true)에만 있음(국세기본법 제26조의2제4항제3호)"]}
+        return errors.input_error("case='거짓·누락신고'는 상속세·증여세(inheritance_gift=true)에만 있음(국세기본법 제26조의2제4항제3호)")
     if inheritance_gift: n = 10 if case == "일반" else 15
     else: n = {"일반": (5, 7), "무신고": (7, 10), "부정행위": (10, 15)}[case][1 if (offshore and not 역외_종전 and not 부정_종전) else 0]
     # 부과할 수 있는 날(시행령 제12조의3): 신고기한·납부기한이면 그 다음 날, 성립일(종합부동산세·인지세)·추징 사유 발생일이면 그 날
     if start != "신고기한":
         if withholding or case == "무신고":
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"start='{start}'는 신고기한이 없는 경우라 withholding·case='무신고'와 함께 쓸 수 없음 — "
-                             "종합부동산세는 신고하는 경우(종합부동산세법 제16조제3항)도 과세기준일부터 세고 case는 '일반' 또는 '부정행위'"]}
+            return errors.input_error(f"start='{start}'는 신고기한이 없는 경우라 withholding·case='무신고'와 함께 쓸 수 없음 — "
+                             "종합부동산세는 신고하는 경우(종합부동산세법 제16조제3항)도 과세기준일부터 세고 case는 '일반' 또는 '부정행위'")
         due = {"날짜": d, "건너뜀": [], "표_밖_연도": []}
         da = d
         # 기간 셈(국세기본법 제4조·민법 제157조): 종합부동산세는 과세기준일 0시에 성립하므로 그 날을 넣어 세고,
@@ -771,7 +769,7 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
         if kind in ("후발적", "증액경정") and ev is None:
             raise ValueError(f"kind={kind!r}는 event_date(" + ("사유가 발생한 것을 안 날" if kind == "후발적" else "처분 통지를 받은 날") + ")가 필요")
         if ev is not None and not rate_applies("proc_deadline.claim_event", ev):
-            raise ValueError(f"event_date={event_date} — 2016년 전 사유·통지는 지원하지 않음(2015.12.15. 개정 부칙 경과조치 확인)")
+            raise errors.OutOfRange(f"event_date={event_date} — 2016년 전 사유·통지는 지원하지 않음(2015.12.15. 개정 부칙 경과조치 확인)")
         have_due = bool(due_date or tax)
         if kind in ("통상", "증액경정") and not have_due:
             raise ValueError("due_date(법정신고기한) 또는 tax(세목)와 그 기간이 필요 — 증액경정분도 법정신고기한 후 5년 한도를 봐야 함")
@@ -812,7 +810,7 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
                                      "'법정신고기한이 지난 후 5년 이내로 한정'(국세기본법 제45조의2제1항 단서 괄호)이라 통지 전에 청구기간이 끝나 기한을 내지 않음. "
                                      "그 처분에는 불복 청구(심사청구는 처분이 있음을 안 날부터 90일 — 제61조제1항)를 조문 MCP에서 확인")
     except ValueError as e:
-        return {"error": f"입력 오류: {e}"}
+        return errors.error(f"입력 오류: {e}", kind=errors.exception_kind(e))
 
     준용 = {"원천징수": "제5항(원천징수 — 제1항부터 제4항까지 준용, 납부기한 기준)",
           _CPT: "" if holding_tax_filed else "제6항(종합부동산세를 부과·고지받은 자 — 제1항부터 제4항까지 준용, 납부기한 기준)"}.get(tax, "")

@@ -12,6 +12,7 @@
 import datetime
 from fractions import Fraction
 
+from . import errors
 from .calc_deadline import period_last_day
 from .inputs import is_number
 from .rate_table import rate_applies, rate_rows, select_rate
@@ -192,7 +193,7 @@ def settlement(offenses, notice_date, act_date=None, table_basis="통고일", _a
     try:
         nd = datetime.date.fromisoformat(notice_date)
     except (TypeError, ValueError):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["notice_date — 통고처분일 YYYY-MM-DD"]}
+        return errors.input_error("notice_date — 통고처분일 YYYY-MM-DD")
     ad = None
     if act_date:
         try:
@@ -204,7 +205,7 @@ def settlement(offenses, notice_date, act_date=None, table_basis="통고일", _a
     if not isinstance(offenses, list) or not offenses:
         문제.append("offenses — [{offense, count, base, ...}] 하나 이상")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     notice_rule = _edition(nd, "proc_crime.notice")
     act_rule = _edition(ad, "proc_crime.act") if ad else None
     tdate, rule = (nd, notice_rule) if table_basis == "통고일" else (ad, act_rule)
@@ -284,7 +285,7 @@ def settlement(offenses, notice_date, act_date=None, table_basis="통고일", _a
                 row["다른_해석_벌금상당액"] = alt
         rows.append(row)
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     g1keys = GROUP1 - ({"제15조제1항", "제16조제1항"} if not rule["articles_15_16"] else set())
     g1 = [r["벌금상당액"] for r in rows if r["offense"] in g1keys]
     g2 = [r["벌금상당액"] for r in rows if r["offense"] not in g1keys]

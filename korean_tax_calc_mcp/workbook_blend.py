@@ -22,6 +22,7 @@ from typing import Any
 
 from openpyxl.utils import get_column_letter as _L
 
+from .engine import errors
 from .engine.inputs import is_number as _is_num
 from .workbook_export.cells import write_call_error
 
@@ -131,8 +132,8 @@ def normalize(scenarios: Any, sources: Any, issues: Any, calls: list, actions: l
               key_figures: list | None = None) -> tuple[dict | None, dict | None]:
     """선택 입력을 정리한다. 돌려주는 값: (cfg 또는 None, 오류 dict 또는 None). 넷 다 비면 (None, None) — 기존 출력.
     actions는 workbook_extra.normalize_actions가 정리한 목록(또는 None)."""
-    err = lambda msg: (None, {"error": "입력 확인 필요 — " + msg, "안내": "scenarios=[{sheet, title, heading, columns:[{call, heading}], notes, summary_note}], "
-                              "sources=[{call, arg, source, assumption, from_call, from_row, less}], issues=[{no, issue, finding, risk, action}]"})
+    err = lambda msg: (None, errors.with_kind({"error": "입력 확인 필요 — " + msg, "안내": "scenarios=[{sheet, title, heading, columns:[{call, heading}], notes, summary_note}], "
+                              "sources=[{call, arg, source, assumption, from_call, from_row, less}], issues=[{no, issue, finding, risk, action}]"}))
     sc, e1 = _as_list(scenarios, "scenarios")
     so, e2 = _as_list(sources, "sources")
     iss, e3 = _as_list(issues, "issues")

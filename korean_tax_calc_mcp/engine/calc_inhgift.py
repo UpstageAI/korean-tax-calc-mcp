@@ -4,6 +4,7 @@ import math
 from datetime import date
 from typing import Literal
 
+from . import errors
 from .. import vocab
 from .exact import floor_won as _floor, tier
 from .inputs import parse_named_date
@@ -195,12 +196,10 @@ def _추정상속재산(year, presumed_items):
         window = item["window"]
         amount = item["amount"]
         if isinstance(amount, bool) or not isinstance(amount, int):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"presumed_items[{_pi}].amount: 금액(원)을 넣으세요 — true/false 아님"]}
+            return errors.input_error(f"presumed_items[{_pi}].amount: 금액(원)을 넣으세요 — true/false 아님")
         unexplained = item["unexplained"]
         if isinstance(unexplained, bool) or not isinstance(unexplained, int):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"presumed_items[{_pi}].unexplained: 금액(원)을 넣으세요 — true/false 아님"]}
+            return errors.input_error(f"presumed_items[{_pi}].unexplained: 금액(원)을 넣으세요 — true/false 아님")
         item["kind"]   # 필수 칸 — 없으면 KeyError
 
         if window == "1년":
@@ -292,61 +291,56 @@ def inheritance_tax(
             _f.append("foreign_tax_imposed를 넣으면 foreign_tax_base(외국 법령에 따른 상속세 과세표준, 원화, 0보다 큰 값)도 넣어야 함 — "
                       "공제액 = 산출세액 × 외국 과세표준 ÷ 과세표준(외국 부과세액 한도, 시행령 제21조제1항)")
         if _f:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": _f}
+            return errors.input_error(*_f)
     if not resident:
         _비거주_불가 = [n for n, v in (("spouse", spouse), ("sole_spouse_heir", sole_spouse_heir), ("children", children), ("minors", minors),
                                       ("seniors", seniors), ("disabled", disabled), ("net_financial_assets", net_financial_assets),
                                       ("cohabiting_house", cohabiting_house), ("business_farm_deduction", business_farm_deduction),
                                       ("funeral_cost", funeral_cost), ("enshrinement_cost", enshrinement_cost)) if v]
         if _비거주_불가:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"비거주자 피상속인에게 없는 공제·차감 입력: {', '.join(_비거주_불가)} — 배우자·그 밖의 인적·일괄·금융재산·동거주택·가업·영농상속공제는 "
-                           "'거주자의 사망' 요건(상증법 제18조의2·제18조의3·제19조~제23조의2, 2022년까지는 제18조제2항), 장례비용은 제14조제2항에 없음"]}
+            return errors.input_error(f"비거주자 피상속인에게 없는 공제·차감 입력: {', '.join(_비거주_불가)} — 배우자·그 밖의 인적·일괄·금융재산·동거주택·가업·영농상속공제는 "
+                           "'거주자의 사망' 요건(상증법 제18조의2·제18조의3·제19조~제23조의2, 2022년까지는 제18조제2항), 장례비용은 제14조제2항에 없음")
     if spouse is None and sole_spouse_heir:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["배우자 단독상속인데 spouse 입력 없음"]}
+        return errors.input_error("배우자 단독상속인데 spouse 입력 없음")
 
     if spouse is not None:
         _빠짐 = [k for k in ("actual", "legal_share") if spouse.get(k) is None]
         if _빠짐:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"spouse에 {', '.join(_빠짐)} 없음 — actual(배우자가 실제 상속받은 금액, 원. 받은 것이 없으면 0 — 그래도 최소 5억원 공제), "
                            "legal_share(배우자의 법정상속분, '3/5' 같은 분수나 0.6 같은 소수)를 함께 넣으세요"],
-                    "근거": "상속세 및 증여세법 제19조"}
+                    "근거": "상속세 및 증여세법 제19조"})
         _a = spouse["actual"]
         if isinstance(_a, bool) or not isinstance(_a, (int, float)) or _a < 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["spouse.actual — 배우자가 실제 상속받은 금액(0 이상, 원)"]}
+            return errors.input_error("spouse.actual — 배우자가 실제 상속받은 금액(0 이상, 원)")
         try:
             _parse_legal_share(spouse["legal_share"])
         except ValueError as e:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+            return errors.input_error(str(e), kind=errors.exception_kind(e))
         _e = spouse.get("prior_gift_tax_base")
         if _e is not None and (isinstance(_e, bool) or not isinstance(_e, (int, float)) or _e < 0):
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["spouse.prior_gift_tax_base — 배우자가 사전증여받은 재산의 증여세 과세표준(0 이상, 원)"]}
+            return errors.input_error("spouse.prior_gift_tax_base — 배우자가 사전증여받은 재산의 증여세 과세표준(0 이상, 원)")
 
     late_d = None
     if late_filed_on:
         try:
             late_d = date.fromisoformat(late_filed_on)
         except ValueError:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"late_filed_on={late_filed_on!r} — 기한후신고일 YYYY-MM-DD"]}
+            return errors.input_error(f"late_filed_on={late_filed_on!r} — 기한후신고일 YYYY-MM-DD")
         if filed:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["late_filed_on(기한후신고일)은 법정신고기한 안에 신고하지 않은 경우(filed=false)에만 — 기한 안 신고면 비움"]}
+            return errors.input_error("late_filed_on(기한후신고일)은 법정신고기한 안에 신고하지 않은 경우(filed=false)에만 — 기한 안 신고면 비움")
         if late_d.year < year:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"late_filed_on={late_filed_on} — 상속개시연도 {year}보다 앞일 수 없음"]}
+            return errors.input_error(f"late_filed_on={late_filed_on} — 상속개시연도 {year}보다 앞일 수 없음")
     # 제21조제1항 단서의 '신고' — 기한내 신고, 또는 2020.1.1. 이후 기한후신고(법률 제16846호 부칙 제5조)
     기한후_선택 = (not filed) and late_d is not None and rate_applies("adj_inhgift.late_filing", late_d)
     신고있음 = filed or 기한후_선택
 
     if prior_gift_deductions > prior_gifts_heirs + prior_gifts_others:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["사전증여 공제액이 사전증여재산가액보다 큼"]}
+        return errors.input_error("사전증여 공제액이 사전증여재산가액보다 큼")
 
     if cohabiting_house is not None:
         if cohabiting_house.get("secured_debt", 0) > cohabiting_house["value"]:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["동거주택 담보채무가 주택가액보다 큼"]}
+            return errors.input_error("동거주택 담보채무가 주택가액보다 큼")
 
     presumed_items = presumed_items or []
     minors = minors or []
@@ -610,57 +604,50 @@ def gift_tax(
     # 오류 검사
     if _offshore_rules is None and not rate_applies("adj_inhgift.gift_year", 연도):
         # 연도표(공제·세율·신고세액공제율, 상증법 제69조②: 2016 10% → 2017 7% → 2018 5% → 2019~ 3%)가 없는 해는 추정 계산하지 않음
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"gift_date={gift_date} — 2016~2027 증여분만 지원(연도표 없는 해는 계산하지 않음. "
-                       "2028.1.1. 이후 증여분은 제68조·제69조 등 개정 규정이 적용됨 — 법률 제22150호 부칙 제11조·제12조)"]}
+        return errors.input_error(f"gift_date={gift_date} — 2016~2027 증여분만 지원(연도표 없는 해는 계산하지 않음. "
+                       "2028.1.1. 이후 증여분은 제68조·제69조 등 개정 규정이 적용됨 — 법률 제22150호 부칙 제11조·제12조)", kind=errors.OUT_OF_RANGE)
     if marriage_birth and gift_date < rate_bounds("adj_inhgift.marriage_birth")[0].isoformat():
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["혼인·출산 증여재산공제는 2024.1.1 이후 증여분부터(법 제53조의2, 부칙 제19932호 제3조)"]}
+        return errors.input_error("혼인·출산 증여재산공제는 2024.1.1 이후 증여분부터(법 제53조의2, 부칙 제19932호 제3조)", kind=errors.OUT_OF_RANGE)
     if foreign_tax_imposed and not recipient_resident:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["외국납부세액공제(제59조)는 외국에 있는 증여재산에 대한 것 — 비거주자 수증자는 국내에 있는 증여재산만 과세(제4조의2)라 이 계산에서 받지 않음"]}
+        return errors.input_error("외국납부세액공제(제59조)는 외국에 있는 증여재산에 대한 것 — 비거주자 수증자는 국내에 있는 증여재산만 과세(제4조의2)라 이 계산에서 받지 않음")
     if foreign_tax_imposed and not foreign_tax_base:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["foreign_tax_imposed를 넣으면 foreign_tax_base(외국 법령에 따른 증여세 과세표준, 원화, 0보다 큰 값)도 넣어야 함 — "
-                       "공제액 = 산출세액 × 외국 과세표준 ÷ 과세표준(외국 부과세액 한도, 시행령 제48조 → 제21조제1항)"]}
+        return errors.input_error("foreign_tax_imposed를 넣으면 foreign_tax_base(외국 법령에 따른 증여세 과세표준, 원화, 0보다 큰 값)도 넣어야 함 — "
+                       "공제액 = 산출세액 × 외국 과세표준 ÷ 과세표준(외국 부과세액 한도, 시행령 제48조 → 제21조제1항)")
     if marriage_birth and not recipient_resident:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["비거주자 수증자는 혼인·출산 증여재산공제 없음 — 제53조의2제1항·제2항은 '거주자가 직계존속으로부터' 받는 증여"]}
+        return errors.input_error("비거주자 수증자는 혼인·출산 증여재산공제 없음 — 제53조의2제1항·제2항은 '거주자가 직계존속으로부터' 받는 증여")
     if marriage_birth and relation != "직계존속":
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["혼인·출산 증여재산공제는 직계존속으로부터 받은 증여만"]}
+        return errors.input_error("혼인·출산 증여재산공제는 직계존속으로부터 받은 증여만")
     if assumed_debt > gift_value:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["인수채무가 증여재산가액보다 큼"]}
+        return errors.input_error("인수채무가 증여재산가액보다 큼")
     if kin_degree is not None or kin_type is not None:
         if relation != "기타친족":
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["kin_type·kin_degree(촌수)는 relation='기타친족'일 때만"]}
+            return errors.input_error("kin_type·kin_degree(촌수)는 relation='기타친족'일 때만")
         if kin_type not in ("혈족", "인척") or isinstance(kin_degree, bool) or not isinstance(kin_degree, int) or kin_degree < 1:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["kin_type(혈족|인척)과 kin_degree(촌수, 1 이상 정수)를 함께 — 예: 형제자매 혈족 2촌, 사촌 혈족 4촌, 배우자의 형제자매 인척 2촌"]}
+            return errors.input_error("kin_type(혈족|인척)과 kin_degree(촌수, 1 이상 정수)를 함께 — 예: 형제자매 혈족 2촌, 사촌 혈족 4촌, 배우자의 형제자매 인척 2촌")
     if prior_gifts_before_2016:
         if prior_gifts_before_2016 < 0 or prior_gifts_before_2016 > prior_gifts_same_donor:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"prior_gifts_before_2016 {prior_gifts_before_2016:,}원 — 합산하는 사전증여(prior_gifts_same_donor {prior_gifts_same_donor:,}원) 가운데 2016.1.1. 전 증여분(0 이상, 그 이하)"]}
+            return errors.input_error(f"prior_gifts_before_2016 {prior_gifts_before_2016:,}원 — 합산하는 사전증여(prior_gifts_same_donor {prior_gifts_same_donor:,}원) 가운데 2016.1.1. 전 증여분(0 이상, 그 이하)")
         if gift_date >= rate_bounds("adj_inhgift.prior_gift_expired")[0].isoformat():
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"prior_gifts_before_2016 — 증여일 {gift_date}부터 10년 안(제47조제2항)에 2016.1.1. 전 증여는 없음"]}
+            return errors.input_error(f"prior_gifts_before_2016 — 증여일 {gift_date}부터 10년 안(제47조제2항)에 2016.1.1. 전 증여는 없음")
     if prior_surcharge_before_2016 and not prior_gifts_before_2016:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["prior_surcharge_before_2016(종전에 납부한 할증과세액)은 prior_gifts_before_2016과 함께"]}
+        return errors.input_error("prior_surcharge_before_2016(종전에 납부한 할증과세액)은 prior_gifts_before_2016과 함께")
 
     # 1. 합산 여부
     # 제47조② "동일인으로부터 받은 증여재산가액을 합친 금액이 1천만원 이상" — 2014 판과 현행 문언이 같으므로
     # 구 국조법이 준용하는 판(2014~2015)도 이번 증여와 종전 증여를 합쳐 판정한다(판마다 결과가 갈리지 않게).
     합산여부 = prior_gifts_same_donor > 0 and gift_value + prior_gifts_same_donor >= 10 * M
     if 합산여부 and prior_deduction_used > 0 and prior_deduction_same_donor is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"prior_gifts_same_donor {prior_gifts_same_donor:,}원을 합산하는데 prior_deduction_used {prior_deduction_used:,}원도 들어옴 — "
                        "합산하는 같은 증여자 사전증여에서 받은 공제면 prior_deduction_same_donor로 넣고 prior_deduction_used=0(합산 과세가액에서 공제를 한 번만 계산, 다시 빼지 않음), "
                        "합산하지 않는 다른 증여자(예: 조부모) 증여에서 받은 공제면 prior_deduction_same_donor도 함께(없으면 0) 넣으세요"],
-                "근거": "상속세 및 증여세법 제47조②·제53조"}
+                "근거": "상속세 및 증여세법 제47조②·제53조"})
     같은증여자_기공제 = prior_deduction_same_donor or 0
     if prior_gift_tax_paid > 0 and not 합산여부:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"prior_gift_tax_paid {prior_gift_tax_paid:,}원 — 납부세액공제는 제47조②로 합산(가산)한 같은 증여자 사전증여에 대한 증여세만(제58조①). "
                        "합산할 사전증여(prior_gifts_same_donor)가 없거나 합계 1천만원 미만"],
-                "근거": "상속세 및 증여세법 제58조①"}
+                "근거": "상속세 및 증여세법 제58조①"})
 
     # 2. 과세가액
     과세가액 = max(0, gift_value - nontaxable - excluded - assumed_debt)

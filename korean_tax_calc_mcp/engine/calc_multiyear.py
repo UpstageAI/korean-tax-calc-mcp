@@ -9,6 +9,7 @@
   · 잔여재산 분배액이 주식 취득가액을 넘으면 그 초과액은 의제배당
   · 못 미치면 그 차액은 청산이 끝나 잔여재산 분배가 완료된(배분 가능한 잔여재산이 없음이 확인된) 날이 속하는 사업연도의 손금"""
 from datetime import date
+from . import errors
 from . import tp_era as ERA
 
 from .date_basis import next_year_end
@@ -34,12 +35,12 @@ def loss_carryforward_ledger(years, sme=True, opening_losses=None):
     문제 = []
     if not isinstance(years, list) or not years:
         문제.append("years — [{year, income}] 사업연도별 각 사업연도 소득(결손이면 음수), 1건 이상")
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     seen = []
     for i, y in enumerate(years):
         yr, inc = (y or {}).get("year"), (y or {}).get("income")
         if not isinstance(yr, int) or not YEAR_MIN <= yr <= _last_year():
-            문제.append(f"years[{i}].year={yr!r} — {YEAR_MIN}~{_last_year()}")
+            문제.append(errors.year_problem(yr, f"years[{i}].year={yr!r} — {YEAR_MIN}~{_last_year()}"))
         if isinstance(inc, bool) or not isinstance(inc, int):
             문제.append(f"years[{i}].income — 각 사업연도 소득(원, 정수. 결손이면 음수)")
         if "sme" in (y or {}) and not isinstance(y["sme"], bool):
@@ -57,7 +58,7 @@ def loss_carryforward_ledger(years, sme=True, opening_losses=None):
         if isinstance(amt, bool) or not isinstance(amt, int) or amt <= 0:
             문제.append(f"opening_losses[{i}].amount — 미공제 결손금 잔액(원, 양의 정수)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     pool = {}          # 발생연도 → 잔액
     for o in opening_losses or []:
@@ -111,15 +112,15 @@ def foreign_subsidiary_liquidation(tax_basis, distribution, completed_on="", fy_
     if completed_on:
         try:
             comp = date.fromisoformat(completed_on)
-            if not YEAR_MIN <= comp.year <= _last_year(): raise ValueError
-        except ValueError:
-            문제.append(f"completed_on={completed_on!r} — YYYY-MM-DD({YEAR_MIN}~{_last_year()})")
+            if not YEAR_MIN <= comp.year <= _last_year(): raise errors.OutOfRange
+        except ValueError as exc:
+            문제.append(errors.problem_text(exc, f"completed_on={completed_on!r} — YYYY-MM-DD({YEAR_MIN}~{_last_year()})"))
     fe = None
     if fy_end:
         try: fe = date.fromisoformat(fy_end)
         except ValueError: 문제.append(f"fy_end={fy_end!r} — YYYY-MM-DD")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     diff = distribution - tax_basis
     결과 = {"세무상_취득가액": tax_basis, "잔여재산_분배액": distribution}
     판단 = []
@@ -172,11 +173,11 @@ _DISP_SUB = ("유보", "기타")
 def tax_adjustment_schedule(years, sme=True, opening_reserves=None, opening_losses=None):
     문제 = []
     if not isinstance(years, list) or not years:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["years — [{year, book_income, adjustments: [{name, amount, kind, disposition}]}] 1건 이상"]}
+        return errors.input_error("years — [{year, book_income, adjustments: [{name, amount, kind, disposition}]}] 1건 이상")
     for i, y in enumerate(years):
         yr, bi = (y or {}).get("year"), (y or {}).get("book_income")
         if not isinstance(yr, int) or not YEAR_MIN <= yr <= _last_year():
-            문제.append(f"years[{i}].year={yr!r} — {YEAR_MIN}~{_last_year()}")
+            문제.append(errors.year_problem(yr, f"years[{i}].year={yr!r} — {YEAR_MIN}~{_last_year()}"))
         if isinstance(bi, bool) or not isinstance(bi, int):
             문제.append(f"years[{i}].book_income — 결산서상 당기순손익(원, 정수. 손실이면 음수)")
         for j, a in enumerate((y or {}).get("adjustments") or []):
@@ -193,7 +194,7 @@ def tax_adjustment_schedule(years, sme=True, opening_reserves=None, opening_loss
         if not (o or {}).get("name") or isinstance(o.get("amount"), bool) or not isinstance(o.get("amount"), int):
             문제.append(f"opening_reserves[{i}] — {{name, amount(원, △유보 잔액이면 음수)}}")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     reserves = {}
     for o in opening_reserves or []:
