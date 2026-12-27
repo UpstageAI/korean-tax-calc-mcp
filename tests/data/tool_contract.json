@@ -7903,6 +7903,28 @@
         }
        ]
       },
+      "prior_included_amount": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "prior_recaptured_ratio": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "reason": {
        "type": "string",
        "enum": [

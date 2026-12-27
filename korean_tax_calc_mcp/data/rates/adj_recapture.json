@@ -43,6 +43,38 @@
       }
     ]
   },
+  "repeat_disposal": {
+    "basis": "상속개시일·처분일의 시행령 제15조. 처분비율·추징률의 산정 방식이나 근거 항이 달라진 시행일로 구간을 나눈다.",
+    "kind": "date",
+    "through": "2026-12-31",
+    "rows": [
+      {
+        "start": "2014-02-21",
+        "value": {"rules": null, "exclude_prior": false, "rate_clause": "구 시행령 제15조제11항(기간별추징율)"},
+        "source": "처분비율은 구 시행령 제15조제8항"
+      },
+      {
+        "start": "2018-02-13",
+        "value": {"rules": 2019, "exclude_prior": false, "rate_clause": "구 시행령 제15조제13항(기간별추징율)"},
+        "source": "처분비율은 구 시행령 제15조제10항"
+      },
+      {
+        "start": "2019-02-12",
+        "value": {"rules": 2019, "exclude_prior": false, "rate_clause": "구 시행령 제15조제13항 단서(자산처분비율에 기간별추징율을 곱한 율)"},
+        "source": "처분비율은 구 시행령 제15조제10항"
+      },
+      {
+        "start": "2020-02-11",
+        "value": {"rules": 2020, "exclude_prior": true, "rate_clause": "구 시행령 제15조제15항제2호(기간별추징율 표)"},
+        "source": "처분 요건은 구 상증법 제18조제6항제1호가목, 재차 산정은 구 시행령 제15조제15항 단서(종전 처분가액을 제외한 비율에 기간별추징율을 곱함)"
+      },
+      {
+        "start": "2023-02-28",
+        "value": {"rules": 2023, "exclude_prior": true, "rate_clause": "시행령 제15조제15항(100분의 100)"},
+        "source": "처분 요건은 상증법 제18조의2제5항제1호, 재차 산정은 시행령 제15조제10항 후단(종전 처분가액 제외)"
+      }
+    ]
+  },
   "rules": {
     "basis": "적용 규정 연도(상속개시 당시 또는 confirmed_rules로 확인한 판본)",
     "kind": "year",
@@ -82,6 +114,7 @@
           "bands": [],
           "employment_from_year_end": false,
           "disposal_percent": 40,
+          "repeat_threshold_note": "재차 부과의 40% 처분 요건은 누적 처분비율로 판단하고 산입액에는 이번 처분비율만 적용했습니다. 법 제18조의2제5항제1호와 시행령 제15조제10항 후단은 이번 처분분만으로 40%에 이르러야 하는지 명시하지 않아 확인이 필요합니다.",
           "flat_recapture_percent": 100,
           "interest": true,
           "initial_disposal_months": null,
