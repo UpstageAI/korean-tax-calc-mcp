@@ -137,6 +137,26 @@
         }
        ]
       },
+      "dormant_basis": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "해산",
+          "해산간주",
+          "폐업",
+          "계속등기",
+          "재등록",
+          "무실적·임원교체",
+          "해당 없음"
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "event": {
        "type": "string",
        "enum": [
@@ -144,6 +164,7 @@
         "대도시 지점·분사무소 설치",
         "대도시 전입",
         "대도시 공장 신설·증설",
+        "휴면법인 인수",
         "해당 없음"
        ]
       },
@@ -163,6 +184,22 @@
       },
       "property_in_metro": {
        "type": "boolean"
+      },
+      "shareholder_event": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "최초 과점주주 성립",
+          "다시 과점주주 성립",
+          "해당 없음"
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ]
       },
       "within_recapture_period": {
        "default": null,
