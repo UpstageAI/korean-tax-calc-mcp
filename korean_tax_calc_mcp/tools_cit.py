@@ -802,7 +802,7 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
                     "문제": [f"acquired_on={acquired_on} — 2027.1.1. 이후 취득·임차한 업무용승용차는 감가상각비 연 한도가 전기·수소차 1,000만원, 그 밖 700만원으로 갈림"
                              "(법인세법 제27조의2③2호, 법률 제22148호). vehicle_type('전기'|'수소'|'그밖') 필요"]}
         dep_cap, 한도_기준 = C.car_depreciation_cap(acq, vehicle_type)
-        if acq >= C.CAR_CAP_NEW_FROM and year == 2026:
+        if acq >= C.CAR_CAP_NEW_FROM and year == C.CAR_CAP_NEW_FROM.year - 1:
             주의.append("2026 개시 사업연도에 2027.1.1. 이후 취득·임차한 차량 — 개정 한도를 적용했음(법률 제22148호 부칙 제1조 시행일·제7조: 시행 전 취득·임차 차량만 종전). "
                       "사업연도가 2027년까지 걸치는 경우에만 해당하므로 fy_start·fy_end를 확인")
     elif 취득일필수:
@@ -814,7 +814,7 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
     _extra27 = {}
     if 한도_기준 and (취득일필수 or acq is not None):
         _extra27["감가상각한도_기준"] = 한도_기준
-    if year == 2027:
+    if year == _V27.YEAR_2027_START.year:
         _extra27["대조"] = [
             "법인세법 제27조의2제3항·제4항·제5항 — 감가상각비(상당액)·처분손실 연 한도가 800만원에서 전기·수소차 1,000만원, 그 밖 700만원으로 바뀜(부동산임대업 주업 등 법인 400만원은 그대로). "
             "시행 전에 취득하거나 임차한 차량은 종전(부칙 제7조)"
@@ -834,10 +834,10 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
     elif not plate_ok and plate_applies:
         주의.append("번호판 부착 대상은 2024.1.1. 이후 등록하거나 임차한 차량(국토교통부 고시 제2023-954호 부칙 제2조) — "
                   "그 전 차량이면 registered_on을 넣어 다시 계산(그 차량은 미부착이어도 업무사용비율 그대로)")
+    지출시행일 = rate_bounds("cit_expense.plate_spending")[0]
     if not plate_ok and plate_applies and (fy_start is not None or fy_end is not None):
         from .engine import date_basis as DB
         fs, fe, _ = DB.fiscal_year(year, fy_start, fy_end)
-        지출시행일 = rate_bounds("cit_expense.plate_spending")[0]
         if fe < 지출시행일:
             share = 0.0
         elif fs >= 지출시행일:
@@ -853,7 +853,7 @@ def business_car_expense_impl(year, upkeep, depreciation, booked_depreciation, l
                          if 0 < share < 1 else ("사업연도 전체가 2024.1.1. 이후 지출 — 업무사용금액 0원" if share == 1 else "2024.1.1. 전 지출분만 — 번호판 요건 적용 안 함"))
         return _ok(r, "법인세법 제27조의2, 시행령 제50조의2④ 단서, 대통령령 제34266호 부칙 제7조", 산식="업무사용비율 = 종전 비율 × (1 − 2024.1.1. 이후 지출분 비율), " + _산식_한도, 기준=기준,
                    **({"주의": 주의} if 주의 else {}), **_extra27)
-    if not plate_ok and plate_applies and year == 2023:
+    if not plate_ok and plate_applies and year == 지출시행일.year - 1:
         주의.append("번호판 요건은 2024.1.1. 이후 지출분부터(대통령령 제34266호 부칙 제7조) — 2023 개시 사업연도를 역년으로 보고 적용하지 않았음. 사업연도가 2024년까지 걸치면 fy_start·fy_end를 넣는다")
     r = C.business_car(table_year, upkeep, depreciation, booked_depreciation, log_kept, business_ratio, months, rental_corp, plate_ok or not plate_applies, dep_cap=dep_cap)
     if not plate_ok and 등록_전차량:
@@ -911,7 +911,7 @@ def donation_limit_impl(year, base_income, special, general, carried_loss, speci
     extra = {k: v for k, v in (("기준", 기준), ("주의", 주의)) if v}
     if _alt_d:
         extra["신고기한기준_결과"] = _alt_d
-    if year == 2027:
+    if year == _V27.YEAR_2027_START.year:
         extra["대조"] = [
             "법인세법 제24조제2항제2호·제3항제2호(손금산입한도액 계산식)·제5항·제6항 — 2027.1.1. 시행본이 2026 시행본과 같음. "
             "제2항제1호마목에 국립소방병원 추가(부칙 제5조: 시행 이후 과세표준을 신고하는 경우부터) — 기부금 구분은 입력값"
@@ -1413,8 +1413,7 @@ def cfc_deemed_dividend_impl(year, pretax_incomes, taxes_paid, ownership_chains,
         *_31)]
     세무조정, 주의 = [], list(r.get("주의", []))
     if res.get("배당간주_적용") and res.get("배당간주금액"):
-        _cfc_b = ("구 국제조세조정에 관한 법률 제17조①·제19조①" if year <= 2019 else "구 국제조세조정에 관한 법률 제18조①·제19조" if year == 2020
-                  else "국제조세조정에 관한 법률 제27조①·제31조")
+        _cfc_b = select_rate("intl_cfc.adjustment_basis", year).value
         세무조정.append(_adj("특정외국법인 배당간주금액", "익금산입", res["배당간주금액"], "유보", _cfc_b + ", 법인세법 시행령 제106조①2호"))
         주의.append("세무조정의 유보: 배당간주금액은 사외로 나간 금액이 아니어서 법인세법 시행령 제106조①2호(사외에 유출되지 않은 금액)에 따라 유보로 둠 — 이 처분을 직접 다룬 해석례는 근거 없음(국세법령정보시스템 해석·판례 검색 '특정외국법인 배당간주 유보 소득처분' 등, 2026-11-14·11-15), 서면질의 필요. 가까운 회신: 국업46017-76(2000.2.10., 요지 — 실제 배당 전 주식을 매각해도 이미 과세된 간주배당분은 세무조정 없이 비망계정으로 관리). "
                   "실제 배당을 받는 해에 그 금액을 익금불산입(국조법 제32조① — cfc_actual_dividend). 익금에 넣는 사업연도는 특정외국법인 사업연도 종료일의 다음 날부터 60일이 되는 날이 속하는 사업연도(제31조)")
