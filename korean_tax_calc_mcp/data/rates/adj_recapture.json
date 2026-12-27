@@ -1,0 +1,94 @@
+{
+  "cohort": {
+    "basis": "상속개시연도(death.year) — 이후 개정 연도에 사유가 발생하면 적용 규정 확인",
+    "kind": "year",
+    "through": 2026,
+    "rows": [
+      {
+        "start": 2019,
+        "value": 2020,
+        "source": "구 상증법 제18조제6항제1호, 구 시행령 제15조제13항"
+      },
+      {
+        "start": 2020,
+        "value": 2023,
+        "source": "구 상증법 제18조제6항제1호, 구 시행령 제15조제15항"
+      },
+      {
+        "start": 2023,
+        "value": null,
+        "source": "상증법 제18조의2제5항, 시행령 제15조제15항"
+      }
+    ]
+  },
+  "decree_review": {
+    "basis": "상속개시일(death) — 법률과 시행령의 개정 사이",
+    "kind": "date",
+    "through": "2023-02-27",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": true,
+        "source": "구 상증법 제18조제6항제1호, 구 시행령 제15조제15항(2020.2.11. 시행 전 상속분은 부칙 확인)"
+      },
+      {
+        "start": "2020-02-11",
+        "value": false,
+        "source": "구 상증법 제18조제6항제1호, 구 시행령 제15조제15항(2020.2.11. 시행)"
+      },
+      {
+        "start": "2023-01-01",
+        "value": true,
+        "source": "상증법 제18조의2제5항, 시행령 제15조제15항(2023.2.28. 시행 전 상속분은 부칙 확인)"
+      }
+    ]
+  },
+  "rules": {
+    "basis": "적용 규정 연도(상속개시 당시 또는 confirmed_rules로 확인한 판본)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2019,
+        "value": {
+          "years": 10,
+          "bands": [[7, 100], [8, 90], [9, 80], [10, 70]],
+          "employment_from_year_end": true,
+          "disposal_percent": 20,
+          "flat_recapture_percent": null,
+          "interest": false,
+          "initial_disposal_months": 60,
+          "initial_disposal_percent": 10
+        },
+        "source": "구 상증법 제18조제6항제1호, 구 시행령 제15조제13항"
+      },
+      {
+        "start": 2020,
+        "value": {
+          "years": 7,
+          "bands": [[5, 100], [7, 80]],
+          "employment_from_year_end": true,
+          "disposal_percent": 20,
+          "flat_recapture_percent": null,
+          "interest": true,
+          "initial_disposal_months": 60,
+          "initial_disposal_percent": 10
+        },
+        "source": "구 상증법 제18조제6항제1호, 구 시행령 제15조제15항"
+      },
+      {
+        "start": 2023,
+        "value": {
+          "years": 5,
+          "bands": [],
+          "employment_from_year_end": false,
+          "disposal_percent": 40,
+          "flat_recapture_percent": 100,
+          "interest": true,
+          "initial_disposal_months": null,
+          "initial_disposal_percent": null
+        },
+        "source": "상증법 제18조의2제5항, 시행령 제15조제15항"
+      }
+    ]
+  }
+}

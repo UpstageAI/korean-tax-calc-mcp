@@ -4,28 +4,22 @@ from datetime import date
 from .date_basis import days_overlap
 from .inputs import need
 from .periods import ONE_DAY as _DAY
+from .rate_table import rate_bounds, rate_rows, select_rate
 from .rounding import LOCAL_ROUNDING_BASIS, pay_amount
 from . import verified2027 as V27
 
 # 시행규칙 제19조의3 시행본별 기본이율(연 천분율 정수)과 이율이 바뀐 시행일.
 # 각 개정 부칙(제467호·제543호 "시행 이후 기간분", 제611호~제1122호 "시행 전 기간은 종전 규정")에 따라 기간별로 나눠 적용한다.
 # 2015-03-06 전 시행본은 대조하지 않았다.
+_RATE_ROWS = rate_rows("adj_refund.period_rate")
+RATE_FIRST, RATE_LAST = rate_bounds("adj_refund.period_rate")
+# 양 끝 바깥도 구간에 포함해야 미확인 일수·원금이 출력에 남는다.
+_RATE_ENDS = [row.start - _DAY for row in _RATE_ROWS[1:]] + [RATE_LAST]
 _RATE_PERIODS = (
-    (date.min, date(2015, 3, 5), None),
-    (date(2015, 3, 6), date(2016, 3, 6), 25),
-    (date(2016, 3, 7), date(2017, 3, 14), 18),
-    (date(2017, 3, 15), date(2018, 3, 18), 16),
-    (date(2018, 3, 19), date(2019, 3, 19), 18),
-    (date(2019, 3, 20), date(2020, 3, 12), 21),
-    (date(2020, 3, 13), date(2021, 3, 15), 18),
-    (date(2021, 3, 16), date(2023, 3, 19), 12),
-    (date(2023, 3, 20), date(2024, 3, 21), 29),
-    (date(2024, 3, 22), date(2025, 3, 20), 35),
-    (date(2025, 3, 21), V27.YEAR_2027_END, 31),
-    (date(2028, 1, 1), date.max, None),
+    (date.min, RATE_FIRST - _DAY, None),
+    *((row.start, end, row.value) for row, end in zip(_RATE_ROWS, _RATE_ENDS)),
+    (RATE_LAST + _DAY, date.max, None),
 )
-RATE_FIRST = next(start for start, _, rate in _RATE_PERIODS if rate is not None)
-RATE_LAST = max(end for _, end, rate in _RATE_PERIODS if rate is not None)
 RATE_RANGE = f"{RATE_FIRST.isoformat()}~{RATE_LAST.isoformat()}"
 UNKNOWN_NOTE = f"○○○는 이율 적용표 범위({RATE_RANGE}) 밖의 구간입니다."
 # 1년은 365일로 계산한다(시행규칙 제19조의3은 연 이율만 정함). 윤년 2월 29일이 든 구간을 366일로 나눈 판결 계산례가 있다.
@@ -62,13 +56,14 @@ BASIS = (
 )
 _UNKNOWN = "○○○"
 # 경정청구에 따른 환급도 납부일 다음 날부터 계산하게 된 개정의 시행일(각 부칙: 시행 전 청구분도 시행 이후 경정이면 적용).
-NATIONAL_CLAIM_RULE_FROM = date(2021, 2, 17)   # 국세기본법 시행령 대통령령 제31452호 부칙 제4조제1항
-LOCAL_CLAIM_RULE_FROM = date(2022, 1, 1)       # 지방세기본법 시행령 대통령령 제32294호 부칙 제2조제1항
+NATIONAL_CLAIM_RULE_FROM = rate_bounds("adj_refund.national_claim")[0]
+LOCAL_CLAIM_RULE_FROM = rate_bounds("adj_refund.local_claim")[0]
 
 
 def rate_per_thousand_on(day: date) -> int | None:
     """부과일 한 날의 국세환급가산금 기본이자율(연 천분율)."""
-    return next(rate for start, end, rate in _RATE_PERIODS if start <= day <= end)
+    row = select_rate("adj_refund.assessment_rate", day)
+    return row.value if row else None
 
 
 def _accrue(refund_amount: int, payments: list[tuple[date, int]], end_date: date):

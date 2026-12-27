@@ -6,6 +6,7 @@ from typing import Literal
 
 from .. import vocab
 from .exact import floor_won as _floor, tier
+from .rate_table import rate_applies, rate_bounds, rate_row_from_first
 from . import verified2027 as V27
 
 M = 1_000_000
@@ -334,7 +335,7 @@ def inheritance_tax(
         if late_d.year < year:
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"late_filed_on={late_filed_on} — 상속개시연도 {year}보다 앞일 수 없음"]}
     # 제21조제1항 단서의 '신고' — 기한내 신고, 또는 2020.1.1. 이후 기한후신고(법률 제16846호 부칙 제5조)
-    기한후_선택 = (not filed) and late_d is not None and late_d >= date(2020, 1, 1)
+    기한후_선택 = (not filed) and late_d is not None and rate_applies("adj_inhgift.late_filing", late_d)
     신고있음 = filed or 기한후_선택
 
     if prior_gift_deductions > prior_gifts_heirs + prior_gifts_others:
@@ -420,7 +421,8 @@ def inheritance_tax(
                                                    max(0, 산출세액 - gift_tax_credit))   # 할증(제27조)은 산출세액과 따로 — 상한도 산출세액
 
     # 16. 신고세액공제
-    신고율 = vocab.rule_on("상증_신고세액공제율", year * 10000 + 101 if year >= 2016 else 20160101)["율"]
+    신고율행 = rate_row_from_first("adj_inhgift.inheritance_filing_credit", year)
+    신고율 = 신고율행.value
     if filed:
         신고공제 = _floor(max(0, 산출세액 + generation_skip_surcharge - gift_tax_credit - 외국공제 - other_credits), 신고율)
     else:
@@ -470,7 +472,7 @@ def inheritance_tax(
         판단["입력값_사용"].append("세대생략 할증: 입력값 사용")
     if gift_tax_credit:
         판단["입력값_사용"].append("증여세액공제: 입력값 사용")
-    if resident and year == 2016 and any(float(v) != int(v) for v in list(minors) + list(disabled)):
+    if resident and rate_applies("adj_inhgift.fractional_years", year) and any(float(v) != int(v) for v in list(minors) + list(disabled)):
         # 2016.1.1.~12.31. 시행본(법률 제13557호)만 제20조제1항제2호 괄호 '소수점 이하는 버린다. 이하 이 항에서 같다'와 제3항 '1년 미만의 기간은 1년으로'가 함께 있음
         # (괄호는 법률 제14388호로 2017.1.1. 삭제). 해석례를 찾지 못해(국세법령정보시스템 검색 2026-11-15) 두 계산을 함께 보여 준다.
         _v = vocab.rule("상속세_인적공제", year)
@@ -490,9 +492,7 @@ def inheritance_tax(
         # 원문 대조(2026-12-26): 2016 시행본 100분의 10, 2017 시행본 100분의 7(법률 제14388호 부칙 제2조 — 시행 이후 상속개시분),
         # 2018 시행본 본문은 100분의 3이지만 법률 제15224호 부칙 제8조가 2018.1.1.~12.31. 상속개시분을 100분의 5로 함
         판단["신고세액공제율"] = {"결론": f"{신고율*100:.0f}% — year를 상속개시일이 속하는 해로 보고 적용",
-                           "근거": {0.1: "상속세 및 증여세법 제69조제1항(2016 시행본)",
-                                  0.07: "상속세 및 증여세법 제69조제1항(2016.12.20. 개정), 법률 제14388호 부칙 제2조(2017.1.1. 이후 상속개시분)",
-                                  0.05: "법률 제15224호 부칙 제8조(2018.1.1.~2018.12.31. 상속개시분은 제69조의 100분의 3을 100분의 5로)"}.get(신고율, "상속세 및 증여세법 제69조제1항")}
+                           "근거": 신고율행.source}
 
     if not resident:
         근거 = [
@@ -605,12 +605,12 @@ def gift_tax(
     연도_int = 연도 * 10000 + gift_date_dt.month * 100 + gift_date_dt.day
 
     # 오류 검사
-    if not 2016 <= 연도 <= 2027:
+    if not rate_applies("adj_inhgift.gift_year", 연도):
         # 연도표(공제·세율·신고세액공제율, 상증법 제69조②: 2016 10% → 2017 7% → 2018 5% → 2019~ 3%)가 없는 해는 추정 계산하지 않음
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"gift_date={gift_date} — 2016~2027 증여분만 지원(연도표 없는 해는 계산하지 않음. "
                        "2028.1.1. 이후 증여분은 제68조·제69조 등 개정 규정이 적용됨 — 법률 제22150호 부칙 제11조·제12조)"]}
-    if marriage_birth and gift_date < "2024-01-01":
+    if marriage_birth and gift_date < rate_bounds("adj_inhgift.marriage_birth")[0].isoformat():
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["혼인·출산 증여재산공제는 2024.1.1 이후 증여분부터(법 제53조의2, 부칙 제19932호 제3조)"]}
     if foreign_tax_imposed and not recipient_resident:
@@ -637,7 +637,7 @@ def gift_tax(
     if prior_gifts_before_2016:
         if prior_gifts_before_2016 < 0 or prior_gifts_before_2016 > prior_gifts_same_donor:
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"prior_gifts_before_2016 {prior_gifts_before_2016:,}원 — 합산하는 사전증여(prior_gifts_same_donor {prior_gifts_same_donor:,}원) 가운데 2016.1.1. 전 증여분(0 이상, 그 이하)"]}
-        if gift_date >= "2026-01-01":
+        if gift_date >= rate_bounds("adj_inhgift.prior_gift_expired")[0].isoformat():
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"prior_gifts_before_2016 — 증여일 {gift_date}부터 10년 안(제47조제2항)에 2016.1.1. 전 증여는 없음"]}
     if prior_surcharge_before_2016 and not prior_gifts_before_2016:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["prior_surcharge_before_2016(종전에 납부한 할증과세액)은 prior_gifts_before_2016과 함께"]}
@@ -670,8 +670,9 @@ def gift_tax(
         한도 = voc.get(relation, 0)
     촌수_판단 = None
     if relation == "기타친족":
+        개정후 = rate_applies("adj_inhgift.revised_kinship", gift_date_dt)
         상한 = {"혈족": voc["기타친족_혈족_촌수"], "인척": voc["기타친족_인척_촌수"]}
-        기준 = "법률 제20777호 부칙 제4조 — 2025.3.14. 이후 증여분" if 연도_int >= 20250314 else "2025.3.14. 전 증여분(법률 제20777호 부칙 제4조로 종전)"
+        기준 = "법률 제20777호 부칙 제4조 — 2025.3.14. 이후 증여분" if 개정후 else "2025.3.14. 전 증여분(법률 제20777호 부칙 제4조로 종전)"
         if kin_degree is not None:
             if kin_degree > 상한[kin_type]:
                 한도 = 0
@@ -679,7 +680,7 @@ def gift_tax(
                           "근거": f"상속세 및 증여세법 제53조제4호, {기준}"}
             else:
                 촌수_판단 = {"결론": f"{kin_type} {kin_degree}촌 — 기타친족 범위({상한['혈족']}촌 이내 혈족·{상한['인척']}촌 이내 인척) 안", "근거": f"상속세 및 증여세법 제53조제4호, {기준}"}
-        elif 연도_int >= 20250314:
+        elif 개정후:
             촌수_판단 = {"결론": f"촌수 미입력 — 기타친족(1천만원 공제)으로 계산. 2025.3.14. 이후 증여는 {상한['혈족']}촌 이내 혈족·{상한['인척']}촌 이내 인척만 — "
                               "5·6촌 혈족이나 4촌 인척이면 공제 없음(kin_type·kin_degree로 확인)", "근거": f"상속세 및 증여세법 제53조제4호, {기준}", "확인필요": True}
     if not recipient_resident:   # 제53조 '거주자가 … 증여를 받은 경우'(2016~2026 같음) — 비거주자 수증자는 증여재산공제 없음
@@ -736,7 +737,7 @@ def gift_tax(
                          f" = {구분:,}원" + (" (음수라 0으로 봄 — 부칙 제9조에는 규정이 없고, 본칙 시행령 제46조의3제2항 후단 '음수인 경우에는 영으로 한다'와 같게 처리)" if 구분 < 0 else "")
                          + f" / 나머지 {총 - prior_gifts_before_2016:,}원: 산출세액 × {총 - prior_gifts_before_2016:,}/{총:,} × 40% = {신분:,}원",
                    "근거": "상속세 및 증여세법 시행령 부칙(대통령령 제26960호, 2016.2.5.) 제9조, 시행령 제46조의3제2항, 상속세 및 증여세법 제57조제1항, 서면-2017-법령해석재산-2641(2017.12.18.)"}
-    elif 할증율 == 0.4 and 합산여부 and prior_gifts_before_2016 is None and gift_date < "2026-01-01":
+    elif 할증율 == 0.4 and 합산여부 and prior_gifts_before_2016 is None and gift_date < rate_bounds("adj_inhgift.prior_gift_expired")[0].isoformat():
         할증_판단 = {"결론": "합산한 사전증여 중 2016.1.1. 전에 받은 조부모 등(부모 제외 직계존속) 증여분이 있으면 prior_gifts_before_2016(그 재산가액)·prior_surcharge_before_2016(그때 낸 할증세액)을 넣는다 — "
                          "그 재산분은 30% 기준 계산식(상증령 부칙 제9조)으로 할증. 넣지 않아 합산 전체에 40% 적용", "근거": "상속세 및 증여세법 시행령 부칙(대통령령 제26960호, 2016.2.5.) 제9조", "확인필요": True}
 

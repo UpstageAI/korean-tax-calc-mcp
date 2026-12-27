@@ -1,0 +1,96 @@
+{
+  "inheritance_filing_credit": {
+    "basis": "상속개시연도(year)의 1월 1일, 첫 행보다 앞서면 첫 율",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2016,
+        "value": 0.1,
+        "source": "상속세 및 증여세법 제69조제1항(2016 시행본)"
+      },
+      {
+        "start": 2017,
+        "value": 0.07,
+        "source": "상속세 및 증여세법 제69조제1항(2016.12.20. 개정), 법률 제14388호 부칙 제2조(2017.1.1. 이후 상속개시분)"
+      },
+      {
+        "start": 2018,
+        "value": 0.05,
+        "source": "법률 제15224호 부칙 제8조(2018.1.1.~2018.12.31. 상속개시분은 제69조의 100분의 3을 100분의 5로)"
+      },
+      {
+        "start": 2019,
+        "value": 0.03,
+        "source": "상속세 및 증여세법 제69조제1항"
+      }
+    ]
+  },
+  "late_filing": {
+    "basis": "상속세 기한후신고일(late_filed_on)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2020-01-01",
+        "value": true,
+        "source": "상속세 및 증여세법 제21조제1항, 법률 제16846호 부칙 제5조(시행 이후 기한후신고분)"
+      }
+    ]
+  },
+  "fractional_years": {
+    "basis": "상속개시연도(year)",
+    "kind": "year",
+    "through": 2016,
+    "rows": [
+      {
+        "start": 2016,
+        "value": true,
+        "source": "상속세 및 증여세법 제20조제1항제2호·제3항(법률 제13557호), 법률 제14388호(2017.1.1. 괄호 삭제)"
+      }
+    ]
+  },
+  "gift_year": {
+    "basis": "증여일(gift_date)의 연도",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2016,
+        "value": true,
+        "source": "상속세 및 증여세법 제68조·제69조, 법률 제22150호 부칙 제11조·제12조(2028.1.1. 이후 증여분은 별도 규정)"
+      }
+    ]
+  },
+  "marriage_birth": {
+    "basis": "증여일(gift_date) 문자열",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2024-01-01",
+        "value": true,
+        "source": "상속세 및 증여세법 제53조의2, 법률 제19932호 부칙 제3조(시행 이후 증여분)"
+      }
+    ]
+  },
+  "prior_gift_expired": {
+    "basis": "증여일(gift_date) 문자열",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2026-01-01",
+        "value": true,
+        "source": "상속세 및 증여세법 제47조제2항(증여 전 10년 이내 합산), 시행령 부칙 제26960호 제9조(2016년 전 증여분)"
+      }
+    ]
+  },
+  "revised_kinship": {
+    "basis": "증여일(gift_date)의 연월일",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2025-03-14",
+        "value": true,
+        "source": "상속세 및 증여세법 제53조제4호, 법률 제20777호 부칙 제4조(시행 이후 증여분)"
+      }
+    ]
+  }
+}

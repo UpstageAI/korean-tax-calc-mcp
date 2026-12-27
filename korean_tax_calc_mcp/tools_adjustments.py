@@ -1,9 +1,11 @@
 """server.py에서 옮긴 세무조정(사실관계·원장 → 조정) 도구 본문 — 도구 등록(스키마·설명·_guard)은 server.py의 얇은 래퍼가 맡는다."""
 import math
-from datetime import date
+from datetime import date, timedelta
 
 from . import vocab
+from .engine.rate_table import rate_applies, rate_bounds, select_rate
 from .engine import calc_cit as C, calc_deadline as DL, inputs as _chk, verified2027 as _V27
+from .engine.date_basis import ymd
 from .engine.exact import exact as _exact, floor_won as _floor_won, trunc_won as _trunc_won
 
 
@@ -92,7 +94,10 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
         if kind == "화해·확정판결":
             # 영 제19조의2①10호(재판상 화해 등으로 회수불능 확정)는 2019.2.12. 신설 — 그날 이후 확정되는 분부터(대통령령 제29529호 부칙 제7조). 2013.2.15.~2019.2.11.은 10호 삭제 상태.
             확정일 = w.get("date")           # 화해·확정판결 항목의 date = 재판상 화해 등이 확정된 날
-            if 확정일 is None and year == 2019:
+            연도행 = select_rate("adj.settlement_year", year)
+            시기 = 연도행.value if 연도행 else "시행 전"
+            시행일 = rate_bounds("adj.settlement")[0]
+            if 확정일 is None and 시기 == "시행 연도":
                 return {"error": "입력 확인 필요 — 계산하지 않음",
                         "문제": ["화해·확정판결 대손(영 제19조의2①10호)은 2019.2.12. 이후 확정분부터 — 2019 사업연도는 writeoffs 항목에 date(확정일 YYYY-MM-DD) 필요"]}
             # 대통령령 제29529호 부칙 제7조는 '확정되는 분'(확정일) 기준 — 사업연도 개시일과 관계없음. 2018 개시 사업연도도 그 사업연도 안에서 2019.2.12. 이후 확정되면 10호.
@@ -100,20 +105,20 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
             _bd_fe = _bd_fy[1]
             if 확정일 is not None:
                 _d = _chk.to_date("writeoffs.date", 확정일)
-                if _d > _bd_fe and _d >= date(2019, 2, 12) and year <= 2018:
+                if _d > _bd_fe and _d >= 시행일 and 시기 in ("시행 전", "직전 연도"):
                     화해_주의.append(f"화해·확정판결 확정일 {확정일}이 사업연도({_bd_fy[0].isoformat()}~{_bd_fe.isoformat()}) 뒤 — 이 사업연도 10호 대손으로 보지 않았음. "
                                   "사업연도가 역년과 다르면 fy_start·fy_end를 넣는다(대통령령 제29529호 부칙 제7조: 2019.2.12. 이후 확정되는 분부터)")
                     시행전 = True
                 else:
-                    시행전 = 확정일 < "2019-02-12"
+                    시행전 = 확정일 < 시행일.isoformat()
             else:
-                if year == 2018 and not _bd_fy_given:
+                if 시기 == "직전 연도" and not _bd_fy_given:
                     화해_주의.append("화해·확정판결 대손 — 확정일(date)이 없어 2018 개시 사업연도를 10호 시행(2019.2.12.) 전으로 봤음. 사업연도가 2019년까지 걸쳐 "
                                   "2019.2.12. 이후 확정됐으면 fy_start·fy_end와 date를 넣는다(대통령령 제29529호 부칙 제7조: 확정되는 분부터)")
-                elif year == 2018 and _bd_fy[1] >= date(2019, 2, 12):
+                elif 시기 == "직전 연도" and _bd_fy[1] >= 시행일:
                     return {"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": [f"화해·확정판결 대손 — 사업연도 {_bd_fy[0].isoformat()}~{_bd_fy[1].isoformat()}가 10호 시행일(2019.2.12.)을 걸침. writeoffs 항목에 date(확정일) 필요"]}
-                시행전 = year <= 2018
+                시행전 = 시기 in ("시행 전", "직전 연도")
             if 시행전:
                 결론, 근거 = "손금불산입(유보) — 10호 시행 전", "법인세법 시행령 제19조의2①10호(2019.2.12. 신설), 대통령령 제29529호 부칙 제7조"
                 이유 = ("재판상 화해 등으로 회수불능이 확정된 채권을 대손으로 보는 10호는 2019.2.12. 이후 확정분부터 — "
@@ -147,7 +152,7 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
             due = w.get("months_since_due"); rp = bool(w.get("related_party", False))
             근거 = "법인세법 시행령 제19조의2①9의2호·③2호"
             사유 = []
-            if year < 2020: 사유.append("9의2호는 2020.1.1. 이후 개시 사업연도분부터(영 2020.2.11. 개정 부칙 제2조)")
+            if not rate_applies("adj.overdue_receivables", year): 사유.append("9의2호는 2020.1.1. 이후 개시 사업연도분부터(영 2020.2.11. 개정 부칙 제2조)")
             if not sme: 사유.append("중소기업 아님")
             if instrument not in (None, "외상매출금", "미수금"): 사유.append(f"채권 종류 '{instrument}' — 외상매출금·미수금만")
             if rp: 사유.append("특수관계인과의 거래로 발생한 외상매출금등(9의2호 단서)")
@@ -195,7 +200,7 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
                 guar_note = f" — 영 제19조의2⑥{gi}호({요지}{보증인})는 {시행} 시행({부칙}), 대손일 {기준일}에는 적용 안 됨"
         if excl == "특수관계인업무무관가지급금":
             lent = w.get("lent_on")
-            if lent and lent >= "2021-01-01":
+            if lent and lent >= rate_bounds("adj.related_at_loan")[0].isoformat():
                 특수관계 = bool(w.get("related_at_lending", True))
                 시점 = f"2021.1.1. 이후 대여분({lent}) — 특수관계는 대여시점 기준(법 제19조의2②2호 후단, 법률 제17652호 부칙 제5조)"
             else:
@@ -421,7 +426,8 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
     """server.entertainment_adjustment의 본문(서명·설명은 그쪽 참조)."""
     from .server import _build_tax_adjustment_result, _ent_2027, _ent_dates, _ok, _specs_from_vocab   # 순환 import 회피 — 호출 시점에 가져옴
 
-    _table_year = min(year, 2026)   # 2027 사업연도: 제25조·조특법 제136조가 그대로 — 2026 연도표 값(법인세 연도표는 늘리지 않음)
+    한도연도 = select_rate("adj.entertainment_table_year", year)
+    _table_year = 한도연도.value if 한도연도 else year   # 2027 사업연도: 제25조·조특법 제136조가 그대로 — 2026 연도표 값(법인세 연도표는 늘리지 않음)
     _용어 = C.ent_term(year)   # 2024.1.1. 이후 개시 사업연도부터 '기업업무추진비'(법률 제19193호), 그 전은 '접대비'
 
     # ── 빈 원장 거부 ──
@@ -466,10 +472,10 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
                       + ("(현금으로 구입한 지역사랑상품권이고 판매대행점 증명자료가 있으면 증빙='영수증 등'과 현금구입증명=true, 조특령 제130조⑦)" if _성 == "지역사랑상품권" else ""))
     if dd["regime"] is not None:
         시장비율, 시장대상, 시장부칙 = dd["regime"]["비율"], tuple(dd["regime"]["대상"]), dd["regime"]["부칙"]
-    elif 2023 <= year <= 2028:      # 날짜가 없으면 종전대로 사업연도 표(역년 가정)
+    elif (시장행 := select_rate("adj.market", year)) is not None:  # 날짜가 없으면 사업연도 표(역년 가정)
         시장비율 = C.YEAR[_table_year].get("전통시장등_비율", 0)
-        시장대상 = _시장성격[:1] if year in (2023, 2024) else (_시장성격[:2] if year == 2025 else _시장성격)
-        시장부칙 = "법률 19936 부칙§35" if year in (2023, 2024) else ("법률 21223 부칙§31" if year == 2025 else "법률 21612 부칙§4")
+        시장대상 = tuple(시장행.value["대상"])
+        시장부칙 = 시장행.value["부칙"]
     else:
         시장비율, 시장대상, 시장부칙 = 0, (), "법률 19936 부칙§35"
     시장적용 = 시장비율 > 0
@@ -565,7 +571,7 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
         if 증빙 == "없음":
             no_receipt_total += 금액
             judgments.append({"항목": 항목명, "성격": 성격, "결론": "손금불산입·상여(대표자)", "금액": 금액, "근거": f"법인세법 제25조②(증빙서류 없는 {_용어} 손금불산입), 시행령 제106조①1호 단서", "이유": ("증빙서류 없음 — 전액 손금불산입, 귀속 불분명으로 대표자 상여 처분" + (f" — {_현물_판단_이유}" if _현물_판단_이유 else ""))})
-        elif 증빙 == "영수증 등" and 성격 == "지역사랑상품권" and item.get("현금구입증명") and year >= 2026:
+        elif 증빙 == "영수증 등" and 성격 == "지역사랑상품권" and item.get("현금구입증명") and rate_applies("adj.voucher_receipt", year):
             # 조특령 제130조⑦(2026.2.27. 신설): 판매대행점이 발행한 현금 구입 증명자료 → 조특법 제136조⑥1호 단서의 추가한도 대상
             items_for_limit.append(금액)
             items_for_limit_names.append(항목명)
@@ -585,9 +591,10 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
             기준_경조금 = _기준["경조금"]
             limit_amount = 기준_경조금 if 성격 == "경조금" else 기준_일반
             if not _지출일 and 성격 != "경조금" and 건당기준초과:
-                _span = (_fs_fe[0] < date(2021, 1, 1) <= _fs_fe[1]) if _fs_fe else (year == 2020)
-                _lo = vocab.rule_on("기업업무추진비_적격증빙미수취", 20201231).get("기준", {}).get("일반")
-                _hi = vocab.rule_on("기업업무추진비_적격증빙미수취", 20210101).get("기준", {}).get("일반")
+                시행일 = rate_bounds("adj.receipt_change")[0]
+                _span = (_fs_fe[0] < 시행일 <= _fs_fe[1]) if _fs_fe else rate_applies("adj.receipt_review_year", year)
+                _lo = vocab.rule_on("기업업무추진비_적격증빙미수취", ymd(시행일 - timedelta(days=1))).get("기준", {}).get("일반")
+                _hi = vocab.rule_on("기업업무추진비_적격증빙미수취", ymd(시행일)).get("기준", {}).get("일반")
                 if _span and _lo < 금액 <= _hi:
                     _증빙경계_미정.append(항목명)
             if 건당기준초과 and 금액 > limit_amount:
@@ -810,7 +817,7 @@ def deemed_dividend_bonus_shares_impl(year, source, capitalized_amount, par_valu
 
     from fractions import Fraction
 
-    if year >= 2027 and source == "자기주식처분이익":
+    if source == "자기주식처분이익" and rate_applies("adj.check_treasury_gain", year):
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["2027 사업연도의 자기주식처분이익 자본전입은 계산하지 않음 — 2026.12.22. 개정(법률 제22148호)으로 2027.1.1. 이후 처분하는 자기주식등의 처분이익이 "
                         "익금불산입 금액(법인세법 제17조제1항제7호, 부칙 제3조)이 됨. 자본전입 때 의제배당에서 빼는 자본준비금은 시행령 제12조제1항이 "
@@ -824,15 +831,16 @@ def deemed_dividend_bonus_shares_impl(year, source, capitalized_amount, par_valu
         # 법인세법 시행령 제12조①5호(2024.2.29. 신설), 부칙 제4조: 시행 이후 자본에 전입하는 경우부터 (Claude 11-11, 연도 점검)
         if capitalized_on is not None:
             try:
-                과세시기 = date.fromisoformat(capitalized_on) >= date(2024, 2, 29)
+                과세시기 = rate_applies("adj.redemption_premium", date.fromisoformat(capitalized_on))
             except ValueError:
                 return {"error": f"capitalized_on='{capitalized_on}' — YYYY-MM-DD 형식", "허용값": {"capitalized_on": "YYYY-MM-DD"}}
-        elif year == 2024:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["상환주식_주식발행초과금은 2024.2.29. 이후 전입분부터 과세 — year=2024이면 capitalized_on(자본전입일)이 필요"],
-                    "허용값": {"capitalized_on": "YYYY-MM-DD"}}
         else:
-            과세시기 = year >= 2025
+            연도행 = select_rate("adj.redemption_year", year)
+            if 연도행 is not None and 연도행.value == "전입일 필요":
+                return {"error": "입력 확인 필요 — 계산하지 않음",
+                        "문제": ["상환주식_주식발행초과금은 2024.2.29. 이후 전입분부터 과세 — year=2024이면 capitalized_on(자본전입일)이 필요"],
+                        "허용값": {"capitalized_on": "YYYY-MM-DD"}}
+            과세시기 = 연도행 is not None and 연도행.value == "과세"
         if not 과세시기:
             taxable_source = False
             전입시기_주의 = "상환주식 주식발행초과금의 자본전입은 2024.2.29. 이후 전입분부터 의제배당(법인세법 시행령 제12조①5호, 2024.2.29. 부칙 제4조) — 이 전입은 그 전이라 의제배당 아님"
