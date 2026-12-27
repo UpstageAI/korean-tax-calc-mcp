@@ -28,6 +28,7 @@ from .law_text import (
     hang_num,
     normalize_article,
 )
+from .calls import CallBudgetExceeded
 from .edition import (
     runtime,
     _en_versions,
@@ -471,7 +472,7 @@ def toc(law, article_no, as_of=""):
     try:
         units = _raw_units(law, ef)
         return toc_outline(units, norm)
-    except runtime.interrupted:
+    except (CallBudgetExceeded, *runtime.interrupted):
         raise   # 호출한 쪽이 '부분 결과'로 표시
     except Exception as e:
         return {"error": runtime.mask(str(e))}

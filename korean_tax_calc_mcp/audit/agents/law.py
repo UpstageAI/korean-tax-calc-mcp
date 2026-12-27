@@ -3,12 +3,12 @@
 인증키(OC)는 사용자 본인 것: https://open.law.go.kr 에서 무료 신청 후 환경변수 LAW_OC.
 제3자 서버로 키를 전송하지 않으며, 오류 메시지의 OC 값은 OC=***로 가린다.
 """
-import json
 import os
 import re
 import ssl
-import urllib.request
+import urllib.error
 
+from ...lawcore.source import DrfSource
 from . import _law_host
 
 DRF = "https://www.law.go.kr/DRF"
@@ -59,21 +59,16 @@ def _get(path, query):
 
     인증키는 여기서 만드는 요청 주소에만 쓴다. 법제처는 응답의 링크에 키가 든 주소를 되돌려 주므로,
     받은 즉시 본문 전체(원문 문자열과 파싱한 중첩 값)를 OC=***로 가려 돌려준다 — 캐시·결과·출처 링크·오류에 키가 남지 않게."""
-    u = f"{DRF}/{path}?OC={_oc()}&type=JSON&{query}"
+    source = DrfSource(oc=_oc, base=DRF, ctx=CTX, mask=_mask_oc, scrub=scrub_oc,
+                       user_agent="korean-tax-audit-mcp")
+    # 기존 호출자는 HTTP 오류와 JSON 해석 오류를 키가 가려진 RuntimeError로 받는다.
+    source.passthrough_errors = (urllib.error.URLError,)
     try:
-        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "korean-tax-audit-mcp"}),
-                                    context=CTX, timeout=20) as r:
-            from ...security import bounded_read
-
-            raw = bounded_read(r)
-    except Exception as e:
-        raise RuntimeError(_mask_oc(str(e))) from None      # 원래 예외(주소를 든 HTTPError 등)를 이어 붙이지 않는다
-    if isinstance(raw, (bytes, bytearray)):
-        raw = bytes(raw).decode(json.detect_encoding(raw), "surrogatepass")
-    try:
-        return scrub_oc(json.loads(_mask_oc(raw, literal=False)))
-    except ValueError as e:
-        raise RuntimeError(_mask_oc(str(e))) from None       # JSONDecodeError.doc(응답 원문)을 들고 다니지 않게
+        return source.get(path, query)
+    except UnicodeDecodeError:
+        raise
+    except (urllib.error.URLError, ValueError) as e:
+        raise RuntimeError(_mask_oc(str(e))) from None
 
 
 _edition, _text = _law_host.configure(NoKey, _mask_oc)

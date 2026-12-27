@@ -1,3 +1,3 @@
 """다른 호스트로 복사할 수 있는 법령 조회 핵심 층."""
 
-CORE_VERSION = "3"
+CORE_VERSION = "4"

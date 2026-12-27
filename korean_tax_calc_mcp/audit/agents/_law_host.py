@@ -1,10 +1,19 @@
 """계산 MCP의 전송, 한국 시계, 시행본 목록 캐시를 공용 법령 조회에 연결한다."""
+import urllib.request
 from functools import lru_cache
 from urllib.parse import parse_qsl, quote, urlencode
 
 from ... import kst
-from ...lawcore import runtime, source
+from ...lawcore import calls, runtime, source
 from ...lawcore.law_text import as_list
+from ...security import bounded_read
+
+
+@calls.counts_own_attempts
+def _open_request(request, *, site, ctx):
+    calls.attempt(site, request)
+    with urllib.request.urlopen(request, context=ctx, timeout=20) as response:
+        return bounded_read(response)
 
 
 class _CalcSource:
@@ -33,7 +42,7 @@ def _cache(*, maxsize):
 
 
 def configure(no_key, mask):
-    runtime.configure(runtime.Runtime(ttl_cache=_cache, no_key=no_key, mask=mask))
+    runtime.configure(runtime.Runtime(open_request=_open_request, ttl_cache=_cache, no_key=no_key, mask=mask))
     source.configure(factory=_CalcSource, default_clock=kst)
 
     # 엔진은 import 시점에 캐시 장식자를 확정한다.

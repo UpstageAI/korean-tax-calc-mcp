@@ -4,6 +4,7 @@ import math
 import re
 from collections import Counter
 
+from .calls import CallBudgetExceeded
 from .law_text import (
     _AMEND_TAG,
     _HO_NUM,
@@ -109,6 +110,8 @@ def find_article(keyword, law_name=None, as_of="", n=5, include_subordinate=True
     mst_found_any = False
     names = list(dict.fromkeys(target_laws))
     for name, (result, error) in zip(names, runtime.batch(collect, names)):
+        if isinstance(error, CallBudgetExceeded):
+            raise error
         if isinstance(error, NoKey):
             no_key_raised = True
         elif isinstance(error, runtime.request_errors):
@@ -209,6 +212,8 @@ def find_article(keyword, law_name=None, as_of="", n=5, include_subordinate=True
                 matched_adds = []
                 try:
                     _, adds = _fetch_law_articles_with_addenda(top_law, ef)
+                except CallBudgetExceeded:
+                    raise
                 except Exception:
                     adds = []
                 for ad in adds:

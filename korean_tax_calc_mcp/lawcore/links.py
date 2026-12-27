@@ -2,6 +2,7 @@
 import re
 from functools import partial
 
+from .calls import CallBudgetExceeded
 from .runtime import cached, job_result
 from .law_text import _jo_str, _list, normalize_article
 from .edition import runtime, _get, _versions, as_of_or_today, jo6, today, version
@@ -148,6 +149,8 @@ def links(law_name, article_no, as_of=""):
                     ok = _cited(x["법령"], x["조"], norm) if (tier_type == "법률" and x["법령"].endswith("시행령")) or (tier_type == "시행령" and x["법령"].endswith("시행규칙")) else False
                 else:
                     ok = _cited(law_name, norm, x["조"]) if (tier_type == "시행령" and not x["법령"].endswith("시행령")) or (tier_type == "시행규칙" and x["법령"].endswith("시행령")) else False
+            except CallBudgetExceeded:
+                raise
             except Exception:
                 ok = False
             x["확인"] = "원문인용" if ok else "공식표만"
@@ -175,9 +178,10 @@ def tiers(law, article_no, as_of="", notes=None, *, edition=None):
             runtime.start_job(partial(_versions, name))
         try:
             tier = job_result(tier)
-        except runtime.interrupted:
+        except (CallBudgetExceeded, *runtime.interrupted) as error:
             if notes is None: raise
-            notes.append("위임체계: 3단비교 목록(입력한 조문만 조회)")
+            note = "위임체계: 3단비교 목록(입력한 조문만 조회)"
+            notes.append(f"{note} ({error})" if isinstance(error, CallBudgetExceeded) else note)
             tier = []
 
     # 입력이 법률이면: 법률 조문 번호(no, br)로 행 찾기
@@ -226,9 +230,10 @@ def tiers(law, article_no, as_of="", notes=None, *, edition=None):
         try:
             selected = {"edition": edition} if edition is not None and x[1:] == (law, norm) else {}
             return {"단계": x[0], "법령": x[1], "조": x[2], **article(x[1], x[2], as_of, **selected)}
-        except runtime.interrupted as e:
+        except (CallBudgetExceeded, *runtime.interrupted) as e:
             if notes is None: raise
-            notes.append(f"위임체계: {x[1]} {x[2]}")
+            note = f"위임체계: {x[1]} {x[2]}"
+            notes.append(f"{note} ({e})" if isinstance(e, CallBudgetExceeded) else note)
             return {"단계": x[0], "법령": x[1], "조": x[2], "error": str(e)}
 
     with runtime.job_scope(6):

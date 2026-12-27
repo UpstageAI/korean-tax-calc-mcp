@@ -3,11 +3,12 @@ import re
 from functools import partial
 from typing import NamedTuple
 
+from .calls import CallBudgetExceeded
 from .runtime import cached, job_result
 from . import reading
 from . import law_article
 from .law_article import texts as _texts
-from .law_text import _AMEND_TAG, _article_mentioned, _jo_str, _list, _name_key, normalize_article
+from .law_text import _AMEND_TAG, _article_mentioned, _list, _name_key, normalize_article
 from .edition import (
     _day_key, _version_order, _versions, as_of_or_today,
     edition_day, edition_order, jo6, runtime, today, version, version_row,
@@ -57,7 +58,7 @@ def history(law, article_no, last=8, *, compare_editions=False):
         try:
             d = _jo(v["법령일련번호"], v["시행일자"], jo)
             return re.sub(r"\s+", "", "".join(_texts(d.get("법령", d))))
-        except runtime.interrupted:
+        except (CallBudgetExceeded, *runtime.interrupted):
             raise                      # 망 장애·시간 예산 소진은 '확인 불가'로 덮지 않고 그대로 올림
         except Exception:
             return None
@@ -264,6 +265,8 @@ def edition_addenda(edition, norm, event_date=""):
         return unverified("시행본의 공포일 또는 공포번호를 확인할 수 없습니다.")
     try:
         raw = _eflaw(mst, effective)
+    except CallBudgetExceeded as error:
+        return unverified(str(error))
     except (OSError, RuntimeError, ValueError, AttributeError):
         # 부칙 조회 실패는 이미 받은 조문 응답에 영향을 주지 않는다.
         return unverified("부칙 원문 조회 실패. 받은 조문 본문은 그대로 볼 수 있습니다.")
@@ -301,6 +304,8 @@ def edition_addenda(edition, norm, event_date=""):
         if name and not mentions_article:
             try:
                 own = _own_article_addenda(edition, units, norm, raw)
+            except CallBudgetExceeded as error:
+                return unverified(str(error))
             except (OSError, RuntimeError, ValueError):
                 return unverified("타법개정과 이 조의 자체 개정 연혁을 대조하지 못했습니다.")
         if own:
@@ -644,6 +649,8 @@ def addenda_for_event(law, article_no, event_date, last=20, *, after_promulgated
     before = [u for u in dated if u["공포일"] and u["공포일"] <= ev][:3]
     after = sorted([u for u in dated if u["공포일"] > ev], key=lambda u: u["공포일"])[:3]
     try: in_force = version(law, ev)[1]
+    except CallBudgetExceeded:
+        raise
     except Exception: in_force = None
     scope = {}
     if with_search_scope and (not before or not after):
