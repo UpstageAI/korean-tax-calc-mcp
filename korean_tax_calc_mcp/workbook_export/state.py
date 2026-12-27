@@ -21,6 +21,9 @@ class WorkbookState:
     header_fill: PatternFill
     labels: Labels | None
     translator: Translator | None
+    retain_forms: bool = True
+    # 통합 문서 compact: 뒤 시트를 도구 값 그대로의 '계산 상세' 한 장으로 줄이므로 입력 칸 연결 수식을 쓰지 않는다
+    values_only: bool = False
     sheet_names: list[str] = field(default_factory=list)
     form_info: dict[str, str] = field(default_factory=dict)
     warnings: list[str | None] = field(default_factory=list)

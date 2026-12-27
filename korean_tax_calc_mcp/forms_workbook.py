@@ -319,9 +319,11 @@ def fill_text(t: str | None, *, res: dict | None, meta: dict[str, Any]) -> str:
         if match.group("sep") is not None:
             if not meta.get("기간_시작") and not meta.get("기간_끝"):
                 if match.group("year"):
+                    if meta.get("기간"):
+                        return str(meta["기간"]) + " 귀속"
                     year = meta.get("귀속연도")
                     return f"{year}년 귀속" if year else "귀속연도 미입력"
-                return str(meta.get("과세기간") or "사업연도 미입력")
+                return str(meta.get("기간") or meta.get("과세기간") or "사업연도 미입력")
             return (str(meta.get("기간_시작", "")) + match.group("sep")
                     + str(meta.get("기간_끝", "")) + (match.group("year") or ""))
         path = match.group("path")
@@ -420,13 +422,14 @@ def render_form_sheet(ws, tpl: dict, res: dict | None, input_map: dict[str, Any]
     # ── 기간 파싱 (fill_text용 meta 구성) ──
     d1, d2 = "", ""
     if period:
-        parts = period.split(" ~ ")
+        parts = period.split("~", 1)
         if len(parts) == 2:
             d1, d2 = parts[0].strip(), parts[1].strip()
 
     meta: dict[str, Any] = {
         "법인명": company,
         "사업자등록번호": biz_no,
+        "기간": (period or "").strip(),
         "기간_시작": d1,
         "기간_끝": d2,
         "계정과목": "기업업무추진비",
@@ -1108,7 +1111,7 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
         from .engine.calc_cit import YEAR, ent_term
         y = a.get("year")
         year = int(y) if y is not None else 2026
-        ytbl = YEAR[year]
+        ytbl = YEAR[min(year, 2026)]
         base_sme = ytbl["접대비_기본"]["중소"]
         base_gen = ytbl["접대비_기본"]["일반"]
         rev_tiers = ytbl["접대비_수입"]
@@ -1211,13 +1214,14 @@ def form_cell_inputs(tool: str, args: dict | None, data: dict | None) -> dict | 
     if tool in ("corporate_tax", "minimum_tax_adjustment"):
         from .engine.calc_cit import YEAR as _CY
         y = a.get("year")
-        if y in _CY:
+        table_year = 2026 if y == 2027 else y
+        if table_year in _CY:
             if tool == "corporate_tax":
                 add.append(_inp("과세표준", a.get("base", res.get("과세표준", 0)), "법인세 과세표준(별지3 112)"))
             add.append(_inp("사업연도월수", a.get("months", 12) or 12, "사업연도 월수(1년 미만이면 연 환산)"))
-            add += _tier_inputs("법인세", _CY[y]["세율"], 4, f"{y} 사업연도 법인세율(법인세법 제55조①)")
+            add += _tier_inputs("법인세", _CY[table_year]["세율"], 4, f"{y} 사업연도 법인세율(법인세법 제55조①)")
             if tool == "minimum_tax_adjustment":
-                mt = _CY[y]["최저한세"]
+                mt = _CY[table_year]["최저한세"]
                 sme, grace = a.get("sme", True), int(a.get("grace_year") or 0)
                 if sme or grace:
                     r = mt["중소"] if sme else (mt["유예1_3"] if grace <= 3 else mt["유예4_5"])

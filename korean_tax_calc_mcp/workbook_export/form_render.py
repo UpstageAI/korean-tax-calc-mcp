@@ -10,8 +10,10 @@ from ..forms_workbook import (
     merged_form_sources, nonbusiness_form_data, nonbusiness_form_sources, render_form_sheet,
     vat_period_text,
 )
+from .depreciation import form_formulas
 from .form_templates import DEPRECIATION_FORMS
 from .state import WorkbookState
+from .tax_rates import link_form_rates
 
 
 def _period_end(calls, period, i: int) -> "_dt.date | None":
@@ -68,6 +70,24 @@ def other_form_calls(plan, 결과들):
         if _ci is not None:
             _other_calls[_t] = (_ci, 결과들[_ci].get("data") or {})
     return _other_calls
+
+
+def _matching_advance(book, calc, args):
+    """직접 입력한 합계는 같은 기간 인정이자 명세 한 건이 전액을 설명할 때만 가지급금으로 옮긴다."""
+    amount = args.get("nonbusiness_jeoksu")
+    if not amount or args.get("advances") or args.get("deposits"):
+        return None
+    matches = []
+    for i, cd in enumerate(book.results):
+        if cd["tool"] != "deemed_interest" or cd["error"]:
+            continue
+        src = book.calls[i]["args"]
+        period = f"{src.get('fiscal_start')}~{src.get('year_end')}"
+        res = cd["result"]
+        if (period == calc.get("사업연도") and res.get("가지급금적수") == amount
+                and res.get("가수금적수") == 0):
+            matches.append(i + 1)
+    return matches[0] if len(matches) == 1 else None
 
 
 def render_form_sheets(book: WorkbookState, plan, company, period, biz_no, source_data, _call_src,
@@ -130,20 +150,26 @@ def render_form_sheets(book: WorkbookState, plan, company, period, biz_no, sourc
             same = next((t for t in plan.entries if t["key"] == ref_key and t["call_idx"] == tinfo["call_idx"]), None)
             if same is not None:
                 cross_this[(ref_key, ref_id)] = (same["sheet"], plan.slots[ref_key][ref_id][1])
+        formulas = {}
         if tkey in DEPRECIATION_FORMS and "상각범위액" in input_map:
-            # 별지20과 계산 시트가 같은 상각범위액 수식을 참조한다.
-            prefix = f"호출{tinfo['call_idx'] + 1}_"
-            formulas = {"⑲" if tkey == "별지20정액" else "㉒": f"={prefix}상각범위액"}
-            if tkey == "별지20정액" and "정액법_적용기준액" in input_map:
-                formulas["⑯"] = (
-                    f"=ROUNDDOWN(MAX(0,{prefix}정액법_적용기준액*"
-                    "[입력.상각률]*[입력.사용월수]/[입력.연간월수]),0)"
-                )
-            if "생산량비례_기준액" in input_map:
-                formulas["⑭"] = (
-                    f"=ROUNDDOWN(MAX(0,{prefix}생산량비례_기준액*"
-                    f"[입력.당기생산량]/{prefix}기준예정량),0)"
-                )
+            formulas = form_formulas(tkey, form_res, _args["year"])
+            limit_slot = "⑲" if tkey == "별지20정액" else "㉒"
+            if book.retain_forms:
+                cd["상각범위액_참조"] = f"'{ws.title}'!{plan.slots[tkey][limit_slot][1]}"
+        advance = None
+        if tkey in ("별지26갑", "별지26을"):
+            advance = _matching_advance(book, form_res.get("계산") or {}, _args)
+            if advance:
+                amount = _args["nonbusiness_jeoksu"]
+                call_sources["26_업무무관자산"] = []
+                form_res = {**form_res,
+                            "계산": {**form_res["계산"], "업무무관자산적수": 0, "가지급금적수_합계": amount},
+                            "결과": {**form_res["결과"], "가지급금적수(상계후)": amount}}
+        if tkey == "별지23갑" and tinfo["tool"] == "entertainment_limit":
+            # market은 세 종류의 합계이다. 구분별 금액을 추정하지 않는다.
+            formulas.update(dict.fromkeys(("⑪", "⑫", "⑬"), '=""'))
+            formulas["⑭"] = "=MIN([입력.전통시장등금액],{⑧}*[입력.전통시장등비율])"
+        if formulas:
             tpl = {**tpl, "slots": [
                 {**slot, "f": formulas[slot["id"]]} if slot["id"] in formulas else slot
                 for slot in tpl["slots"]
@@ -161,6 +187,14 @@ def render_form_sheets(book: WorkbookState, plan, company, period, biz_no, sourc
             if "max_rows" not in str(e):
                 raise
             return {"error": f"입력 확인 필요 — {tpl.get('form', tkey)}의 칸보다 행이 많아 엑셀을 만들지 않음: {e}. 서식 칸에 맞게 묶거나 나눠서 호출하세요"}
+        if tkey == "별지23갑" and tinfo["tool"] == "entertainment_limit":
+            ws["E25"] = "⑪~⑬ 합계 입력"
+            ws.column_dimensions["E"].width = 20
+        if book.retain_forms and tkey in ("별지84", "별지84세액", "증여10"):
+            link_form_rates(book, ws, tkey, tinfo["call_idx"], form_res)
+        if advance and tkey == "별지26을":
+            ws["D12"] = "가지급금 적수(같은 사업연도 인정이자 명세 합계)"
+            ws["I12"] = f"=호출{advance}_결과_가지급금적수"
         if (_info or {}).get("개정일_생략"):
             _개정일_생략.append((tinfo["sheet"], _info["개정일_생략"]))
         book.sheet_names.append(tinfo["sheet"])

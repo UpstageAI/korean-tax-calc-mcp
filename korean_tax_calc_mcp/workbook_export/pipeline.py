@@ -5,6 +5,7 @@ from openpyxl.styles import Font, PatternFill
 
 from ..forms_workbook import _load_form_templates
 from .calculation import write_calculation_sheets
+from .depreciation import move_step_inputs
 from .forms import write_forms
 from .inputs import create_input_sheet, format_input_sheet, write_input_rows
 from .judgement import write_judgements
@@ -42,7 +43,9 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
         from ..workbook_i18n import Translator
         translator = Translator(labels)
 
-    book = WorkbookState(wb, calls, results, bold, header_fill, labels, translator)
+    book = WorkbookState(wb, calls, results, bold, header_fill, labels, translator,
+                         retain_forms=layout == "forms" and (blend is None or detail != "compact"),
+                         values_only=blend is not None and detail == "compact")
     if layout == "steps":
         write_steps_summary(book, title)
         write_calculation_sheets(book, form_layout=False)
@@ -54,7 +57,10 @@ def export_workbook_impl(title: str, calls, output_dir: str = ".", filename: str
     if layout != "forms":
         ws_inp = create_input_sheet(book)
     # 서식 모드에서도 정의된 이름과 유보 표를 쓴 뒤 처음 행부터 입력을 다시 쓴다.
-    write_input_rows(book, ws_inp)
+    steps_links = layout == "steps" and not book.values_only
+    next_row = write_input_rows(book, ws_inp, steps=steps_links)
+    if steps_links:
+        move_step_inputs(book, ws_inp, next_row)
     format_input_sheet(ws_inp)
     judgement_counts = write_judgements(book)
 
