@@ -1,6 +1,5 @@
 """server.py에서 옮긴 세무조정(사실관계·원장 → 조정) 도구 본문 — 도구 등록(스키마·설명·_guard)은 server.py의 얇은 래퍼가 맡는다."""
 import math
-import re
 from datetime import date
 
 from . import vocab
@@ -24,9 +23,15 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
             _extra.append(f"book.{field} — 원 단위 금액을 넣으세요")
     for i, w in enumerate(writeoffs or []):
         # 0.59.1: 대손 사유일(date)이 사업연도 뒤면 그 사업연도의 대손이 아닐 수 있음 — 계산은 하되 알림
-        if isinstance(w, dict) and isinstance(w.get("date"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", w["date"][:10]) and w["date"][:10] > _bd_fe0.isoformat():
-            화해_주의.append(f"항목 {i+1}: date {w['date'][:10]}이 사업연도({_bd_fs.isoformat()}~{_bd_fe0.isoformat()}) 뒤 — 입력대로 이 사업연도에 넣어 계산했음. "
-                          "이 사업연도의 대손인지, 날짜·year를 잘못 넣지 않았는지 확인")
+        if isinstance(w, dict) and isinstance(w.get("date"), str) and _chk._ISO_HEAD.fullmatch(w["date"][:10]):
+            try:
+                event_date = _chk.to_date(f"writeoffs[{i}].date", w["date"])
+            except ValueError as exc:
+                _extra.append(str(exc))
+            else:
+                if event_date > _bd_fe0:
+                    화해_주의.append(f"항목 {i+1}: date {event_date}이 사업연도({_bd_fs.isoformat()}~{_bd_fe0.isoformat()}) 뒤 — 입력대로 이 사업연도에 넣어 계산했음. "
+                                  "이 사업연도의 대손인지, 날짜·year를 잘못 넣지 않았는지 확인")
         if isinstance(w, dict) and isinstance(w.get("amount"), bool):
             _extra.append(f"항목 {i+1}: amount — 대손금은 0 이상의 원 단위 금액")
         if isinstance(w, dict) and _chk.is_number(w.get("amount")) and w["amount"] < 0:
@@ -39,7 +44,7 @@ def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receiva
             _extra.append(f"항목 {i+1}: excluded_reason='{w.get('excluded_reason')}' — {'|'.join(_BD_EXCL_REASON)} 중 하나(법 제19조의2②)")
         if isinstance(w, dict) and w.get("recipient") not in (None, *_BD_RECIPIENT):
             _extra.append(f"항목 {i+1}: recipient='{w.get('recipient')}' — {'|'.join(_BD_RECIPIENT)} 중 하나(영 제106조①1호 귀속자)")
-        if isinstance(w, dict) and w.get("lent_on") is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(w["lent_on"])):
+        if isinstance(w, dict) and w.get("lent_on") is not None and not _chk.is_ymd(w["lent_on"]):
             _extra.append(f"항목 {i+1}: lent_on='{w.get('lent_on')}' — 대여일 YYYY-MM-DD")
         if isinstance(w, dict) and w.get("guarantee_item") is not None:
             gi = w.get("guarantee_item")

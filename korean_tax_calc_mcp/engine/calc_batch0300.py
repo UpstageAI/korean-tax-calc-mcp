@@ -15,6 +15,7 @@ from datetime import date
 
 from .exact import trunc_won as _trunc_won, exact as _exact
 from . import calc_deadline as _DL
+from .inputs import is_ymd
 
 
 def _ok(result, basis, *, 주의=None, 판단=None):
@@ -85,7 +86,7 @@ def individual_foreign_tax_credit(
         if not c.get("russia_override"):
             continue
         paid = c.get("tax_paid_on")
-        if paid is not None and (not isinstance(paid, str) or len(paid) != 10 or paid[4] != "-" or paid[7] != "-"):
+        if paid is not None and not is_ymd(paid):
             return _오류([f"countries[{i}].tax_paid_on='{paid}' — YYYY-MM-DD 형식"], {"tax_paid_on": "YYYY-MM-DD"})
         if paid is None:
             if year <= 2021:

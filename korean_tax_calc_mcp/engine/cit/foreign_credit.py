@@ -1,6 +1,7 @@
 """법인세 외국납부세액공제의 자회사 간접세액과 국가별 공제한도·이월액을 계산한다."""
 
 from ... import vocab
+from ..inputs import is_ymd
 from .dividends import _date_key
 from .rates import corp_tax
 
@@ -13,6 +14,13 @@ def _check_foreign_income(subsidiaries, ci, foreign_income):
         if dividend <= 0:
             continue
         received_on = s.get("received_on", "")
+        if received_on and not is_ymd(received_on):
+            field = f"countries[{ci}].subsidiaries[{si}].received_on"
+            return {
+                "error": "입력 확인 필요 — 계산하지 않음",
+                "필요 입력": {field: ["배당 받은 날 — YYYY-MM-DD 형식의 실제 날짜"]},
+                "안내": "배당을 받은 날로 적용 규정을 판정하므로 실제 수령일이 필요함",
+            }
         pe = s.get("participation_exempt", None)
         if received_on >= "2023-01-01":
             if pe is None:
@@ -96,7 +104,7 @@ def _subsidiary_tax_credit(ci, si, sub, indirect_rule, method):
     # ── 요건 판정 ──────────────────────────────────────────
     # 지분율 요건은 배당 받은 날(received_on) 기준(2022.12.31.까지 25%, 2023.1.1.~ 10%)
     if received_on:
-        ymd = _date_key(received_on)
+        ymd = _date_key(received_on, f"countries[{ci}].subsidiaries[{si}].received_on")
         date_rule = vocab.rule_on("간접외국납부세액", ymd)
     else:
         date_rule = indirect_rule

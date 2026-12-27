@@ -217,9 +217,7 @@ def foreign_subsidiary_dividend(args: dict):
         return {"error": "입력 오류: received_on(YYYY-MM-DD) 필요"}
     try:
         ymd = _date_key(received_on)
-        if len(received_on) != 10 or received_on[4] != "-" or received_on[7] != "-":
-            raise ValueError
-    except Exception:
+    except ValueError:
         return {"error": "입력 오류: received_on — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"}
     if not (0 < ownership <= 1):
         return {"error": "입력 오류: ownership_ratio는 0 초과 1 이하"}

@@ -513,8 +513,9 @@ def common_input_settlement(total_common_tax, final_exempt_ratio, already_disall
 def elapsed_periods(acquired, current):
     """경과된 과세기간 수(부가령 제83조⑤·제66조②): 취득일이 속한 과세기간 개시일에 취득한 것으로 보고 과세기간(반기) 단위로 셈.
     acquired/current = 'YYYY-MM-DD'(current는 재계산하는 과세기간 안의 날짜)."""
-    p = lambda s: int(s[:4]) * 2 + (0 if int(s[5:7]) <= 6 else 1)
-    return p(current) - p(acquired)
+    start = _chk.to_date("취득일", acquired)
+    end = _chk.to_date("공급일", current)
+    return (end.year - start.year) * 2 + (end.month > 6) - (start.month > 6)
 
 
 def common_input_recalc(input_tax, asset, acquired, current, prior_ratio, current_ratio):
@@ -882,6 +883,10 @@ def vat_deemed_supply_items(period, items):
         if 감가상각 is not None:
             if not isinstance(감가상각, dict) or 감가상각.get("취득가액") is not None and 감가상각["취득가액"] < 0:
                 문제.append(f"항목 '{항목}': 감가상각.취득가액={감가상각.get('취득가액')} — 음수 입력 불가")
+            if isinstance(감가상각, dict):
+                for field in ("취득일", "공급일"):
+                    if _chk.is_impossible_ymd(감가상각.get(field)):
+                        문제.append(f"항목 '{항목}': 감가상각.{field}={감가상각[field]!r} — YYYY-MM-DD 형식의 실제 날짜가 필요")
         인원 = it.get("인원")
         if 인원 is not None and (isinstance(인원, bool) or not isinstance(인원, int) or 인원 < 1):
             문제.append(f"항목 '{항목}': 인원={인원} — 1 이상의 정수(선물 받은 사용인 수)")
@@ -1453,7 +1458,7 @@ def vat_foreign_currency_base(context, items):
             미환가_처리 = False
 
             for h in 환가:
-                환가일 = h["환가일"]
+                환가일 = _chk.to_date("환가일", h["환가일"]).isoformat()
                 h_외화 = h["외화금액"]
                 h_원화 = h["원화금액"]
                 if h_외화 <= 0 or h_원화 < 0:
@@ -1702,14 +1707,14 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
         d = a.get("발생일")
         if d is not None:
             try:
+                if not _chk.is_ymd(d): raise ValueError
                 _date(d)
-                if len(str(d)) != 10: raise ValueError
             except ValueError:
                 문제.append(f"adjustments[{i}].발생일={d!r} — YYYY-MM-DD(2016~2026)")
     for i, m in enumerate(mileage_sales):
         d = m.get("공급일")
         try:
-            if d is None or len(str(d)) != 10: raise ValueError
+            if not _chk.is_ymd(d): raise ValueError
             _date(d)
         except ValueError:
             문제.append(f"mileage_sales[{i}].공급일={d!r} — YYYY-MM-DD(2016~2026) 필요(마일리지등 규정이 2017.4.1. 공급분부터 달라짐)"); continue

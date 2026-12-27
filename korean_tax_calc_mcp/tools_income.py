@@ -1,5 +1,4 @@
 """근로소득 총급여(earned_income_gross_pay) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
-import re
 from typing import Any
 from datetime import date
 from .engine import calc_income as I
@@ -298,6 +297,9 @@ def earned_income_gross_pay_impl(year, items) -> dict:
         elif k == "잉여금처분상여":
             rd = facts.get("resolution_date")
             if rd:
+                if _chk.is_impossible_ymd(str(rd)):
+                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.resolution_date={rd!r} — 결의일 YYYY-MM-DD"],
+                            "필요 입력": {k: ["resolution_date"]}}
                 결의연도 = int(str(rd)[:4])
                 if 결의연도 != year:
                     제외_항목.append({"kind": k, "금액": amount, "사유": f"{결의연도}년 귀속(잉여금처분결의일) — {year}년 총급여에서 제외",
@@ -396,6 +398,9 @@ def earned_income_gross_pay_impl(year, items) -> dict:
             elif purpose == "출산":
                 # 2024년 지급분은 2021.1.1. 이후 출생 자녀면 '출생일 이후 2년 이내'가 아니어도 대상(제12조3호머목1) 괄호)
                 _born = str(facts.get("child_born_on") or "")[:10]
+                if _chk.is_impossible_ymd(_born):
+                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.child_born_on={_born!r} — 출생일 YYYY-MM-DD"],
+                            "필요 입력": {k: ["child_born_on"]}}
                 특례_2024 = year == 2024 and _born >= "2021-01-01"
                 # 2027.1.1. 이후 지급받는 분: '출산 전 임신기간과 해당 자녀의 출생일부터 2년까지의 기간 중'(법률 제22151호, 부칙 제2조제2항)
                 _지급연도 = year
@@ -2137,6 +2142,8 @@ def other_income_aggregate_impl(year, items) -> dict:
     for it in items:
         k = it.get("kind", "")
         amount = int(it.get("amount", 0))
+        if k in ("슬롯머신당첨금", "승마투표권환급금") and _chk.is_impossible_ymd(it.get("occurred_on")):
+            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: occurred_on — YYYY-MM-DD 형식의 실제 날짜가 필요"]}
         rule = vocab.rule(k, year)
         basis = vocab.basis(k, year)
 
@@ -2368,7 +2375,7 @@ def other_income_aggregate_impl(year, items) -> dict:
         elif k in ("산업재산권대여", "공익사업지상권대여", "일시적인적용역", "주택입주지체상금"):
             수입일 = str(it.get("receipt_date") or "")
             if 수입일:
-                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", 수입일) or int(수입일[:4]) != year:
+                if not _chk.is_ymd(수입일) or int(수입일[:4]) != year:
                     return {"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": [f"{k}: receipt_date '{수입일}'는 {year}년 안의 YYYY-MM-DD여야 함"]}
                 rule = vocab.rule_on(k, int(수입일.replace("-", "")))

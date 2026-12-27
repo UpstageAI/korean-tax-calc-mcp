@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .inputs import to_date
 from .exact import exact as _x, floor_won as _floor
 
 PER_DAY = 80_000
@@ -14,6 +15,8 @@ SMALL = 100_000
 def volunteer_per_day(year: int, served_on: str | None = None) -> int:
     """자원봉사용역 1일 가액(소득세법 시행령 제81조⑤1호): 5만원 → 8만원(2024.2.29. 개정, 대통령령 제34265호 부칙 제18조 — 시행 전 제공분은 종전).
     2024년은 제공일(served_on)로 나눔."""
+    if served_on:
+        served_on = to_date("volunteer.served_on", served_on).isoformat()
     if year <= 2023: return 50_000
     if year >= 2025: return PER_DAY
     if not served_on: raise ValueError("2024년 자원봉사용역은 제공일에 따라 1일 5만원(2024.2.28.까지)·8만원(2.29.부터)으로 갈림 — volunteer.served_on(YYYY-MM-DD) 필요")
