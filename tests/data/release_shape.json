@@ -1,6 +1,6 @@
 {
- "release": "1.3.0",
- "commit": "09da1798d6f6f3f5df33a8e9416bdfdadddf8c4f",
+ "release": "1.4.0",
+ "commit": "9c443552ab05e43f1e03cb89e8e70dc542bfd53b",
  "연도_상수": {
   "합": 115,
   "파일": {
@@ -28668,6 +28668,32 @@
       "type": "string"
      },
      "acquisition_price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "exit_departure_date": {
+      "type": "string"
+     },
+     "exit_reentry_date": {
+      "type": "string"
+     },
+     "exit_tax_paid": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "exit_transfer_price": {
       "anyOf": [
        {
         "type": "integer"
