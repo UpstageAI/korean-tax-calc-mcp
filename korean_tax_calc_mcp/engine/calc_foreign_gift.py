@@ -161,10 +161,51 @@ def _old_gift(d, row, gift_value, relation, exempt, domestic_gift_tax, kw, paid,
     return {"결과": result, "판단": judgment, "근거": basis, "한계": limits, "문제": issues or [limits[0]]}
 
 
+# 국외 증여와 같은 증여자·같은 수증자의 국내 재산 증여의 제47조② 합산 — 국세청 해석(구 국조법 제21조 때).
+# 원문: tests/fixtures/law_records/offshore/nts_*.txt. 국외 증여끼리 이어지는 경우는 받은 해석이 없다.
+_AGG_TAXED = ("같은 증여자가 같은 수증자에게: 국외 증여세를 납부한 뒤 국내 재산을 증여하면 합산(법규재산2013-187), "
+              "국내 재산 증여 뒤 국외 재산을 증여하면 합산(서면-2020-상속증여-1044). 국외 증여끼리 이어지는 경우는 받은 해석 없음",
+              "법규재산2013-187(2013.8.23.), 서면-2020-상속증여-1044(2020.11.30.) — 구 국조법 제21조에 대한 해석")
+_AGG_EXEMPT = ("국외 재산에 외국 법령으로 증여세가 부과돼 면제된 경우, 같은 증여자가 같은 수증자에게 뒤에 하는 국내 재산 증여에 "
+               "제47조②로 합산하지 않음",
+               "사전-2014-법령해석재산-20870(2015.1.14.) — 구 국조법 제21조에 대한 해석")
+
+
 def foreign_gift_tax(gift_date, gift_value, relation="기타", exempt=False, recipient_minor=False, generation_skip=False,
                      prior_gifts_same_donor=0, prior_gift_tax_paid=0, prior_tax_base_same_donor=None, prior_deduction_same_donor=None,
                      assumed_debt=0, appraisal_fee=0, foreign_tax_paid=0, foreign_tax_base=None, filed=True,
                      related_party=None, foreign_tax_assessed=None, domestic_gift_tax=False) -> dict:
+    """국외 증여 증여세. 계산은 _foreign_gift_tax, 여기서는 국내 재산 증여와의 합산 해석을 판단에 붙인다."""
+    out = _foreign_gift_tax(gift_date, gift_value, relation, exempt, recipient_minor, generation_skip, prior_gifts_same_donor,
+                            prior_gift_tax_paid, prior_tax_base_same_donor, prior_deduction_same_donor, assumed_debt, appraisal_fee,
+                            foreign_tax_paid, foreign_tax_base, filed, related_party, foreign_tax_assessed, domestic_gift_tax)
+    if "error" in out or not isinstance(out.get("판단"), dict):
+        return out
+    duty = out["결과"].get("납세의무")
+    old = select_rate("intl_transfer.old_foreign_gift", date.fromisoformat(str(gift_date)[:10])) is not None
+    tag = "" if old else "(구 국조법 제21조 때의 해석 — 제35조 판에 대한 해석은 받지 않음) "
+    if duty == "있음(증여자)":
+        note = {"결론": tag + _AGG_TAXED[0], "근거": _AGG_TAXED[1]}
+        if prior_gifts_same_donor:
+            out.setdefault("한계", []).append("prior_gifts_same_donor에 같은 증여자에게 받은 국내 재산 증여를 넣음(서면-2020-상속증여-1044). "
+                                            "앞선 국외 증여를 넣을지는 받은 해석 없음 — 호출자 판단")
+    elif duty == "면제":
+        foreign_assessed = foreign_tax_assessed is True or bool(foreign_tax_paid)
+        if domestic_gift_tax and not foreign_assessed:
+            note = {"결론": "상증법에 따른 증여세 부과로 면제된 경우의 합산은 받은 해석 없음", "근거": "구 국조법 제21조제1항 단서"}
+        else:
+            cond = "" if foreign_assessed else "(외국 증여세 부과가 면제 사유인 경우) "
+            note = {"결론": tag + cond + _AGG_EXEMPT[0], "근거": _AGG_EXEMPT[1] + ("" if foreign_assessed else ". 면제 사유는 입력 exempt를 따름")}
+    else:
+        return out
+    out["판단"]["다른 증여와 합산"] = note
+    return out
+
+
+def _foreign_gift_tax(gift_date, gift_value, relation="기타", exempt=False, recipient_minor=False, generation_skip=False,
+                      prior_gifts_same_donor=0, prior_gift_tax_paid=0, prior_tax_base_same_donor=None, prior_deduction_same_donor=None,
+                      assumed_debt=0, appraisal_fee=0, foreign_tax_paid=0, foreign_tax_base=None, filed=True,
+                      related_party=None, foreign_tax_assessed=None, domestic_gift_tax=False) -> dict:
     try:
         d = date.fromisoformat(str(gift_date)[:10])
     except ValueError:
