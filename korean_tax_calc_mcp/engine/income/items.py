@@ -72,9 +72,9 @@ def _miscellaneous_income(processing, 기타금액, separate_기타):
             for proc in processing:
                 if proc["kind"] == "기타소득금액":
                     proc["처리"] = f"종합과세(300만 초과)"
-                    proc["반영금액"] = 기타금액
+                    proc["반영금액"] = proc["amount"]
                     proc["근거"] = "소득세법 제14조③8호"
-                    소득 += 기타금액
+                    소득 += proc["amount"]
 
     return 소득
 
@@ -87,9 +87,9 @@ def _classified_income(processing, 요약):
             if proc["kind"] == "양도소득금액":
                 # 양도소득은 분류과세(제4조①3호) — 종합소득에 합산하지 않지만 기본공제의 '소득금액 합계액'에는 들어감
                 proc["처리"] = "양도소득금액 — 종합소득과 별도(양도소득, 분류과세)지만 기본공제 판정용 소득금액 합계에 포함"
-                proc["반영금액"] = 요약["양도소득금액"]
+                proc["반영금액"] = proc["amount"]
                 proc["근거"] = "소득세법 제50조①2호·3호(소득금액 합계액), 제4조①3호"
-                소득 += 요약["양도소득금액"]
+                소득 += proc["amount"]
 
     # 8) 퇴직소득금액
     if 요약["퇴직소득금액"] > 0:
@@ -97,9 +97,9 @@ def _classified_income(processing, 요약):
             if proc["kind"] == "퇴직소득금액":
                 # 퇴직소득은 분류과세(제4조①2호) — 종합소득에 합산하지 않지만 기본공제의 '소득금액 합계액'에는 들어감
                 proc["처리"] = "퇴직소득금액 — 종합소득과 별도(퇴직소득, 분류과세)지만 기본공제 판정용 소득금액 합계에 포함"
-                proc["반영금액"] = 요약["퇴직소득금액"]
+                proc["반영금액"] = proc["amount"]
                 proc["근거"] = "소득세법 제50조①2호·3호(소득금액 합계액), 제4조①2호"
-                소득 += 요약["퇴직소득금액"]
+                소득 += proc["amount"]
 
     return 소득
 
@@ -117,10 +117,10 @@ def _traditional_liquor_income(processing, 전통주금액, 전통주한도, 전
         else:
             for proc in processing:
                 if proc["kind"] == "전통주_제조소득_농어촌":
-                    proc["처리"] = f"비과세 한도({전통주한도//10000}만) 초과 → 전액 과세(질의회신 소득세과-1354) — {전통주금액:,}원 전액 종합 합산"
-                    proc["반영금액"] = 전통주금액
+                    proc["처리"] = f"비과세 한도({전통주한도//10000}만) 초과 → 전액 과세(질의회신 소득세과-1354) — {proc['amount']:,}원 전액 종합 합산"
+                    proc["반영금액"] = proc["amount"]
                     proc["근거"] = "소득세법 제12조2호라목, 시행령 제9조의2, 제14조①, 질의회신 소득세과-1354"
-                    소득 += 전통주금액
+                    소득 += proc["amount"]
 
     return 소득
 
@@ -210,21 +210,28 @@ def _process_income_items(year, income_items, rules):
 
     # 2) 근로소득
     if 근로소득금액 > 0:
+        # 총급여에서 한 번 공제하고 각 줄의 급여 비율로 배분한다.
+        # 누적 공제액의 차이를 쓰면 원 미만을 버려도 마지막 누계가 공제액과 일치한다.
+        누적급여 = 이전공제 = 0
         for proc in processing:
             if proc["kind"] == "근로_총급여":
-                proc["처리"] = f"근로소득공제(제47조①) {근로소득공제액:,}원 → 근로소득금액 {근로소득공제후:,}원"
-                proc["반영금액"] = 근로소득공제후
+                누적급여 += proc["amount"]
+                누적공제 = 근로소득공제액 * 누적급여 // 근로소득금액
+                줄공제 = 누적공제 - 이전공제
+                이전공제 = 누적공제
+                proc["반영금액"] = proc["amount"] - 줄공제
+                proc["처리"] = f"근로소득공제(제47조①) {줄공제:,}원 → 근로소득금액 {proc['반영금액']:,}원"
                 proc["근거"] = "소득세법 제47조①"
-                소득 += 근로소득공제후
+        소득 += 근로소득공제후
 
     # 3) 사업소득
     if 요약["사업소득금액"] > 0:
         for proc in processing:
             if proc["kind"] == "사업소득금액":
                 proc["처리"] = "사업소득금액(필요경비 차감 후) 그대로 합산"
-                proc["반영금액"] = 요약["사업소득금액"]
+                proc["반영금액"] = proc["amount"]
                 proc["근거"] = "소득세법 제19조"
-                소득 += 요약["사업소득금액"]
+                소득 += proc["amount"]
 
     소득 += _pension_item_income(year, processing, 요약, 사적연금금액, separate_사적연금)
     소득 += _miscellaneous_income(processing, 기타금액, separate_기타)

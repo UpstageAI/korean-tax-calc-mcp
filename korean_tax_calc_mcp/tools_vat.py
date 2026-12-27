@@ -1189,7 +1189,7 @@ def vat_inventory_input_credit_impl(switch_date, items, value_added_rate, switch
 
 def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
     """server.vat_exempt_use_deemed_supply의 본문(서명·설명은 그쪽 참조)."""
-    from .server import _ok, _re_iso   # 순환 import 회피 — 호출 시점에 가져옴
+    from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     _chk.supported_year("use_date", use_date)
     if mode == "일부" and (supplies is None or not isinstance(supplies, dict) or "taxable" not in supplies or "exempt" not in supplies):
         return {"error": "입력 확인 필요 — 계산하지 않음",
@@ -1215,7 +1215,10 @@ def vat_exempt_use_deemed_supply_impl(use_date, mode, assets, supplies) -> dict:
                     "문제": [f"assets: 구분='{구분}'은(는) 허용값 아님 — '건물'|'구축물'|'기타'|'토지'|'비상각'"]}
 
         # 아직 취득하지 않은 재화는 면세사업에 쓸 수 없음 — 구분과 무관하게 서로 맞지 않는 입력(0.59.1, 상각 자산은 종전에도 아래 경과 계산에서 막음)
-        if _re_iso.fullmatch(취득일[:10]) and 취득일[:10] > str(use_date)[:10]:
+        if _chk.is_impossible_ymd(취득일):
+            return {"error": "입력 확인 필요 — 계산하지 않음",
+                    "문제": [f"자산 '{구분}': 취득일={취득일!r} — YYYY-MM-DD 형식의 실제 날짜가 필요"]}
+        if _chk.is_ymd(취득일[:10]) and 취득일[:10] > str(use_date)[:10]:
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"자산 '{구분}': 취득일 {취득일}이 전용일 use_date={use_date}보다 뒤 — 취득 전에 면세사업에 쓸 수 없음. 날짜를 확인하세요"]}
 

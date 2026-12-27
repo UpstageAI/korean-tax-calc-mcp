@@ -73,6 +73,24 @@ def to_date(name: str, s) -> date:
         raise ValueError(f"{name}={s!r} — YYYY-MM-DD 형식의 실제 날짜가 필요(예: 2025-03-31)") from None
 
 
+def is_ymd(value) -> bool:
+    """정확히 YYYY-MM-DD이고 달력에 있는 날인지 확인한다."""
+    if not isinstance(value, str) or not _ISO_HEAD.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def is_impossible_ymd(value) -> bool:
+    """YYYY-MM-DD 꼴(뒤 시각 허용)인데 달력에 없는 날(2025-02-30, 2025-13-01)인지. 꼴이 다른 값·빈 값은 False."""
+    if not isinstance(value, str) or not _ISO_HEAD.fullmatch(value[:10]):
+        return False
+    return not is_ymd(value[:10])
+
+
 # ── 날짜 문자열 정규화(도구 입구) ──
 # 엔진은 날짜 문자열을 그대로 비교하거나(s >= "2021-07-01") 잘라 쓴다(s[5:7]). 그래서 YYYYMMDD·YYYY.MM.DD 같은 꼴이 들어오면
 # 검증은 지나가도 값이 조용히 틀린다. 서버 _guard가 모든 도구 인자를 계산 전에 이 함수로 YYYY-MM-DD로 바꾼다.

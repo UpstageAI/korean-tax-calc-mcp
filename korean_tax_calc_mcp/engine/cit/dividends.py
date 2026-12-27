@@ -2,30 +2,24 @@
 
 from dataclasses import dataclass
 
+from ..inputs import is_ymd, to_date
+from ..periods import same_day_months_later
 from ..exact import exact as _x
 from ..exact import floor_won as _floor
 
 # ── 수입배당금 익금불산입 ──────────────────────────────────────────
 
 
-def _date_key(s):
-    """YYYY-MM-DD 문자열 → YYYYMMDD 정수."""
+def _date_key(s, name="날짜"):
+    """실제 달력 날짜를 확인하고 연도표의 YYYYMMDD 키를 만든다."""
+    if not is_ymd(s):
+        raise ValueError(f"{name}={s!r} — YYYY-MM-DD 형식의 실제 날짜가 필요(예: 2025-03-31)")
     return int(s.replace("-", ""))
 
 
 def _within_3m_cutoff(record_date):
-    """배당기준일(record_date)의 3개월 이전 기준일(YYYYMMDD). 민법 초일 불산입 기준."""
-    y, m, d = map(int, record_date.split("-"))
-    # 3개월 전: 같은 날짜 - 3개월 (월만 이동)
-    nm = m - 3
-    ny = y
-    if nm <= 0:
-        nm += 12
-        ny -= 1
-    # 경계: record_date가 12-31이면 09-30, 10-01이면 07-01
-    # 민법 초일 불산입: record_date 전 3개월 "이내" = record_date부터 역산 3개월
-    # 예: record_date 12-31 → 09-30 취득분은 3개월 이상(09-30은 경계, 10-01부터 이내)
-    return f"{ny:04d}-{nm:02d}-{d:02d}"
+    """기준일의 3개월 전 같은 날(없으면 말일). 경계일 다음 날 취득분부터 제외한다."""
+    return same_day_months_later(to_date("record_date", record_date), -3).isoformat()
 
 
 def _calc_ownership_ratio(inv):
@@ -60,7 +54,7 @@ def _calc_ownership_ratio(inv):
         lots = sorted(inv["lots"], key=lambda x: x["date"])
         record_date = inv["record_date"]
         shares_issued = inv["shares_issued"]
-        record_key = _date_key(record_date)
+        record_key = _date_key(record_date, "record_date")
         cutoff_date = _within_3m_cutoff(record_date)
         cutoff_key = _date_key(cutoff_date)
 
@@ -68,12 +62,12 @@ def _calc_ownership_ratio(inv):
         balance = 0
         lot_balances = []  # [(date, shares)] 남은 취득 묶음
         for lot in lots:
-            dk = _date_key(lot["date"])
+            dk = _date_key(lot["date"], "lots.date")
             if dk > record_key:
                 continue  # record_date 이후는 반영 안 함
             shares = lot["shares"]
             if shares > 0:
-                lot_balances.append([lot["date"], shares])
+                lot_balances.append([dk, shares])
                 balance += shares
             else:  # 양도 (선입선출: 가장 먼저 취득한 묶음부터 차감)
                 to_remove = -shares
@@ -97,7 +91,7 @@ def _calc_ownership_ratio(inv):
         held_total = balance
         within_3m_shares = 0
         for lb_date, lb_shares in lot_balances:
-            if _date_key(lb_date) > cutoff_key:  # 취득일 > cutoff → 3개월 이내
+            if lb_date > cutoff_key:  # 취득일 > cutoff → 3개월 이내
                 within_3m_shares += lb_shares
 
         held_over_3m = held_total - within_3m_shares
@@ -352,7 +346,11 @@ def _dividend_investee_facts(
         else:
             problems.append(f"{name}: received_on 필요 (사업연도가 역년 아님)")
             return None
-    received_on_key = _date_key(received_on)
+    try:
+        received_on_key = _date_key(received_on, "received_on")
+    except ValueError as exc:
+        problems.append(f"{name}: {exc}")
+        return None
 
     # 사업연도 밖 배당인지 확인
     if received_on_key < fy_start_key or received_on_key > fy_end_key:
@@ -360,7 +358,11 @@ def _dividend_investee_facts(
         return None
 
     # 출자비율·제외 배당 계산
-    ratio, within_3m_dividend = _calc_ownership_ratio(inv)
+    try:
+        ratio, within_3m_dividend = _calc_ownership_ratio(inv)
+    except ValueError as exc:
+        problems.append(f"{name}: {exc}")
+        return None
 
     if ratio < 0 or ratio > 1:
         problems.append(f"{name}: ratio({ratio})가 0~1 범위 밖")
@@ -496,8 +498,11 @@ def dividend_received_deduction(
     if fy_end is None:
         fy_end = f"{year}-12-31"
 
-    fy_start_key = _date_key(fy_start)
-    fy_end_key = _date_key(fy_end)
+    try:
+        fy_start_key = _date_key(fy_start, "fy_start")
+        fy_end_key = _date_key(fy_end, "fy_end")
+    except ValueError as exc:
+        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(exc)], "필요 입력": needed}
     is_calendar_year = (fy_start == f"{year}-01-01" and fy_end == f"{year}-12-31")
 
     # 차감 이자 계산

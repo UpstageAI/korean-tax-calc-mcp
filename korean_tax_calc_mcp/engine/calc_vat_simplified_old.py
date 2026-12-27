@@ -19,6 +19,7 @@ from fractions import Fraction
 
 from .. import vocab
 from .exact import floor_won as _floor
+from .inputs import is_impossible_ymd, is_ymd
 
 _H1, _H2 = "상반기", "하반기"
 _SPLIT = 20210701
@@ -41,9 +42,11 @@ def _half(item, year):
     if year != 2021:
         return _H1
     기간, d = item.get("기간"), item.get("공급일")
+    if is_impossible_ymd(d):
+        return None
     if 기간 in (_H1, _H2):
         return 기간
-    if isinstance(d, str) and re.fullmatch(r"2021-\d{2}-\d{2}", d):
+    if is_ymd(d) and d.startswith("2021-"):
         return _H1 if d < "2021-07-01" else _H2
     return None
 
