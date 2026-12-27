@@ -3678,6 +3678,17 @@
       }
      ]
     },
+    "recipient_income": {
+     "default": null,
+     "anyOf": [
+      {
+       "$ref": "#/$defs/RecipientIncome"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "year_end": {
      "type": "string"
     }
@@ -3769,6 +3780,52 @@
       "amount",
       "date"
      ]
+    },
+    "RecipientIncome": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "event_on": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "included": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "kind": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "내국법인",
+          "외국법인",
+          "거주자 개인사업자",
+          "비거주자 개인사업자"
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": []
     }
    }
   },

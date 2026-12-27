@@ -1,12 +1,13 @@
 """기업업무추진비 한도와 가지급금 인정이자를 계산한다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..engine import calc_cit as C, calc as K, verified2027 as _V27, inputs as _chk
 from ..engine.cit.rates import VERIFIED_2027_TABLE_YEAR
 from ..engine.rate_table import rate_applies, rate_bounds
 from ..engine.exact import exact as _exact, trunc_won as _trunc_won
+from ..tools._common import CalendarDate
 from ..tools_cit import deemed_interest_impl as _deemed_interest_impl
 
 from ._common import CALC, WON, _ok
@@ -17,6 +18,18 @@ from ._year_rules import YEAR_TO_2027, _OVERDRAFT_2027, _dates_2027, _same_text_
 class Movement(BaseModel):
     date: str       # YYYY-MM-DD
     amount: int     # 원 (대여 +, 회수 -)
+
+
+class RecipientIncome(BaseModel):
+    """법인세법 시행령 제106조제1항제1호 다목 단서를 판정할 사실."""
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["내국법인", "외국법인", "거주자 개인사업자", "비거주자 개인사업자"] | None = Field(
+        default=None, description="귀속자의 구분. 거주지 구분을 모르면 recipient에 법인 또는 개인사업자를 입력")
+    included: StrictBool | None = Field(
+        default=None, description="분여된 이익이 법인의 각 사업연도 소득 또는 개인의 사업소득을 구성하는지. "
+        "외국법인·비거주자는 국내사업장 소득만 해당하며, 국내사업장이 없거나 그곳에 귀속되지 않으면 false. 모르면 생략")
+    event_on: CalendarDate | None = Field(default=None, description="소득처분의 기준이 되는 사건 날짜(YYYY-MM-DD). 생략하면 사업연도 종료일")
+
 
 class Deposit(BaseModel):
     date: str       # YYYY-MM-DD
@@ -238,11 +251,14 @@ def register(mcp, _guard):
                         borrowings: Annotated[list[Borrowing] | None, Field(description="차입금 [{borrowed_on, amount, rate, repaid_on?, related?, unclear_creditor?}] (rate_mode='가중평균'일 때)")] = None,
                         foreign_related: Annotated[bool, Field(description="대여 상대가 국외특수관계인(해외 자회사 등)인지 — True면 법인세법 제52조가 아니라 국제조세조정에 관한 법률 제7조 정상가격 조정으로 계산(3억·5% 기준 없이 정상이자와의 차액 전부 익금산입). 2020년까지 개시한 사업연도는 구 국조법 제4조·구 시행령 제6조제7항으로 계산")] = False,
                         recipient: Annotated[Literal["대표자", "임원", "직원", "주주", "법인", "개인사업자", "기타", "귀속 불분명"] | None,
-                                             Field(description="국내 사외유출 귀속자. 임직원인 주주는 임원·직원 선택. 법인·개인사업자는 제106조제1항제1호다목의 국내 소득 구성 요건을 충족할 때 선택하며, 가~다목 밖이면 기타",
-                                                   json_schema_extra={"x-opt-in": True})] = None) -> dict:
+                                             Field(description="국내 사외유출 귀속자. 임직원인 주주는 임원·직원 선택. 법인·개인사업자만 입력하면 다목의 소득 구성 요건을 충족한 것으로 처리. 요건을 따져 보려면 recipient_income을 함께 입력",
+                                                   json_schema_extra={"x-opt-in": True})] = None,
+                        recipient_income: Annotated[RecipientIncome | None, Field(
+                            description="법인·개인사업자의 다목 단서 판정. kind로 귀속자를 지정하거나 recipient와 함께 사용. 소득 구성 여부가 미확인이면 경우별 처분을 표시",
+                            json_schema_extra={"x-opt-in": True})] = None) -> dict:
         """Deemed interest on provisional payments to related parties and wrongful calculation check (가지급금 인정이자).
     언제: 특수관계인 가지급금의 적수로 인정이자와 부당행위계산 여부를 구할 때.
     입력: 동일인 가수금과 실제 수입이자를 구분한다. 국내 대여는 rate_mode='당좌선택'도 고를 수 있다. 국외특수관계인 대여(foreign_related=True)는 3억·5% 기준 없이 정상이자를 적용하고 '가중평균' 대신 '당좌선택' 또는 '입력'을 쓴다 — 2017.2.7. 전 대여는 '입력', 2020년까지 개시분은 구법 기준, 현행 당좌선택은 선순위 방법으로 산출할 수 없을 때만.
     선택 입력: 국내 사외유출은 recipient를 넣으면 익금산입액의 귀속자별 소득처분을 표시한다.
     Optional recipient classifies the domestic income adjustment as a dividend, bonus, other outflow or other income."""
-        return _deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related, recipient)
+        return _deemed_interest_impl(movements, year_end, market_rate, charged_rate, received_interest, fiscal_start, deposits, rate_mode, borrowings, foreign_related, recipient, recipient_income)

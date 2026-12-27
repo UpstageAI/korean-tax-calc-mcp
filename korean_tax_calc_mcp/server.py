@@ -380,8 +380,7 @@ async def _call_tool_strict(name, arguments, context=None):
         # 선택 기능을 쓰지 않은 기존 호출은 오류의 인자 목록까지 종전 계약을 따른다.
         if arguments.keys() - allowed:
             additions = {key for key, schema in properties.items() if schema.get("x-opt-in")}
-            if additions.isdisjoint(arguments):
-                allowed -= additions
+            allowed -= additions.difference(arguments)
         msg = _unknown_arg_message(name, arguments, allowed)
         if msg:
             from mcp.server.mcpserver.exceptions import ToolError
