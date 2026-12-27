@@ -13,13 +13,15 @@ from datetime import date
 from . import calc_cit as CC
 from . import calc_income as INC
 from .inputs import need
+from .rate_table import rate_applies, rate_bounds, rate_rows, select_rate
 
 VERIFIED_ON = date(2026, 12, 24)
-INTEREST_FROM = date(2022, 2, 15)      # 1일 10만분의 22로 바뀐 개정일 — 그 전 기간이 섞이면 계산하지 않음
-_RATE_NUM, _RATE_DEN = 22, 100_000
+_interest_row = rate_rows("wht_loss.interest")[0]
+INTEREST_FROM = _interest_row.start
+_RATE_NUM, _RATE_DEN = _interest_row.value
 # 직전 연도 세율표가 2016년부터. 2027 결손 연도는 직전(2026) 세율표로 계산 — 소득세법 제85조의2·법인세법 제72조와
 # 시행령 제149조의2·제110조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
-YEAR_FIRST, YEAR_LAST = 2017, 2027
+YEAR_FIRST, YEAR_LAST = rate_bounds("wht_loss.supported")
 
 
 def verified_2027(kind: str) -> list[str]:
@@ -43,7 +45,7 @@ def _refund(kind: str, prior_year: int, prior_base: int, carryback: int, limit: 
 
 
 def _check_year(year) -> None:
-    need(isinstance(year, int) and not isinstance(year, bool) and YEAR_FIRST <= year <= YEAR_LAST,
+    need(isinstance(year, int) and not isinstance(year, bool) and select_rate("wht_loss.supported", year) is not None,
          f"year={year!r} — 결손금이 발생한 연도 {YEAR_FIRST}~{YEAR_LAST}만 계산합니다(직전 연도 세율표가 2016년부터).")
 
 
@@ -65,7 +67,7 @@ def personal_refund(year: int, loss: int, prior_base: int, prior_decided_tax: in
           "결손 과세기간과 직전 과세기간 소득세를 모두 신고기한 안에 신고하고, 확정신고기한까지 환급신청서를 내야 함(제85조의2제2항·제4항)",
           "소급공제받은 결손금은 이월결손금 공제에서 이미 공제받은 것으로 봄 — 남은 금액만 이월",
           "뒤에 결손금이 줄거나 직전 과세기간 세액이 경정되면 loss_carryback_reassessment로 추가 환급·징수액을 계산"]
-    if year in (2020, 2021):
+    if rate_applies("wht_loss.temporary_carryback", year):
         주의.append(f"{year}.12.31.이 속하는 과세연도에는 결손금 소급공제 한시 특례(당시 조세특례제한법 제8조의4)가 있었음 — 이 도구는 직전 1개 과세기간 일반 규정만 계산")
     if prior_base == 0 or prior_decided_tax == 0:
         return {"결과": {"환급세액": 0, "소급공제_결손금": 0, "이월할_결손금": loss},
@@ -98,11 +100,13 @@ def _interest(kind: str, amount: int, notified_on: date | None, billed_on: date 
         주의.append("이자상당액은 notified_on(당초 환급세액 통지일)과 billed_on(징수세액 고지일)을 넣으면 계산")
         return {}
     need(billed_on >= notified_on, "billed_on(고지일)은 notified_on(통지일) 이후여야 합니다.")
-    if notified_on < INTEREST_FROM:
+    rate = select_rate("wht_loss.interest", notified_on)
+    if rate is None:
         주의.append("통지일이 2022-02-15 전이면 그 전 기간의 이자율이 달라 이자상당액을 계산하지 않음 — 당시 시행령과 부칙을 확인")
         return {}
     days = (billed_on - notified_on).days          # 통지일 다음 날부터 고지일까지
-    interest = amount * days * _RATE_NUM // _RATE_DEN
+    numerator, denominator = rate.value
+    interest = amount * days * numerator // denominator
     if kind == "법인":
         주의.append("과다 환급에 정당한 사유가 있으면 국세기본법 시행령 제43조의3제2항 본문 이자율을 적용(법인세법 시행령 제110조제4항제2호 단서) — 이 도구는 1일 10만분의 22로 계산")
     else:

@@ -7,6 +7,7 @@ from typing import Literal
 
 from .exact import floor_won, round_won
 from .inputs import is_number
+from .rate_table import rate_row_from_first
 from .periods import same_day_months_later as _add_months, same_day_years_later as _add_years
 
 # ── helpers ──────────────────────────────────────────────────────────────
@@ -97,7 +98,7 @@ def pension_account_withdrawal(
     # 기산연차연도 = 최초연금수령가능일이 속하는 과세연도
     기산연차연도 = 최초연금수령가능일.year
     # 2013.3.1. 전 가입 계좌는 기산연차 6, 그 외는 1
-    base_연차 = 6 if jd < date(2013, 3, 1) else 1
+    base_연차 = rate_row_from_first("wht_misc.pension_first_year", jd).value
     # 연금수령연차 = base_연차 + (당해연도 - 기산연차연도)
     연금수령연차 = base_연차 + (year - 기산연차연도)
 
@@ -177,10 +178,10 @@ def pension_account_withdrawal(
 
     if 연금수령연차 >= 1:
         기산사유 = []
-        if jd < date(2013, 3, 1):
+        if base_연차 == 6:
             기산사유.append("2013.3.1. 전 가입 계좌로 기산연차 6")
         기산사유.append(f"최초 연금수령 가능일({최초연금수령가능일.isoformat()})이 속하는 과세기간({최초연금수령가능일.year}년)이 기산연차")
-        기산사유.append(f"당해 {year}년은 기산연차로부터 {연금수령연차 - (1 if jd >= date(2013, 3, 1) else 6)}년째 → 연금수령연차 {연금수령연차}")
+        기산사유.append(f"당해 {year}년은 기산연차로부터 {연금수령연차 - base_연차}년째 → 연금수령연차 {연금수령연차}")
         판단문.append("연금수령연차 산정(영 제40조의2④): " + "; ".join(기산사유))
     else:
         판단문.append(f"당해 {year}년은 최초 연금수령 가능일({최초연금수령가능일.isoformat()}) 이전 과세기간 — 연금수령연차 미도달")
@@ -292,15 +293,13 @@ def inheritance_gift_valuation(
         평가기간_start = _add_months(vd, -6)
         평가기간_end = _add_months(vd, 6)
         기간라벨 = f"평가기준일({vd.isoformat()}) 전 6개월 ~ 후 6개월"
-    elif vd < date(2019, 2, 12):
-        # 증여재산 평가기간: 2019.2.11.까지 증여분은 평가기준일 전후 3개월(상증령 제49조① 2019.2.12. 개정 전, 대통령령 제29533호 부칙 — 시행 이후 증여받는 분부터)
-        평가기간_start = _add_months(vd, -3)
-        평가기간_end = _add_months(vd, 3)
-        기간라벨 = f"평가기준일({vd.isoformat()}) 전 3개월 ~ 후 3개월(2019.2.11.까지 증여분)"
     else:
-        평가기간_start = _add_months(vd, -6)
-        평가기간_end = _add_months(vd, 3)
-        기간라벨 = f"평가기준일({vd.isoformat()}) 전 6개월 ~ 후 3개월"
+        before, after = rate_row_from_first("wht_misc.gift_window", vd).value
+        평가기간_start = _add_months(vd, -before)
+        평가기간_end = _add_months(vd, after)
+        기간라벨 = f"평가기준일({vd.isoformat()}) 전 {before}개월 ~ 후 {after}개월"
+        if before == 3:
+            기간라벨 += "(2019.2.11.까지 증여분)"
 
     def _in_window(d: date) -> bool:
         return 평가기간_start <= d <= 평가기간_end

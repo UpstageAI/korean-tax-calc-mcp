@@ -12,6 +12,7 @@ from fractions import Fraction
 from . import calc_cit as CC
 from . import calc_income as INC
 from .calc_incentive import loss_carryback_refund as _corp_refund
+from .rate_table import rate_applies, rate_row_from_first, select_rate
 from .calc_loss_carryback import _tax, personal_refund as _personal_refund
 
 MAX_CANDIDATES = 8
@@ -50,7 +51,7 @@ def carryback_vs_carryforward(*, kind, year, loss, prior_base, future_bases, pri
     problems = []
     if kind not in ("법인", "개인"):
         problems.append("kind: '법인' 또는 '개인'을 입력하세요.")
-    if isinstance(year, bool) or not isinstance(year, int) or not 2017 <= year <= 2027:
+    if isinstance(year, bool) or not isinstance(year, int) or select_rate("wht_loss.supported", year) is None:
         problems.append("year: 결손금이 발생한 연도 2017~2027만 계산합니다(직전 연도 세율표가 2016년부터).")
     _int(loss, "loss", problems, positive=True)
     _int(prior_base, "prior_base", problems)
@@ -64,7 +65,7 @@ def carryback_vs_carryforward(*, kind, year, loss, prior_base, future_bases, pri
             problems.append("prior_credits: 법인일 때만 입력합니다(개인은 prior_decided_tax).")
     elif prior_decided_tax is not None:
         problems.append("prior_decided_tax: 개인일 때만 입력합니다(법인은 prior_credits).")
-    span = 15 if isinstance(year, int) and year >= 2020 else 10
+    span = rate_row_from_first("wht_loss.choice_span", int(year) if isinstance(year, int) else 0).value
     if not isinstance(future_bases, list) or not future_bases:
         problems.append("future_bases: 다음 연도부터 차례로 이월결손금 공제 전 예상 과세표준(원)을 1개 이상 넣으세요.")
     else:
@@ -146,7 +147,7 @@ def carryback_vs_carryforward(*, kind, year, loss, prior_base, future_bases, pri
                       + ". 1년 미만 사업연도, 토지등 양도소득에 대한 법인세는 계산하지 않음")
     else:
         limits.append("개인은 직전 종합소득이 전부 그 중소기업 사업소득이고, 앞으로의 과세표준에서 이월결손금을 전부 뺄 수 있다고 봄(금융소득 등 공제 제한, 추계신고 시 공제 배제는 넣지 않음)")
-    if year in (2020, 2021):
+    if rate_applies("wht_loss.temporary_carryback", year):
         notes.append(f"{year}년 발생 결손금에는 소급공제 한시 특례(당시 조세특례제한법 제8조의4)가 있었음 — 직전 1개 연도 일반 규정만 비교")
 
     diff = best["현재가치"] - all_forward["현재가치"]

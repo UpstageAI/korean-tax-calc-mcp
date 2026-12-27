@@ -16,6 +16,7 @@ from datetime import date
 from .exact import trunc_won as _trunc_won, exact as _exact
 from . import calc_deadline as _DL
 from .inputs import is_ymd
+from .rate_table import rate_applies, rate_bounds, rate_rows, rate_row_from_first, select_rate
 
 
 def _ok(result, basis, *, 주의=None, 판단=None):
@@ -89,15 +90,16 @@ def individual_foreign_tax_credit(
         if paid is not None and not is_ymd(paid):
             return _오류([f"countries[{i}].tax_paid_on='{paid}' — YYYY-MM-DD 형식"], {"tax_paid_on": "YYYY-MM-DD"})
         if paid is None:
-            if year <= 2021:
+            납부일생략 = rate_row_from_first("wht_batch0300.russia_no_date", year).value
+            if 납부일생략 == "종전":
                 c["russia_override"] = False
                 러시아_주의.append(f"countries[{i}]: {year}년 귀속분은 러시아 조약 초과분 포함 규정(영 제117조① 단서 후단) 적용 전 — "
                                    "2023.8.8. 이후 납부분부터(대통령령 제34265호 부칙 제9조). 조약 한도로 계산함")
-            elif year <= 2023:
+            elif 납부일생략 == "납부일 필요":
                 return _오류([f"countries[{i}].russia_override=true — {year}년 귀속분은 외국소득세 납부일(tax_paid_on)이 필요함: "
                               "2023.8.8. 이후 납부분만 조약 초과분 포함(대통령령 제34265호 부칙 제9조)"],
                              {"tax_paid_on": "YYYY-MM-DD (외국소득세 납부일)"})
-        elif paid < "2023-08-08":
+        elif not rate_applies("wht_batch0300.russia_paid", date.fromisoformat(paid)):
             c["russia_override"] = False
             러시아_주의.append(f"countries[{i}]: 납부일 {paid}는 2023.8.8. 전 — 러시아 조약 초과분 포함 규정 적용 전"
                                "(대통령령 제34265호 부칙 제9조). 조약 한도로 계산함")
@@ -120,6 +122,7 @@ def individual_foreign_tax_credit(
     for 국가 in 이월지도:
         이월지도[국가] = sorted(이월지도[국가], key=lambda x: x[0])
 
+    공제기간 = rate_row_from_first("wht_batch0300.foreign_credit_years", year).value
     for c in countries:
         국가 = c["country"]
         foreign_income = c["foreign_income"]
@@ -140,7 +143,7 @@ def individual_foreign_tax_credit(
                 인정액 = foreign_tax          # 초과분 포함
             else:
                 인정액 = min(foreign_tax, treaty_cap)
-                if year <= 2018 and foreign_tax > treaty_cap and not 해석_주의:
+                if not rate_applies("wht_batch0300.treaty_limit", year) and foreign_tax > treaty_cap and not 해석_주의:
                     해석_주의.append("조약 제한세율 초과분 제외(영 제117조① 단서)는 2019년 과세기간부터의 조문 — 그 전 연도도 조약 한도로 계산함"
                                   "(조세조약상 원천지국 과세권 범위를 넘어 낸 세액은 공제 대상이 아니라는 판례·심판례가 있음). "
                                   "근거 판례는 조문 MCP(korean-tax-mcp) search_tax_rulings '제한세율 초과 외국납부세액공제'로 확인")
@@ -163,10 +166,10 @@ def individual_foreign_tax_credit(
             # 이월공제기간 연도표(소득세법 제57조②): 2020년 과세기간까지 5년, 2021년부터 10년(2020.12.29. 개정).
             # 부칙 제11조는 2021.1.1. 직전까지 남아 있는 금액에 10년을 적용 — 2015년 이전 발생분은 2020년에 5년이 끝나 2021년부터 기간 경과.
             # 기간 경과는 한도와 무관하게 먼저 판정한다.
-            if year <= 2020:
-                경과 = year - cf_year > 5
+            if 공제기간 == 5:
+                경과 = year - cf_year > 공제기간
                 경과_설명 = f"{year}−{cf_year}={year-cf_year}년 > 5(2020년 과세기간까지 5년) → 이월기간 경과"
-            elif cf_year <= 2015:
+            elif cf_year <= rate_bounds("wht_batch0300.expired_balance")[1]:
                 경과 = True
                 경과_설명 = f"{cf_year}년 발생분은 2020년에 5년이 끝남(2020.12.29. 개정 부칙 제11조: 남아 있는 금액만 10년) → 이월기간 경과, 필요경비 산입 가능"
                 if cf_year == 2015 and not any("2015년 발생" in x for x in 해석_주의):
@@ -174,7 +177,7 @@ def individual_foreign_tax_credit(
                                   "2020년 과세기간까지 5년이 이어진 2015년 발생분이 드는지 문언만으로 갈리지 않고 직접 답한 해석·판례를 찾지 못함. "
                                   "이 도구는 2020년에 끝난 것으로 봄(드는 것으로 보면 2025년까지 10년). 금액이 크면 서면질의로 확인")
             else:
-                경과 = year - cf_year > 10
+                경과 = year - cf_year > 공제기간
                 경과_설명 = f"{year}−{cf_year}={year-cf_year}년 > 10 → 이월기간 경과, 필요경비 산입 가능"
             if 경과:
                 이월기간경과분 += cf_amount
@@ -236,10 +239,10 @@ def individual_foreign_tax_credit(
     무시된_이월국가 = [k for k in 이월지도 if k not in {c["country"] for c in countries}]
     if 무시된_이월국가:
         주의목록.append(f"carryforward의 국가 {무시된_이월국가}는 countries에 없어 이번 과세기간에 공제하지 않음(해당 국가 국외원천소득이 없으면 한도 0)")
-    if year <= 2020 and income_kind == "종합":
+    if 공제기간 == 5 and income_kind == "종합":
         주의목록.append("이 과세기간의 조문은 이월공제기간 5년. 2020.12.29. 개정 부칙 제11조로 2021년 이후 과세기간을 계산할 때부터 남아 있는 금액에 10년 적용")
     if 이월기간경과분 > 0:
-        판단목록.append(f"이월기간 경과분 {이월기간경과분:,}원(연도 경과" + (", 필요경비 산입 가능)" if year >= 2021 else ")"))
+        판단목록.append(f"이월기간 경과분 {이월기간경과분:,}원(연도 경과" + (", 필요경비 산입 가능)" if 공제기간 != 5 else ")"))
 
     결과 = {
         "외국납부세액공제액": 총공제액,
@@ -329,10 +332,10 @@ def overseas_account_reporting(
     최고잔액_월 = 월별.index(최고잔액) + 1    # 1-based
 
     # 신고 기준금액 연도표: 2017년 보유분까지 10억원(구 영 제49조①, 2018.2.13. 개정 전), 2018년 보유분부터 5억원(현행 영 제92조③). "초과".
-    기준금액 = 1_000_000_000 if year <= 2017 else 500_000_000
+    기준금액 = rate_row_from_first("wht_batch0300.reporting_threshold", year).value
     신고의무 = holder in ("거주자", "내국법인") and 최고잔액 > 기준금액
     연도_주의 = []
-    연도_판단 = [f"신고 기준금액 {기준금액 // 100_000_000}억원 초과" + ("(2017년 보유분까지 10억원 — 구 시행령 제49조①)" if year <= 2017 else "(2018년 보유분부터 5억원)")]
+    연도_판단 = [f"신고 기준금액 {기준금액 // 100_000_000}억원 초과" + ("(2017년 보유분까지 10억원 — 구 시행령 제49조①)" if 기준금액 == 1_000_000_000 else "(2018년 보유분부터 5억원)")]
 
     면제사유 = []
     if not 신고의무 and holder in ("거주자", "내국법인"):
@@ -347,17 +350,18 @@ def overseas_account_reporting(
     # 재외국민 면제 연도표: 2018년 보유분까지 "종료일 2년 전부터 183일 이하"(구 법 제34조⑤1호), 2019~2024년 "1년 전부터 183일 이하",
     # 2025년 보유분부터 "182일 이하"(법 제54조1호나목, 2024.12.31. 개정 부칙 제5조).
     if overseas_korean_days_in_korea is not None:
-        면제일수 = 182 if year >= 2025 else 183
-        창 = "2년 전" if year <= 2018 else "1년 전"
-        if year <= 2018:
+        거소 = rate_row_from_first("wht_batch0300.resident_days", year).value
+        면제일수 = 거소["days"]
+        창 = f'{거소["window"]}년 전'
+        if 거소["window"] == 2:
             연도_주의.append("2018년 보유분까지 재외국민 면제는 신고대상 연도 종료일 2년 전부터의 국내 거소 일수 합계(183일 이하)로 판정 — overseas_korean_days_in_korea에 2년치 일수를 넣는다")
         if overseas_korean_days_in_korea <= 면제일수:
             면제사유.append(f"재외국민: 신고대상 연도 종료일 {창}부터 국내 거소 일수 {면제일수}일 이하 → 신고의무 면제"
-                        + ("(국조법 제54조1호나목)" if year >= 2025 else "(국조법 제54조1호)" if year >= 2021 else "(구 국조법 제34조⑤1호)"))
+                        + 거소["article"])
             면제체크 = True
     # 조세조약 상대국 거주자 면제는 2025.1.1. 이후 개시 과세기간 보유분부터(법 제54조7호, 2024.12.31. 개정 부칙 제5조)
     if treaty_resident_of_other_country:
-        if year >= 2025:
+        if rate_applies("wht_batch0300.treaty_resident", year):
             면제사유.append("조세조약상 상대국 거주자 → 신고의무 면제(국조법 제54조7호)")
             면제체크 = True
         else:
@@ -372,19 +376,21 @@ def overseas_account_reporting(
     신고기한 = 신고기한_적용.isoformat()
 
     # 과태료 부과기준은 부과일로 나눈다: 2025.2.28. 이후 부과분은 개정 기준(보유연도와 무관). assessed_on이 없으면 지금 부과하는 것으로 본다.
-    구기준 = False
-    한도없음 = False
-    if assessed_on is not None:
+    if assessed_on is None:
+        기준행 = rate_rows("wht_batch0300.assessment")[-1]
+    else:
         try:
             부과일 = date.fromisoformat(assessed_on)
         except (TypeError, ValueError):
             return _오류([f"assessed_on='{assessed_on}' — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"], {"assessed_on": "YYYY-MM-DD"})
-        if 부과일 < date(2016, 1, 1):
+        기준행 = select_rate("wht_batch0300.assessment", 부과일)
+        if 기준행 is None:
             return _오류([f"assessed_on={assessed_on} — 2016.1.1. 이후 부과분만(연도표 범위)"], {"assessed_on": "2016-01-01 이후 또는 생략(현행 기준)"})
-        구기준 = 부과일 < date(2025, 2, 28)
-        # 2021.2.17. 전 부과분: 구 시행령 제51조③(2020.2.11.부터 ④) — 누진표는 같고 20억원 한도가 없음(2016.2.5.~2020.8.12. 시행본 대조).
-        # 20억원 한도는 대통령령 제31448호(2021.2.17. 시행) 제102조①1호 표에서 처음 생김.
-        한도없음 = 부과일 < date(2021, 2, 17)
+    부과표 = 기준행.value
+    구기준 = bool(부과표["구간상한"])
+    한도 = 부과표["한도"]
+    한도없음 = 한도 is None
+    세율 = [Fraction(r) for r in 부과표["세율"]]
 
     # 과태료 (의무 있는데 미신고·과소신고)
     과태료 = 0
@@ -398,17 +404,19 @@ def overseas_account_reporting(
         if 구기준:
             # 2025.2.28. 전 부과분 — 누진표(영 제147조① 2024.12.31. 시행본): 20억 이하 10%, 20억 초과 50억 이하 2억 + 초과분 15%,
             # 50억 초과 6억5천만 + 초과분 20%(20억원 한도)
-            if 위반금액 <= 2_000_000_000:
-                과태료 = _trunc_won(_exact(위반금액) * Fraction(1, 10))
-            elif 위반금액 <= 5_000_000_000:
-                과태료 = 200_000_000 + _trunc_won(_exact(위반금액 - 2_000_000_000) * Fraction(15, 100))
+            첫상한, 둘째상한 = 부과표["구간상한"]
+            둘째기본액, 셋째기본액 = 부과표["구간기본액"]
+            if 위반금액 <= 첫상한:
+                과태료 = _trunc_won(_exact(위반금액) * 세율[0])
+            elif 위반금액 <= 둘째상한:
+                과태료 = 둘째기본액 + _trunc_won(_exact(위반금액 - 첫상한) * 세율[1])
             else:
-                과태료 = 650_000_000 + _trunc_won(_exact(위반금액 - 5_000_000_000) * Fraction(1, 5))
+                과태료 = 셋째기본액 + _trunc_won(_exact(위반금액 - 둘째상한) * 세율[2])
                 if not 한도없음:
-                    과태료 = min(과태료, 2_000_000_000)
+                    과태료 = min(과태료, 한도)
         else:
             # 2025.2.28. 이후 부과분 — min(위반금액 × 10%, 10억)(영 제147조①1호), 법 상한 20%(제90조①)
-            과태료 = min(_trunc_won(_exact(위반금액) * Fraction(1, 10)), 1_000_000_000)
+            과태료 = min(_trunc_won(_exact(위반금액) * 세율[0]), 한도)
         # 조정 범위 ±50% (영 제147조②)
         과태료_범위 = [_trunc_won(_exact(과태료) * Fraction(1, 2)), _trunc_won(_exact(과태료) * Fraction(3, 2))]
 
@@ -420,7 +428,8 @@ def overseas_account_reporting(
             corr_date = date.fromisoformat(corrected_on)
             경계_원 = [_DL.after_months(신고기한_적용, m) for m in (6, 12, 24, 48)]
             경계 = [_DL.span_end(d)[0] for d in 경계_원]
-            표 = (70, 50, 20, 10) if corr_date < date(2020, 2, 11) else (90, 70, 50, 30)
+            감경표 = rate_row_from_first("wht_batch0300.correction", corr_date).value
+            표 = 감경표["비율"]
             감경비율 = 0
             if corr_date <= 신고기한_적용:
                 연도_주의.append("corrected_on이 신고기한 이전 — 수정신고 감경 대상 아님(기한 내 정정)")
@@ -436,9 +445,9 @@ def overseas_account_reporting(
                     연도_주의.append(_밖)
             # 대통령령 제30405호(2020.2.11.) 부칙 제8조: 이 영 시행 전에 수정신고(법 제37조①) 또는 기한 후 신고(같은 조 ②)한 분은
             # 제51조제6항제1호·제2호 개정규정(감면비율 상향)에도 불구하고 종전 규정 — 그래서 수정신고일로 표를 가른다(2026-12-26 원문 대조).
-            if corr_date < date(2020, 2, 11):
+            if 감경표["종전"]:
                 연도_주의.append("수정신고일이 2020.2.11. 전 — 종전 감경표(70·50·20·10%, 구 시행령 제51조⑤) 적용(대통령령 제30405호 부칙 제8조)")
-            elif 감경비율 and 신고기한_적용 < date(2020, 2, 11):
+            elif 감경비율 and not rate_applies("wht_batch0300.revised_at_deadline", 신고기한_적용):
                 연도_판단.append(f"수정신고일({corrected_on})이 2020.2.11. 이후라 위반(신고기한 {신고기한} 경과)이 그 전이어도 개정 감경표 {감경비율}%로 계산함 — "
                               "대통령령 제30405호 부칙 제8조는 시행 전에 수정신고·기한 후 신고한 분만 종전 규정에 따르게 함. 같은 부칙 제2조(2020.1.1. 이후 개시 과세연도분부터)보다 감면비율에 관한 개별 경과조치인 제8조를 따름(해석)")
             감경후_과태료 = _trunc_won(_exact(과태료) * Fraction(100 - 감경비율, 100))
@@ -449,7 +458,7 @@ def overseas_account_reporting(
     # 소명 불이행 과태료: 법 제90조② 20%. 부과기준(영 제147조①2호)은 2025.2.28. 개정으로 20% → 10%.
     # 적용 시기: 시행일(2025.2.28.) 이후 "부과하는 분부터"(기획재정부 국제조세제도과-80, 2026.2.11.; 기준-2025-법규국조-0110) — 보유연도가 아니라 부과일 기준.
     소명불이행_과태료 = 0
-    소명율 = Fraction(1, 5) if 구기준 else Fraction(1, 10)
+    소명율 = Fraction(부과표["소명율"])
     if unexplained_amount_krw is not None and unexplained_amount_krw > 0:
         소명불이행_과태료 = _trunc_won(_exact(unexplained_amount_krw) * 소명율)
 
@@ -476,9 +485,9 @@ def overseas_account_reporting(
          "과태료는 2025.2.28. 개정 기준(미신고·과소신고 10%·10억원 한도, 소명 불이행 10%)으로 계산 — 보유연도와 무관하게 2025.2.28. 이후 부과하는 분부터 적용"
          "(기획재정부 국제조세제도과-80, 2026.2.11.; 기준-2025-법규국조-0110). 그 전에 부과된 건은 assessed_on에 부과일을 넣는다"))
 
-    if 신고의무 and 구기준 and not 한도없음 and year <= 2020 and 위반금액 > 5_000_000_000:
-        _무한도 = 650_000_000 + _trunc_won(_exact(위반금액 - 5_000_000_000) * Fraction(1, 5))
-        if _무한도 > 2_000_000_000:
+    if 신고의무 and 구기준 and not 한도없음 and not rate_applies("wht_batch0300.penalty_cap_confirmed", year) and 위반금액 > 둘째상한:
+        _무한도 = 셋째기본액 + _trunc_won(_exact(위반금액 - 둘째상한) * 세율[2])
+        if _무한도 > 한도:
             주의목록.append(f"{year}년 보유분을 2021.2.17. 이후 부과: 20억원 한도(대통령령 제31448호 제102조)를 적용한 값. 같은 영 부칙 제3조는 '2021.1.1. 이후 개시하는 과세연도 분부터'이고 과태료 한도의 적용례는 따로 없어 "
                         f"2020년 이전 보유분에 한도가 적용되는지는 근거 없음(대통령령 제31448호 부칙 대조, 2026-11-15), 서면질의 필요 — 한도를 적용하지 않으면 {_무한도:,}원")
     결과 = {
@@ -681,7 +690,7 @@ def _capital_gains_unfair_gift_then_transfer(
 
     # 적용기간 연도표(소득세법 제101조②): 2023.1.1. 전 증여받은 자산은 5년(2022.12.31. 개정 부칙 제18조: 종전 규정), 이후 증여분은 10년.
     # 달력 연수로 계산(제97조의2③ 준용: 등기·등록 기준).
-    적용기간_년 = 5 if gift_dt < date(2023, 1, 1) else 10
+    적용기간_년 = rate_row_from_first("wht_batch0300.gift_transfer_years", gift_dt).value
     try:
         십년_기한 = gift_dt.replace(year=gift_dt.year + 적용기간_년)
     except ValueError:  # 2월 29일

@@ -1,12 +1,13 @@
 """부동산 양도소득금액 계산 엔진 (capital_gains_income)."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from . import verified2027 as V27
 from .exact import floor_won as _floor
 from .inputs import parse_ymd as _parse_date
+from .rate_table import rate_applies, rate_bounds, rate_rows, rate_row_from_first, select_rate
 from .periods import full_years_counting_first_day, full_years_excluding_first_day, same_day_years_later
 
 # ── 2027년 양도분(대조 기록) ─────────────────────────────────────────────────
@@ -20,9 +21,10 @@ from .periods import full_years_counting_first_day, full_years_excluding_first_d
 #    부칙 제14조제2항: 그 주택을 2026.5.10.~12.31.에 양도하고 2027.1.1. 이후 예정·확정신고하면 + 5%p(+ 10%p).
 #  · 시행령: 2027.1.1. 시행 예정본의 제154조~제163조·제166조는 대조일 현행과 같고, 제167조의3·제167조의10은 표 서식 말고는 같다.
 # 미공포 대통령령이 결과를 좌우하는 경우(장기거주주택 기본공제, 2027년 다주택 중과 세율)만 계산하지 않고 사유를 알린다.
-_지원_종료 = V27.YEAR_2027_END
-_장기거주_양도가액_한도 = 3_000_000_000
-_장기거주_거주년 = 10
+_, _지원_종료 = rate_bounds("wht_capgains.supported")
+_장기거주_요건 = rate_rows("wht_capgains.long_residence")[0].value
+_장기거주_양도가액_한도 = _장기거주_요건["양도가액한도"]
+_장기거주_거주년 = _장기거주_요건["거주년"]
 _2027_대조 = [
     V27.same("소득세법", "제55조·제89조·제95조·제96조·제97조·제98조·제104조제1항·제4항(양도소득 기본세율·비과세·장기보유특별공제·필요경비·자산별 세율)"),
     "소득세법 제103조제1항 본문(기본공제 연 250만원)은 그대로이고 단서(장기거주주택 연 2,500만원)가 신설됨 — 법률 제22151호 부칙 제13조(2027.1.1. 이후 양도분). "
@@ -46,7 +48,10 @@ _중과_2026_경과 = {
 
 def rate_year(year: int) -> int:
     """제55조 기본세율 구간표를 고를 연도 — 2027년 양도분은 제55조가 그대로라 2026년 표."""
-    return 2026 if year == 2027 else year
+    for row in rate_rows("wht_capgains.bracket_year"):
+        if year == row.start:
+            return row.value
+    return year
 
 
 # ── 날짜 보조 ──────────────────────────────────────────────────────────────
@@ -143,30 +148,30 @@ def _표2_공제율(보유년: int, 거주년: int, 표2_보유: list[list[int |
 # ── 메인 계산 ──────────────────────────────────────────────────────────────
 
 # 법률 제15225호 부칙 및 제17477호 부칙 제3조.
-_분양권_종전세율_시작 = date(2018, 1, 1)
-_분양권_종전세율_종료 = date(2020, 12, 31)
-_분양권_신세율_시작 = date(2021, 6, 1)
-_분양권_지원_종료 = _지원_종료   # 2027년: 제104조제1항제1호~제3호(분양권 60%·70%) 그대로 — 법률 제22151호 대조
+_분양권_종전세율_시작, _분양권_종전세율_종료 = rate_bounds("wht_capgains.presale_old")
+_분양권_신세율_시작, _분양권_지원_종료 = rate_bounds("wht_capgains.presale")
 
 
 def _분양권_세율(양도일: date, 보유년: int, adjusted_area: bool | None,
             presale_flat_rate_excluded: bool) -> tuple[str, float, str, str] | dict:
-    if _분양권_신세율_시작 <= 양도일 <= _분양권_지원_종료:
+    row = select_rate("wht_capgains.presale", 양도일)
+    if row is not None:
         if 보유년 < 1:
-            return "분양권 1년 미만 70%", 0.70, "소득세법 제104조①3호", "1-46"
+            return "분양권 1년 미만 70%", row.value["1년미만"], "소득세법 제104조①3호", "1-46"
         조문 = "제104조①2호" if 보유년 < 2 else "제104조①1호"
-        return "분양권 1년 이상 60%", 0.60, f"소득세법 {조문}", "1-23"
-    if _분양권_종전세율_시작 <= 양도일 <= _분양권_종전세율_종료:
+        return "분양권 1년 이상 60%", row.value["1년이상"], f"소득세법 {조문}", "1-23"
+    row = select_rate("wht_capgains.presale_old", 양도일)
+    if row is not None:
         if adjusted_area is None:
             return {"error": "입력 확인 필요 — 조정대상지역 소재 여부",
                     "필요 입력": {"adjusted_area": "양도일 현재 조정대상지역이면 true, 그 외 false"}}
         if adjusted_area and not presale_flat_rate_excluded:
-            return "조정대상지역 분양권 50%", 0.50, "소득세법 제104조①4호(종전)", "1-21"
+            return "조정대상지역 분양권 50%", row.value["조정"], "소득세법 제104조①4호(종전)", "1-21"
         if 보유년 < 1:
-            return "분양권 1년 미만 50%", 0.50, "소득세법 제104조①3호(종전)", "1-20"
+            return "분양권 1년 미만 50%", row.value["1년미만"], "소득세법 제104조①3호(종전)", "1-20"
         if 보유년 < 2:
-            return "분양권 1년 이상 2년 미만 40%", 0.40, "소득세법 제104조①2호(종전)", "1-15"
-        return "분양권 2년 이상 기본세율", 0.0, "소득세법 제104조①1호(종전)·제55조①", "1-10"
+            return "분양권 1년 이상 2년 미만 40%", row.value["2년미만"], "소득세법 제104조①2호(종전)", "1-15"
+        return "분양권 2년 이상 기본세율", row.value["기본"], "소득세법 제104조①1호(종전)·제55조①", "1-10"
     return {"error": "지원 안 함 — 분양권 양도 시기",
             "문제": ["분양권 양도일은 2018-01-01~2020-12-31 또는 2021-06-01~2027-12-31만 지원"]}
 
@@ -204,7 +209,7 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
         if isinstance(분양권_세율, dict):
             return 분양권_세율
 
-    if not (date(2017, 1, 1) <= 양도일 <= _지원_종료):
+    if select_rate("wht_capgains.supported", 양도일) is None:
         문제 = [f"transfer_date={args['transfer_date']} 은(는) 2017-01-01 ~ 2027-12-31 범위여야 함"]
         if 양도일 > _지원_종료:
             문제.append("2028.1.1. 이후 양도분은 소득세법 제95조(장기보유특별공제)·제104조제1항제8호·제9호·제8항제2호 개정규정(법률 제22151호, 2028.1.1. 시행)을 "
@@ -274,7 +279,7 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
                 필요입력["exempt_met"] = "true 또는 false(주택 1주택 비과세 요건 충족 여부)"
             if residence_years is None:
                 # 2020.1.1 이전 양도분은 거주 요건 없음(표2_거주요건년=0) → residence_years 불필요
-                if 양도일 >= date(2020, 1, 1):
+                if rate_applies("wht_capgains.residence_required", 양도일):
                     문제목록.append("one_house=True: residence_years 입력 필요 — 보유기간 중 거주기간(만 년수)")
                     필요입력["residence_years"] = "0 이상의 정수(주택 1주택 거주기간, 만 년수)"
         else:  # one_house=False
@@ -474,14 +479,15 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
     과세표준 = 0
     기본공제_적용 = False
 
-    if apply_basic and not 미등기 and not 비과세 and V27.in_2027(양도일) and is_주택 and one_house \
-            and 양도가액 <= _장기거주_양도가액_한도:
+    장기거주 = select_rate("wht_capgains.long_residence", 양도일)
+    if apply_basic and not 미등기 and not 비과세 and 장기거주 and is_주택 and one_house \
+            and 양도가액 <= 장기거주.value["양도가액한도"]:
         # 장기거주주택(제103조① 단서)일 수 있는 경우 — 거주기간을 모르면 묻고, 10년 이상이면 대통령령 공포 전이라 계산하지 않는다
         if residence_years is None:
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": ["2027년 양도 1세대 1주택(양도가액 30억원 이하): 기본공제가 거주기간 10년 이상인지에 따라 달라짐(소득세법 제103조제1항 단서) — residence_years 입력 필요"],
                     "필요 입력": {"residence_years": "보유기간 중 거주기간(년, 정수)"}}
-        if 거주년 >= _장기거주_거주년:
+        if 거주년 >= 장기거주.value["거주년"]:
             return {"error": "지원하지 않음 — 장기거주주택 양도소득 기본공제(2027.1.1. 이후 양도)",
                     "문제": [_장기거주_사유],
                     "지원하지 않음": "소득세법 제103조제1항 단서(장기거주주택 기본공제 연 2,500만원) — 대통령령 공포 뒤 반영",
@@ -593,10 +599,10 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
 
 # ── 양도소득 산출세액(소득세법 제104조①) ─────────────────────────────────────
 # 2021.6.1. 이후 양도분부터 주택(조합원입주권 포함) 단기 세율 인상(법률 제17477호 부칙).
-_주택단기_인상일 = date(2021, 6, 1)
+_주택단기_인상일 = next(row.start for row in rate_rows("wht_capgains.short_house") if row.value["2년미만"] is not None)
 # 지정지역 비사업용 토지: 2017.12.19. 개정으로 제104조④ 3호는 제1항제8호 세율(기본세율+10%p)에 10%p를 더함
 # (2018.1.1. 시행본부터). 그 전 ④는 제55조① 세율+10%p라 제1항제8호와 같은 세율.
-_지정지역_비사업용_가산일 = date(2018, 1, 1)
+_지정지역_비사업용_가산일, _ = rate_bounds("wht_capgains.designated_land")
 
 
 def _세율_계산식(base: int, yr: int, 기본: int, 후보: list, 세액: int) -> tuple[list, list]:
@@ -632,7 +638,9 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
     held = held_years(acq, tr)
     주택 = asset_type == "주택"
     비사업용 = bool(non_business_land and asset_type == "토지")
-    지정 = bool(비사업용 and designated_area and tr >= _지정지역_비사업용_가산일)
+    지정세율 = select_rate("wht_capgains.designated_land", tr)
+    지정 = bool(비사업용 and designated_area and 지정세율)
+    주택단기 = rate_row_from_first("wht_capgains.short_house", tr).value if 주택 else None
     분양권_세율 = None
     if asset_type == "분양권":
         분양권_세율 = _분양권_세율(tr, held, adjusted_area, presale_flat_rate_excluded)
@@ -656,7 +664,7 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
     else:
         if held < 1:
             if 주택:
-                r = 0.70 if tr >= _주택단기_인상일 else 0.40
+                r = 주택단기["1년미만"]
                 후보.append((f"주택 1년 미만 {int(r*100)}%", _floor(base, r), "소득세법 제104조①3호",
                            "1-46" if r == 0.70 else "1-40", r, 0, 0.0, f"ROUNDDOWN(과세표준*{r},0)"))
             else:
@@ -664,8 +672,8 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
                            "1-38" if 지정 else ("1-36" if 비사업용 else "1-20"), 0.50, 0, 0.0, "ROUNDDOWN(과세표준*0.5,0)"))
         elif held < 2:
             if 주택:
-                if tr >= _주택단기_인상일:
-                    후보.append(("주택 1년 이상 2년 미만 60%", _floor(base, 0.60), "소득세법 제104조①2호", "1-39", 0.60, 0, 0.0, "ROUNDDOWN(과세표준*0.6,0)"))
+                if 주택단기["2년미만"] is not None:
+                    후보.append(("주택 1년 이상 2년 미만 60%", _floor(base, 주택단기["2년미만"]), "소득세법 제104조①2호", "1-39", 주택단기["2년미만"], 0, 0.0, "ROUNDDOWN(과세표준*0.6,0)"))
                 else:
                     후보.append(("주택 1년 이상 2년 미만 — 기본세율(2021.6.1. 전 양도)", 기본, "소득세법 제104조①1호", "1-10", 한계, 누진, 0.0, "기본세율세액"))
             else:
@@ -676,8 +684,8 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
         if 비사업용:
             후보.append(("비사업용 토지 — 기본세율 + 10%p", 기본 + _floor(base, 0.10), "소득세법 제104조①8호", "1-11", 한계, 누진, 0.10, "기본세율세액+ROUNDDOWN(과세표준*0.1,0)"))
             if 지정:
-                후보.append(("지정지역 비사업용 토지 — 기본세율 + 20%p(제1항제8호 세율 + 10%p)", 기본 + _floor(base, 0.20), "소득세법 제104조④3호",
-                           "1-31", 한계, 누진, 0.20, "기본세율세액+ROUNDDOWN(과세표준*0.2,0)"))
+                후보.append(("지정지역 비사업용 토지 — 기본세율 + 20%p(제1항제8호 세율 + 10%p)", 기본 + _floor(base, 지정세율.value), "소득세법 제104조④3호",
+                           "1-31", 한계, 누진, 지정세율.value, "기본세율세액+ROUNDDOWN(과세표준*0.2,0)"))
     if heavy_surcharge and 주택:
         p = int(round(heavy_surcharge * 100))
         후보.append((f"조정대상지역 {heavy_label or '다주택'} 중과 — 기본세율 + {p}%p", 기본 + base * p // 100,
@@ -689,9 +697,9 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
             주의.append("designated_area는 지정지역의 비사업용 토지(non_business_land=True, 토지)에만 가산(제104조④3호) — 이 자산에는 반영하지 않음")
         elif not registered:
             주의.append("미등기 70%(제104조①10호) 적용 — 지정지역 가산 후보는 비교하지 않음")
-        elif tr < _지정지역_비사업용_가산일:
+        elif 지정세율 is None:
             주의.append("2018.1.1. 전 양도: 제104조④3호 세율이 제55조① 세율+10%p로 제1항제8호(비사업용 토지)와 같아 추가 가산 없음")
-        elif tr >= date(2020, 1, 1):
+        elif rate_applies("wht_capgains.designated_contract", tr):
             주의.append("지정지역 공고일 이전에 매매계약을 체결하고 계약금을 받은 사실이 증빙으로 확인되면 ④3호 제외(2020.1.1. 이후 제104조④3호 단서) — 해당하면 designated_area=False")
     best = max(후보, key=lambda x: x[1])
     세액 = best[1]
@@ -748,14 +756,17 @@ def _중과_코드(heavy_label: str | None, tr: date, 단기코드: str | None) 
 # · 2018.4.1. 이후 양도분부터: 법률 제15225호(2017.12.19.) 부칙 제1조1호(제95조② 본문·제104조⑦ 개정규정 2018.4.1. 시행),
 #   제2조②(양도소득 개정규정은 시행 이후 양도하는 자산부터). 2018.4.1. 전에는 지정지역 3주택 이상 +10%p(제104조④1호·2호, 같은 개정으로 삭제).
 # · 2021.6.1. 이후 양도분부터 +20%p/+30%p, 보유 2년 미만은 제104조①2호·3호 세액과 비교: 법률 제17477호(2020.8.18.) 부칙 제1조 단서·제3조.
-_중과_시행일 = date(2018, 4, 1)
+def _양도_기간행(name):
+    """기존 기간표의 '까지'는 다음 시행일 전날, 마지막 행은 through다."""
+    rows = rate_rows(name)
+    ends = [row.start - timedelta(days=1) for row in rows[1:]] + [rate_bounds(name)[1]]
+    return zip(rows, ends)
+
+
+_중과_시행일, _ = rate_bounds("wht_capgains.multi_house")
 _중과_기간: list[dict[str, Any]] = [
-    {"부터": date(2018, 4, 1), "까지": date(2021, 5, 31), "2주택": 0.10, "3주택": 0.20,
-     "단기비교": "보유 1년 미만이면 제104조①3호(주택 40%) 세액과 비교",
-     "근거": "소득세법 제104조⑦(2017.12.19. 신설) — 법률 제15225호 부칙 제1조1호·제2조②(2018.4.1. 이후 양도분)"},
-    {"부터": date(2021, 6, 1), "까지": _지원_종료, "2주택": 0.20, "3주택": 0.30,   # 제7항은 2027년에도 그대로 — 2027년 양도분은 제8항 때문에 아래에서 따로 막는다
-     "단기비교": "보유 2년 미만이면 제104조①2호(60%)·3호(70%) 세액과 비교",
-     "근거": "소득세법 제104조⑦(2020.8.18. 개정) — 법률 제17477호 부칙 제1조 단서·제3조(2021.6.1. 이후 양도분)"},
+    {"부터": row.start, "까지": end, **row.value, "근거": row.source}
+    for row, end in _양도_기간행("wht_capgains.multi_house")
 ]
 
 # 한시 배제(시행령 제167조의3①·제167조의10①). 보유기간은 법 제95조④(취득일~양도일) 기준.
@@ -765,15 +776,13 @@ _중과_기간: list[dict[str, Any]] = [
 #   2026.2.27. 영(2026.4.23. 영으로 다시 개정)으로 가목(2026.5.9.까지 양도) 외에 나목(토지거래허가 대상: 2026.5.9.까지 허가 신청 등,
 #   계약일부터 4개월(지정 지역 6개월), 2026.5.10. 이후 계약은 2026.9.9.(지정 지역 2026.11.9.)까지 양도)·
 #   다목(허가 대상 아님: 2026.5.9.까지 계약·계약금 수령, 계약일부터 4개월(지정 지역 6개월) 이내 양도) 경과 요건 추가.
-_한시배제_12호 = (date(2019, 12, 17), date(2020, 6, 30), 10,
-                 "소득세법 시행령 제167조의3①12호·제167조의10①12호(2020.2.11. 개정, 부칙 제18조: 2019.12.17. 이후 양도분) — 보유 10년 이상 주택 2020.6.30.까지 양도")
+_배제행 = rate_rows("wht_capgains.exemption_ten_year")[0]
+_한시배제_12호 = (*rate_bounds("wht_capgains.exemption_ten_year"), _배제행.value, _배제행.source)
 _한시배제_12호의2: list[tuple[date, date, str]] = [
-    (date(2022, 5, 10), date(2023, 5, 9), "2022.5.31. 개정 영 부칙 제4조(2022.5.10. 이후 양도분), 기한 2023.5.9."),
-    (date(2023, 5, 10), date(2024, 5, 9), "2023.2.28. 개정 영, 기한 2024.5.9."),
-    (date(2024, 5, 10), date(2025, 5, 9), "2024.2.29. 개정 영, 기한 2025.5.9."),
-    (date(2025, 5, 10), date(2026, 5, 9), "2025.2.28. 개정 영, 기한 2026.5.9."),
+    (row.start, end, row.value["비고"]) for row, end in _양도_기간행("wht_capgains.exemption_two_year")
 ]
-_한시배제_경과_마감 = date(2026, 11, 9)   # 나·다목: 2026.5.9.까지 계약(또는 허가 신청) + 최대 6개월 / 나목 단서 2026.11.9.
+_한시배제_종료일 = {start: end for start, end, _ in _한시배제_12호의2}
+_, _한시배제_경과_마감 = rate_bounds("wht_capgains.contract_transition")
 
 # 사용자 주장 배제 사유 → (2주택 근거, 3주택 이상 근거). None이면 그 주택 수에는 해당 호 없음.
 중과_배제사유: dict[str, tuple[str | None, str | None]] = {
@@ -817,6 +826,11 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
     필요 = {"houses_count": "1 이상의 정수(양도일 현재 1세대 주택 수 — 조합원입주권·분양권 포함(분양권은 2021.1.1. 이후 취득분만, 법률 제17477호 부칙 제4조), 영 제167조의3①·제167조의10① 각 호 괄호의 주택 수 제외분은 빼고)",
             "adjusted_area": "true 또는 false(양도일 현재 양도 주택이 조정대상지역에 있는지)"}
 
+    배제행 = select_rate("wht_capgains.exemption_two_year", tr)
+    보유배제 = 배제행 is not None and 보유년 >= 배제행.value["보유년"]
+    if 보유배제:
+        부터, 까지, 비고 = 배제행.start, _한시배제_종료일[배제행.start], 배제행.value["비고"]
+
     if not 사실:
         if not heavy_multi_home:
             return 없음
@@ -827,9 +841,8 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
         if tr < _중과_시행일:
             return {**없음, "판단": [{"항목": "다주택 중과", "결론": "조정대상지역 다주택 중과(제104조⑦)는 2018.4.1. 이후 양도분부터 — 이 양도는 일반 세율로 계산",
                                       "근거": _중과_기간[0]["근거"]}]}
-        for 부터, 까지, 비고 in _한시배제_12호의2:
-            if 부터 <= tr <= 까지 and 보유년 >= 2:
-                return {**없음, "판단": [{"항목": "다주택 중과", "결론": f"보유 2년 이상 주택을 {_점(부터)}~{_점(까지)}에 양도 — 중과 한시 배제, 일반 세율로 계산",
+        if 보유배제:
+            return {**없음, "판단": [{"항목": "다주택 중과", "결론": f"보유 2년 이상 주택을 {_점(부터)}~{_점(까지)}에 양도 — 중과 한시 배제, 일반 세율로 계산",
                                           "근거": f"소득세법 시행령 제167조의3①12호의2, 제167조의10①12호의2({비고})"}]}
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["heavy_multi_home=True: 중과 기간 양도 — 2주택(+10%p/+20%p)·3주택 이상(+20%p/+30%p) 구분을 위해 houses_count·adjusted_area 입력 필요"],
@@ -875,17 +888,17 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
     if a12[0] <= tr <= a12[1] and 보유년 >= a12[2]:
         배제근거 = a12[3]
         배제결론 = f"보유 {보유년}년(10년 이상) 주택을 2019.12.17.~2020.6.30.에 양도 — 중과 한시 배제"
-    for 부터, 까지, 비고 in _한시배제_12호의2:
-        if 배제근거 is None and 부터 <= tr <= 까지 and 보유년 >= 2:
-            배제근거 = f"소득세법 시행령 제167조의3①12호의2·제167조의10①12호의2({비고})"
-            배제결론 = f"보유 {보유년}년(2년 이상) 주택을 {_점(부터)}~{_점(까지)}에 양도 — 중과 한시 배제"
+    if 배제근거 is None and 보유배제:
+        배제근거 = f"소득세법 시행령 제167조의3①12호의2·제167조의10①12호의2({비고})"
+        배제결론 = f"보유 {보유년}년(2년 이상) 주택을 {_점(부터)}~{_점(까지)}에 양도 — 중과 한시 배제"
     if 배제근거 is not None and exclusion_reason not in (None, "한시배제_경과"):
         판단.append({"항목": "중과 배제 사유(사용자 주장)", "결론": f"exclusion_reason='{exclusion_reason}'는 한시 배제로 이미 중과 제외 — 계산에 영향 없음", "근거": 배제근거})
     if 배제근거 is None and exclusion_reason == "한시배제_경과":
-        if not (date(2026, 5, 10) <= tr <= _한시배제_경과_마감):
+        경과 = select_rate("wht_capgains.contract_transition", tr)
+        if 경과 is None:
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"exclusion_reason='한시배제_경과'는 2026.5.10.~2026.11.9. 양도분만(영 제167조의3①·제167조의10① 12호의2 나·다목) — 양도일 {transfer_date}"]}
-        if 보유년 < 2:
+        if 보유년 < 경과.value:
             return {"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"12호의2는 보유기간 2년 이상 주택만 — 보유 {보유년}년"]}
         배제근거 = 중과_배제사유["한시배제_경과"][1 if 구분 == "3주택 이상" else 0]
@@ -910,16 +923,17 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
     if heavy_multi_home is False:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"heavy_multi_home=False인데 houses_count={houses_count}·adjusted_area=True·배제 사유 없음 → 제104조⑦ 중과 대상 — 서로 안 맞음"]}
-    if tr.year >= 2027:
+    if rate_applies("wht_capgains.undetermined_surcharge", tr.year):
         return {"error": "지원하지 않음 — 2027년 양도 조정대상지역 다주택 중과 세율",
                 "문제": [_중과_2027_사유],
                 "지원하지 않음": "소득세법 제104조제7항·제8항(2027년 양도분) — 제8항 대상 주택을 정하는 대통령령 공포 뒤 반영",
                 "대안": "중과 배제 사유(영 제167조의3제1항·제167조의10제1항 각 호)에 해당하면 exclusion_reason을 넣어 일반 세율로 계산"}
     가산 = 기간["3주택" if 구분 == "3주택 이상" else "2주택"]
     호 = "3호·4호" if 구분 == "3주택 이상" else "1호·2호"
-    if date(2026, 5, 10) <= tr <= date(2026, 12, 31):
+    if rate_applies("wht_capgains.filing_transition", tr):
         판단.append(dict(_중과_2026_경과))
-    if tr > date(2026, 5, 9) and 보유년 >= 2:
+    경과안내 = select_rate("wht_capgains.contract_note", tr)
+    if 경과안내 and 보유년 >= 경과안내.value:
         판단.append({"항목": "한시 배제 경과 요건", "결론": "2026.5.9.까지 계약(토지거래허가 대상은 허가 신청)한 뒤 기한 내 양도했으면 exclusion_reason='한시배제_경과'로 다시 계산",
                      "근거": "소득세법 시행령 제167조의3①12호의2 나목·다목, 제167조의10①12호의2 나목·다목(2026.4.23. 개정)"})
     판단.append({"항목": "다주택 중과", "결론": f"조정대상지역 1세대 {구분}(houses_count={houses_count}) — 기본세율 + {int(round(가산 * 100))}%p, 장기보유특별공제 배제. {기간['단기비교']}",

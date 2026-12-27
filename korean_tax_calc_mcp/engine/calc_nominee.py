@@ -14,10 +14,11 @@ from .. import vocab
 from .calc_deadline import due_with_notes
 from .calc_inhgift import _감정평가수수료, 증여세_산출세액
 from .exact import floor_won as _floor
+from .rate_table import rate_applies, rate_bounds, select_rate
 from . import verified2027 as V27
 
 _L = "상속세 및 증여세법"
-D2019 = date(2019, 1, 1)
+D2019, _ = rate_bounds("wht_misc.nominee_regime")
 
 
 def deemed_date(trust_type, registration_date=None, acquisition_date=None):
@@ -27,9 +28,9 @@ def deemed_date(trust_type, registration_date=None, acquisition_date=None):
 
 
 def regime(deemed, trust_type, acquisition=None):
-    if deemed < D2019:
+    if not rate_applies("wht_misc.nominee_regime", deemed):
         return "종전", "2018.12.31. 이전 증여 의제분 — 법률 제16102호 개정 전 규정"
-    if trust_type == "명의개서해태" and acquisition is not None and acquisition < D2019:
+    if trust_type == "명의개서해태" and acquisition is not None and not rate_applies("wht_misc.nominee_acquisition", acquisition):
         return "종전", "2018.12.31. 이전 소유권 취득 + 명의개서 해태로 2019.1.1. 이후 의제되는 분 — 법률 제16102호 부칙 제6조(종전 규정)"
     return "신", "2019.1.1. 이후 증여로 의제되는 분 — 법률 제16102호 부칙 제3조"
 
@@ -78,7 +79,7 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
                 dd = calc_dd
         elif dd is None:
             문제.append("deemed_gift_date — 명의자 명의로 등기등·명의개서를 한 날")
-    if not 문제 and not (date(2016, 1, 1) <= dd <= V27.YEAR_2027_END):
+    if not 문제 and select_rate("wht_misc.nominee_supported", dd) is None:
         문제.append(f"증여의제일 {dd} — 2016-01-01~2027-12-31 의제분만 지원(연도표 없는 해는 계산하지 않음. "
                   "2028.1.1. 이후 증여분은 제68조·제69조 개정 규정 적용 — 법률 제22150호 부칙 제11조·제12조)")
     if 문제:

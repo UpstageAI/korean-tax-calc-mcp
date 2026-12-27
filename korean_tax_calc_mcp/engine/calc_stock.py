@@ -12,6 +12,7 @@ from typing import Any
 from .calc_capgains import held_years
 from .exact import floor_won
 from .inputs import parse_ymd as _d
+from .rate_table import rate_applies, rate_row_from_first
 from .rounding import pct_text
 from .periods import same_day_months_later as _add_months
 from . import calc_deadline as _DL
@@ -283,7 +284,7 @@ def parse_relation(text: str) -> tuple[str, int, bool, str] | None:
 
 def _kin_limits(td: date) -> tuple[int, int]:
     """친족 범위 — 2023.1.1. 이후 양도분은 4촌 혈족·3촌 인척(영 제157조 2022.12.31. 개정이 직접 열거, 국기령은 2023.3.1.), 그 전 6촌·4촌."""
-    return (4, 3) if td >= date(2023, 1, 1) else (6, 4)
+    return tuple(rate_row_from_first("wht_stock.kin_limits", td).value)
 
 
 def scope_decision(mode: str, listed: bool, is_max: bool | None, kind: str, chon: int, lineal: bool, td: date) -> tuple[str, str]:
@@ -418,7 +419,7 @@ def stock_gains_tax(transfer_date: str, market: str, major_shareholder: bool | N
                     "근거": "소득세법 제94조①3호가목", "판단": [{"항목": "과세 대상", "결론": "과세 대상 아님", "근거": R["과세대상"]["상장"]}]}
         판단.append({"항목": "과세 대상", "결론": ("대주주 양도" if major_shareholder else "장외 양도") + " — 과세", "근거": "소득세법 제94조①3호가목"})
     else:  # 비상장·K-OTC
-        if std == "K-OTC" and not major_shareholder and (sme or mid_sized) and td >= date(2018, 1, 1):
+        if std == "K-OTC" and not major_shareholder and (sme or mid_sized) and rate_applies("wht_stock.kotc_exempt", td):
             return {"결과": {"과세대상": False, "산출세액": 0, "이유": "K-OTC(금융투자협회 장외시장)에서 대주주 아닌 자가 양도한 중소·중견기업 주식 — 과세 제외"},
                     "근거": "소득세법 제94조①3호나목 단서(2018.1.1.~)", "판단": [{"항목": "과세 대상", "결론": "과세 제외", "근거": R["과세대상"]["비상장"]}]}
         판단.append({"항목": "과세 대상", "결론": "비상장주식 — 과세", "근거": "소득세법 제94조①3호나목"})
@@ -466,7 +467,7 @@ def stock_gains_tax(transfer_date: str, market: str, major_shareholder: bool | N
         판단.append({"항목": "세율 경합", "결론": "둘 이상 세율에 해당 — 산출세액이 큰 " + 적용[0], "근거": R["세율 경합"]})
     판단.append({"항목": "중소기업 판정 기준", "결론": SM["기준"], "근거": "소득세법 시행령 제157조의2"})
     # 4. 예정신고
-    if std == "국외" and td >= date(2020, 1, 1):
+    if std == "국외" and rate_applies("wht_stock.foreign_no_preliminary", td):
         예정 = {"기한": None, "설명": "국외주식은 예정신고 대상 아님 — 다음 해 5월 확정신고", "근거": "소득세법 제105조①2호 괄호(2020.1.1.~)"}
     else:
         dl = prelim_deadline(td, PR["단위"])
