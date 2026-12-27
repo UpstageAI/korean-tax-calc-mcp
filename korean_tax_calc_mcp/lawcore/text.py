@@ -33,6 +33,7 @@ from .edition import (
     _en_versions,
     _get,
     as_of_or_today,
+    edition_day,
     jo6,
     name_notes,
     version,
@@ -159,24 +160,75 @@ def _full_units(law, ef):
     return _structured_units(_units(law, ef))
 
 
-def _structured_units(units):
+def article_in_force(unit, as_of):
+    """기준일이 조문 시행일과 효력 종료일 사이인지 확인한다. 양 끝 날짜를 포함한다."""
+    return _in_force_on(unit, edition_day(as_of))
+
+
+def _in_force_on(unit, day):
+    start = unit.get("조문시행일자") or unit.get("조시행일자")
+    end = unit.get("조문효력종료일자")
+    return (not start or edition_day(start) <= day) and (not end or day <= edition_day(end))
+
+
+def _unit_passages(unit):
+    """조 머리, 항, 호, 목의 본문을 원문 순서로 읽는다."""
+    for line in _texts({"조문내용": unit.get("조문내용")}):
+        yield "", "", line
+    for paragraph in _list(unit.get("항")):
+        if not isinstance(paragraph, dict):
+            continue
+        hang = paragraph.get("항번호") or ""
+        for line in _texts({"항내용": paragraph.get("항내용")}):
+            yield hang, "", line
+        for item in _list(paragraph.get("호")):
+            if not isinstance(item, dict):
+                continue
+            ho = item.get("호번호") or ""
+            for line in _texts({"호내용": item.get("호내용")}):
+                yield hang, ho, line
+            for subitem in _list(item.get("목")):
+                if isinstance(subitem, dict):
+                    for line in _texts({"목내용": subitem.get("목내용")}):
+                        yield hang, ho, line
+
+
+def search_articles(document, effective, *, as_of=None, zero_is_main=False):
+    """호출자가 고른 시행본에서 검색용 조·제목·본문을 읽는다. 조회나 캐시 기록은 하지 않는다."""
+    day = edition_day(as_of) if as_of is not None else None
+    articles = []
+    for unit in _payload_units(document):
+        if unit.get("조문여부") != "조문" or (day is not None and not _in_force_on(unit, day)):
+            continue
+        label = _jo_str(unit.get("조문번호", "0"), unit.get("조문가지번호"), zero_is_main=zero_is_main)
+        title = (unit.get("조문제목") or "").strip()
+        content = unit.get("조문내용") or ""
+        if not title and re.match(r"^제\d+조(?:의\d+)?\s*삭제\b", content.strip()):
+            continue
+        body = "\n".join(line for _, _, line in _unit_passages(unit)).strip()
+        title = re.sub(r"<개정[^>]*>|<개정\b|<신설[^>]*>|<신설\b", "", title).strip()
+        articles.append({"조": label, "제목": title, "본문": body, "적용 시행일": effective})
+    return articles
+
+
+def _structured_units(units, *, as_of=None, zero_is_main=False):
+    day = edition_day(as_of) if as_of is not None else None
     out = []
     for u in units:
         if u.get("조문여부") != "조문": continue
-        jo = _jo_str(u.get("조문번호", "0"), u.get("조문가지번호") or "00")
-        for t in _texts({"조문내용": u.get("조문내용")}): out.append((jo, "", "", t))
-        for h in _list(u.get("항")):
-            if not isinstance(h, dict): continue
-            hn = (h.get("항번호") or "").strip()
-            for t in _texts({"항내용": h.get("항내용")}): out.append((jo, hn, "", t))
-            for ho in _list(h.get("호")):
-                if not isinstance(ho, dict): continue
-                hon = (ho.get("호번호") or "").strip()
-                for t in _texts({"호내용": ho.get("호내용")}): out.append((jo, hn, hon, t))
-                for mk in _list(ho.get("목")):
-                    if isinstance(mk, dict):
-                        for t in _texts({"목내용": mk.get("목내용")}): out.append((jo, hn, hon, t))
+        if day is not None and not _in_force_on(u, day):
+            continue
+        jo = _jo_str(u.get("조문번호", "0"), u.get("조문가지번호") or "00", zero_is_main=zero_is_main)
+        for hang, ho, line in _unit_passages(u):
+            out.append((jo, hang.strip(), ho.strip(), line))
     return out
+
+
+structured_units = _structured_units
+PUBLIC_NAMES = (
+    "structured_units", "search_articles", "article_in_force", "article", "appendix", "evidence_version",
+    "evidence_excerpt", "article_en", "toc", "toc_outline",
+)
 
 
 def evidence_version(law, as_of):

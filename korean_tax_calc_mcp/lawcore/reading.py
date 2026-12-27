@@ -53,6 +53,10 @@ def _find_parenthesized(text: str, start: int) -> Optional[tuple[int, int]]:
     return None
 
 
+find_parenthesized = _find_parenthesized
+PUBLIC_NAMES = ("find_parenthesized", "extract_reading_notes", "attach_reading_notes", "APPLICATION", "DEEMING")
+
+
 def _parentheses(text):
     spans = []
     stack = []

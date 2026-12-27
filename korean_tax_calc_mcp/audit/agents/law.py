@@ -77,7 +77,7 @@ def _get(path, query):
 
 
 _edition, _text = _law_host.configure(NoKey, _mask_oc)
-_versions = _edition._versions
+_versions = _edition.versions
 
 
 def jo6(article):
@@ -91,12 +91,22 @@ def jo6(article):
 def version(law, as_of=""):
     """기준일(YYYYMMDD, 없으면 오늘)에 시행 중이던 연혁본 → (MST, 시행일자)."""
     day = as_of or _edition.today()
-    # 시행일이 같으면 목록의 첫 행을 쓴다. 공용 version_row는 공포일·일련번호로 동률을 깬다.
-    vs = [v for v in _versions(law) if v.get("시행일자", "99999999") <= day]
-    if not vs:
+    latest = None
+    latest_order = ()
+    for row in _versions(law):
+        effective = row.get("시행일자")
+        if not isinstance(effective, str) or effective > day:
+            continue
+        try:
+            order = _edition.edition_order(row)
+        except (ValueError, KeyError, TypeError):
+            # 날짜나 일련번호를 읽을 수 없는(없거나 숫자가 아닌) 행은 다른 시행본의 조회를 막지 않는다.
+            continue
+        if order > latest_order:
+            latest_order, latest = order, row
+    if latest is None:
         return None, None
-    v = max(vs, key=lambda x: x["시행일자"])
-    return v["법령일련번호"], v["시행일자"]
+    return latest["법령일련번호"], latest["시행일자"]
 
 
 def _texts(o):

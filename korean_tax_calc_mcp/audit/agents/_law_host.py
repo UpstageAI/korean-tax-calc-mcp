@@ -4,23 +4,23 @@ from urllib.parse import parse_qsl, quote, urlencode
 
 from ... import kst
 from ...lawcore import runtime, source
+from ...lawcore.law_text import as_list
 
 
 class _CalcSource:
     @staticmethod
     def get(path, query):
-        from ...lawcore.law_text import _list
         from .law import _get
 
         params = dict(parse_qsl(query, keep_blank_values=True))
-        if params.get("target") != "eflaw" or "page" not in params:
+        if params.get("target") != "eflaw" or "page" not in params or "query" not in params:
             return _get(path, query)
 
         # 계산기의 기준 출력은 nw 구분 없이 받은 첫 페이지의 정확한 법령명에 한정된다.
         del params["page"]
         params.pop("nw", None)
         data = _get(path, urlencode(params, quote_via=quote, safe="/"))
-        rows = _list(data.get("LawSearch", {}).get("law"))
+        rows = as_list(data.get("LawSearch", {}).get("law"))
         return {"LawSearch": {"law": [v for v in rows if v.get("법령명한글") == params["query"]]}}
 
 
@@ -34,7 +34,7 @@ def _cache(*, maxsize):
 
 def configure(no_key, mask):
     runtime.configure(runtime.Runtime(ttl_cache=_cache, no_key=no_key, mask=mask))
-    source.configure(_CalcSource, kst)
+    source.configure(factory=_CalcSource, default_clock=kst)
 
     # 엔진은 import 시점에 캐시 장식자를 확정한다.
     from ...lawcore import edition, text

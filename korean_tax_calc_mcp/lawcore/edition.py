@@ -11,10 +11,19 @@ runtime = bind()
 NoKey = runtime.no_key
 _ttl_cache = runtime.ttl_cache
 
+PUBLIC_NAMES = (
+    "get", "versions", "jo6", "version", "version_row", "upcoming", "name_notes",
+    "today", "today_date", "as_of_or_today", "edition_day", "title_key", "named_editions",
+    "edition_order", "is_repeal", "effective_edition", "document_matches", "record_matches",
+)
+
 
 def _get(path, query):
     """현재 조회원에서 인증 정보가 지워진 법제처 JSON 응답을 받는다."""
     return lawsource.source().get(path, query)
+
+
+get = _get
 
 
 def jo6(article):
@@ -25,34 +34,56 @@ def jo6(article):
     return f"{int(m.group(1)):04d}{int(m.group(2) or 0):02d}"
 
 
-@cached(maxsize=128)
-def _versions(law):
+def _version_pages(lookup, *, require_complete):
     # 연혁은 한 페이지 100건까지라 끝까지 넘겨 읽는다 — 첫 페이지만 읽으면 개정이 잦은 시행령은
     # 몇 년 전 시행본이 통째로 빠진다.
     # 2026-10-30: 법제처 eflaw 검색이 nw 없이는 현행본 1건만 돌려주게 바뀜 → nw=1,2,3(연혁·시행예정·현행) 명시.
     # 빠지면 as_of 과거 시행본 조회·article_history·article_addenda가 전부 현행본으로 답하는 조용한 오류가 난다.
     def fetch(page):
-        data = _get("lawSearch.do", f"target=eflaw&display=100&page={page}&nw=1,2,3&query=" + urllib.parse.quote(law))
+        data = _get("lawSearch.do", f"target=eflaw&display=100&page={page}&nw=1,2,3&{lookup}")
         return data.get("LawSearch", {})
 
     first = fetch(1)
     rows = _list(first.get("law"))
+    yield rows
     try:
         total = int(first.get("totalCnt") or 0)
     except ValueError:
         total = 0
+    last_page = (total + 99) // 100
+    if require_complete:
+        if (len(rows) < min(100, total)) or (not total and len(rows) >= 100):
+            raise ValueError("법령 연혁의 전체 범위를 확인할 수 없습니다")
+    else:
+        last_page = min(last_page, 20)
     if len(rows) >= 100:
-        for page_start in range(2, min(20, (total + 99) // 100) + 1, runtime.max_concurrent):
-            pages = range(page_start, min(page_start + runtime.max_concurrent, 21, (total + 99) // 100 + 1))
-            for data, error in runtime.batch(fetch, pages):
+        for page_start in range(2, last_page + 1, runtime.max_concurrent):
+            pages = range(page_start, min(page_start + runtime.max_concurrent, last_page + 1))
+            for page, (data, error) in zip(pages, runtime.batch(fetch, pages)):
                 if error:
                     raise error
                 page_rows = _list(data.get("law"))
-                rows += page_rows
+                if require_complete and len(page_rows) < min(100, total - (page - 1) * 100):
+                    raise ValueError("법령 연혁 페이지가 완전하지 않습니다")
+                yield page_rows
                 if len(page_rows) < 100:
-                    return [v for v in rows if _name_key(v.get("법령명한글")) == _name_key(law)]
+                    return
+
+
+@cached(maxsize=128)
+def _versions(law, *, by_identity=False, law_id=""):
+    """이름 또는 지정한 법령ID로 판을 읽는다. 식별 조회는 전체 페이지를 대조한다."""
+    lookup = "LID=" + urllib.parse.quote(law_id) if law_id else "query=" + urllib.parse.quote(law)
+    rows = [row for page in _version_pages(lookup, require_complete=bool(law_id or by_identity)) for row in page]
+    if law_id:
+        return [row for row in rows if _law_id(row) == law_id.lstrip("0")]
+    if by_identity:
+        return named_editions(law, rows)
     # 띄어쓰기만 다른 이름은 같은 법령으로 본다.
     return [v for v in rows if _name_key(v.get("법령명한글")) == _name_key(law)]
+
+
+versions = _versions
 
 
 KST = timezone(timedelta(hours=9))
@@ -86,18 +117,106 @@ def as_of_or_today(raw=None):
     raise ValueError(f"as_of는 유효한 날짜 YYYYMMDD 또는 YYYY-MM-DD — '{raw}'은(는) 날짜로 읽을 수 없음. 월만 지정했다면 일까지 입력하세요")
 
 
-def version_row(law, as_of=""):
-    """기준일(YYYYMMDD, 없으면 오늘)에 시행 중이던 연혁본 행(법령명한글·법령일련번호·시행일자 …). 없으면 None."""
+def edition_day(value):
+    """판 자료의 YYYYMMDD 또는 YYYY-MM-DD를 확인한다. 빈 날짜도 오류다."""
+    raw = str(value).strip()
+    if not re.fullmatch(r"[0-9]{8}|[0-9]{4}-[0-9]{2}-[0-9]{2}", raw):
+        raise ValueError("시행본 날짜 형식이 올바르지 않습니다")
+    return as_of_or_today(raw)
+
+
+def title_key(title):
+    """띄어쓰기와 가운뎃점 표기를 통일한 제명."""
+    return _name_key(title).replace("ㆍ", "·").replace("・", "·")
+
+
+def _law_id(row):
+    return str(row.get("법령ID") or "").lstrip("0")
+
+
+def named_editions(law, rows):
+    """제명이 같은 판을 모으고, 표기만 비슷한 다른 법령은 ID로 구분한다."""
+    key = title_key(law)
+    candidates = [row for row in rows if title_key(row.get("법령명한글")) == key]
+    exact = [row for row in candidates if row.get("법령명한글") == law]
+    if exact:
+        ids = {_law_id(row) for row in exact} - {""}
+        return [row for row in candidates if row.get("법령명한글") == law or _law_id(row) in ids]
+    if len({row.get("법령명한글") for row in candidates}) > 1:
+        ids = {_law_id(row) for row in candidates}
+        if len(ids) != 1 or "" in ids:
+            return []
+    return candidates
+
+
+def edition_order(row):
+    """같은 시행일이면 공포일, 숫자 공포번호, 시행본 일련번호 순으로 비교한다."""
+    number = str(row.get("공포번호") or "")
+    return (edition_day(row["시행일자"]), edition_day(row["공포일자"]) if row.get("공포일자") else "",
+            int(number) if number.isdecimal() else 0, int(row["법령일련번호"]))
+
+
+def is_repeal(row):
+    for field in ("제개정구분명", "제개정정보", "제개정구분"):
+        if row.get(field):
+            return row[field] in ("폐지", "타법폐지", "일괄폐지")
+    return False
+
+
+def effective_edition(rows, as_of):
+    """기준일까지 공포·시행된 마지막 판. 폐지판에서 끝나면 None."""
+    day = edition_day(as_of)
+    eligible = (row for row in rows if edition_day(row["시행일자"]) <= day
+                and (not row.get("공포일자") or edition_day(row["공포일자"]) <= day))
+    latest = max(eligible, key=edition_order, default=None)
+    return latest if latest and not is_repeal(latest) else None
+
+
+def document_matches(document, law, mst, effective):
+    """본문의 MST를 대조한다. MST가 없으면 제명·시행일·법령ID가 모두 필요하다."""
+    basic = document.get("기본정보") or {}
+    if not isinstance(basic, dict):
+        return False
+    serial = basic.get("법령일련번호") or document.get("법령일련번호")
+    key = str(document.get("법령키") or "")
+    if not serial and 0 < len(key) <= 8:
+        serial = key
+    if serial:
+        if str(serial) != str(mst):
+            return False
+    elif not all(basic.get(field) for field in ("법령명_한글", "시행일자", "법령ID")):
+        return False
+    return (title_key(basic.get("법령명_한글") or law) == title_key(law)
+            and (not basic.get("시행일자") or edition_day(basic["시행일자"]) == edition_day(effective)))
+
+
+def record_matches(row, metadata):
+    """지정한 MST·시행일의 연혁 행과 본문에 함께 있는 식별 필드를 대조한다."""
+    return all(str(row[key]) == str(metadata[key])
+               for key in ("법령ID", "공포일자", "공포번호") if row.get(key) and metadata.get(key))
+
+
+def version_row(law, as_of="", *, by_identity=False):
+    """기준일(없으면 오늘)의 시행본 행. by_identity는 법령ID로 개명 전후 판을 찾아 공포·폐지도 확인한다."""
     day = as_of_or_today(as_of)
+    if by_identity:
+        rows = _versions(law, by_identity=True)
+        ids = {_law_id(row) for row in rows}
+        if len(ids) == 1 and "" not in ids:
+            # 제명 검색에서 빠진 개명 전후 판은 법령이 하나로 특정될 때만 합친다.
+            rows = [*rows, *_versions(law, law_id=str(rows[0]["법령ID"]))]
+        return effective_edition(rows, day)
     vs = [v for v in _versions(law) if v.get("시행일자", "99999999") <= day]
     return max(vs, key=lambda x: (x["시행일자"], x.get("공포일자") or "",
                                   (str(x.get("법령일련번호") or "")).zfill(16))) if vs else None
 
 
-def version(law, as_of=""):
+def version(law, as_of="", *, by_identity=False):
     """기준일(YYYYMMDD, 없으면 오늘)에 시행 중이던 연혁본 → (MST, 시행일자)."""
-    v = version_row(law, as_of)
+    v = version_row(law, as_of, by_identity=by_identity)
     if not v: return None, None
+    if by_identity:
+        return str(v["법령일련번호"]), edition_day(v["시행일자"])
     return v["법령일련번호"], v["시행일자"]
 
 

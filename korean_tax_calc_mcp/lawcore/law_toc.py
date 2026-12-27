@@ -3,6 +3,9 @@
 import re
 
 
+PUBLIC_NAMES = ("toc_data", "article_call_arguments", "toc_outline", "is_deleted_article")
+
+
 _HEAD_KIND_RE = re.compile(r"^제\d+(관|장|절|편)(?:의\d+)?(?=\s|$)")  # 제2장의2 같은 가지 머리 포함
 
 
@@ -39,6 +42,21 @@ def toc_outline(units, article_no, max_chars, *, normalize_article, jo_label,
     law_name, as_of: 목차 조회에 사용한 법령명과 확정된 기준일(YYYYMMDD). 둘 다 주면 표시된
     조문 번호마다 law_article의 MCP 호출 인자를 '다음 호출'에 담는다.
     """
+    outline, labels = toc_data(units, article_no, max_chars, normalize_article=normalize_article,
+                               jo_label=jo_label)
+    if labels and (law_name or "").strip() and str(as_of or "").strip():
+        outline["다음 호출"] = [{"name": "law_article", "arguments": args}
+                            for args in article_call_arguments(labels, law_name, as_of)]
+    return outline
+
+
+def article_call_arguments(labels, law_name, as_of):
+    """표시된 조 번호 순서로 다음 조문 조회에 필요한 인자를 만든다."""
+    return [{"law_name": law_name, "article": label, "as_of": as_of} for label in labels]
+
+
+def toc_data(units, article_no, max_chars, *, normalize_article, jo_label):
+    """목차와 화면에 실제 표시된 조 번호를 반환한다. 생략한 조 번호는 제외한다."""
     norm, _ = normalize_article(article_no)
 
     # 1. 머리(편·장·절·관)와 조문을 분리
@@ -73,7 +91,7 @@ def toc_outline(units, article_no, max_chars, *, normalize_article, jo_label,
                                    "content": content}
 
     if not article_map:
-        return {}
+        return {}, []
 
     # 2. 각 머리의 범위(구간) 결정: 다음 같은수준 이상 머리 직전까지의 조문(삭제 제외)
     for idx, h in enumerate(heads):
@@ -142,15 +160,7 @@ def toc_outline(units, article_no, max_chars, *, normalize_article, jo_label,
 
     def listing(key, entries):
         text, visible = window(entries)
-        result = {key: text}
-        if visible and (law_name or "").strip() and str(as_of or "").strip():
-            result["다음 호출"] = [
-                {"name": "law_article", "arguments": {
-                    "law_name": law_name, "article": entry.split()[0], "as_of": as_of,
-                }}
-                for entry in visible
-            ]
-        return result
+        return {key: text}, [entry.split()[0] for entry in visible]
 
     # 4. 조가 있는 머리만 유지
     hits = [h for h in heads if h["articles"]]
@@ -183,6 +193,7 @@ def toc_outline(units, article_no, max_chars, *, normalize_article, jo_label,
         for a in sorted(요청["articles"], key=lambda x: tuple(map(int, re.findall(r"\d+", x["쪽"])))):
             item = f"{a['쪽']} {a['제목']}" if a["제목"] else a["쪽"]
             same_items.append(item)
-        return {"개요": 개요, "이 조가 속한 곳": 요청["name"], **listing("같은 곳 조문", same_items)}
+        section, labels = listing("같은 곳 조문", same_items)
+        return {"개요": 개요, "이 조가 속한 곳": 요청["name"], **section}, labels
 
-    return {"개요": 개요}
+    return {"개요": 개요}, []

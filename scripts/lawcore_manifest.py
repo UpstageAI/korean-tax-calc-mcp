@@ -1,9 +1,11 @@
-"""계산 MCP 사본을 SHA-256 목록과 대조한다. --write는 세법 정본 저장소에서만 쓴다."""
+"""계산 MCP 사본을 파일별 SHA-256 목록 및 판별 기록표와 대조한다."""
 import argparse
 import hashlib
 import json
 import runpy
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def snapshot(core):
@@ -24,7 +26,7 @@ def snapshot(core):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("core", nargs="?", type=Path,
-                        default=Path(__file__).resolve().parents[1] / "korean_tax_calc_mcp" / "lawcore")
+                        default=ROOT / "korean_tax_calc_mcp" / "lawcore")
     args = parser.parse_args()
     actual = snapshot(args.core)
     path = args.core / "MANIFEST.json"
@@ -35,6 +37,9 @@ def main():
         if expected.get("CORE_VERSION") != actual["CORE_VERSION"]:
             diff.insert(0, "CORE_VERSION")
         raise SystemExit("정본 목록과 다름: " + ", ".join(diff or ["MANIFEST.json"]))
+    editions = json.loads((ROOT / "tests/fixtures/lawcore_editions.json").read_text(encoding="utf-8"))
+    if hashlib.sha256(path.read_bytes()).hexdigest() != editions.get(actual["CORE_VERSION"]):
+        raise SystemExit(f"{actual['CORE_VERSION']}판 기록표와 MANIFEST.json SHA-256이 다릅니다")
     print(f"CORE_VERSION {actual['CORE_VERSION']}, 파일 {len(actual['files'])}개, 다름 0")
 
 
