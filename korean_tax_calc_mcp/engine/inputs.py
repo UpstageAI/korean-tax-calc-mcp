@@ -61,7 +61,7 @@ _NESTED_NUMERIC_PATHS = {
 }
 
 
-def numeric_path_tree(paths):
+def input_path_tree(paths):
     tree = {}
     for path in paths:
         node = tree
@@ -77,6 +77,8 @@ def numeric_path_tree(paths):
         node[None] = True
     return tree
 
+
+numeric_path_tree = input_path_tree
 
 NESTED_NUMERIC_FIELDS = {name: numeric_path_tree(paths) for name, paths in GUARDED_PATHS.items()}
 
@@ -138,6 +140,10 @@ def parse_ymd(s: str) -> date:
 _ISO_HEAD = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
+def ymd_error(name, value):
+    return f"{name}={value!r} — YYYY-MM-DD 형식의 실제 날짜가 필요(예: 2025-03-31)"
+
+
 def to_date(name: str, s) -> date:
     """YYYY-MM-DD(뒤에 시각이 붙어도 앞 10자) → date. YYYYMMDD 등 다른 꼴은 도구 입구(normalize_dates)에서 바꿔 들어온다.
     date.fromisoformat은 파이썬 3.11부터 '20250101'도 받으므로, 판마다 결과가 달라지지 않게 꼴을 먼저 본다."""
@@ -147,7 +153,7 @@ def to_date(name: str, s) -> date:
             raise ValueError
         return date.fromisoformat(head)
     except (TypeError, ValueError):
-        raise ValueError(f"{name}={s!r} — YYYY-MM-DD 형식의 실제 날짜가 필요(예: 2025-03-31)") from None
+        raise ValueError(ymd_error(name, s)) from None
 
 
 def is_ymd(value) -> bool:
@@ -161,11 +167,41 @@ def is_ymd(value) -> bool:
     return True
 
 
-def is_impossible_ymd(value) -> bool:
+def is_impossible_ymd(value, *, allow_time=True) -> bool:
     """YYYY-MM-DD 꼴(뒤 시각 허용)인데 달력에 없는 날(2025-02-30, 2025-13-01)인지. 꼴이 다른 값·빈 값은 False."""
-    if not isinstance(value, str) or not _ISO_HEAD.fullmatch(value[:10]):
+    if not isinstance(value, str):
         return False
-    return not is_ymd(value[:10])
+    day = value[:10] if allow_time else value
+    return bool(_ISO_HEAD.fullmatch(day)) and not is_ymd(day)
+
+
+def impossible_date_issue(value, fields, path=""):
+    """등록한 날짜 값과 월별 사전의 키({key})에서 첫 달력 오류의 경로를 찾는다."""
+    if None in fields and is_impossible_ymd(value, allow_time=False):
+        return ymd_error(path, value)
+    if hasattr(type(value), "model_fields") and hasattr(value, "model_dump"):
+        value = {key: getattr(value, key) for key in fields if key in type(value).model_fields}
+    if isinstance(value, dict):
+        if "{key}" in fields:
+            for key in value:
+                if is_impossible_ymd(key, allow_time=False):
+                    return ymd_error(f"{path} 키", key)
+        keys = value if "*" in fields else fields
+        for key in keys:
+            if key not in value or (key == "{key}" and "*" not in fields):
+                continue
+            child = fields["*"] if "*" in fields else fields[key]
+            issue = impossible_date_issue(value[key], child, f"{path}.{key}" if path else key)
+            if issue:
+                return issue
+    elif isinstance(value, (list, tuple)):
+        for i, item in enumerate(value):
+            child = fields.get(i, fields.get(Ellipsis))
+            if child:
+                issue = impossible_date_issue(item, child, f"{path}[{i}]")
+                if issue:
+                    return issue
+    return None
 
 
 # ── 날짜 문자열 정규화(도구 입구) ──

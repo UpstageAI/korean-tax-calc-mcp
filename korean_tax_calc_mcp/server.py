@@ -36,6 +36,7 @@ from .engine import (
     inputs as _chk,
 )
 from .engine.errors import NoYearTable as _NoYearTable
+from .server_tools._calendar_dates import DATE_FIELDS, calendar_input_error
 from .engine.errors import input_error as _input_error
 from .engine.rounding import attach_pay_amount as _attach_pay_amount, tidy_amounts as _tidy_amounts
 from .security import HTTP_MODE, mask_secrets
@@ -548,16 +549,22 @@ def _guard(fn):
     except (TypeError, ValueError):
         sig = None
 
+    date_fields = DATE_FIELDS.get(fn.__name__)
     nested_fields = _chk.NESTED_NUMERIC_FIELDS.get(fn.__name__)
     json_rows = _chk.JSON_ROW_ARGUMENTS.get(fn.__name__, ())
 
     @functools.wraps(fn)
     def w(*a, **k):
-        if nested_fields:
+        if nested_fields or date_fields:
             args = dict(zip(sig.parameters, a), **k) if a and sig is not None else k
+        if nested_fields:
             issue = _chk.nested_numeric_bool_issue(args, nested_fields, json_rows=json_rows)
             if issue:
                 return _input_error(issue)
+        if date_fields:
+            error = calendar_input_error(fn.__name__, args, date_fields)
+            if error:
+                return error
         try:
             a, k = _normalize_call_dates(fn.__name__, sig, a, k)
         except ValueError as e:

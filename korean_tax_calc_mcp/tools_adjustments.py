@@ -827,6 +827,8 @@ def deemed_dividend_bonus_shares_impl(year, source, capitalized_amount, par_valu
     _chk.need(par_value > 0, f"par_value={par_value} — 신주 1주의 액면금액(원)은 1 이상")
     taxable_source = source in _TAXABLE_SOURCES or source in _TAXABLE_SOURCES_GU_FALSE
     전입시기_주의 = None
+    if _chk.is_impossible_ymd(capitalized_on, allow_time=False):
+        return {"error": f"capitalized_on='{capitalized_on}' — YYYY-MM-DD 형식", "허용값": {"capitalized_on": "YYYY-MM-DD"}}
     if source == "상환주식_주식발행초과금":
         # 법인세법 시행령 제12조①5호(2024.2.29. 신설), 부칙 제4조: 시행 이후 자본에 전입하는 경우부터 (Claude 11-11, 연도 점검)
         if capitalized_on is not None:

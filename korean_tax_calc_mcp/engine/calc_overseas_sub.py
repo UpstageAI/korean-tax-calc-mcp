@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 from datetime import date
+from .inputs import is_impossible_ymd, ymd_error
 from .rate_table import rate_bounds, select_rate
 from .periods import month_end_months_later as _month_end_plus
 from . import calc_deadline as _DL
@@ -91,6 +92,8 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
             문제.append(f"{이름}={v} — 0 이상 원")
     if subsidiary is not None and not isinstance(subsidiary, dict):
         문제.append("subsidiary — 자회사 정보를 {키: 값} 꼴의 객체로 넣으세요")
+    elif isinstance(subsidiary, dict) and is_impossible_ymd(subsidiary.get("investment_date"), allow_time=False):
+        문제.append(ymd_error("subsidiary.investment_date", subsidiary["investment_date"]))
     fin: dict[str, int] = {}
     if financials is not None:
         if not isinstance(financials, dict):

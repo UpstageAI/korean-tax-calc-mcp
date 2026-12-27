@@ -27,11 +27,13 @@ def _period_end(p) -> str:
     return f"{y}-06-30" if h == 1 else f"{y}-12-31"
 
 
-def _period(p):
+def _period(p, *, check_day=False):
     """→ (연도, 기). 'YYYY-1'/'YYYY-2' 또는 'YYYY-MM-DD'."""
     if p is None: return None
     s = str(p).strip()
     try:
+        if check_day and _chk.is_impossible_ymd(p, allow_time=False):
+            raise ValueError
         if len(s) >= 10: y, h = int(s[:4]), 1 if int(s[5:7]) <= 6 else 2
         else:
             a, b = s.split("-")
@@ -74,7 +76,7 @@ def _deemed_rent_rate(year):
 
 def deemed_rent(deposit, days, year_days=None, rate=None, period=None):
     """간주임대료(부가령 제65조): 보증금 × 정기예금이자율 × 과세기간 일수/연 일수. 연 일수는 윤년이면 366, 아니면 365(부가령 제65조①). 이율은 rate > period 연도표 > 현행 3.1%."""
-    y = _period(period)[0] if period else 2026
+    y = _period(period, check_day=True)[0] if period else 2026
     if year_days is None:
         year_days = 366 if calendar.isleap(y) else 365
     if rate is None: rate = _deemed_rent_rate(y) if period else 0.031
@@ -334,7 +336,7 @@ def deemed_input_rate(industry, period=None, individual=True, base=None, sme=Tru
     - 음식점 개인 8/108, 과세표준 2억 이하 9/109(2017.12.19. 신설, 2018.1.1. 시행; 일몰 2019→2021→2023→2026.12.31.→2028.12.31.(법률 제22149호) 연장)
     - 음식점 법인 6/106
     - 제조 과자점·도정·제분·떡방앗간 개인 6/106(2018.12.31. 신설, 2019.1.1. 시행) / 제조 중소·개인 4/104 / 그 밖 2/102"""
-    year, _ = _period(period) if period else VAT_LAST
+    year, _ = _period(period, check_day=True) if period else VAT_LAST
     rates = select_rate("vat.deemed_input", year).value
     if industry == "유흥":
         return tuple(rates["entertainment"])
@@ -360,7 +362,7 @@ DEEMED_INPUT_LIMIT = [
 
 def deemed_input_limit_ratio(period, individual, restaurant, base):
     """한도율: 해당 과세기간 면세농산물 관련 과세표준(base) 구간별."""
-    p = _period(period)
+    p = _period(period, check_day=True)
     row = [r for r in DEEMED_INPUT_LIMIT if r[0] <= p][-1]
     if not individual: return row[1]
     if restaurant: return row[2][0] if base <= 100_000_000 else row[2][1] if base <= 200_000_000 else row[2][2]

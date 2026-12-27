@@ -15,7 +15,7 @@ from datetime import date
 
 from .exact import trunc_won as _trunc_won, exact as _exact
 from . import calc_deadline as _DL
-from .inputs import is_ymd
+from .inputs import is_impossible_ymd, is_ymd
 from .rate_table import rate_applies, rate_bounds, rate_rows, rate_row_from_first, select_rate
 
 
@@ -84,11 +84,12 @@ def individual_foreign_tax_credit(
     러시아_주의 = []
     해석_주의 = []
     for i, c in enumerate(countries):
-        if not c.get("russia_override"):
-            continue
         paid = c.get("tax_paid_on")
-        if paid is not None and not is_ymd(paid):
+        override = c.get("russia_override")
+        if is_impossible_ymd(paid, allow_time=False) or (override and paid is not None and not is_ymd(paid)):
             return _오류([f"countries[{i}].tax_paid_on='{paid}' — YYYY-MM-DD 형식"], {"tax_paid_on": "YYYY-MM-DD"})
+        if not override:
+            continue
         if paid is None:
             납부일생략 = rate_row_from_first("wht_batch0300.russia_no_date", year).value
             if 납부일생략 == "종전":

@@ -12,7 +12,23 @@
 """
 from dataclasses import dataclass, field
 
-from ....engine.inputs import is_number
+from ....engine.inputs import impossible_date_issue, input_path_tree, is_number
+
+# 신고 자료는 점이 들어간 키, 행 목록, (일자, 금액) 쌍, 월별 제출일 사전을 함께 받는다.
+_DATE_FIELDS = input_path_tree((
+    r"기본\.개시일", r"기본\.종료일", r"기본\.사업연도종료일", r"기본\.신고일",
+    r"창업감면\.창업일", r"토지등\.자산[].양도일", r"토지등\.자산[].취득일",
+    r"가지급금\.일별변동[][0]", r"이월결손금\.내역[].개시일",
+    r"신고\.신고일", r"신고\.과세기간종료일", r"가공세금계산서\.수수일", "재계산자산[].취득일",
+    r"지급명세서\.근로제출일", "일용근로자[].제출일.*", "일용근로자[].제출일.{key}",
+    "일용근로자[].지급액.{key}", "근로자[].출산지원금지급일",
+    "근로자[].부양가족[].생년월일", "근로자[].부양가족[].사망일", "근로자[].중기감면.계약일",
+    "근로자[].중기감면.생년월일", "근로자[].중기감면.취업일", "근로자[].중기감면.최초감면취업일",
+    r"신고\.과세기간", "일용근로자[].지급월[]", "근로자[].중기감면.감면최종지급월",
+    r"공통매입원장\.과세기간[].기간", r"공통매입원장\.자산[].취득기간", r"공통매입원장\.자산[].간주공급기간",
+    r"공통매입원장\.자산[].공급[0]", r"공통매입원장\.신고.{key}",
+))
+
 
 REGISTRY = []
 
@@ -69,6 +85,9 @@ def check(reported, recomputed, note="", tol=None):
 
 def run(data, 세목=None):
     from . import corp, vat, income  # noqa: F401 — 규칙 등록
+    issue = impossible_date_issue(data, _DATE_FIELDS, "data")
+    if issue:
+        raise ValueError(issue)
     d = Data(data)
     out = {"오류 의심": [], "이상 없음": [], "자료 부족": [], "사실 확인 필요": []}
     for r in REGISTRY:

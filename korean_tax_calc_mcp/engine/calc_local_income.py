@@ -4,6 +4,7 @@ from datetime import date
 from pathlib import Path
 
 from . import verified2027
+from .inputs import is_impossible_ymd
 from .calc_income import income_tax
 from .rate_table import select_rate
 from .exact import floor_won
@@ -160,6 +161,8 @@ def local_comprehensive_income_tax(
     except ValueError as exc:
         return {"error": str(exc)}
 
+    if is_impossible_ymd(filing_date, allow_time=False):
+        return {"error": "확정신고일(filing_date)을 YYYY-MM-DD로 입력하세요."}
     schedule = _RULES["schedules"][_RULES["years"][str(year)]]
     brackets = schedule["brackets"]
     lower, fixed, rate = next((row for row in reversed(brackets) if base > row[0]), brackets[0])
