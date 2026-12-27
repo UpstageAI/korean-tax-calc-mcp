@@ -18,12 +18,16 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e . pytest
+      - run: python -m pip install -e . pytest pytest-xdist
       - name: Lint (syntax errors, undefined names)
         run: python -m pip install ruff && ruff check . --select E9,F821
       - name: Check generated tool catalog
         run: |
           python -m scripts.generate_tool_catalog
           git diff --exit-code
+      # 1.x 약속: 직전 배포판(tests/data/release_shape.json)과 비교해 입력·응답 칸 꼴이 바뀌거나 칸이 빠지지 않았는지,
+      # 코드 안 연도 비교·date(20xx) 상수가 늘지 않았는지(새 판 표·세율은 data/rates/에). 판을 배포한 뒤 python -m scripts.release_shape로 다시 만든다.
+      - name: Release check (1.x field promise, year literals)
+        run: python -m pytest -q -p no:cacheprovider tests/test_release_shape.py
       - name: Test
-        run: python -m pytest -q tests
+        run: python -m pytest -n auto -q tests
