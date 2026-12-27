@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 from . import errors
 from .rate_table import rate_bounds, select_rate, year_values
@@ -140,7 +141,7 @@ def rent_tax_credit(
             + ("(합계 한도 1천400만원 — 법률 제22152호)" if youth_rule else ""),
             "조세특례제한법 시행령 제95조제5항",
         ]
-    out = {
+    out: dict[str, Any] = {
         "결과": result,
         "산식": f"{eligible_rent:,}원 × {rate}% (원 미만 절사)",
         "근거": basis,

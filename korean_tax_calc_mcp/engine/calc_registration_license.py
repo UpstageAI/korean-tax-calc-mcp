@@ -86,6 +86,7 @@ def calculate(
     day = to_date("as_of", as_of)
     rates = RATES_BY_YEAR.get(day.year)
     errors.require_range(rates is not None, "as_of는 지원 연도(2026·2027년)의 등기일을 입력하세요.")
+    assert rates is not None  # 바로 위 require_range에서 None이면 이미 예외
     edition = select_rate("vat_local.registration_edition", day)
     if edition is not None:
         need(kind in rates.real_estate_rates,
@@ -160,6 +161,7 @@ def calculate(
         amount_numerator = minimum * denominator
     else:
         need(tax_base is not None and tax_base > 0, "비례세율 등기는 건당 과세표준(양의 정수 원)이 필요합니다.")
+        assert tax_base is not None  # 바로 위 need에서 확인
         proportional = tax_base * rate_numerator
         amount_numerator = max(proportional, minimum * denominator)
         minimum_applied = proportional < amount_numerator

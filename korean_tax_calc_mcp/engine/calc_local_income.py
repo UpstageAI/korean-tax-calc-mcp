@@ -2,6 +2,7 @@
 import json
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from . import errors
 from . import verified2027
@@ -88,7 +89,7 @@ def _installments(year: int, payable: int, filing_date: str | None) -> dict:
     }
 
 
-def _won(value: int, name: str) -> int:
+def _won(value: Any, name: str) -> int:   # 정수가 아니면 아래에서 ValueError
     if type(value) is not int or value < 0:
         raise ValueError(f"{name}에 0 이상의 원 단위 정수가 필요합니다.")
     return value
@@ -172,7 +173,7 @@ def local_comprehensive_income_tax(
     decided = gross - relief
     balance = decided - prepaid
     payable = pay_amount(max(0, balance))
-    response = {
+    response: dict[str, Any] = {
         "결과": {
             "귀속연도": year, "과세표준": base,
             "구간 기준금액": lower, "구간 기본세액": fixed, "한계세율(천분율)": rate,

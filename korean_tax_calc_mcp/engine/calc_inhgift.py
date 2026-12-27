@@ -2,7 +2,7 @@
 # 2027년 상속개시·증여분도 계산한다 — 2026.12.22. 공포 개정(법률 제22150호)과 조 단위로 대조한 기록(verified2027)을 판단에 붙인다.
 import math
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from . import errors
 from .. import vocab
@@ -241,7 +241,7 @@ def inheritance_tax(
     year: int,
     estate_value: int,
     deemed_estate: int = 0,
-    presumed_items: list = None,
+    presumed_items: list | None = None,
     nontaxable: int = 0,
     excluded: int = 0,
     public_charges: int = 0,
@@ -253,14 +253,14 @@ def inheritance_tax(
     prior_gift_deductions: int = 0,
     bequest_to_non_heirs: int = 0,
     renounced_to_next: int = 0,
-    spouse: dict = None,
+    spouse: dict | None = None,
     sole_spouse_heir: bool = False,
     children: int = 0,
-    minors: list = None,
+    minors: list | None = None,
     seniors: int = 0,
-    disabled: list = None,
+    disabled: list | None = None,
     net_financial_assets: int = 0,
-    cohabiting_house: dict = None,
+    cohabiting_house: dict | None = None,
     business_farm_deduction: int = 0,
     appraisal_fee: int = 0,
     share_appraisal_fee: int = 0,
@@ -660,12 +660,13 @@ def gift_tax(
         한도 = voc.get("직계존속_미성년", 0)
     else:
         한도 = voc.get(relation, 0)
-    촌수_판단 = None
+    촌수_판단: dict[str, Any] | None = None
     if relation == "기타친족":
         개정후 = rate_applies("adj_inhgift.revised_kinship", gift_date_dt)
         상한 = {"혈족": voc["기타친족_혈족_촌수"], "인척": voc["기타친족_인척_촌수"]}
         기준 = "법률 제20777호 부칙 제4조 — 2025.3.14. 이후 증여분" if 개정후 else "2025.3.14. 전 증여분(법률 제20777호 부칙 제4조로 종전)"
         if kin_degree is not None:
+            assert kin_type is not None  # kin_degree를 주면 위(625행)에서 kin_type(혈족|인척)도 확인됨
             if kin_degree > 상한[kin_type]:
                 한도 = 0
                 촌수_판단 = {"결론": f"{kin_type} {kin_degree}촌 — 기타친족 범위({상한['혈족']}촌 이내 혈족·{상한['인척']}촌 이내 인척) 밖이라 증여재산공제 없음",
@@ -707,7 +708,7 @@ def gift_tax(
         산출세액 = 증여세_산출세액(과세표준, 연도)
 
     # 8. 할증세액
-    할증율 = 0
+    할증율: float = 0
     if generation_skip:
         if _offshore_rules:
             할증율 = _offshore_rules["skip_rate"]
@@ -716,8 +717,8 @@ def gift_tax(
         else:
             할증율 = 0.3
     할증세액 = _floor(산출세액, 할증율) if 할증율 > 0 else 0
-    할증_판단 = None
-    할증_계산 = None
+    할증_판단: dict[str, Any] | None = None
+    할증_계산: dict[str, Any] | None = None
     if 할증율 == 0.4 and 합산여부 and prior_gifts_before_2016:
         # 상증령 부칙(제26960호, 2016.2.5.) 제9조: 2016.1.1. 전 부모 제외 직계존속 증여재산분의 할증과세액
         #   = {증여세 산출세액 × (그 재산가액 ÷ 총 증여재산가액) × 30/100} − 종전에 납부한 할증과세액. 나머지 재산분은 제57조·영 제46조의3(40%)
@@ -737,8 +738,8 @@ def gift_tax(
 
     # 8의2. 납부세액공제(제58조) — 한도: 산출세액(제56조) × 가산한 증여재산 과세표준 ÷ 합친 금액의 과세표준(②)
     납부세액공제 = 0
-    납부세액공제_한도 = None
-    가산분_과세표준 = None
+    납부세액공제_한도: int | None = None
+    가산분_과세표준: int | None = None
     if prior_gift_tax_paid > 0:
         가산분_과세표준 = (prior_tax_base_same_donor if prior_tax_base_same_donor is not None
                       else max(0, prior_gifts_same_donor - 같은증여자_기공제))
@@ -818,7 +819,7 @@ def gift_tax(
     if prior_gift_tax_paid > 0:
         계산.update({"납부세액공제_입력": prior_gift_tax_paid, "가산분_과세표준": 가산분_과세표준, "납부세액공제_한도": 납부세액공제_한도})
 
-    판단 = {
+    판단_상세 = {
         "관계": {"결론": relation, "근거": "상속세 및 증여세법 제53조"},
         "합산여부": 합산여부,
         "증여재산공제_한도": {"결론": f"{한도:,}원", "근거": "상속세 및 증여세법 제53조"},
@@ -831,15 +832,16 @@ def gift_tax(
         "기타친족_범위": 기타친족_범위,
     }
     if 촌수_판단:
-        판단["기타친족_촌수"] = 촌수_판단
+        판단_상세["기타친족_촌수"] = 촌수_판단
     if 할증_판단:
-        판단["세대생략할증_2016년전_증여"] = 할증_판단
+        판단_상세["세대생략할증_2016년전_증여"] = 할증_판단
     if prior_gift_tax_paid > 0:
+        assert 납부세액공제_한도 is not None  # 같은 조건(prior_gift_tax_paid > 0)의 위 블록에서 값이 정해짐
         출처 = ("prior_tax_base_same_donor" if prior_tax_base_same_donor is not None else
                f"prior_gifts_same_donor {prior_gifts_same_donor:,} − prior_deduction_same_donor {같은증여자_기공제:,}"
                + ("(같은 증여자분 공제 미입력 — 0으로 봄, 그때 공제를 받았으면 prior_deduction_same_donor 또는 prior_tax_base_same_donor)"
                   if prior_deduction_same_donor is None else ""))
-        판단["납부세액공제"] = {
+        판단_상세["납부세액공제"] = {
             "결론": f"min(입력 {prior_gift_tax_paid:,}, 한도 {납부세액공제_한도:,}) = {min(prior_gift_tax_paid, 납부세액공제_한도):,}원 — 한도 = 산출세액 {산출세액:,} × 가산분 과세표준 {가산분_과세표준:,}"
                     f"({출처}) ÷ 과세표준 {과세표준:,}" + (" — 한도 적용" if 납부세액공제_한도 < prior_gift_tax_paid else "")
                     + (f", 산출세액에서 공제하므로 {납부세액공제:,}원까지" if 납부세액공제 < min(prior_gift_tax_paid, 납부세액공제_한도) else ""),
@@ -847,11 +849,11 @@ def gift_tax(
 
     if foreign_tax_imposed:
         계산.update({"외국_부과세액": foreign_tax_imposed, "외국_과세표준": foreign_tax_base, "외국납부세액공제_계산식": 외국_식})
-        판단["외국납부세액공제"] = {"결론": 외국_문구 + (". 세대생략 할증은 계산식의 산출세액에 넣지 않음 — 넣는 읽기면 공제가 늘 수 있음(확인 필요)"
+        판단_상세["외국납부세액공제"] = {"결론": 외국_문구 + (". 세대생략 할증은 계산식의 산출세액에 넣지 않음 — 넣는 읽기면 공제가 늘 수 있음(확인 필요)"
                                                     if 할증세액 else ""),
                              "근거": "상속세 및 증여세법 제59조, 시행령 제48조(제21조제1항 준용)"}
         근거.insert(-1, ["상속세 및 증여세법", "제59조", "", "외국 납부세액 공제(시행령 제48조 → 제21조제1항)"])
 
     if 연도 == 2027:
-        판단["2027년_적용_규정"] = dict(_2027_증여)   # 복사 — 호출한 쪽이 문구를 덧붙여도 원본이 바뀌지 않게
-    return {"결과": 결과, "계산": 계산, "판단": 판단, "근거": 근거}
+        판단_상세["2027년_적용_규정"] = dict(_2027_증여)   # 복사 — 호출한 쪽이 문구를 덧붙여도 원본이 바뀌지 않게
+    return {"결과": 결과, "계산": 계산, "판단": 판단_상세, "근거": 근거}

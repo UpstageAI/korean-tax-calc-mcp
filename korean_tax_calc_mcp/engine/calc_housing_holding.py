@@ -5,7 +5,7 @@ import json
 from datetime import date
 from fractions import Fraction
 from importlib.resources import files
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, validate_call
 
@@ -70,6 +70,7 @@ class HousingAssessment(BaseModel):
         if self.property_tax_credit is not None and any(x is not None for x in parts):
             raise ValueError("명세서의 공제할 재산세액과 안분 구성액은 한 방식으로 입력하세요.")
         if all(x is not None for x in parts):
+            assert assessed_tax is not None and self.overlap_standard_tax is not None and self.total_standard_tax is not None  # parts 전부 None 아님을 바로 위에서 확인
             if self.overlap_standard_tax > self.total_standard_tax:
                 raise ValueError("과세표준 표준세율 재산세액이 총표준세율 재산세액을 초과합니다.")
             return floor_won(assessed_tax, self.overlap_standard_tax, div=self.total_standard_tax)
@@ -164,7 +165,7 @@ def housing_holding_tax(
             "고지세액": "세부담상한, 가산액, 고지서의 최종 결정·징수 내역",
         }.get(request, f"{request}의 계산 범위"))
     if issues:
-        outside = {"상태": "지원 밖", "요청연도": year, "지원범위": support, "확인할 항목": issues,
+        outside: dict[str, Any] = {"상태": "지원 밖", "요청연도": year, "지원범위": support, "확인할 항목": issues,
                    "인계": "관할 세무서 종합부동산세 담당자에게 해당 연도 자료 확인"}
         if str(year) in years and request in ("고지세액", "세부담상한") and scope == "개인 일반주택":
             outside["근거"] = _legal_basis(years[str(year)], date(year, 6, 1))
@@ -175,8 +176,8 @@ def housing_holding_tax(
         raise ValueError(f"해당 연도의 과세기준일은 {day}입니다.")
     edition = years[str(year)]
     rule = _RULES["규칙표"][edition["규칙"]]
-    result = {}
-    response = {
+    result: dict[str, Any] = {}
+    response: dict[str, Any] = {
         "상태": "자료 필요", "결과": result, "지원범위": support, "근거": _legal_basis(edition, day),
     }
     if assessment is not None:
@@ -199,7 +200,7 @@ def housing_holding_tax(
         if any(amount is not None for amount in amounts):
             if None in amounts:
                 raise ValueError("주택별 재산세 본세는 같은 납세자의 모든 주택에 입력해야 합니다.")
-            total = sum(amounts)
+            total = sum(cast("list[int]", amounts))  # None이 있으면 바로 위에서 ValueError
             if assessed_tax is not None and assessed_tax != total:
                 raise ValueError("주택별 재산세 본세의 합계가 명세서의 주택분 본세와 다릅니다.")
             assessed_tax = total
@@ -255,10 +256,10 @@ def housing_holding_tax(
         age = _years_at(birth_date, age, day, "연령")
         start = homes[0].acquisition_date if homes else None
         holding_years = _years_at(start, holding_years, day, "보유기간")
-        missing = [name for name, value in (("만 나이 또는 생년월일", age), ("만 보유연수 또는 취득일", holding_years))
-                   if value is None]
-        if credit_base and missing:
-            response["필요자료"] = missing
+        missing_inputs = [name for name, value in (("만 나이 또는 생년월일", age), ("만 보유연수 또는 취득일", holding_years))
+                          if value is None]
+        if credit_base and missing_inputs:
+            response["필요자료"] = missing_inputs
             return response
         age_rate = _credit_rate(age, rule["고령자_만나이_pct"])
         holding_rate = _credit_rate(holding_years, rule["장기보유_만연수_pct"])

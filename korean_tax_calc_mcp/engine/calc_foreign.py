@@ -3,6 +3,7 @@
 0.29.0 신규 도구. 해외법인 설립·대여·증자·청산 시나리오에서 외국환 신고 의무와 세무(국조법 해외직접투자명세, 법인세 손금) 연결을 함께 본다.
 """
 from datetime import date
+from typing import Any, cast
 
 from . import errors
 from .rate_table import rate_bounds, select_rate
@@ -98,7 +99,7 @@ def _reporting_deadline(event: str, event_date: date,
     if event == "지분양수" and counterparty_resident and R["transfer_post"]:
         return post(_fmt(after_months(event_date, 3)), "거주자로부터 지분 양수 — 거래가 있은 날부터 3개월 이내(제9-5조② 제1호, 2023.7.4. 이후)")
     # 금융·보험업은 사전신고라도 별도 안내
-    out = {"구분": "사전신고", "기관": main_bank_type, "기한": "거래 전(사전)", "서류": list(_DOCS)}
+    out: dict[str, Any] = {"구분": "사전신고", "기관": main_bank_type, "기한": "거래 전(사전)", "서류": list(_DOCS)}
     # 누적 투자금액 미화 50만불 이내: 사후보고를 '할 수 있다'(선택) — 기본 답은 사전신고로 두고 선택지를 따로 표시
     if event in _SMALL_EVENTS and cumulative_usd <= 500_000 and R["small"]:
         n = 1 if R["small"] == "1개월" else 3
@@ -205,7 +206,7 @@ def _tax_connection(event: str, fdi: bool, fiscal_year_end: date,
         안내.append("회수 잔여재산 없음이 확인되면 주식가액 청산일 사업연도 손금(법인46012-3838) — 회수 가능 재산을 남기고 청산 보고하면 손금 부인·가지급금 위험")
     if event == "금전대여" and loan_term_months is not None and loan_term_months >= 12:
         안내.append("신고수리된 대여는 업무무관가지급금 아님(법인46012-1986), 인정이자는 별도(deemed_interest)")
-    return {"해외직접투자명세_기한": _fmt(기한) if fdi else "",
+    return {"해외직접투자명세_기한": _fmt(cast(date, 기한)) if fdi else "",  # fdi이면 위에서 기한이 정해짐
             "안내": 안내}
 
 

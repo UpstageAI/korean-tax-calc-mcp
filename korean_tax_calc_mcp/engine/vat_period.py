@@ -43,7 +43,9 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
     need(change in CHANGES, f"change는 {' | '.join(c or '(없음)' for c in CHANGES)}")
     need((change == "간이포기") == (waiver_filed_on is not None), "waiver_filed_on(간이과세 포기 신고일)은 change='간이포기'일 때만, 그때는 꼭 넣음")
     y = on.year
-    판단, 주의, 확인 = [], [], []
+    판단: list[dict[str, str]] = []
+    주의: list[str] = []
+    확인: list[str] = []
     seg = None                                   # 유형 전환·간이과세 포기로 달라진 과세기간(개시일, 종료일)
     if change in ("일반→간이", "간이→일반"):
         # 제5조④: 변경되는 해에 간이과세자 규정이 적용되는 기간 — 일반→간이는 7.1.~12.31., 간이→일반은 1.1.~6.30.
@@ -54,6 +56,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
                      + ("7.1.~12.31." if change == "일반→간이" else "1.1.~6.30.") + f". {DL.fmt(on)}은 {business}과세자 기간"),
                      "근거": "부가가치세법 제5조제4항" + ("제1호" if change == "일반→간이" else "제2호")})
     elif change == "간이포기":
+        assert waiver_filed_on is not None  # 위 need: change='간이포기'면 waiver_filed_on 필수
         need(waiver_filed_on.year == y, f"waiver_filed_on={waiver_filed_on} — 간이과세 포기 신고일이 on({on.isoformat()})과 같은 해여야 함")
         last = date(y, waiver_filed_on.month, calendar.monthrange(y, waiver_filed_on.month)[1])     # 신고일이 속하는 달의 마지막 날
         nxt = last + timedelta(days=1)
@@ -80,6 +83,8 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
         ps, pe = seg
         이름 += f" — {ps.month}.{ps.day}.~{pe.month}.{pe.day}.({change})"
     need(opened_on is None or opened_on <= pe, f"opened_on={opened_on} — 사업 개시일이 이 과세기간({_span(ps, pe)}) 뒤")
+    start: date
+    end: date
     start, end = ps, pe
     if opened_on is not None and opened_on > ps:
         start = opened_on
@@ -87,6 +92,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
                      "(사업 개시일 전에 사업자등록을 신청했으면 그 신청일을 opened_on으로)", "근거": "부가가치세법 제5조제2항"})
     closing = closed_on is not None and closed_on <= pe
     if closing:
+        assert closed_on is not None  # closing은 closed_on이 있을 때만 참
         end = closed_on
         판단.append({"항목": "폐업 과세기간", "결론": f"폐업일이 속하는 과세기간의 개시일부터 폐업일 {DL.fmt(closed_on)}까지", "근거": "부가가치세법 제5조제3항"})
     out = {"사업자": business, "과세기간": {"이름": 이름, "기간": _span(start, end)}}

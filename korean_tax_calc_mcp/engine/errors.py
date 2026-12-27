@@ -96,7 +96,7 @@ def lookup_kind(exc):
         return TIMED_OUT
     if isinstance(exc, OSError):
         try:
-            from requests.exceptions import Timeout  # pykrx가 사용하는 선택 의존성
+            from requests.exceptions import Timeout  # type: ignore[import-untyped]  # pykrx가 쓰는 선택 의존성 requests에 타입 스텁이 없음
         except ImportError:
             return LOOKUP_FAILED
         if isinstance(exc, Timeout):

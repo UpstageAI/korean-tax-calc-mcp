@@ -74,6 +74,7 @@ def daily_rate_segments(due: date, days: int) -> list[dict]:
         cuts = [(_first_cause.start, old)]
     else:
         cause = select_rate("proc_local.daily_cause", start)
+        assert cause is not None  # 시행 전 사유가 아닌 경우의 시행본 표(None이면 원래도 AttributeError)
         cuts = [(cause.start, cause.value)]
     cuts.extend((row.start, row.value) for row in _period_rates)
     out = []
@@ -110,7 +111,7 @@ def local_withholding_penalty(unpaid: int, due: date, until: date, notice_due: d
         out["가산세"] = _floor(pre)
         return out
     post = _x(0)
-    if noticed and paid_on is not None and paid_on > notice_due:
+    if notice_due is not None and paid_on is not None and paid_on > notice_due:  # noticed와 같은 조건
         out["고지후_규정"] = "개정"
         item_2_2 = select_rate("proc_local.withholding_notice", notice_due)
         out["2호의2_적용"] = item_2_2 is not None

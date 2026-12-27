@@ -36,6 +36,9 @@ def prorate_vehicle_tax(
     missing = [name for name, value in required.items() if value is None]
     if missing:
         return {"상태": "미확인", "필요_입력": missing}
+    # missing이 비었으므로 아래 값은 모두 None이 아님
+    assert period_start is not None and period_end is not None and owned_start is not None and owned_end is not None
+    assert period_tax is not None and paid_tax is not None
 
     need(type(year) is int, "year는 확정된 적용연도(정수)여야 합니다.")
     need(all(type(day) is date for day in (period_start, period_end, owned_start, owned_end)),

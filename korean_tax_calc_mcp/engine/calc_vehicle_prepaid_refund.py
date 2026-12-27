@@ -40,6 +40,7 @@ def vehicle_prepaid_refund(*, paid_on: date | None = None, event_date: date | No
             out["안내"] = base["안내"]
         return out
 
+    assert paid_on is not None and event_date is not None and end_date is not None  # missing이 비었으면 세 날짜 모두 있음
     r = base["결과"]
     need(date.fromisoformat(r["과세기간_시작일"]) <= event_date <= date.fromisoformat(r["과세기간_종료일"]),
          "event_date(이전등록일·양도일·사용폐지일)는 과세기간 안에 있어야 합니다.")

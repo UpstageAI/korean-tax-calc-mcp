@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 from . import errors
 from .rate_table import rate_applies, rate_bounds, rate_row_from_first, select_rate
@@ -173,9 +173,9 @@ def _months_in_year(fy_start: date, when: date) -> int:
 def apply_capital_changes(items: list[dict], changes: list[dict], rate: float = 0.10) -> tuple[list[dict], list[dict], list[str]]:
     """3년 내 유상증자·감자 → 각 연도 순손익액 가산·차감(영 제56조⑤)과 환산주식수(규칙 제17조의3⑤).
     items: [{사업연도, 순손익액, 주식수(그 연도 말)}] 최근 연도부터. changes: [{일자, 구분:'증자'|'감자', 주식수, 1주당금액}]."""
-    out = [dict(it) for it in items]; lines = []; problems = []
+    out: list[Any] = [dict(it) for it in items]; lines = []; problems: list[str] = []
     by_year = {int(it.get("사업연도")): it for it in out if it.get("사업연도") is not None}
-    for ch in changes or []:
+    for ch in cast("list[Any]", changes or []):
         try:
             when = _d(ch["일자"]); kind = ch.get("구분") or ch.get("kind"); n = int(ch.get("주식수") or ch.get("shares")); amt = float(ch.get("1주당금액") or ch.get("price") or 0)
         except Exception:
@@ -282,9 +282,9 @@ def value_assets(assets: list[dict], valuation_date: str | None = None) -> tuple
     예금·채권: {원본, 연이율, 이자기산일, 원천징수율?} → 원본 + 미수이자 − 원천징수세액(영 제58조①).
     매출채권·대여금·받을어음: {원본, 회수불능:[{금액, 사유}]} → 회수 불가능 인정분 제외(영 제58조② 단서, 대손 사유로 판정).
     선택: 평가액 > 시가 > 기준시가 > 장부가액. 평가액이 장부가액보다 낮으면 장부가액(영 제55조① 후단, 정당한 사유 있으면 '하한 예외'=true)."""
-    total = 0.0; lines = []; problems = []
+    total = 0.0; lines = []; problems: list[str] = []
     vd = _d(valuation_date) if valuation_date else None
-    for a in assets or []:
+    for a in cast("list[Any]", assets or []):
         kind = str(a.get("종류") or "기타"); rule = _match(_ASSET_RULES, kind) or _ASSET_RULES["기타"]
         book = float(a.get("장부가액") if a.get("장부가액") is not None else (a.get("원본") or 0))
         src = None; val = None; extra = ""
@@ -515,8 +515,8 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
     prem, prem_basis, notes = _premium(vd, is_max_shareholder, ratio_over_50, bool(sme), mid_sized, premium_exclusion)
     final = value * (1 + prem)
     판단.append({"항목": "최대주주 할증", "결론": f"{prem*100:g}% → 1주당 {final:,.2f}원. {prem_basis}", "근거": "상속세 및 증여세법 제63조③, 시행령 제53조"})
-    for n in notes:
-        판단.append({"항목": "확인할 것", "결론": n, "근거": "상속세 및 증여세법 제63조③"})   # 입력이 비어 가정한 값(예: ratio_over_50)
+    for note in notes:
+        판단.append({"항목": "확인할 것", "결론": note, "근거": "상속세 및 증여세법 제63조③"})   # 입력이 비어 가정한 값(예: ratio_over_50)
     판단.append({"항목": "확인할 것", "결론": ("순자산가액 가감(영 제55조·규칙 제17조의2)은 입력한 항목만 반영 — 지급 확정 권리·선급비용·무형자산·미지급 법인세·확정 배당·퇴직급여추계액·충당금·준비금 중 빠진 것이 없는지, 자산별 상증법 평가차액(assets)을 넣었는지 확인" if "순자산가액 산출" in 계산_상세
                                          else "순자산가액은 상증법 평가액 기준으로 사용자가 가감(지급 확정 권리 +, 선급비용·무형자산 −, 미지급 법인세·확정 배당·퇴직급여추계액 +, 충당금·준비금 −)을 끝낸 값을 넣어야 함(항목형으로 주면 도구가 적용)") + ". 발행주식총수의 자기주식 포함 여부는 조문에 명시 없음(통칙 확인)", "근거": "상증법 시행령 제55조, 시행규칙 제17조의2"})
     # 1주당 값은 원 단위 정수(원 미만 반올림)로 표시 — 계산은 반올림 전 값으로(할증 후 평가액도 반올림 전 값 × (1+할증률)).

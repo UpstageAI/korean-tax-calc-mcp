@@ -17,7 +17,7 @@ from fractions import Fraction
 import math
 
 from . import errors
-from .rate_table import rate_bounds, select_rate
+from .rate_table import rate_bounds, select_rate, known_rate
 from . import calc_inhgift as IG
 from . import calc_deadline as DL
 from . import verified2027 as V27
@@ -29,7 +29,7 @@ _LISTED_THRESHOLD = Fraction(25, 100)   # 소득령 제179조⑪1호 단서·법
 def _ho(seller_type: str, asset_kind: str, year: int):
     """원천징수 근거 조·호와 국내원천소득 근거. 2018.12.31./2018.12.24. 개정(2019.1.1. 시행)으로 호 번호가 바뀜(세율·산식 문언은 같음)."""
     부동산 = asset_kind == "부동산등"
-    numbers = select_rate("intl_transfer.withholding", year).value
+    numbers = known_rate("intl_transfer.withholding", year).value
     ho = numbers["property" if 부동산 else "securities"]
     if seller_type == "개인":
         return (f"소득세법 제156조제1항제{ho}호", "소득세법 제119조제9호" if 부동산 else "소득세법 제119조제11호",
@@ -163,7 +163,7 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
     if select_rate("intl_transfer.corporate_disposal_note", year) is not None and seller_type == "법인" and asset_kind != "부동산등":
         한계.append("2027년 지급분: 취득가액·양도비용 공제 근거가 법인세법 제92조제2항제1호 단서에서 제1호가목으로 옮겨짐(문언 같음, 법률 제17652호 2027.1.1. 시행) — "
                   "같은 호 나목 가상자산소득(제98조제1항제8호나목)은 이 도구로 계산하지 않음")
-    if select_rate("intl_transfer.withholding", year).value["old_numbers"]:
+    if known_rate("intl_transfer.withholding", year).value["old_numbers"]:
         한계.append(f"{year}년 지급분: 원천징수 호는 2019.1.1. 시행 개정 전 번호({wh_art}) — 세율·산식 문언은 2019년 이후와 같음")
     if acquisition_cost is not None:   # 취득가액을 넣었을 때만 — 넣지 않았으면 지급금액 × 10%라 양도차익을 쓰지 않음
         한계.append("양도차익은 지급금액 − 취득가액 − 양도비용으로 계산(입력 기준) — 확인할 것: 입력한 취득가액·양도비용이 확인되는 금액인지"
@@ -233,7 +233,7 @@ def inheritance_gift(kind, event_date, value, **kw):
                              "근거": "구 상속세 및 증여세법 제4조의2제1항제2호(2016.9.1. 시행본)"}
         else:
             판단["과세대상"] = {"결론": "국내에 있는 모든 증여재산", "근거": "상속세 및 증여세법 제4조의2제1항제2호"}
-        joint = select_rate("intl_transfer.gift_joint", d.year).value
+        joint = known_rate("intl_transfer.gift_joint", d.year).value
         연대 = joint["article"]
         판단["연대납부"] = {"결론": "수증자가 비거주자면 증여자가 증여세를 연대하여 납부할 의무 — 같은 항 단서에 열거된 증여 예시·의제 조문(제4조제1항제2호·제3호, 제35조~제42조의3 일부, 제45조의3~제45조의5 등)에 해당하면 제외",
                          "근거": f"상속세 및 증여세법 {연대}(2019.1.1. 시행 법률 제16102호로 제5항 → 제6항)"}

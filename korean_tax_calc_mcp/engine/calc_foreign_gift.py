@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import date
 from fractions import Fraction
+from typing import Any
 import math
 
 from . import errors
@@ -287,7 +288,7 @@ def _foreign_gift_tax(gift_date, gift_value, relation="기타", exempt=False, re
     근거 += [["국제조세조정에 관한 법률 시행령", "제71조", "", "국외 증여재산의 시가 산정"], ["상속세 및 증여세법", "제53조~제58조·제68조·제69조②", "", "준용"]]
     if foreign_tax_paid:
         근거.append(["국제조세조정에 관한 법률 시행령", "제72조", "①②", "외국납부세액공제·한도"])
-    out = {"결과": 결과, "판단": 판단, "근거": 근거,
+    out: dict[str, Any] = {"결과": 결과, "판단": 판단, "근거": 근거,
             "한계": ["gift_value는 국외 재산의 시가(시행령 제71조: 증여일 전후 6개월 매매·감정·보상가액, 어려우면 상증법 제61조~제65조 준용)를 원화로 환산한 값 — 평가·환산은 호출자",
                     "외국 납부세액·외국 과세표준의 원화 환산(시행령 제72조③: 과세표준은 증여일 기준환율·재정환율, 납부세액은 재정경제부령)은 호출자",
                     "면제 요건(제35조③)·거주자 판정·국외 재산 여부·사인증여 여부는 판정하지 않음(korean-tax-mcp)",

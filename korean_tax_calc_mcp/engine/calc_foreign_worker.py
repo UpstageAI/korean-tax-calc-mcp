@@ -40,7 +40,7 @@ from datetime import date
 from fractions import Fraction
 
 from . import errors
-from .rate_table import rate_bounds, rate_rows, select_rate
+from .rate_table import rate_bounds, rate_rows, select_rate, known_rate
 from . import calc_income as I
 from . import verified2027 as V27
 from .periods import same_day_years_later_or_march_1
@@ -50,7 +50,7 @@ from .periods import same_day_years_later_or_march_1
 # period: '최초로 근로를 제공한 날부터 N년 이내에 끝나는 과세기간'
 # tax_year_limit: 2016 시행본 본문 '(2016년 12월 31일까지만 해당한다)' 과세기간 기한
 def _flat_text(edition):
-    terms = select_rate("intl_worker.flat_terms", edition.start).value
+    terms = known_rate("intl_worker.flat_terms", edition.start).value
     if terms["start_deadline"]:
         terms["start_deadline"] = date.fromisoformat(terms["start_deadline"])
     return {**terms, "law": edition.value}
@@ -150,7 +150,7 @@ def flat_eligibility(year: int, first_work_date: date, *, regional_hq: bool = Fa
                              f"2014.1.1. 전 근무 시작자에 대해 같은 취지의 기재부 해석(소득세제과-135)이 있음")
         if year > last:
             reasons.append(f"최초 근로일 {first_work_date}부터 {t['period']}년 이내에 끝나는 과세기간(~{last}년) 경과")
-    basis.append(select_rate("intl_worker.flat_rate_basis", int(year)).value)
+    basis.append(known_rate("intl_worker.flat_rate_basis", int(year)).value)
     return {"가능": not reasons, "사유": reasons, "주의": notes, "기산일": start.isoformat(), "마지막연도": last,
             "세율": rate, "근거": basis, "시행본": t["law"]}
 
@@ -216,7 +216,7 @@ def expert_windows(first_work_date: date, sobujang: bool = False) -> dict:
         raise errors.OutOfRange("최초 근로일이 2015.1.1. 전 — 법률 제12853호 부칙 제61조(종전 제18조제2항) 대상이라 이 도구는 계산하지 않음")
     if D > last:
         raise errors.OutOfRange("최초 근로일이 2029.12.31. 이후 — 제18조제1항 시작 기한(법률 제22152호, 2029.12.31.) 초과")
-    rule = select_rate("intl_worker.expert", D).value
+    rule = known_rate("intl_worker.expert", D).value
     if sobujang:
         material = select_rate("intl_worker.materials_expert", D)
         if material:

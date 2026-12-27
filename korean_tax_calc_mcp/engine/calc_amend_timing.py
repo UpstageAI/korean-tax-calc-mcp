@@ -16,7 +16,7 @@ from . import calc as K
 from . import calc_cit as C
 from .calc_deadline import add_months, after_months, effective_due, fmt, outside_note_for, span_end
 from .calc_nofiling_penalty import RELIEF_2027_FROM, late_relief_raw, late_relief_table, nofiling_penalty
-from .rate_table import rate_applies, rate_rows, select_rate
+from .rate_table import rate_applies, rate_rows, select_rate, known_rate
 from .calc_vat import late_payment
 
 RATE_22_FROM = rate_rows("proc_payment.daily_22")[0].start   # 시행령 제27조의4: 이날부터 1일 10만분의 22, 그 전 기간분은 10만분의 25
@@ -132,7 +132,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         row["첫_시점보다"] = row["가산세_합계"] - first
 
     table = amend_relief_table(due) if filing == "과소신고" else late_relief_bounds(due)
-    raws = ([after_months(due, m) for m, _, _ in select_rate("proc_filing.amend_compare", due).value] if filing == "과소신고"
+    raws = ([after_months(due, m) for m, _, _ in known_rate("proc_filing.amend_compare", due).value] if filing == "과소신고"
             else [r for f in (_LAST_OLD_FILING, RELIEF_2027_FROM) for r, _, _ in late_relief_raw(due, f)])
     넘긴_말일 = {}
     for r in raws:

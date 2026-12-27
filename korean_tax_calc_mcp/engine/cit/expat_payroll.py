@@ -1,7 +1,9 @@
 """해외 파견 인건비의 청구액과 손금, 국외근로 비과세를 계산한다."""
 
+from typing import Any
+
 from .. import errors
-from ..rate_table import rate_row_from_first, rate_years, select_rate
+from ..rate_table import rate_row_from_first, rate_years, select_rate, known_rate
 from ..exact import exact as _x
 from ..exact import trunc_won
 from ..inputs import is_number, numeric_bool_issue
@@ -166,14 +168,14 @@ def expat_cost_recharge(args: dict):
     유형허용 = {"일반", "건설·선박"}
     # 국외근로 비과세(소득세법 시행령 제16조①1호): 일반 월 100만원, 원양어업·국외항행 선박·국외 건설현장은 월 300만원(2023년까지) →
     # 월 500만원(2024.2.29. 개정, 대통령령 제34265호 부칙 제2조: 2024년 과세기간에 지급받는 소득부터)
-    월별비과세 = select_rate("cit.expat_exempt", year).value
+    월별비과세 = known_rate("cit.expat_exempt", year).value
     _건설선박 = 월별비과세["건설·선박"]
 
     항목목록 = []
     합계 = {"원가": 0, "현지법인_귀속원가": 0, "정상청구액": 0, "청구액": 0, "미청구": 0,
              "본사_손금": 0, "본사_손금불산입": 0, "정상가격_조정_익금산입": 0, "근로자_비과세": 0}
     비거주자있음 = False
-    특례판정 = []
+    특례판정: list[Any] = []
     미청구_특례_정상청구합 = 0      # 특례 대상인데 청구하지 않은 항목의 정상청구액 합계 — 국조법 제7조를 적용할 때의 익금산입액(두 결과 병기용)
 
     for i, it in enumerate(items):
@@ -248,7 +250,7 @@ def _파견인건비_특례(시대, sme, 완전자회사, 원천징수, 내국�
     """항목 하나의 시행령 제19조제3호 괄호 판정. 반환 {적용, 결론, 근거, 주의}."""
     근거 = ("법인세법 시행령 제19조제3호(2020.2.11. 개정, 중소·중견기업 한정)" if 시대 == "중소중견"
             else "법인세법 시행령 제19조제3호(2024.2.29. 개정, 소득세법 제127조제1항 원천징수 요건)")
-    out = {"적용": False, "결론": "", "근거": 근거, "주의": []}
+    out: dict[str, Any] = {"적용": False, "결론": "", "근거": 근거, "주의": []}
     if 시대 == "없음":
         return out
     미입력, 불충족 = [], []

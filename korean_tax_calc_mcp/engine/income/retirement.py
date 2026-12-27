@@ -255,6 +255,7 @@ def exec_retirement_limit_detail(
     apply_bylaw = m0 and (method_2011 == "규정" or
                           (method_2011 == "최적" and bylaw_amount_2011 is not None and bylaw_amount_2011 > ratio))
     selected = bylaw_amount_2011 if apply_bylaw else ratio
+    assert selected is not None  # apply_bylaw가 참이면 bylaw_amount_2011이 있음(위 need와 조건)
     method = "규정" if apply_bylaw else "안분"
     compared = max(0, retirement_pay - selected)
     excess = max(0, compared - limit)

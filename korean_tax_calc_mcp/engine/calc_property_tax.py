@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from . import errors
 from . import calc_deadline as DL
@@ -166,7 +167,7 @@ def residential_property_tax(
     # 정기분 안분 금액. 분할납부 기준은 지방교육세를 뺀 재산세액이다.
     july_tax = property_tax if lump_sum else property_tax // 2
     july_education = education_tax if lump_sum else education_tax // 2
-    schedule = [{
+    schedule: list[dict[str, Any]] = [{
         "법정납기": f"{year}-07-16 ~ {year}-07-31",
         "납부기한": date(year, 7, 31),
         "재산세액": july_tax,

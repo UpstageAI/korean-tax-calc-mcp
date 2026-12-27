@@ -6,13 +6,14 @@ import calendar
 import re
 from datetime import date, timedelta
 from fractions import Fraction
+from typing import Any
 
 from . import errors
 from . import inputs as _chk
 from .calc_deadline import add_months, roll
 
 from .errors import NoYearTable
-from .rate_table import rate_bounds, rate_rows, select_rate, year_values
+from .rate_table import rate_bounds, rate_rows, select_rate, year_values, known_rate
 from .exact import exact as _x, floor_won as _floor, trunc_won as _trunc
 
 
@@ -337,7 +338,7 @@ def deemed_input_rate(industry, period=None, individual=True, base=None, sme=Tru
     - 음식점 법인 6/106
     - 제조 과자점·도정·제분·떡방앗간 개인 6/106(2018.12.31. 신설, 2019.1.1. 시행) / 제조 중소·개인 4/104 / 그 밖 2/102"""
     year, _ = _period(period, check_day=True) if period else VAT_LAST
-    rates = select_rate("vat.deemed_input", year).value
+    rates = known_rate("vat.deemed_input", year).value
     if industry == "유흥":
         return tuple(rates["entertainment"])
     if industry == "음식점":
@@ -776,7 +777,7 @@ def vat_input_tax_deduction(period, filing, items):
             elif msg:
                 판단문 = msg
                 if "영 제75조7호" in msg:
-                    기간 = select_rate("vat.invoice_window", date.fromisoformat(공급시기)).value["label"]
+                    기간 = known_rate("vat.invoice_window", date.fromisoformat(공급시기)).value["label"]
                     주의.append(f"'{항목}': 확정신고기한 뒤 {기간} 안에 발급받은 세금계산서 — 매입세액 공제는 수정신고·경정청구서를 낼 때 함께 제출하거나 "
                               "결정·경정이 있는 경우에 한함(영 제75조7호). 그 절차 없이 해당 신고에서 바로 공제하지 못함. 지연수취 가산세(법 제60조⑦)는 별도")
 
@@ -1141,10 +1142,10 @@ def validate_ledger_entries(ledger: dict):
     문제 없으면 (집계된 금액 dict, None) 반환, 모르는 항목이 있으면 (None, 오류 dict) 반환.
     오류 dict에는 "문제"(문제 항목 목록)와 "허용값"(공급·매입·세액 각 허용 항목)이 있다."""
     문제_항목 = []
-    집계 = {"공급": {}, "매입": {}, "세액": {}}
+    집계: dict[str, dict[str, Any]] = {"공급": {}, "매입": {}, "세액": {}}
 
     for 구분, 허용표 in _LEDGER_ALLOWED.items():
-        항목합 = {}
+        항목합: dict[str, Any] = {}
         for 행 in ledger.get(구분, []):
             항목명 = str((행 or {}).get("항목", "")).strip()
             금액 = int((행 or {}).get("금액", 0))
@@ -1757,7 +1758,7 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
         차감 += row["과세표준_차감"]
         항목별.append(row)
         판단.append({"항목": row["이름"], "결론": row["사유"], "근거": 근거})
-    마일_근거 = select_rate("vat.mileage_article", y).value
+    마일_근거 = known_rate("vat.mileage_article", y).value
     마일리지, 마일합, 구문언합 = [], 0, 0
     구규정 = False
     for m in mileage_sales:
