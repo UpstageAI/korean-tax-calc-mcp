@@ -5,24 +5,20 @@ from fractions import Fraction
 
 from . import calc_deadline as DL
 from .errors import NoYearTable
+from .rate_table import year_values
 from .inputs import need
 
 # 지방세법 제127조·제151조 및 시행령 제125조제6항.
 # 제128조제3항·제4항 산식은 법률 제21308호 부칙 제1조·제16조에 따라 2026년분부터 적용.
-_PASSENGER_RATES = {
-    "cc_rates": ((1000, 80), (1600, 140)),
-    "over_rate": 200,
-    "electric_tax": 100_000,
-    "age_rate": 5,
-    "age_max": 12,
-    "education_rate": 30,
-}
 # 2026-12-21에 2027년 두 시행본의 제127조·제151조와 시행령 제122조·제123조를 대조.
 # 2026-12-26: 제127조·제128조·제150조·제151조(2027-01-01·09-09 시행본)와 시행령 제122조·제123조·제125조(2027-09-16 기준 조회)가
 # 2026-12-26 기준 시행본과 글자가 같음을 확인 — 연납 신고납부기간·산식(제128조제3항)과 이자율 100분의 5(시행령 제125조제6항)를 2027년에도 쓴다.
 # 제128조제3항·제4항 개정규정은 2026.1.1. 이후 납세의무 성립분부터(법률 제21308호 부칙 제1조·제16조).
-_YEAR_TABLE = {2026: _PASSENGER_RATES, 2027: _PASSENGER_RATES}
-_PREPAY_PERCENT = {2026: 5, 2027: 5}
+_YEAR_TABLE = year_values("vat_local.passenger")
+for _rates in _YEAR_TABLE.values():
+    _rates["cc_rates"] = tuple(map(tuple, _rates["cc_rates"]))
+_PASSENGER_RATES = _YEAR_TABLE[2026]
+_PREPAY_PERCENT = year_values("vat_local.prepay_percent")
 _LUMP_LIMIT = 100_000      # 제128조제4항: 연세액 10만원 이하
 _VERIFIED_2027 = "2026-12-26"
 _PREPAY_END_DAYS = {1: 31, 3: 31, 6: 30, 9: 30}
@@ -36,8 +32,9 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
     if age_start is not None:
         need(age_start.year <= year, "차령기산일은 과세연도 말 이하여야 합니다.")
 
+    verified_2027 = year == 2027
     basis = ["지방세법 제128조제1항", "지방세법 제150조제7호·제151조제1항제7호"]
-    if year == 2027:
+    if verified_2027:
         basis.extend(["지방세법 2027-01-01·09-09 시행본(법률 제21308호·제21901호), "
                       "제21308호 부칙 제1조 및 제21901호 부칙 제1조·제6조",
                       f"지방세법 시행령 대통령령 제36878호 시행본(제122조·제123조·제125조, {_VERIFIED_2027} 조회)"])
@@ -93,7 +90,7 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
         basis.extend(["지방세법 제128조제4항", "지방세법 시행령 제125조제6항"])
         notes_extra.append("연세액이 10만원 이하라 지방자치단체가 제1기분을 부과할 때 전액을 부과·징수할 수 있습니다(지방세법 제128조제4항 — '할 수 있다'). "
                            "그렇게 부과된 경우의 금액을 '제1기_일괄부과_시'에 함께 냈습니다. 실제로 일괄 부과됐는지는 고지서로 확인하세요.")
-        if year == 2027:
+        if verified_2027:
             notes_extra.append(rate_2027_note)
     if age_start is not None and age_start.year == year and not electric:
         notes_extra.append("차령기산일이 과세연도 안에 있습니다. 그 해에 신규등록한 차량이면 수시 부과 대상입니다"
@@ -134,7 +131,7 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
             "지방교육세_공제_후_연세액": int(annual_after * education_rate),
             "공제_후_연간_합계": int(annual_after) + int(annual_after * education_rate),
         })
-        if year == 2027 and rate_2027_note not in notes_extra:
+        if verified_2027 and rate_2027_note not in notes_extra:
             notes_extra.append(rate_2027_note)
         calculation.append(f"연납 공제 = {base_name} × {days}/{denominator} × {prepay_rate}%")
         if roll_note:

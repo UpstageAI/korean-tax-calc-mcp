@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import verified2027
 from .calc_income import income_tax
+from .rate_table import select_rate
 from .exact import floor_won
 from .rounding import PAY_KEY, pay_amount
 
@@ -102,7 +103,8 @@ def _linked_tax_base(year: int, call: dict) -> int:
     if not isinstance(data, dict) or "error" in data or not isinstance(data.get("결과"), dict):
         raise ValueError("국세 계산에 성공한 원래 결과가 필요합니다.")
     national_tax = _won(data["결과"].get("산출세액"), "국세 산출세액")
-    if national_tax != income_tax(base, min(year, 2026)):      # 2027 귀속: 소득세법 제55조①이 그대로 — 2026 세율표
+    reference = select_rate("vat_local.linked_national_year", year)
+    if national_tax != income_tax(base, reference.value if reference else year):      # 2027 귀속: 소득세법 제55조①이 그대로 — 2026 세율표
         raise ValueError("국세 산출세액이 원래 귀속연도·과세표준으로 계산한 금액과 다릅니다.")
     return base
 

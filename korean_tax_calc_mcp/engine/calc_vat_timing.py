@@ -34,13 +34,14 @@
 from datetime import date, timedelta
 
 from . import verified2027 as V27
+from .rate_table import rate_bounds, rate_rows, select_rate
 from .inputs import years_to
 from .periods import period_end_counting_first_day
 
-FIRST, LAST = date(2016, 1, 1), date(2026, 12, 31)
+FIRST, LAST_VERIFIED = rate_bounds("vat_timing.verified_supply")
+LAST = rate_rows("vat_timing.verified_supply")[1].start - timedelta(days=1)
 # 2027년 공급분: 2026.12.22. 공포 부가가치세법 개정(법률 제22149호)은 제26조·제27조·제34조·제42조·제46조(2027.1.1.)와
 # 제32조·제34조·제54조 일부(2027.7.1.)만 바꾸고 공급시기 조문(제10조·제15조~제17조·제29조)은 그대로다(조 단위 대조).
-LAST_VERIFIED = V27.YEAR_2027_END
 _2027_대조 = [
     V27.same("부가가치세법", "제10조·제15조·제16조·제17조·제29조"),
     V27.no_pending("부가가치세법 시행령", "제28조~제30조"),
@@ -50,10 +51,11 @@ _2027_대조 = [
 
 def _after_2026_note(판단: list, 공급시기) -> None:
     """2027.1.1. 이후 공급시기가 있으면 대조 기록(2027년) 또는 재확인 안내(2028년 이후)를 한 번만 붙인다."""
-    if 공급시기 <= LAST:
+    if 공급시기 < FIRST:
         return
-    if 공급시기 <= LAST_VERIFIED:
-        if not any(j.get("항목") == "2027년 공급시기 적용 규정" for j in 판단):
+    rule = select_rate("vat_timing.verified_supply", 공급시기)
+    if rule is not None:
+        if rule.value and not any(j.get("항목") == "2027년 공급시기 적용 규정" for j in 판단):
             판단.append(V27.judgement(_2027_대조, "2027년 공급시기 적용 규정"))
     elif not any(j.get("항목") == "2028년 이후 공급시기" for j in 판단):
         판단.append({"항목": "2028년 이후 공급시기",
@@ -151,14 +153,13 @@ def _civil_end(start: date, years: int = 0, months: int = 0) -> date:
     return period_end_counting_first_day(start, months + years * 12)
 
 
+def _advance_invoice_rule(d: date):
+    row = select_rate("vat_timing.advance_invoice", d)
+    return row.value if row else rate_rows("vat_timing.advance_invoice")[0].value
+
+
 def _rule17_era(d: date) -> str:
-    if d < date(2018, 1, 1):
-        return "2016~2017"
-    if d < date(2019, 1, 1):
-        return "2018"
-    if d < date(2022, 1, 1):
-        return "2019~2021"
-    return "2022~"
+    return _advance_invoice_rule(d)["label"]
 
 
 def _half(d: date):
@@ -357,12 +358,12 @@ def _base_parts(tx, i):
 def _special_ok(inv, piece_date, 영30, 간이):
     """세금계산서 1장이 본래 공급시기 piece_date인 부분에 대해 제17조 특례를 충족하는지 → (충족, 설명, 근거)."""
     발급 = inv["발급일"]
-    era = _rule17_era(piece_date)
+    rule = _advance_invoice_rule(piece_date)
     if 영30:
         return True, "영 제30조 대상(장기할부·계속적 공급) — 공급시기 전 발급하면 발급한 때", "부가가치세법 제17조④, 시행령 제30조"
     수령 = inv["수령일"]
     if 수령 is not None:
-        if era == "2016~2017":
+        if rule["simultaneous_receipt"]:
             if 수령 == 발급:
                 return True, "대가를 받고 동시에 발급(2017년까지 공급분은 '동시에' 요건)", "부가가치세법 제17조①(2017.12.19 개정 전)"
         elif 수령 <= 발급:
@@ -378,17 +379,18 @@ def _special_ok(inv, piece_date, 영30, 간이):
         win_end, win_txt = _tax_period_end(발급, 간이), f"발급일이 속하는 과세기간({_tax_period_end(발급, 간이)}까지)"
     paid_in = 수령 is not None and 수령 <= win_end
     due_in = piece_date <= win_end
-    if era == "2016~2017":
+    condition = rule["paragraph_3"]
+    if condition == "30일 약정":
         if within30:
             return True, "계약서에 청구시기·지급시기를 따로 적고 그 사이 30일 이내(요건 모두)", "부가가치세법 제17조③(2017년까지 공급분)"
         return False, "7일 이내 수령 아님 — 2017년까지 공급분은 계약서 청구·지급시기 별도 기재 + 30일 이내 요건 모두 필요", "부가가치세법 제17조②③(2017.12.19 개정 전)"
-    if era == "2018":
+    if condition == "별도 기재와 약정 또는 지급":
         if 별도 and (within30 or paid_in):
             return True, "계약서에 청구·지급시기 별도 기재 + " + ("30일 이내" if within30 else f"{win_txt}에 대금 지급 확인"), "부가가치세법 제17조③(2018년 공급분, 법률 제15223호)"
         return False, "2018년 공급분 ③: 청구·지급시기 별도 기재가 필수이고 30일 이내 또는 과세기간 내 대금 지급 확인 필요", "부가가치세법 제17조③(법률 제15223호)"
     if within30:
         return True, "계약서에 청구시기(발급일)·지급시기를 따로 적고 그 사이 30일 이내", "부가가치세법 제17조③1호"
-    if era == "2019~2021":
+    if condition == "공급과 지급":
         if due_in and paid_in:
             return True, f"{win_txt}에 공급시기({piece_date}) 도래 + 대금 지급({수령}) 확인", "부가가치세법 제17조③2호(2018.12.31 개정, 2021년까지 공급분)"
         return False, f"③2호(2019~2021 공급분): {win_txt}에 공급시기 도래와 대금 지급 확인이 모두 필요 — 공급시기 {piece_date}, 수령일 {수령 or '없음'}", "부가가치세법 제17조③2호(법률 제16101호)"
@@ -472,7 +474,7 @@ def _deemed_parts(tx, i, kind, 간이):
     day = _d(tx.get(event), f"거래{i} {event}")
     if day is None:
         raise InputError(f"거래{i}: {event} 필요")
-    if not FIRST <= day <= LAST_VERIFIED:
+    if select_rate("vat_timing.deemed_scope", day) is None:
         raise InputError(f"거래{i}: 간주공급은 2016~2027년 거래 지원(2028년 이후 시행본은 대조 전)")
     if tx.get("반출", "국내") != "국내":
         raise InputError(f"거래{i}: 국내 간주공급만 지원")

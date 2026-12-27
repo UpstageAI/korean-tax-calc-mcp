@@ -6,28 +6,17 @@ from mcp.types import ToolAnnotations
 from pydantic import Field, StrictInt
 
 from ..engine.exact import floor_won
+from ..engine.rate_table import year_values
 from . import Tool
 
 # 지방세법 제111조제1항제1호·제2호다목. (초과 하한, 하한 세액, 한계세율).
 # 첫 행은 과표 0원부터 적용한다. 법률 제21308호 부칙 제1조, 2026년 6월 1일 기준.
-_ARTICLE_111_BRACKETS = {
-    "일반 상가 건축물": ((0, 0, "0.0025"),),
-    "종합합산 토지": ((0, 0, "0.002"), (50_000_000, 100_000, "0.003"),
-                   (100_000_000, 250_000, "0.005")),
-    "별도합산 토지": ((0, 0, "0.002"), (200_000_000, 400_000, "0.003"),
-                   (1_000_000_000, 2_800_000, "0.004")),
-    "분리과세 농지·임야": ((0, 0, "0.0007"),),
-    "분리과세 골프장·고급오락장": ((0, 0, "0.04"),),
-    "분리과세 그 밖의 토지": ((0, 0, "0.002"),),
-}
-
-# 제114조에 따른 6월 1일 기준. 2026-12-21에 2027-01-01 시행본 제111조·제122조와
-# 대통령령 제36878호 제109조·제118조를 대조했다. 제109조제1항제2호의 연도 특례는 주택분이다.
-# 각 연도의 공정시장가액비율, 세부담상한 배율 및 적용 세율표.
 _RULES = {
-    2026: ("0.70", "1.50", _ARTICLE_111_BRACKETS),
-    2027: ("0.70", "1.50", _ARTICLE_111_BRACKETS),
+    year: (rule["market_ratio"], rule["burden_ratio"],
+           {kind: tuple(map(tuple, bands)) for kind, bands in rule["brackets"].items()})
+    for year, rule in year_values("vat_local.nonresidential").items()
 }
+_ARTICLE_111_BRACKETS = _RULES[2026][2]
 
 AssetClass = Literal[
     "일반 상가 건축물", "종합합산 토지", "별도합산 토지",

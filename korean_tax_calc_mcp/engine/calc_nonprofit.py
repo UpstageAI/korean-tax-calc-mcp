@@ -3,6 +3,7 @@
 """
 from fractions import Fraction as _Fr
 
+from .rate_table import rate_bounds, select_rate
 from .exact import trunc_won as _trunc
 
 
@@ -26,7 +27,7 @@ def nonprofit_reserve_limit(year, interest_income, dividend_income, welfare_loan
         raise ValueError(f"entity='{entity}' — 허용값: '일반', '공익법인_장학', '조특법74'")
 
     # year는 2016 이상(상한 없음 — 조특법 제74조 일몰 뒤 연도도 계산)
-    if year < 2016:
+    if year < rate_bounds("vat_local.nonprofit_reserve")[0]:
         raise ValueError(f"year={year} — 2016 이상 필요")
 
     # 1호 합계 (제29조제1항 1호)
@@ -36,12 +37,12 @@ def nonprofit_reserve_limit(year, interest_income, dividend_income, welfare_loan
 
     # 적용률
     만약_조특법74 = (entity == "조특법74")
-    if entity == "공익법인_장학":
-        적용률 = _Fr(4, 5)
-    elif 만약_조특법74 and year <= 2028:
-        적용률 = _Fr(1)
+    rates = select_rate("vat_local.nonprofit_reserve", int(year)).value
+    sunset = rate_bounds("vat_local.nonprofit_special")[1]
+    if 만약_조특법74 and year <= sunset:
+        적용률 = _Fr(*select_rate("vat_local.nonprofit_special", int(year)).value)
     else:
-        적용률 = _Fr(1, 2)
+        적용률 = _Fr(*rates.get(entity, rates["일반"]))
 
     판단 = []
     주의 = []
@@ -55,7 +56,7 @@ def nonprofit_reserve_limit(year, interest_income, dividend_income, welfare_loan
         한도 = max(이자배당등 - abs(other_income), 0)
         판단.append(f"결손 상당액 차감(제29조제1항 괄호): 1호 합계 {이자배당등:,}원 − |기타소득 {abs(other_income):,}| = {한도:,}원")
 
-    if 만약_조특법74 and year > 2028:
+    if 만약_조특법74 and year > sunset:
         적용률_표시 = 0.5
         주의.append("조세특례제한법 제74조 일몰(2028.12.31 이전 사업연도): 2029년 이후는 50% 적용")
     else:

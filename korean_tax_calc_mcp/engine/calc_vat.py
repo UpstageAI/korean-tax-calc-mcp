@@ -11,12 +11,14 @@ from . import inputs as _chk
 from .calc_deadline import add_months, roll
 
 from .errors import NoYearTable
+from .rate_table import rate_bounds, rate_rows, select_rate, year_values
 from .exact import exact as _x, floor_won as _floor, trunc_won as _trunc
 
 
 # ── 과세기간·연도표 (2016년 제1기 ~ 2026년 제1기, 법제처 연혁본 원문 대조 — knowledge/16 '부가가치세 연도표') ──
 # 과세기간 인자: 'YYYY-1' | 'YYYY-2' | 'YYYY-MM-DD'(그 날이 속한 과세기간). None이면 현행(2026년) 값 — 기존 호출 호환.
-VAT_FIRST, VAT_LAST = (2016, 1), (2026, 2)
+_FIRST_YEAR, _LAST_YEAR = rate_bounds("vat.period_years")
+VAT_FIRST, VAT_LAST = (_FIRST_YEAR, 1), (_LAST_YEAR, 2)
 
 
 def _period_end(p) -> str:
@@ -60,15 +62,7 @@ def _date(d):
 
 # 간주임대료 정기예금이자율(부가령 제65조①, 부가규칙 제47조). 부칙: "시행일이 속하는 과세기간 신고분부터"
 # (2024.3.22.·2025.3.21. 개정은 "시행일이 속하는 과세기간에 임대용역을 공급하는 경우부터") → 해당 연도 제1기부터.
-DEEMED_RENT_RATE = {2016: 0.018,   # 2016.3.9. 개정(제546호)
-                    2017: 0.016,   # 2017.3.10.(제598호)
-                    2018: 0.018,   # 2018.3.19.(제662호)
-                    2019: 0.021,   # 2019.3.20.(제718호)
-                    2020: 0.018,   # 2020.3.13.(제775호)
-                    2021: 0.012, 2022: 0.012,  # 2021.3.16.(제846호), 2022년 개정 없음
-                    2023: 0.029,   # 2023.3.20.(제973호) 1,000분의 29
-                    2024: 0.035,   # 2024.3.22.(제1055호) 1,000분의 35
-                    2025: 0.031, 2026: 0.031}  # 2025.3.21.(제1116호) 1,000분의 31, 2026.9.30. 현재 유지
+DEEMED_RENT_RATE = year_values("vat.deemed_rent")
 
 
 def _deemed_rent_rate(year):
@@ -87,11 +81,34 @@ def deemed_rent(deposit, days, year_days=None, rate=None, period=None):
     return _floor(deposit, rate, days, div=year_days)  # 원 미만 절사(분수 계산이라 3,257,999.9999 같은 오차 없음)
 
 
+def _half_start(period):
+    year, half = period
+    return date(year, 1 if half == 1 else 7, 1)
+
+
+def _year_half(day):
+    return day.year, 1 if day.month <= 6 else 2
+
+
+_LAST_OLD_RECEIPT_PERIOD = "{}-{}".format(*_year_half(rate_bounds("vat.simplified_receipt_period")[0] - timedelta(days=1)))
+
+
+def _date_value(name, day):
+    """달력 날짜는 표에서 바로 고르고, 종전 호출자가 허용한 문자열은 같은 순서로 비교한다."""
+    if _chk.is_ymd(day):
+        row = select_rate(name, date.fromisoformat(day))
+        if row is not None:
+            return row.value
+    rows = rate_rows(name)
+    for previous, current in zip(rows, rows[1:]):
+        if day < current.start.isoformat():
+            return previous.value
+    return rows[-1].value
+
+
 # 시작 과세기간, 도시지역/그 밖 배수, 면세 범위 조문, 겸용주택 판정 항.
-# 대통령령 제34270호 부칙 제1조·제5조: 2024.7.1. 이후 공급분부터 개정 조문 적용.
-_HOUSING_LAND_RULES = (
-    ((2016, 1), 5, 10, "제1항·제2항", "제2항"),
-    ((2024, 2), 5, 10, "제1항~제3항", "제3항"),
+_HOUSING_LAND_RULES = tuple(
+    (_year_half(row.start), *row.value) for row in rate_rows("vat.housing_land")
 )
 
 
@@ -183,9 +200,9 @@ def housing_land_rent_split(
     except (TypeError, ValueError, OverflowError, ZeroDivisionError):
         return _housing_land_error("rate는 0~1 사이의 정기예금이자율로 입력하세요(예: 0.015).", "rate")
 
-    _, urban_multiple, rural_multiple, article_range, mixed_paragraph = next(
-        row for row in reversed(_HOUSING_LAND_RULES) if row[0] <= (year, half)
-    )
+    urban_multiple, rural_multiple, article_range, mixed_paragraph = select_rate(
+        "vat.housing_land", _half_start((year, half))
+    ).value
     multiple = urban_multiple if urban_area else rural_multiple
     housing, commercial = _x(housing_area), _x(commercial_area)
     footprint, land = _x(footprint_area), _x(total_land_area)
@@ -303,7 +320,8 @@ def bad_debt_eligible(supply_date, confirmed_period):
     else:
         a, b = s.split("-")
         cp_y, cp_h = int(a), int(b)
-    n = 10 if (cp_y, cp_h) >= (2020, 1) else 5
+    periods = rate_rows("vat.bad_debt_years")
+    n = next((row.value for row in reversed(periods) if (cp_y, cp_h) >= _year_half(row.start)), periods[0].value)
     last_y = int(supply_date[:4]) + n
     last = (last_y, _period(f"{last_y}{supply_date[4:10]}")[1]) if last_y <= VAT_LAST[0] else (9999, 2)
     return {"공제가능": (cp_y, cp_h) <= last, "기간(년)": n, "근거": "부가령 제87조②" + (" (2020.2.11. 개정 10년)" if n == 10 else " (5년)")}
@@ -316,23 +334,28 @@ def deemed_input_rate(industry, period=None, individual=True, base=None, sme=Tru
     - 음식점 개인 8/108, 과세표준 2억 이하 9/109(2017.12.19. 신설, 2018.1.1. 시행; 일몰 2019→2021→2023→2026.12.31.→2028.12.31.(법률 제22149호) 연장)
     - 음식점 법인 6/106
     - 제조 과자점·도정·제분·떡방앗간 개인 6/106(2018.12.31. 신설, 2019.1.1. 시행) / 제조 중소·개인 4/104 / 그 밖 2/102"""
-    y, h = _period(period) if period else VAT_LAST
-    if industry == "유흥": return (2, 102) if y >= 2020 else (4, 104)
+    year, _ = _period(period) if period else VAT_LAST
+    rates = select_rate("vat.deemed_input", year).value
+    if industry == "유흥":
+        return tuple(rates["entertainment"])
     if industry == "음식점":
-        if not individual: return (6, 106)
-        if y >= 2018 and base is not None and base <= 200_000_000: return (9, 109)
-        return (8, 108)
-    if industry == "제조_떡방앗간등" and individual and y >= 2019: return (6, 106)
-    if industry in ("제조", "제조_떡방앗간등"): return (4, 104) if (individual or sme) else (2, 102)
-    return (2, 102)
+        if not individual:
+            return tuple(rates["restaurant_corporate"])
+        if rates["restaurant_limit"] is not None and base is not None and base <= rates["restaurant_limit"]:
+            return tuple(rates["restaurant_preferred"])
+        return tuple(rates["restaurant_individual"])
+    if industry == "제조_떡방앗간등" and individual and rates["mill"]:
+        return tuple(rates["mill"])
+    if industry in ("제조", "제조_떡방앗간등") and (individual or sme):
+        return tuple(rates["manufacturer"])
+    return tuple(rates["other"])
 
 
 # 의제매입세액 한도율(부가령 제84조② 단서 한시 특례). (시작 과세기간, 법인, 음식점 개인[1억↓, 2억↓, 2억↑], 그 밖 개인[2억↓, 2억↑])
 DEEMED_INPUT_LIMIT = [
-    ((2016, 1), 0.35, (0.60, 0.55, 0.45), (0.50, 0.40)),  # 2016.2.17. 개정(부칙 제6조: 2016.1.1. 이후 개시 과세기간), 2017.2.7.·2018.2.13. 기한만 연장
-    ((2018, 2), 0.40, (0.65, 0.60, 0.50), (0.55, 0.45)),  # 2018.9.28. 개정·시행(부칙 제2조: 시행 이후 신고분 → 2018년 제2기부터)
-    ((2022, 1), 0.50, (0.75, 0.70, 0.60), (0.65, 0.55)),  # 2022.6.30. 개정, 2022.7.1. 시행(부칙 제3조: 시행 이후 확정신고분 → 2022년 제1기 확정부터)
-]  # 일몰: 2019.12.31.→2021.12.31.(2020.2.11.)→2023.12.31.(2022.2.15.)→2025.12.31.(2023.12.26.)→2027.12.31.(2025.11.28.) — 공백 없음
+    (_year_half(row.start), row.value["corporate"], tuple(row.value["restaurant"]), tuple(row.value["other"]))
+    for row in rate_rows("vat.deemed_limit")
+]
 
 
 def deemed_input_limit_ratio(period, individual, restaurant, base):
@@ -370,24 +393,32 @@ def simplified_tax(supply_incl_vat, value_added_rate, invoice_purchase_incl_vat,
     2021.7.1. 이후: 공급대가 × 업종별 부가가치율 × 10% − 세금계산서 등 수취 공급대가 × 0.5%.
     2021.6.30. 이전(period 지정): 공급대가 × 부가가치율 × 10% − 세금계산서 등 매입세액(공급대가 × 10/110) × 부가가치율(구 제63조③1호)."""
     tax = _floor(supply_incl_vat, value_added_rate, 0.1)
-    if period and _date(period) < "2021-07-01":
+    rule = rate_rows("vat.simplified_purchase")[0]
+    if period and _date(period) < rule.start.isoformat():
         return tax - _floor(_floor(invoice_purchase_incl_vat, 10, div=110), value_added_rate)
-    return tax - _floor(invoice_purchase_incl_vat, 0.005)
+    return tax - _floor(invoice_purchase_incl_vat, rule.value)
 
 
 def simplified_threshold(on):
     """간이과세 기준금액(부가법 제61조①, 부가령 제109조①): 직전 연도 공급대가.
     4,800만(~2021.6.30.) → 8,000만(2020.12.22. 법·2021.2.17. 영, 2021.7.1. 적용기간부터) → 1억400만(2024.2.29. 영, 부칙 제10조: 2024.7.1.~ 적용기간부터)."""
     d = _date(on)
-    return 48_000_000 if d < "2021-07-01" else 80_000_000 if d < "2024-07-01" else 104_000_000
+    return _date_value("vat.simplified_limit", d)
+
+
+_EXEMPT_VERIFIED_YEARS = year_values("vat.exempt_verified_year")
 
 
 def simplified_exempt_threshold(year):
     """간이과세자 납부의무 면제 기준(부가법 제69조①, 과세기간 공급대가 미만).
     2,400만(~2017) → 3,000만(2018.12.31. 개정, 부칙 제6조: 시행 이후 신고분 → 2018 과세기간 확정신고부터) → 4,800만(2020.12.22. 개정, 부칙 제13조: 2021 과세기간부터)."""
-    if year != 2027:      # 2027: 제69조제1항이 2027.1.1. 시행본에서 그대로(법률 제22149호 대조, 2026-12-24) — 부가가치세 연도표는 늘리지 않음
+    if year not in _EXEMPT_VERIFIED_YEARS:      # 2027: 제69조제1항이 2027.1.1. 시행본에서 그대로(법률 제22149호 대조, 2026-12-24) — 부가가치세 연도표는 늘리지 않음
         _period(f"{year}-1")
-    return 24_000_000 if year <= 2017 else 30_000_000 if year <= 2020 else 48_000_000
+    rows = rate_rows("vat.simplified_exempt")
+    for current, following in zip(rows, rows[1:]):
+        if year <= following.start - 1:
+            return current.value
+    return rows[-1].value
 
 
 # 세금계산서 등 가산세율(부가법 제60조). 경과조치가 "공급하는 분"(2016.12.20. 부칙 제5조, 2018.12.31. 부칙 제10조) → 공급일 기준.
@@ -395,20 +426,10 @@ def invoice_penalty_rate(kind, supplied_on=None, designated_individual=False):
     """kind: 지연발급·미발급·미발급_종이(전자 의무자가 종이 발급)·지연전송·미전송·지연수취·매출처별합계표_미제출·매출처별합계표_예정분확정제출·
     신용카드매입공제(⑤1호). supplied_on=공급일(없으면 현행). designated_individual=구 제60조②3·4호 단서 '대통령령으로 정하는 개인사업자'(2016년 공급분 0.1%·0.3%)."""
     d = _date(supplied_on) or "2026-12-31"
-    if kind == "지연발급": return 0.01                                          # ②1호, 2016~2026 1%
-    if kind == "미발급": return 0.02                                            # ②2호
-    if kind == "미발급_종이": return 0.01                                       # ②2호 단서(2020~ 가목)
-    if kind == "지연전송":
-        if d < "2017-01-01" and designated_individual: return 0.001
-        return 0.005 if d < "2019-01-01" else 0.003                            # ②3호, 2018.12.31. 개정
-    if kind == "미전송":
-        if d < "2017-01-01" and designated_individual: return 0.003
-        return 0.01 if d < "2019-01-01" else 0.005                             # ②4호
-    if kind == "지연수취": return 0.01 if d < "2017-01-01" else 0.005          # ⑦1호, 2016.12.20. 개정
-    if kind == "매출처별합계표_미제출": return 0.01 if d < "2017-01-01" else 0.005   # ⑥1·2호
-    if kind == "매출처별합계표_예정분확정제출": return 0.005 if d < "2017-01-01" else 0.003  # ⑥3호
-    if kind == "신용카드매입공제": return 0.01 if d < "2019-01-01" else 0.005  # ⑤(1호), 2018.12.31. 개정(공급받는 분)
-    raise KeyError(kind)
+    rates = _date_value("vat.invoice_penalty", d)
+    if designated_individual and kind in ("지연전송", "미전송"):
+        return rates["지정개인"][kind]
+    return rates["일반"][kind]
 
 
 def invoice_penalties(supply, kind, supplied_on=None, designated_individual=False):
@@ -423,9 +444,12 @@ def card_sales_credit(amount, supplied_on, simplified_food_lodging=False, used_t
     연간 한도: 500만(2016·2017) → 1,000만(2018.12.31. 개정, 부칙 제4조: 시행 이후 신고분 → 2018년 제2기 확정신고분부터, 2027.12.31.까지).
     2028.1.1. 이후 공급분(1%·500만원)은 이 함수가 계산하지 않는다 — 호출자가 연도 범위로 막는다.
     used_this_year = 같은 연도 이미 공제받은 금액."""
-    d = _date(supplied_on); y = int(d[:4])
-    rate = 0.026 if (simplified_food_lodging and d < "2021-07-01") else 0.013
-    cap = 5_000_000 if (y <= 2017 or (y == 2018 and d < "2018-07-01")) else 10_000_000
+    day = _date(supplied_on)
+    year = int(day[:4])
+    rates = _date_value("vat.card_rate", day)
+    rate = rates["food"] if simplified_food_lodging else rates["general"]
+    caps = rate_rows("vat.card_cap")
+    cap = next((row.value for row in reversed(caps) if (year, day) >= (row.start.year, row.start.isoformat())), caps[0].value)
     return _floor(max(0, min(_x(amount) * _x(rate), cap - used_this_year)))
 
 
@@ -434,7 +458,7 @@ def late_payment_rate_segments(start, days):
     경과조치(2019.2.12. 부칙 제9조, 2022.2.15. 부칙 제6조): 시행일 전 기간분은 종전 이율 → 기간 안분. start=기산일(납부기한 다음 날)."""
     from datetime import date, timedelta
     s = date.fromisoformat(start); e = s + timedelta(days=days)
-    cuts = [(date(1900, 1, 1), 0.0003), (date(2019, 2, 12), 0.00025), (date(2022, 2, 15), 0.00022)]
+    cuts = [(row.start, row.value) for row in rate_rows("vat.late_interest")]
     out = []
     for i, (c, r) in enumerate(cuts):
         nxt = cuts[i + 1][0] if i + 1 < len(cuts) else date(9999, 1, 1)
@@ -453,29 +477,21 @@ def cash_sales_statement(unreported): return _floor(unreported, 0.01)  # 부가�
 
 
 # ── 간이과세자 업종별 부가가치율(부가령 제111조②, 2021.2.17. 개정, 2026.6.30. 시행 원문 대조) ──
-VALUE_ADDED_RATE = {"소매업": 0.15, "재생용 재료수집 및 판매업": 0.15, "음식점업": 0.15,
-                    "제조업": 0.20, "농업·임업 및 어업": 0.20, "소화물 전문 운송업": 0.20,
-                    "숙박업": 0.25,
-                    "건설업": 0.30, "운수 및 창고업": 0.30, "정보통신업": 0.30,
-                    "금융 및 보험 관련 서비스업": 0.40, "전문·과학 및 기술서비스업": 0.40, "사업시설관리·사업지원 및 임대서비스업": 0.40,
-                    "부동산 관련 서비스업": 0.40, "부동산임대업": 0.40,
-                    "그 밖의 서비스업": 0.30}
+_INDUSTRY_ROWS = rate_rows("vat.industry_rates")
+VALUE_ADDED_RATE = _INDUSTRY_ROWS[-1].value["rates"]
 # 주의: 전문·과학 및 기술서비스업 중 인물사진 및 행사용 영상 촬영업은 40%에서 제외(→ 그 밖의 서비스업 30%)
 
 # 2021.6.30. 이전 공급분(영 제31445호 부칙 제17조) — 개정 전 부가령 제111조②(2016.1.1.~2021.6.30. 시행본 동일)
-VALUE_ADDED_RATE_OLD = {"전기·가스·증기 및 수도 사업": 0.05,
-                        "소매업": 0.10, "재생용 재료수집 및 판매업": 0.10, "음식점업": 0.10,
-                        "제조업": 0.20, "농업·임업 및 어업": 0.20, "숙박업": 0.20, "운수 및 통신업": 0.20,
-                        "건설업": 0.30, "부동산임대업": 0.30, "그 밖의 서비스업": 0.30}
+VALUE_ADDED_RATE_OLD = _INDUSTRY_ROWS[0].value["rates"]
 
 
 def value_added_rate(industry, period=None):
-    if period and _date(period) < "2021-07-01":
-        if industry not in VALUE_ADDED_RATE_OLD:
-            raise KeyError(f"{industry}: 2021.7.1. 전 부가가치율 표(구 영 제111조②)의 업종 구분이 아님 — 수기 대사 필요")
-        return VALUE_ADDED_RATE_OLD[industry]
-    if industry in ("인물사진 및 행사용 영상 촬영업",): return 0.30
-    return VALUE_ADDED_RATE[industry]
+    rule = _date_value("vat.industry_rates", _date(period)) if period else _INDUSTRY_ROWS[-1].value
+    if rule["legacy"] and industry not in rule["rates"]:
+        raise KeyError(f"{industry}: 2021.7.1. 전 부가가치율 표(구 영 제111조②)의 업종 구분이 아님 — 수기 대사 필요")
+    if industry == "인물사진 및 행사용 영상 촬영업" and rule["portrait_rate"] is not None:
+        return rule["portrait_rate"]
+    return rule["rates"][industry]
 
 
 def mixed_value_added_rate(parts):
@@ -583,12 +599,11 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True, close
     #  - 2019.2.11.까지 공급분: 7호 없음 → 확정신고기한 뒤 발급분은 불공제
     #  - 2019.2.12.~2022.2.14. 공급분: 확정신고기한 다음 날부터 6개월 이내(2019.2.12. 신설, 영 제29535호 부칙 제2조 — 시행 이후 공급받는 분부터)
     #  - 2022.2.15. 이후 공급분: 1년 이내(영 제32419호 부칙 제10조 — 시행 전 공급분은 종전)
-    if sd < date(2019, 2, 12):
+    window = select_rate("vat.invoice_window", sd)
+    if window is None:
         oya, 기간 = 확정신고기한, None
-    elif sd < date(2022, 2, 15):
-        oya, 기간 = _after(확정신고기한, 6), "6개월"      # 확정신고기한 다음 날부터 6개월이 되는 날
     else:
-        oya, 기간 = _after(확정신고기한, 12), "1년"       # 확정신고기한 다음 날부터 1년이 되는 날
+        oya, 기간 = _after(확정신고기한, window.value["months"]), window.value["label"]
     if 기간:                                             # 기간의 말일이 토·일·공휴일이면 그 다음 날까지(국세기본법 제4조·민법 제161조 — 조세심판 결정례는 제5조①로 설명, 조문 MCP에서 '확정신고기한의 다음날부터 6월 세금계산서 발급 공휴일')
         _r1 = _roll(oya)
         _end = _r1["날짜"]
@@ -599,23 +614,25 @@ def _is_late_invoice_deduction(supply_date, issue_date, 발급특례=True, close
 
     if _밖:                                              # 공휴일표 밖 연도 — 토·일과 날짜 고정 공휴일만 넘겼다는 것을 알린다
         넘김 += " — " + _outside_note(sorted(set(_밖)))
-    if id_ < sd and sd < date(2019, 2, 12):
+    if id_ < sd and window is None:
         # 제75조8호는 2019.2.12. 신설 — 영 제29535호 부칙 제2조(시행 이후 공급하거나 공급받는 분부터 적용)에 따라 그 전 공급분에는 8호가 없다(2019.2.11. 시행본)
         return False, (f"공급시기({sd.isoformat()}) 전에 발급받은 세금계산서({id_.isoformat()}) — 불공제(법 제39조①2호). 공급시기 전 발급분을 결정·경정 때 공제하는 영 제75조8호는 "
                        "2019.2.12. 이후 공급받는 분부터(영 제29535호 부칙 제2조)라 그 전 공급분에는 없음. 법 제17조에 따라 발급한 때가 공급시기가 되는 경우라면 그 날을 공급시기로 넣어 다시 계산(vat_supply_timing)"), False
-    if id_ < sd and sd < date(2022, 2, 15):
+    if id_ < sd and window.value["advance_days"] is not None:
         # 영 제32419호(2022.2.15.) 부칙 제10조: 시행 전 공급분은 제75조7호·8호 종전 규정 — 종전 8호(2019.2.12.~2022.2.14. 시행본): 발급일부터 30일 이내
-        if sd <= id_ + timedelta(days=30):
+        advance_end = id_ + timedelta(days=window.value["advance_days"])
+        if sd <= advance_end:
             return True, ("공급시기 전에 발급받음 — 법 제17조(대가를 받고 발급한 경우 등)에 해당하면 발급한 때가 공급시기라 그대로 공제. 해당하지 않으면 거래사실이 확인되어 "
                           "결정·경정하는 경우에 한해 공제(2022.2.14.까지 공급분은 종전 영 제75조8호 — 공급시기가 발급일부터 30일 이내, 영 제32419호 부칙 제10조)"), False
-        return False, (f"공급시기({sd.isoformat()})가 발급일({id_.isoformat()})부터 30일({(id_ + timedelta(days=30)).isoformat()})을 넘음 — 불공제(법 제39조①2호, 2022.2.14.까지 공급분은 종전 영 제75조8호의 30일, 영 제32419호 부칙 제10조). "
+        return False, (f"공급시기({sd.isoformat()})가 발급일({id_.isoformat()})부터 30일({advance_end.isoformat()})을 넘음 — 불공제(법 제39조①2호, 2022.2.14.까지 공급분은 종전 영 제75조8호의 30일, 영 제32419호 부칙 제10조). "
                        "법 제17조에 따라 발급한 때가 공급시기가 되는 경우라면 그 날을 공급시기로 넣어 다시 계산(vat_supply_timing)"), False
     if id_ < sd:
         # 공급시기 전에 발급받은 것: 법 제17조에 해당하면 발급한 때가 공급시기(정상). 아니면 영 제75조8호 — 공급시기가 발급일부터 6개월 이내 + 결정·경정
-        if sd <= _after(id_, 6):
+        advance_end = _after(id_, window.value["advance_months"])
+        if sd <= advance_end:
             return True, ("공급시기 전에 발급받음 — 법 제17조(대가를 받고 발급한 경우 등)에 해당하면 발급한 때가 공급시기라 그대로 공제. 해당하지 않으면 거래사실이 확인되어 "
                           "결정·경정하는 경우에 한해 공제(영 제75조8호 — 공급시기가 발급일부터 6개월 이내)"), False
-        return False, (f"공급시기({sd.isoformat()})가 발급일({id_.isoformat()})부터 6개월({_after(id_, 6).isoformat()})을 넘음 — 불공제(법 제39조①2호, 영 제75조8호). "
+        return False, (f"공급시기({sd.isoformat()})가 발급일({id_.isoformat()})부터 6개월({advance_end.isoformat()})을 넘음 — 불공제(법 제39조①2호, 영 제75조8호). "
                        "법 제17조에 따라 발급한 때가 공급시기가 되는 경우라면 그 날을 공급시기로 넣어 다시 계산(vat_supply_timing)"), False
     if id_ <= sd or id_ <= 발급기한:
         # 정상: 발급일 = 공급시기 또는 발급일 ≤ 발급기한
@@ -728,9 +745,9 @@ def vat_input_tax_deduction(period, filing, items):
         #      (법 제46조③ 2020.12.22. 개정 전 "일반과세자로부터", 2021.7.1. 시행 — 법률 제17653호 부칙 제1조)
         if not 불공제사유 and 증빙 in ("신용카드", "현금영수증") and 공급자 == "간이과세자_세금계산서":
             if 공급시기:
-                전 = 공급시기 < "2021-07-01"
+                전 = 공급시기 < rate_bounds("vat.simplified_receipt")[0].isoformat()
             else:
-                전 = period <= "2021-1"      # 공급시기가 없으면 과세기간으로: 2021년 제1기까지는 2021.6.30. 이전 공급
+                전 = period <= _LAST_OLD_RECEIPT_PERIOD      # 공급시기가 없으면 과세기간으로: 2021년 제1기까지는 2021.6.30. 이전 공급
             if 전:
                 불공제사유 = ("법 제46조③(2020.12.22. 개정 전): 2021.6.30.까지 공급분은 일반과세자가 발급한 신용카드매출전표·현금영수증만 공제 — "
                           "간이과세자 발급분 매입세액 불공제")
@@ -759,7 +776,8 @@ def vat_input_tax_deduction(period, filing, items):
             elif msg:
                 판단문 = msg
                 if "영 제75조7호" in msg:
-                    주의.append(f"'{항목}': 확정신고기한 뒤 {'6개월' if 공급시기 < '2022-02-15' else '1년'} 안에 발급받은 세금계산서 — 매입세액 공제는 수정신고·경정청구서를 낼 때 함께 제출하거나 "
+                    기간 = select_rate("vat.invoice_window", date.fromisoformat(공급시기)).value["label"]
+                    주의.append(f"'{항목}': 확정신고기한 뒤 {기간} 안에 발급받은 세금계산서 — 매입세액 공제는 수정신고·경정청구서를 낼 때 함께 제출하거나 "
                               "결정·경정이 있는 경우에 한함(영 제75조7호). 그 절차 없이 해당 신고에서 바로 공제하지 못함. 지연수취 가산세(법 제60조⑦)는 별도")
 
         # 세액 계산
@@ -845,7 +863,8 @@ def _gift_group(cat, yh):
     2024.11.12. 개정(대통령령 제34993호 부칙 제2조, 시행일이 속하는 과세기간 제공분부터 → 2024년 제2기~): 나목 설날·추석 / 다목 창립기념일·생일 등."""
     if cat == "경조사":
         return "가목(경조사)"
-    if yh >= (2024, 2):
+    rule = select_rate("vat.employee_gift", _half_start(yh))
+    if rule and rule.value["split"]:
         return "나목(설날·추석)" if cat == "설날·추석" else "다목(창립기념일·생일 등)"
     return "나목(설날·추석·창립기념일·생일 등)"
 
@@ -861,6 +880,7 @@ def vat_deemed_supply_items(period, items):
     pv = _validate_period(period)
     if pv: return pv
     yh = _period(period)
+    gift_rule = select_rate("vat.employee_gift", _half_start(yh))
 
     항목들 = []
     for it in items:
@@ -893,7 +913,7 @@ def vat_deemed_supply_items(period, items):
         구분 = it.get("사용인_구분")
         if 구분 is not None and _GIFT_CAT.get(str(구분).replace(" ", "")) is None:
             문제.append(f"항목 '{항목}': 사용인_구분='{구분}' — '경조사'|'설날·추석'|'창립기념일·생일' 중 하나(영 제19조의2 3호 각 목)")
-        if 거래 == "개인적공급" and (구분 is not None or 인원 is not None or 인당연액 is not None) and yh < (2020, 2):
+        if 거래 == "개인적공급" and (구분 is not None or 인원 is not None or 인당연액 is not None) and gift_rule is None:
             문제.append(f"항목 '{항목}': 사용인 선물 10만원 한도 — 2020.10.7. 개정(초과액만 공급, 목별 한도) 전 과세기간({period})은 "
                       "'10만원 이하의 재화' 문언이라 지원하지 않음(영 제19조의2 3호, 대통령령 제31087호 부칙 제2조)")
         if 문제:
@@ -983,7 +1003,7 @@ def vat_deemed_supply_items(period, items):
                         after = (누계[목][1] if 목 in 누계 else 0) + pp
                     누계[목] = (n, after)
                     before = after - pp
-                    면제_1인 = min(pp, max(_x(0), 100_000 - before))
+                    면제_1인 = min(pp, max(_x(0), gift_rule.value["cap"] - before))
                     과세표준 = _floor(_x(과세표준) - 면제_1인 * n)
                     식 = (f"1인 연간 누계 {float(before):,.0f} → {float(after):,.0f}원, 10만원 넘는 부분 "
                          f"{float(pp - 면제_1인):,.0f}원 × {n}명")
@@ -1034,10 +1054,7 @@ def vat_deemed_supply_items(period, items):
 # invoice_penalty_bundle·late_payment_penalty)의 결과를 받아 별지 제21호서식 제1쪽 ① 신고내용 순서로 합산.
 # 새 세법 판단은 하지 않음 — 불공제·대손·안분·가산세는 입력값을 그대로 사용.
 
-E_FILING_CREDIT = [  # 조세특례제한법 제104조의8②·시행령 제104조의5④: 확정신고·전자신고 시 공제액
-    ("2010-02-18", 10_000),  # 2010.2.18.~2026.2.26. 1만원
-    ("2026-02-27", 5_000),   # 2026.2.27.~ 5천원
-]
+E_FILING_CREDIT = [(row.start.isoformat(), row.value) for row in rate_rows("vat.electronic_filing")]
 
 
 def e_filing_credit_amount(filed_on: str, kind: str) -> int:
@@ -1065,7 +1082,11 @@ def default_filed_on(year: int, period: str) -> str:
 
 # 부가가치세법 제63조제4항·제47조제1항, 시행령 제89조제2항.
 # 2023.7.1. 이후 공급분부터 적용(법률 제19194호 부칙 제3조).
-SIMPLIFIED_E_INVOICE_CREDIT = [(2023, 2027, 200, 1_000_000)]
+_INVOICE_ROWS = rate_rows("vat.electronic_invoice")
+_INVOICE_ENDS = [row.start - 1 for row in _INVOICE_ROWS[1:]] + [rate_bounds("vat.electronic_invoice")[1]]
+SIMPLIFIED_E_INVOICE_CREDIT = [
+    (row.start, end, row.value["per_invoice"], row.value["cap"]) for row, end in zip(_INVOICE_ROWS, _INVOICE_ENDS)
+]
 SIMPLIFIED_E_FILING_BASIS = "조세특례제한법 제104조의8제2항, 시행령 제104조의5제3항·제4항"
 SIMPLIFIED_E_INVOICE_BASIS = "부가가치세법 제63조제4항·제6항, 제47조제1항, 시행령 제89조제2항"
 
@@ -1581,7 +1602,8 @@ def vat_reverse_charge(year, items, taxable_supply=None, exempt_supply=None):
     반환: {대리납부세액_합계, 항목별: [{이름, 대상, 사유, 과세표준, 세액, 기한_법정, 기한_적용}], 판단, 주의, 근거}"""
     from .exact import trunc_won as _trunc
 
-    if not (2016 <= year <= 2027):      # 2027: 제52조·영 제95조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
+    first, last = rate_bounds("vat.reverse_charge")
+    if not first <= year <= last:      # 2027: 제52조·영 제95조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
         raise ValueError(f"year={year} — 2016~2027 필요")
 
     결과_항목별 = []
@@ -1677,7 +1699,7 @@ TAX_BASE_ADJ = {
     "판매장려금": (False, "공급받는 자에게 지급하는 장려금이나 이와 유사한 금액 — 과세표준에서 공제하지 않음", "부가가치세법 제29조⑥"),
     "대손금": (False, "대손금액 — 과세표준에서 공제하지 않음(요건을 갖추면 대손세액공제, 제45조)", "부가가치세법 제29조⑥·제45조①"),
 }
-_MILEAGE_FROM = "2017-04-01"
+_MILEAGE_FROM = rate_bounds("vat.mileage")[0].isoformat()
 
 
 def _won_ex_vat(v, vat_included):
@@ -1741,7 +1763,7 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
         차감 += row["과세표준_차감"]
         항목별.append(row)
         판단.append({"항목": row["이름"], "결론": row["사유"], "근거": 근거})
-    마일_근거 = "부가가치세법 시행령 제61조" + ("①" if y == 2017 else "②") + "9호·10호" + ("" if y == 2017 else ", 법 제29조③6호")
+    마일_근거 = select_rate("vat.mileage_article", y).value
     마일리지, 마일합, 구문언합 = [], 0, 0
     구규정 = False
     for m in mileage_sales:
@@ -1802,10 +1824,10 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
 
 
 # 영 제86조③ 및 대통령령 제31445호 부칙 제1조·제15조. 전환일이 아닌 공급받은 날 기준.
-_INVENTORY_CREDIT_ERAS = (
-    (date(2021, 7, 1), Fraction(945, 1000), "개정(2021.7.1. 이후 취득: 1 − 0.5%×110/10)"),
-    (date.min, None, "종전(2021.7.1. 전 취득: 1 − 업종별 부가가치율)"),
-)
+_INVENTORY_CREDIT_ERAS = tuple(
+    (row.start, Fraction(*row.value["factor"]), row.value["label"])
+    for row in reversed(rate_rows("vat.inventory_credit"))
+) + ((date.min, None, "종전(2021.7.1. 전 취득: 1 − 업종별 부가가치율)"),)
 _INVENTORY_ASSET_YEARS = {"건물·구축물": 10, "기타감가상각자산": 2}
 
 

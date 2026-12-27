@@ -15,14 +15,19 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from fractions import Fraction
 
 from .. import vocab
 from .exact import floor_won as _floor
+from .rate_table import rate_bounds, rate_rows
 from .inputs import is_impossible_ymd, is_ymd
 
 _H1, _H2 = "상반기", "하반기"
-_SPLIT = 20210701
+_SPLIT_YEAR = next(row.start for row in rate_rows("vat.simplified_mode") if row.value == "반기 구분")
+_SPLIT_DAY = rate_bounds("vat.simplified_purchase")[0]
+_SPLIT = int(_SPLIT_DAY.strftime("%Y%m%d"))
+_LAST_OLD_DAY = int((_SPLIT_DAY - timedelta(days=1)).strftime("%Y%m%d"))
 
 
 def _key(t):
@@ -39,15 +44,15 @@ def _resolve_type(rule, name):
 
 def _half(item, year):
     """2021 과세기간 항목의 반기. 그 밖의 해는 전부 종전 규정(상반기로 표시)."""
-    if year != 2021:
+    if year != _SPLIT_YEAR:
         return _H1
     기간, d = item.get("기간"), item.get("공급일")
     if is_impossible_ymd(d):
         return None
     if 기간 in (_H1, _H2):
         return 기간
-    if is_ymd(d) and d.startswith("2021-"):
-        return _H1 if d < "2021-07-01" else _H2
+    if is_ymd(d) and d.startswith(f"{year}-"):
+        return _H1 if d < _SPLIT_DAY.isoformat() else _H2
     return None
 
 
@@ -62,25 +67,28 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
                           business_start=None, closed_on=None, entertainment_venue=False,
                           business_type_before_202107=None, annualize=None,
                           e_filing=False, filed_on=None, e_invoice_count=0, e_invoice_credit_used=0):
+    두반기 = year == _SPLIT_YEAR
     원장규칙 = vocab.rule("간이과세자_원장항목", year)
     공급표, 매입표 = 원장규칙.get("공급", {}), 원장규칙.get("매입", {})
-    구규칙 = vocab.rule_on("간이과세자_납부세액", min(year * 10000 + 630, 20210630))
-    신규칙 = vocab.rule_on("간이과세자_납부세액", _SPLIT) if year == 2021 else None
+    old_day = min(year * 10000 + 630, _LAST_OLD_DAY)
+    old_year = min(year, _SPLIT_YEAR - 1)
+    구규칙 = vocab.rule_on("간이과세자_납부세액", old_day)
+    신규칙 = vocab.rule_on("간이과세자_납부세액", _SPLIT) if 두반기 else None
 
     # ── 업종 ──
     문제 = []
     구업종 = _resolve_type(구규칙, business_type_before_202107 or business_type)
-    if business_type_before_202107 and year != 2021:
+    if business_type_before_202107 and not 두반기:
         문제.append("business_type_before_202107는 year=2021일 때만 사용")
     if 구업종 is None:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"{'business_type_before_202107' if business_type_before_202107 else 'business_type'}="
                         f"'{business_type_before_202107 or business_type}' 은(는) 2021.6.30.까지의 업종별 부가가치율 표(시행령 제111조제2항)에 없음"
-                        + (" — 2021년은 상반기 공급분에 종전 표를 쓰므로 종전 표의 업종명을 business_type_before_202107에 입력" if year == 2021 else "")],
+                        + (" — 2021년은 상반기 공급분에 종전 표를 쓰므로 종전 표의 업종명을 business_type_before_202107에 입력" if 두반기 else "")],
                 "허용값": {k: {"설명": f"부가가치율 {v}"} for k, v in 구규칙["부가가치율"].items()},
                 "안내": "허용 업종 목록에서 선택하세요."}
     신업종 = None
-    if year == 2021:
+    if 두반기:
         신업종 = _resolve_type(신규칙, business_type)
         if 신업종 is None:
             return {"error": "입력 확인 필요 — 계산하지 않음",
@@ -120,7 +128,7 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
     구율 = 구규칙["부가가치율"][구업종]
     신율 = 신규칙["부가가치율"][신업종] if 신업종 else None
     미수취_규칙 = vocab.rule_on("간이과세자_세금계산서미수취가산세", _SPLIT)
-    if year == 2021 and 미수취[_H2] > 0 and prior_year_supplies is None:
+    if 두반기 and 미수취[_H2] > 0 and prior_year_supplies is None:
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"2021.7.1. 이후 세금계산서 미수취 매입 {미수취[_H2]:,}원이 있어 가산세 판정에 prior_year_supplies(직전연도 공급대가)가 필요"]}
     직전연도 = int(prior_year_supplies or 0)
@@ -141,7 +149,7 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
     수취공제 = 수취공제_구 + 수취공제_신
 
     # 3. 의제매입세액 공제(구 제65조, 시행령 제113조) — 음식점업·제조업, 2021.6.30.까지 공급받은 분
-    의제규칙 = vocab.rule_on("간이과세자_의제매입세액공제", min(year * 10000 + 630, 20210630))
+    의제규칙 = vocab.rule_on("간이과세자_의제매입세액공제", old_day)
     의제율, 의제구분 = None, None
     if 농산물[_H1] > 0 and 구업종 in 의제규칙["대상업종"]:
         if 구업종 == "제조업":
@@ -156,7 +164,7 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
     의제공제 = _floor(농산물[_H1], 의제율[0], div=의제율[1]) if 의제율 else 0
 
     # 4. 신용카드매출전표등 발행세액공제(제46조제1항) — 2021.6.30.까지 공급분: 음식점업·숙박업 간이과세자 2.6%, 그 밖 1.3% / 이후 1.3%
-    카드규칙 = vocab.rule_on("신용카드매출전표등발급세액공제", min(year * 10000 + 630, 20210630))
+    카드규칙 = vocab.rule_on("신용카드매출전표등발급세액공제", old_day)
     카드율_구 = 카드규칙["공제율_음식숙박_간이"] if 구업종 in ("음식점업", "숙박업") else 카드규칙["공제율"]
     카드한도 = 카드규칙["한도"]
     카드율_신 = vocab.rule_on("신용카드매출전표등발급세액공제", _SPLIT)["공제율"]
@@ -193,9 +201,8 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
     차가감 = 공제후 + 미수취가산세 - 예정고지
     환급 = max(0, -차가감)
 
-    두반기 = year == 2021
     율표시 = f"{구율 * 100:.0f}% ({구업종})" + (f" · 2021.7.1. 이후 {신율 * 100:.0f}% ({신업종})" if 두반기 else "")
-    납부근거 = vocab.basis("간이과세자_납부세액", min(year, 2020))
+    납부근거 = vocab.basis("간이과세자_납부세액", old_year)
     판단 = [
         {"항목": "과세표준", "결론": f"{과세표준:,}원 (공급대가 합계 {총공급대가:,}원 − 자기적립마일리지 {마일리지[_H1] + 마일리지[_H2]:,}원)"
                                   + (f" — 상반기 {과표[_H1]:,}원 · 하반기 {과표[_H2]:,}원" if 두반기 else ""),
@@ -263,7 +270,7 @@ def simplified_return_old(year, business_type, ledger, *, bad_debt_confirmed=0, 
         "결과": {"납부의무면제": 면제, "예정부과세액_공제": 예정고지, "차가감납부세액": 차가감, "환급세액": 환급,
                **({"면제판정_공급대가": 면제판정, "환산_개월수": 환산개월} if 환산개월 else {})},
         "산식": 산식,
-        "근거": 납부근거 + vocab.basis("간이과세자_의제매입세액공제", min(year, 2020)) + vocab.basis("신용카드매출전표등발급세액공제", min(year, 2020))
+        "근거": 납부근거 + vocab.basis("간이과세자_의제매입세액공제", old_year) + vocab.basis("신용카드매출전표등발급세액공제", old_year)
               + vocab.basis("간이과세자_납부의무면제", year)
               + ([["부가가치세법", "부칙(법률 제17653호)", "제8조·제10조~제13조", "2021.7.1. 전에 공급하거나 공급받은 분은 종전 규정"]] if 두반기 else []),
     }
