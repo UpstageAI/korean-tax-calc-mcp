@@ -1319,9 +1319,10 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
     from .engine.calc_vat import (
         SIMPLIFIED_E_FILING_BASIS, SIMPLIFIED_E_INVOICE_BASIS, default_filed_on, simplified_electronic_credits,
     )
+    from .engine.calc_vat_simplified_old import _SPLIT_YEAR, simplified_return_old
 
-    # 2021년 계산 때는 기존 반기 판정에서 각 행의 공급일을 검사한다.
-    if year != 2021 or e_filing is None or (e_filing is MISSING and e_filing_source is not None):
+    # 반기를 구분하는 연도에는 종전 산식에서 각 행의 공급일을 검사한다.
+    if year != _SPLIT_YEAR or e_filing is None or (e_filing is MISSING and e_filing_source is not None):
         issue = _chk.impossible_date_issue(ledger, _SIMPLIFIED_SUPPLY_DATES, "ledger")
         if issue:
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [issue]}
@@ -1351,7 +1352,6 @@ def simplified_vat_return_impl(year, business_type, prior_year_supplies, bad_deb
     # 2016~2020 과세기간·2021 과세기간(상반기 종전 + 하반기 개정, 법률 제17653호 부칙 제8조·제10조~제13조)은 종전 산식 모듈에서 계산
     regime = select_rate("vat.simplified_mode", year)
     if regime is None or regime.value != "개정":
-        from .engine.calc_vat_simplified_old import simplified_return_old
         result = simplified_return_old(year, business_type, ledger, bad_debt_confirmed=bad_debt_confirmed, prior_year_supplies=prior_year_supplies,
                                        prepaid_assessed=prepaid_assessed, business_start=business_start, closed_on=closed_on,
                                        entertainment_venue=entertainment_venue, business_type_before_202107=business_type_before_202107,

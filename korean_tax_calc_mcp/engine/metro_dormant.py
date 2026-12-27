@@ -4,6 +4,7 @@ from typing import NamedTuple
 
 from .inputs import need
 from .periods import period_end_excluding_first_day
+from .rate_table import rate_rows
 
 
 EVENT = "휴면법인 인수"
@@ -20,22 +21,13 @@ class _Edition(NamedTuple):
 # 조문 전체의 글이 바뀐 시행일 순서. 각 행은 다음 행의 전날까지 적용한다.
 # 제27조①의 여섯 유형과 ③의 '설립·설치·전입 이후 5년 이내'는 모든 판에서 같다. ③에 '인수'라는 말은 없고,
 # 휴면법인 인수에 5년을 쓰는 것은 법 제13조②제1호가 '설립'에 휴면법인 인수를 포함하기 때문이다(검토 12/27).
-_EDITIONS = (
-    _Edition(date(2014, 1, 1), _SHARE),           # MST 149322
-    _Edition(date(2014, 11, 19), _SHARE),         # MST 163340
-    _Edition(date(2017, 1, 1), _SHARE),           # MST 190334
-    _Edition(date(2017, 7, 26), _SHARE),          # MST 195649
-    _Edition(date(2018, 1, 1), _FIRST),           # MST 200464 (2017.12.29. 공포)
-    _Edition(date(2020, 1, 1), _FIRST),           # MST 213095
-    _Edition(date(2023, 3, 14), _FIRST_DEFINED),  # MST 248737
+_EDITIONS = tuple(
+    _Edition(date.fromisoformat(row.value["effective"]), row.value["takeover_rule"])
+    for row in rate_rows("local_dormant.decree")
 )
 
 # 지방세법 제13조와 시행령 제27조는 서로 다른 날 바뀔 수 있다.
-_ACT_STARTS = (
-    date(2014, 1, 1), date(2014, 11, 19), date(2016, 1, 1), date(2017, 1, 1),
-    date(2017, 7, 26), date(2019, 1, 1), date(2020, 1, 1), date(2020, 8, 12),
-    date(2023, 3, 14), date(2026, 1, 1), date(2026, 7, 1),
-)
+_ACT_STARTS = tuple(date.fromisoformat(row.value) for row in rate_rows("local_dormant.act"))
 
 
 def _decree_at(on: date) -> _Edition:
