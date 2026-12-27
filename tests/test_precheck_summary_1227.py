@@ -46,6 +46,18 @@ def test_summary_rejects_unknown_detail():
 
 @pytest.mark.parametrize("tax", [None, "부가", "소득"])
 def test_summary_other_taxes(tax):
-    args = {"data": DATA, "detail": "요약"} if tax is None else {"data": DATA, "tax": tax, "detail": "요약"}
-    short = c("return_precheck", args)
+    base = {"data": DATA} if tax is None else {"data": DATA, "tax": tax}
+    full = c("return_precheck", base)
+    short = c("return_precheck", {**base, "detail": "요약"})
     assert short["자료 부족"] == [] and short["이상 없음"] == [] and "세부" in short
+    for k in ("오류 의심", "사실 확인 필요", "요약", "자료 부족 안내"):
+        assert short[k] == full[k]
+
+
+def test_summary_and_full_are_separate_inputs_for_repeat_note():
+    data = {"기본.사업연도종료일": "2024-12-31", "수입금액.일반": 7_777_777_777}
+    first = _call("return_precheck", {"data": data, "detail": "요약"})
+    other = _call("return_precheck", {"data": data, "detail": "전체"})
+    again = _call("return_precheck", {"data": data, "detail": "요약"})
+    assert "안내" not in first and "안내" not in other
+    assert "2번째" in again["안내"]
