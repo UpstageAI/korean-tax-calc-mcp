@@ -14,13 +14,19 @@ Ratio = Annotated[float, Field(ge=0, le=1)]
 class MetroAcquisition(BaseModel):
     """지방세법 제13조제2항 단독 적용. 제1항·제5항의 중복 중과, 조례·감면은 별도 확인."""
     model_config = ConfigDict(extra="forbid")
-    event: Literal["대도시 설립", "대도시 지점·분사무소 설치", "대도시 전입", "대도시 공장 신설·증설", "해당 없음"] = Field(
+    event: Literal["대도시 설립", "대도시 지점·분사무소 설치", "대도시 전입", "대도시 공장 신설·증설", "휴면법인 인수", "해당 없음"] = Field(
         description="법 제13조제2항의 원인. 공장은 제2호에 따른 신설·증설과 취득의 관련성 및 제2항 단독 적용을 확인한 경우")
     property_in_metro: StrictBool = Field(description="해당 대도시 안의 부동산인지. 산업단지 제외, 제2호 공장은 유치지역·공업지역도 제외")
     exempt_industry_direct_use: StrictBool = Field(description="시행령 제26조의 제외 업종에 직접 사용할 목적인지")
-    event_on: CalendarDate | None = Field(default=None, description="법인 설립·설치·전입일. 공장은 취득 후 중과대상이 된 경우에만 그 날짜를 입력")
+    event_on: CalendarDate | None = Field(default=None, description="법인 설립·설치·전입일. 휴면법인 인수는 대도시에서 과점주주가 된 날(최초 성립 요건은 당시 시행령 기준). acquired_on에는 그날 이후 취득일을 입력. 공장은 취득 후 중과대상이 된 경우에만 그 날짜를 입력")
     direct_office_use: StrictBool | None = Field(default=None, description="사건 전 취득분이 본점·지점 등 직접 사용 목적이고 채권 보전·행사용이 아닌지")
     within_recapture_period: StrictBool | None = Field(default=None, description="사건 전 취득분이 지방세법 제16조제4항의 위임기간 안에 중과대상이 되었는지 확인한 값")
+    dormant_basis: Literal["해산", "해산간주", "폐업", "계속등기", "재등록", "무실적·임원교체", "해당 없음"] | None = Field(
+        default=None, description="휴면법인 인수 전용 호출자 확인값(시행령 제27조제1항). 상법상 해산·해산간주, 부가가치세법 시행령 제13조에 따른 폐업, "
+        "인수 전 1년 이내 해산·해산간주법인의 법정 계속등기 또는 폐업법인의 사업자 재등록, "
+        "인수 전 2년 이상 사업 실적이 없고 인수일 전후 1년 이내 인수법인 임원 50% 이상 교체 중 해당하는 것 하나. 어느 것에도 해당하지 않으면 '해당 없음'")
+    shareholder_event: Literal["최초 과점주주 성립", "다시 과점주주 성립", "해당 없음"] | None = Field(
+        default=None, description="휴면법인 인수 전용 호출자 확인값. event_on의 과점주주 성립 여부와 최초 여부. 인수일 시행령 제27조제2항의 기준으로 판정")
 
 
 def acquisition_tax(

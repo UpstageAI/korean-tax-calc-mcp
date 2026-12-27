@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from fractions import Fraction
 
 from . import calc_deadline as DL
+from . import metro_dormant
 from .inputs import need
 from .rate_table import rate_applies, rate_bounds, rate_rows, select_rate
 from .periods import period_end_excluding_first_day
@@ -44,6 +45,10 @@ def _due(raw: date, 주의: list) -> dict:
 def _metro_judgment(facts, acquired_on):
     """법인 설립·설치·전입(제1호)과 공장 신설·증설(제2호). 제16조제4항 위임기간은 확인된 사실로 받는다."""
     event, event_on = facts["event"], facts["event_on"]
+    if event == metro_dormant.EVENT:
+        return metro_dormant.judgment(facts, acquired_on)
+    need(facts.get("dormant_basis") is None and facts.get("shareholder_event") is None,
+         "metro.dormant_basis·metro.shareholder_event는 휴면법인 인수에만 입력하세요")
     prior = event_on is not None and acquired_on < event_on
     factory = event == "대도시 공장 신설·증설"
     if factory:
@@ -82,6 +87,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     need(asset in ASSETS, f"asset은 {' | '.join(ASSETS)}")
     need(type(tax_base) is int and tax_base >= 0, "tax_base(과세표준, 원)는 0 이상의 정수")
     rule = select_rate("adj_local.acquisition", acquired_on)
+    if rule is None and metro is not None and metro["event"] == metro_dormant.EVENT:
+        raise ValueError(f"취득일 {acquired_on}의 일반 취득세 표준세율·부가세목 원문 필요")
     need(rule is not None, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()} 취득분만 지원(2023.3.14. 개정 전 조문은 이 도구가 다루지 않음 — 조문 MCP에서 확인)")
     need(not (asset == "주택" and cause == "매매·교환"), "주택의 유상취득은 가액별 세율(1~3%)과 다주택·법인 중과가 걸림 — 개인의 주택 매매는 calc_acquisition_house, "
          "법인의 주택 취득(지방세법 제13조의2)은 조문 MCP에서 요건을 확인")
@@ -244,7 +251,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     }
     if metro_judgment is not None:
         out["결과"]["대도시 중과"] = metro_judgment
-        주의[0] = "2024-11-01 원문의 제13조제2항 단독 적용 기준. 제외 업종 직접 사용은 입력값이며, 제13조제3항의 사후 사용·매각과 중복 중과·조례 세율·감면은 별도 확인"
+        원문 = "인수일·취득일별 대조 원문" if metro["event"] == metro_dormant.EVENT else "2024-11-01 원문"
+        주의[0] = f"{원문}의 제13조제2항 단독 적용 기준. 제외 업종 직접 사용은 입력값이며, 제13조제3항의 사후 사용·매각과 중복 중과·조례 세율·감면은 별도 확인"
         out["근거"] += ", " + metro_judgment["근거"] + ", 지방세법 제151조제1항제1호가목"
         if metro_judgment["적용"]:
             out["계산"]["취득세"] = f"과세표준 × (표준세율 {표준 / 100:g}% × 3 − 중과기준세율 2% × 2)"
