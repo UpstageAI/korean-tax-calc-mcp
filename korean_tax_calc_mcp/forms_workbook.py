@@ -11,6 +11,10 @@ from typing import Any
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.pagebreak import Break
 
+from .engine.rate_table import rate_rows, year_values
+
+_LINKED_TAX_YEARS = year_values("cit.linked_tax_year")
+
 # ── 공통 서식 ──
 MONEY_FMT = "#,##0"
 AL_MAP = {"l": "left", "c": "center", "r": "right"}
@@ -906,14 +910,14 @@ def export_form_inputs(tool: str, args: dict | None, data: dict | None) -> dict 
                _inp("한도율", res.get("한도율") or 0, "⑰ 한도율(예정신고·과세표준 없음이면 0 — 한도 계산 안 함)")]
     elif tool == "vat_card_sales_credit":
         from . import vocab
-        from .engine import calc_vat as V
         on = str(a.get("supplied_on") or "")
         if not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", on):
             return data
         y = int(on[:4])
         prior = a.get("prior_year_supply")
         ok = a.get("individual", True) and not (prior is not None and prior > vocab.rule("직전연도_공급가액_한도", y)["한도"])
-        cap = 5_000_000 if (y <= 2017 or (y == 2018 and V._date(on) < "2018-07-01")) else 10_000_000
+        caps = rate_rows("vat.card_cap")
+        cap = next((r.value for r in reversed(caps) if (y, on) >= (r.start.year, r.start.isoformat())), caps[0].value)
         out = [_inp("발행금액", a.get("amount", 0), "(20) 금액 — 신용카드매출전표등 발행금액"),
                _inp("공제율_천분율", 13, "13/1,000"),
                _inp("연간한도", cap, "연간 한도"),
@@ -1214,7 +1218,7 @@ def form_cell_inputs(tool: str, args: dict | None, data: dict | None) -> dict | 
     if tool in ("corporate_tax", "minimum_tax_adjustment"):
         from .engine.calc_cit import YEAR as _CY
         y = a.get("year")
-        table_year = 2026 if y == 2027 else y
+        table_year = _LINKED_TAX_YEARS.get(y, y)
         if table_year in _CY:
             if tool == "corporate_tax":
                 add.append(_inp("과세표준", a.get("base", res.get("과세표준", 0)), "법인세 과세표준(별지3 112)"))
