@@ -7,6 +7,7 @@ import re
 from datetime import date, timedelta
 from fractions import Fraction
 
+from . import errors
 from . import inputs as _chk
 from .calc_deadline import add_months, roll
 
@@ -49,8 +50,7 @@ def _validate_period(period):
     """period가 'YYYY-1'·'YYYY-2' 형식인지 검증. 아니면 error dict 반환, 맞으면 None."""
     import re
     if not isinstance(period, str) or not re.fullmatch(r"\d{4}-(1|2)", period):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"period '{period}' — 'YYYY-1' 또는 'YYYY-2' 형식(4자리 연도)으로 입력 필요"]}
+        return errors.input_error(f"period '{period}' — 'YYYY-1' 또는 'YYYY-2' 형식(4자리 연도)으로 입력 필요")
     return None
 
 
@@ -70,7 +70,7 @@ DEEMED_RENT_RATE = year_values("vat.deemed_rent")
 def _deemed_rent_rate(year):
     """그 해 정기예금이자율. 시행규칙 제47조 개정(통상 3월)이 공포되지 않은 해는 지난해 이율로 대신하지 않는다."""
     if year not in DEEMED_RENT_RATE:
-        raise NoYearTable(f"{year}년 정기예금이자율(부가가치세법 시행규칙 제47조)이 연도표에 없음 — 그 해 이율을 rate로 넣으면 계산(시행규칙은 통상 3월에 개정되어 그 해 제1기부터 적용)")
+        raise errors.MissingRate(f"{year}년 정기예금이자율(부가가치세법 시행규칙 제47조)이 연도표에 없음 — 그 해 이율을 rate로 넣으면 계산(시행규칙은 통상 3월에 개정되어 그 해 제1기부터 적용)")
     return DEEMED_RENT_RATE[year]
 
 
@@ -115,7 +115,7 @@ _HOUSING_LAND_RULES = tuple(
 
 
 def _housing_land_error(problem, *fields):
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [problem], "필요 입력": list(fields)}
+    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [problem], "필요 입력": list(fields)})
 
 
 def housing_land_rent_split(
@@ -134,9 +134,9 @@ def housing_land_rent_split(
             date.fromisoformat(period)
         year, half = _period(period)
         _chk.supported_year("period", year)
-    except (AttributeError, ValueError):
+    except (AttributeError, ValueError) as exc:
         return _housing_land_error(
-            "period는 2016~2027년의 YYYY-1, YYYY-2 또는 유효한 YYYY-MM-DD로 입력하세요.", "period"
+            errors.problem_text(exc, "period는 2016~2027년의 YYYY-1, YYYY-2 또는 유효한 YYYY-MM-DD로 입력하세요."), "period"
         )
 
     for field, value, hint in (
@@ -660,8 +660,7 @@ def vat_input_tax_deduction(period, filing, items):
            공급자?, 공급시기?, 발급일?, 발급특례?, 실제공급가액?}].
     결과: {공제매입세액, 불공제매입세액, 지연수취_가산세}, 계산.항목별: [{항목, 세액, 공제세액, 불공제사유?}], 판단: [{항목, 결론, 근거}]."""
     if filing not in ("예정", "확정"):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"filing='{filing}'은(는) 지원하지 않음 — '예정' 또는 '확정'"]}
+        return errors.input_error(f"filing='{filing}'은(는) 지원하지 않음 — '예정' 또는 '확정'")
     pv = _validate_period(period)
     if pv: return pv
     _period(period)
@@ -697,7 +696,7 @@ def vat_input_tax_deduction(period, filing, items):
             문제.append(f"항목 '{항목}': 공급시기 {공급시기[:10]}가 과세기간 {period}(~{_period_end(period)}) 뒤 — 매입세액은 공급받는 시기가 속하는 과세기간에 공제"
                         "(부가가치세법 제38조제2항). 공급시기나 period를 확인하세요")
         if 문제:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+            return errors.input_error(*문제)
         항목들.append(it)
 
     calc_items = []
@@ -761,13 +760,12 @@ def vat_input_tax_deduction(period, filing, items):
                 try:
                     _cd, _sd = date.fromisoformat(str(폐업일)), date.fromisoformat(str(공급시기))
                 except ValueError:
-                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"'{항목}': 폐업일='{폐업일}'·공급시기='{공급시기}' — YYYY-MM-DD"]}
+                    return errors.input_error(f"'{항목}': 폐업일='{폐업일}'·공급시기='{공급시기}' — YYYY-MM-DD")
                 if not (_sd <= _cd and (_sd.year, _sd.month <= 6) == (_cd.year, _cd.month <= 6)):
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
-                            "문제": [f"'{항목}': 폐업일({폐업일})은 공급시기({공급시기})와 같은 과세기간 안의 공급시기 이후 날이어야 함 — 폐업한 과세기간의 매입에만 넣음"]}
+                    return errors.input_error(f"'{항목}': 폐업일({폐업일})은 공급시기({공급시기})와 같은 과세기간 안의 공급시기 이후 날이어야 함 — 폐업한 과세기간의 매입에만 넣음")
             공제, msg, 지연수취 = _is_late_invoice_deduction(공급시기, 발급일, 발급특례, str(폐업일) if 폐업일 else None)
             if 공제 is None:
-                return {"error": "이 도구가 다루지 않는 경우 — 계산하지 않음", "문제": [f"'{항목}': {msg}"]}
+                return errors.with_kind({"error": "이 도구가 다루지 않는 경우 — 계산하지 않음", "문제": [f"'{항목}': {msg}"]}, errors.OUT_OF_RANGE)
             if msg and "영 제75조8호" in msg and 공제:
                 주의.append(f"'{항목}': 공급시기 전에 발급받은 세금계산서 — 법 제17조에 해당하지 않으면 매입세액 공제는 거래사실이 확인되어 세무서장등이 결정·경정하는 경우에 한함(영 제75조8호). "
                           "그 경우 해당 신고에서 바로 공제하지 못함")
@@ -894,9 +892,9 @@ def vat_deemed_supply_items(period, items):
         인당연액 = it.get("1인당_연간금액")
         반출 = it.get("반출", "국내")  # B4 선택 입력 — '국내'(기본) | '국외'
         if 반출 not in ("국내", "국외"):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"항목 '{항목}': 반출='{반출}' — 허용값: '국내' 또는 '국외'"],
-                    "허용값": {"반출": ["국내", "국외"]}}
+                    "허용값": {"반출": ["국내", "국외"]}})
         문제 = []
         # 음수 금액 검증
         for key, val in (("금액", 금액), ("시가", 시가), ("1인당_연간금액", 인당연액)):
@@ -919,23 +917,18 @@ def vat_deemed_supply_items(period, items):
             문제.append(f"항목 '{항목}': 사용인 선물 10만원 한도 — 2020.10.7. 개정(초과액만 공급, 목별 한도) 전 과세기간({period})은 "
                       "'10만원 이하의 재화' 문언이라 지원하지 않음(영 제19조의2 3호, 대통령령 제31087호 부칙 제2조)")
         if 문제:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+            return errors.input_error(*문제)
         if 거래 not in _VALID_TRADE:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"항목 '{항목}': 거래='{거래}'은(는) 지원하지 않음 — 허용: {sorted(_VALID_TRADE)}"]}
+            return errors.input_error(f"항목 '{항목}': 거래='{거래}'은(는) 지원하지 않음 — 허용: {sorted(_VALID_TRADE)}")
         if 거래 == "판매" and it.get("금액") is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"항목 '{항목}'(판매): '금액' 입력 필요"]}
+            return errors.input_error(f"항목 '{항목}'(판매): '금액' 입력 필요")
         if 거래 == "타사업장반출" and it.get("금액") is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"항목 '{항목}'(타사업장반출): '금액' 입력 필요"]}
+            return errors.input_error(f"항목 '{항목}'(타사업장반출): '금액' 입력 필요")
         if 거래 in ("면세전용", "비영업용승용차전용", "개인적공급", "사업상증여", "폐업시잔존"):
             if it.get("매입세액공제") is None:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"항목 '{항목}'({거래}): '매입세액공제' 입력 필요"]}
+                return errors.input_error(f"항목 '{항목}'({거래}): '매입세액공제' 입력 필요")
             if it.get("시가") is None and it.get("감가상각") is None:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"항목 '{항목}'({거래}): '시가' 또는 '감가상각' 입력 필요"]}
+                return errors.input_error(f"항목 '{항목}'({거래}): '시가' 또는 '감가상각' 입력 필요")
         항목들.append(it)
 
     calc_items = []
@@ -966,8 +959,7 @@ def vat_deemed_supply_items(period, items):
         elif 거래 in ("면세전용", "비영업용승용차전용", "개인적공급", "사업상증여", "폐업시잔존"):
             취득구분 = it.get("취득구분", "자기매입")  # 기본: 자기매입
             if 취득구분 not in ("자기매입", "사업양수", "수출영세율"):
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"항목 '{항목}': 취득구분 '{취득구분}' — 허용값: 자기매입, 사업양수, 수출영세율"]}
+                return errors.input_error(f"항목 '{항목}': 취득구분 '{취득구분}' — 허용값: 자기매입, 사업양수, 수출영세율")
 
             # 사업양수·수출영세율은 매입세액공제가 False여도 간주공급 대상 (제10조①2호·3호)
             if not 매입세액공제 and 취득구분 == "자기매입":
@@ -995,13 +987,11 @@ def vat_deemed_supply_items(period, items):
                     if 인당연액 is not None:
                         after = _x(인당연액)
                         if after < pp:
-                            return {"error": "입력 확인 필요 — 계산하지 않음",
-                                    "문제": [f"항목 '{항목}': 1인당_연간금액 {인당연액:,}원 < 이번 선물 1인분 {float(pp):,.0f}원(시가 ÷ 인원 {n}) — "
-                                           "여러 사람 몫 합계면 인원을 넣고, 1인당_연간금액은 이 선물을 포함한 그 목의 1인당 연간 누계"]}
+                            return errors.input_error(f"항목 '{항목}': 1인당_연간금액 {인당연액:,}원 < 이번 선물 1인분 {float(pp):,.0f}원(시가 ÷ 인원 {n}) — "
+                                           "여러 사람 몫 합계면 인원을 넣고, 1인당_연간금액은 이 선물을 포함한 그 목의 1인당 연간 누계")
                     else:
                         if 목 in 누계 and 누계[목][0] != n:
-                            return {"error": "입력 확인 필요 — 계산하지 않음",
-                                    "문제": [f"항목 '{항목}': 같은 목({목}) 선물의 인원이 다름 — 사람별 연간 누계를 1인당_연간금액으로 항목마다 넣어 주세요"]}
+                            return errors.input_error(f"항목 '{항목}': 같은 목({목}) 선물의 인원이 다름 — 사람별 연간 누계를 1인당_연간금액으로 항목마다 넣어 주세요")
                         after = (누계[목][1] if 목 in 누계 else 0) + pp
                     누계[목] = (n, after)
                     before = after - pp
@@ -1166,11 +1156,11 @@ def validate_ledger_entries(ledger: dict):
         집계[구분] = 항목합
 
     if 문제_항목:
-        return (None, {
+        return (None, errors.with_kind({
             "error": "입력 확인 필요 — 계산하지 않음",
             "문제": [f"어휘에 없는 원장 항목: {', '.join(문제_항목)}"],
             "허용값": {g: list(m.keys()) for g, m in _LEDGER_ALLOWED.items()},
-        })
+        }))
     return (집계, None)
 
 
@@ -1606,7 +1596,7 @@ def vat_reverse_charge(year, items, taxable_supply=None, exempt_supply=None):
 
     first, last = rate_bounds("vat.reverse_charge")
     if not first <= year <= last:      # 2027: 제52조·영 제95조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
-        raise ValueError(f"year={year} — 2016~2027 필요")
+        raise errors.OutOfRange(f"year={year} — 2016~2027 필요")
 
     결과_항목별 = []
     합계 = 0
@@ -1718,8 +1708,8 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
     try:
         y, h = _period(period)
         if len(str(period)) != 6: raise ValueError
-    except ValueError:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"period {period!r} — 'YYYY-1' 또는 'YYYY-2'(2016-1~2027-2)"]}
+    except ValueError as exc:
+        return errors.input_error(f"period {period!r} — 'YYYY-1' 또는 'YYYY-2'(2016-1~2027-2)", kind=errors.exception_kind(exc))
     p_start, p_end = (f"{y}-01-01", f"{y}-06-30") if h == 1 else (f"{y}-07-01", f"{y}-12-31")
     if not isinstance(sales, int) or sales < 0:
         문제.append("sales — 조정 전 매출 공급가액(원, 0 이상 정수)")
@@ -1735,15 +1725,15 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
             try:
                 if not _chk.is_ymd(d): raise ValueError
                 _date(d)
-            except ValueError:
-                문제.append(f"adjustments[{i}].발생일={d!r} — YYYY-MM-DD(2016~2026)")
+            except ValueError as exc:
+                문제.append(errors.problem_text(exc, f"adjustments[{i}].발생일={d!r} — YYYY-MM-DD(2016~2026)"))
     for i, m in enumerate(mileage_sales):
         d = m.get("공급일")
         try:
             if not _chk.is_ymd(d): raise ValueError
             _date(d)
-        except ValueError:
-            문제.append(f"mileage_sales[{i}].공급일={d!r} — YYYY-MM-DD(2016~2026) 필요(마일리지등 규정이 2017.4.1. 공급분부터 달라짐)"); continue
+        except ValueError as exc:
+            문제.append(errors.problem_text(exc, f"mileage_sales[{i}].공급일={d!r} — YYYY-MM-DD(2016~2026) 필요(마일리지등 규정이 2017.4.1. 공급분부터 달라짐)")); continue
         if not (p_start <= str(d) <= p_end):
             문제.append(f"mileage_sales[{i}].공급일={d} — 과세기간 {period}({p_start}~{p_end}) 밖")
         for key in ("현금등", "자기적립마일리지", "그외마일리지", "보전금액", "시가"):
@@ -1751,7 +1741,7 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
             if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < 0):
                 문제.append(f"mileage_sales[{i}].{key} — 원(0 이상 정수)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     항목별, 판단, 차감 = [], [], 0
     for a in adjustments:
@@ -1796,7 +1786,7 @@ def vat_tax_base_adjustments(period, sales=0, adjustments=None, mileage_sales=No
             시가과세 = "자기적립 외 마일리지등 결제분을 보전받지 않고 자기생산·취득재화를 공급 — 공급한 재화의 시가(10호 가목)"
         if 시가과세:
             if fmv is None:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"'{name}': {시가과세} — 시가 입력 필요"]}
+                return errors.input_error(f"'{name}': {시가과세} — 시가 입력 필요")
             base = _won_ex_vat(fmv, vat_included)
             사유 = 시가과세
         else:

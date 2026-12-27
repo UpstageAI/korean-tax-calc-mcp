@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field, StrictInt
 
+from ..engine import errors
 from ..engine import verified2027 as _V27
 from ..engine.rounding import PAY_KEY, pay_amount
 from ..engine.rate_table import rate_bounds, rate_rows, select_rate
@@ -40,12 +41,11 @@ def license_registration_tax(
     결과: 건당 세액·합계, 정기분 여부와 신고납부 시점, 지방교육세 없음."""
     first, last = rate_bounds("vat_local.license")
     if not first <= year <= last:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2016~2027년분만 대조함"]}
+        return errors.input_error(f"year={year} — 2016~2027년분만 대조함", kind=errors.year_kind(year))
     once = validity == "1년 이하" or one_time
     if occasion == "정기분" and once:
         why = "유효기간 1년 이하 면허(제35조제2항 끝)" if validity == "1년 이하" else "제35조제3항 면허"
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"{why}는 면허할 때 한 번만 과세하고 정기분이 없음 — occasion='신규·변경'으로 부름"]}
+        return errors.input_error(f"{why}는 면허할 때 한 번만 과세하고 정기분이 없음 — occasion='신규·변경'으로 부름")
     per = select_rate("vat_local.license", int(year)).value[license_class][_AREAS.index(area)]
     tax = per * count
     if occasion == "정기분":

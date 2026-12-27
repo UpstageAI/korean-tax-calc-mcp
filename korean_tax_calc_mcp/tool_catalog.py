@@ -5,6 +5,7 @@ from contextvars import ContextVar
 
 from mcp.types import ToolListChangedNotification
 
+from .engine import errors
 from .tool_groups import LEGACY_GROUPS
 
 
@@ -82,7 +83,7 @@ class ToolCatalog:
                 for key, size in counts.items()}
         if group:
             if group not in counts and group not in {"full", "default"}:
-                return {"error": "알 수 없는 묶음입니다.", "묶음": menu}
+                return errors.with_kind({"error": "알 수 없는 묶음입니다.", "묶음": menu})
             if connection is not None:
                 connection._ktcm_tool_group = group
         guide = ("연결 없이 호출하면 묶음 선택은 이번 응답에만 적용됩니다." if connection is None else

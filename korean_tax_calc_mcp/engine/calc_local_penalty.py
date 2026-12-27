@@ -8,6 +8,7 @@ https://www.law.go.kr/LSW/lsLinkCommonInfo.do?lsJoLnkSeq=1033461733
 from datetime import date, timedelta
 from fractions import Fraction
 
+from . import errors
 from .calc_deadline import CIVIL_161_FROM, add_months, nonbusiness, roll
 from .calc_income import _civil_months_elapsed
 from .calc_local_withholding_penalty import daily_rate_segments
@@ -79,7 +80,7 @@ def _relief_band(filing_due, relief_date, table):
             continue
         adjusted = roll(expires, labor_day=False)
         if adjusted["표_밖_연도"] and relief_date <= expires + 7 * DAY:     # 표 밖 연도는 설·추석 등을 몰라 말일 뒤 7일 안의 신고만 정하지 않음
-            raise ValueError(f"감면기간 말일 {expires.isoformat()}이 공휴일표 밖 연도라 휴일로 늘어나는지 확인하지 못함(제23조·민법 제161조) — 감면율을 정하지 않음")
+            raise errors.OutOfRange(f"감면기간 말일 {expires.isoformat()}이 공휴일표 밖 연도라 휴일로 늘어나는지 확인하지 못함(제23조·민법 제161조) — 감면율을 정하지 않음")
         if relief_date <= adjusted["날짜"]:
             return percent, letter, True
     return 0, "", False
@@ -136,7 +137,7 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
 
     if ((payment_due is not None and not rate_applies("proc_local.payment_due", payment_due))
             or (filing_due is not None and not rate_applies("proc_local.filing_due", filing_due))):
-        raise ValueError("신고·납부기한 2020-01-01 이후분을 지원합니다")
+        raise errors.OutOfRange("신고·납부기한 2020-01-01 이후분을 지원합니다")
     for label, due in (("신고기한", filing_due), ("납부기한", payment_due), ("고지서 납부기한", notice_due)):
         if due and nonbusiness(due):
             following = roll(due)["날짜"]
@@ -174,7 +175,7 @@ def calculate(*, tax, principal, reported_tax, paid_tax, filing_due, filed_on, p
             # 무신고·과소신고가산세와 신고 감면은 법정신고기한·실제 신고일·수정신고일로 정해짐(계산 기준일 as_of와 무관).
             # 그 날짜가 시행 예정 개정의 시행일 이후면 막고, 확인 기준일 뒤일 뿐이면 값을 내고 도구가 주의를 붙인다(filing_dates_after_verified).
             if PENDING_FROM is not None and latest_filing_date(filing_due, filed_on, amended_on) >= PENDING_FROM:
-                raise ValueError(f"무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일이 {PENDING_FROM} 전인 경우까지 지원합니다"
+                raise errors.OutOfRange(f"무신고·과소신고가산세와 신고 감면은 법정신고기한·신고일·수정신고일이 {PENDING_FROM} 전인 경우까지 지원합니다"
                                  f"({PENDING_FROM} 시행 개정이 공포되어 있음 — 그날부터의 날짜는 계산하지 않음).")
             try:
                 value, formula, basis, relief_note = _filing_penalty(

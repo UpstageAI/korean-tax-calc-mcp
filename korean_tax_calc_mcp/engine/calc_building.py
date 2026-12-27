@@ -9,6 +9,7 @@ import os
 import re
 from typing import Any
 
+from . import errors
 from .rate_table import rate_bounds, rate_rows, select_rate
 
 _RULES: dict | None = None
@@ -168,23 +169,23 @@ def building_standard_price(year: int, area_m2: float, structure: str, use: str,
             why = (f"year={year} — {year}년에 적용할 국세청 「건물 기준시가 계산방법 고시」가 이 도구의 표에 아직 없어 계산하지 않음"
                    f"(실린 마지막 고시: 2026년 적용 {last}). 신축가격기준액·지수가 새 고시로 바뀔 수 있으므로 2026년 값으로 {year}년분을 내지 않음 — "
                    "새 고시는 국가법령정보센터 행정규칙 '건물 기준시가 계산방법 고시'에서 확인. 양도·상속·증여일이 2026년 안이거나 새 고시가 나오기 전이면 year=2026")
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [why], "허용값": years}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [why], "허용값": years}, errors.year_kind(year))
     sname, sidx = match_structure(structure)
     if sname is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"structure='{structure}'을(를) 고시 구조로 못 읽음"], "허용값": [k for k in R["structure_index_2026"] if not k.startswith("_")]}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"structure='{structure}'을(를) 고시 구조로 못 읽음"], "허용값": [k for k in R["structure_index_2026"] if not k.startswith("_")]})
     ulabel, uidx, uwarn = match_use(use)
     if uwarn:
-        return {"error": "이 고시 대상 아님", "안내": uwarn, "근거": "국세청 건물 기준시가 계산방법 고시 제3조①"}
+        return errors.with_kind({"error": "이 고시 대상 아님", "안내": uwarn, "근거": "국세청 건물 기준시가 계산방법 고시 제3조①"}, errors.OUT_OF_RANGE)
     if ulabel is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"use='{use}'을(를) 고시 용도로 못 읽음"], "허용값": list(_flat_use())[:30] + ["…(고시 제8조 61개 번호)"]}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"use='{use}'을(를) 고시 용도로 못 읽음"], "허용값": list(_flat_use())[:30] + ["…(고시 제8조 61개 번호)"]})
     if land_price_per_m2 is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["land_price_per_m2(부속토지 ㎡당 개별공시지가, official_property_price 토지로 조회)가 필요 — 위치지수"], "필요 입력": {"land_price_per_m2": "원/㎡"}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["land_price_per_m2(부속토지 ㎡당 개별공시지가, official_property_price 토지로 조회)가 필요 — 위치지수"], "필요 입력": {"land_price_per_m2": "원/㎡"}})
     if built_year is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["built_year(신축연도: 사용승인일 기준, 그 전 가사용·사실상 사용일이 있으면 그 연도)가 필요 — 잔가율"], "필요 입력": {"built_year": "YYYY"}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["built_year(신축연도: 사용승인일 기준, 그 전 가사용·사실상 사용일이 있으면 그 연도)가 필요 — 잔가율"], "필요 입력": {"built_year": "YYYY"}})
     sidx = structure_index(sname, int(year))
     uidx, unote = use_index(ulabel, int(year))
     if uidx is None:
-        return {"error": "자료 부족 — 계산하지 않음", "문제": [unote], "근거": "국세청 건물 기준시가 계산방법 고시 제8조(용도지수)"}
+        return errors.with_kind({"error": "자료 부족 — 계산하지 않음", "문제": [unote], "근거": "국세청 건물 기준시가 계산방법 고시 제8조(용도지수)"}, errors.OUT_OF_RANGE)
     lidx = location_index(float(land_price_per_m2), int(year))
     rr, grp, n = residual_rate(sname, int(built_year), int(year))
     approx = year < rate_bounds("vat_local.building_index")[0]

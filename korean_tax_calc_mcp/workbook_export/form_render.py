@@ -6,6 +6,7 @@ from typing import Any
 
 from openpyxl.styles import Font
 
+from ..engine import errors
 from ..forms_workbook import (
     merged_form_sources, nonbusiness_form_data, nonbusiness_form_sources, render_form_sheet,
     vat_period_text,
@@ -197,7 +198,7 @@ def render_form_sheets(book: WorkbookState, plan, company, period, biz_no, sourc
         except ValueError as e:
             if "max_rows" not in str(e):
                 raise
-            return {"error": f"입력 확인 필요 — {tpl.get('form', tkey)}의 칸보다 행이 많아 엑셀을 만들지 않음: {e}. 서식 칸에 맞게 묶거나 나눠서 호출하세요"}
+            return errors.error(f"입력 확인 필요 — {tpl.get('form', tkey)}의 칸보다 행이 많아 엑셀을 만들지 않음: {e}. 서식 칸에 맞게 묶거나 나눠서 호출하세요", kind=errors.exception_kind(e))
         if tkey == "별지23갑" and tinfo["tool"] == "entertainment_limit":
             ws["E25"] = "⑪~⑬ 합계 입력"
             ws.column_dimensions["E"].width = 20

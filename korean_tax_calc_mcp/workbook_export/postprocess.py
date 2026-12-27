@@ -1,6 +1,7 @@
 """사용자 문구를 글자로 보존하고 영문 표기·통합 문서·자유 형식 시트를 차례로 적용한다."""
 
 from typing import Any
+from ..engine import errors
 from .state import WorkbookState
 
 
@@ -69,7 +70,7 @@ def add_blended_sheets(book: WorkbookState, _blend, lang, title, company, period
             judgement_counts=_판단_줄수, labels=book.labels, extra=_extra,
         )
     except ValueError as e:      # key_figures·issues의 amount가 가리키는 곳을 찾지 못함 — 쓸 수 있는 이름을 알려 줌
-        return {"error": f"입력 확인 필요 — {e}", "안내": "call은 calls의 label 또는 1부터 세는 순번, row·from_row는 그 결과의 줄 이름"}
+        return errors.with_kind({"error": f"입력 확인 필요 — {e}", "안내": "call은 calls의 label 또는 1부터 세는 순번, row·from_row는 그 결과의 줄 이름"}, errors.exception_kind(e))
     if _detail == "full":
         book.sheet_names = _통합["시트"] + [_통합["이름_바꿈"].get(n, n) for n in book.sheet_names]
         if book.translator is not None and _구실["summary"] is not None:      # 영문 시트 안내 표 — 앞에 더한 시트까지 나열
@@ -103,10 +104,10 @@ def add_extra_sheets(book: WorkbookState, _extra, _통합, _detail, lang):
     try:
         _자유, _자유_경고 = _extra_draw(book.wb, _extra, _names, en=_en, resolve=_resolve)
     except ValueError as e:
-        return {"error": f"입력 확인 필요 — extra_sheets: {e}", "안내": "칸 값 {from_call, from_row}의 from_call은 calls의 label 또는 1부터 세는 순번, from_row는 그 결과의 줄 이름"}
+        return errors.with_kind({"error": f"입력 확인 필요 — extra_sheets: {e}", "안내": "칸 값 {from_call, from_row}의 from_call은 calls의 label 또는 1부터 세는 순번, from_row는 그 결과의 줄 이름"}, errors.exception_kind(e))
     _why = _extra_verify(book.wb, _names)
     if _why:
-        return {"error": "입력 확인 필요 — " + _why, "안내": "extra_sheets의 수식은 같은 시트의 표 안 칸만 가리킴 — 머리 행 4행, 첫 행 5행, 첫 열 A"}
+        return errors.with_kind({"error": "입력 확인 필요 — " + _why, "안내": "extra_sheets의 수식은 같은 시트의 표 안 칸만 가리킴 — 머리 행 4행, 첫 행 5행, 첫 열 A"})
     _new = [w for w in book.wb._sheets if all(w is not b for b in _before)]
     book.wb._sheets = _before[:_at] + _new + _before[_at:]
     book.wb.active = 0

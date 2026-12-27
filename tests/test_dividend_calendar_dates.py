@@ -29,7 +29,8 @@ def test_foreign_dividend_receipt_date(call, bad):
     # 법인세법 제18조의4·법률 제19193호 부칙 제19조: 수령일 기준.
     args = {"ownership_ratio": 1, "held_months": 6, "dividend": 100, "received_on": bad}
     assert calc_cit.foreign_subsidiary_dividend(args) == {
-        "error": "입력 오류: received_on — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"
+        "error": "입력 오류: received_on — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)",
+        "오류 종류": "입력",
     }
     tool_error = call("foreign_subsidiary_dividend", args)
     assert tool_error["error"] == "입력 확인 필요 — 계산하지 않음"

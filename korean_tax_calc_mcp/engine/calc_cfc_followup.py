@@ -16,6 +16,7 @@
 """
 from fractions import Fraction
 
+from . import errors
 from .rate_table import select_rate
 from .exact import trunc_won as _trunc_won
 
@@ -37,7 +38,7 @@ def actual_dividend(year, actual_dividend, ledger, intermediate=None, entity="�
     """year = 실제 배당을 받은 과세연도. ledger = [{year: 배당간주 사업연도(익금 귀속), amount: 배당간주금액, used: 이미 실제 배당으로 소진한 금액}]."""
     문제 = []
     if not isinstance(year, int) or isinstance(year, bool) or select_rate("intl_cfc.dividend", year) is None:
-        문제.append("year — 실제 배당을 받은 과세연도(2016~2027)")
+        문제.append(errors.year_problem(year, "year — 실제 배당을 받은 과세연도(2016~2027)"))
     d = _int(actual_dividend, "actual_dividend", 문제)
     if entity not in ("법인", "개인"):
         문제.append("entity — '법인' 또는 '개인'")
@@ -74,7 +75,7 @@ def actual_dividend(year, actual_dividend, ledger, intermediate=None, entity="�
             if prior is not None:
                 lim_mid = max(0, _trunc_won(s) - prior)
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     b = _basis(year)
     rows.sort(key=lambda r: r["year"])
     남은 = sum(r["amount"] - r["used"] for r in rows)
@@ -122,7 +123,7 @@ def share_disposal(year, deemed_total, actual_paid, gain, entity="법인", sold_
     """양도한 주식에 대한 배당간주금액 합계(deemed_total)와 그 주식에 실제로 배당한 금액(actual_paid), 양도차익(gain, 음수면 차손)."""
     문제 = []
     if not isinstance(year, int) or isinstance(year, bool) or select_rate("intl_cfc.disposal", year) is None:
-        문제.append("year — 양도한 과세연도(2016~2027)")
+        문제.append(errors.year_problem(year, "year — 양도한 과세연도(2016~2027)"))
     dt = _int(deemed_total, "deemed_total", 문제)
     ap = _int(actual_paid, "actual_paid", 문제)
     if isinstance(gain, bool) or not isinstance(gain, (int, float)):
@@ -138,7 +139,7 @@ def share_disposal(year, deemed_total, actual_paid, gain, entity="법인", sold_
         except (ValueError, TypeError, ArithmeticError):
             문제.append("sold_ratio — 보유 주식 중 양도한 비율(0 초과 1 이하)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     b = select_rate("intl_cfc.disposal", year).value
     단계 = []
     if r is not None and r != 1:

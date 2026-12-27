@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine.income._data import income_value
 from ..engine import calc_income as I, verified2027 as _V27
 from ..engine.calc_local_income import daily_local_withholding
@@ -83,7 +84,7 @@ def _daily_worker_withholding_calc(daily_wage, year, work_date, work_days):
         try:
             wd = date.fromisoformat(str(work_date)[:10])
         except ValueError:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"work_date={work_date!r} — 근로 제공일 YYYY-MM-DD"]}
+            return errors.input_error(f"work_date={work_date!r} — 근로 제공일 YYYY-MM-DD")
         기준연도 = wd.year
         if wd.year != year:
             주의 = f"근로 제공일 {wd}(지급연도 {year}년과 다름) — 근로소득공제는 발생(근로 제공) 기준이라 {wd.year}년 규정 적용(법률 제16104호 부칙)"
@@ -202,7 +203,7 @@ def register(mcp, _guard):
             try:
                 _wd = date.fromisoformat(str(work_date)[:10])
             except ValueError:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"work_date={work_date!r} — 근로 제공일 YYYY-MM-DD"]}
+                return errors.input_error(f"work_date={work_date!r} — 근로 제공일 YYYY-MM-DD")
         year, _yn = _year_or_today(year, "year", "지급연도", hint=_wd, hint_name="근로 제공일")
         return _year_note(_daily_worker_withholding_calc(daily_wage, year, work_date, work_days), year, _yn, "적용 연도(지급연도)")
 

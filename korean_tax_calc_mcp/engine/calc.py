@@ -1,6 +1,7 @@
 """세액 계산은 LLM이 하지 않는다. 적출 사실(JSON)을 받아 법정 산식으로 계산. 작성 Mia(윤승미)
 세율·이자율은 연도표(calc_cit.YEAR) 기준. hardcode 대신 사업연도별 표(2016~2026)를 경유한다."""
 
+from . import errors
 from .exact import floor_won, round_won
 from .rate_table import rate_bounds, rate_rows
 
@@ -84,8 +85,7 @@ def _income_loss_offset_core(year, incomes, carryforwards, estimated, financial_
     사업소득_계산과정 = None
     if business is not None:
         if "사업" in incomes and incomes["사업"] != 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["incomes['사업']과 business를 함께 입력할 수 없음 — 둘 중 하나만 사용"]}
+            return errors.input_error("incomes['사업']과 business를 함께 입력할 수 없음 — 둘 중 하나만 사용")
         book_income = int(business.get("book_income", 0))
         adjustments = business.get("adjustments", [])
         # 조정 항목별로 가산/차감 구분
@@ -110,8 +110,7 @@ def _income_loss_offset_core(year, incomes, carryforwards, estimated, financial_
                 차감합계 += amount
                 조정내역.append({"항목": "기타 차감", "금액": amount, "구분": "차감"})
             else:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"지원하지 않는 adjustment kind='{kind}' — 허용: 사업주_본인_급여, 가사관련경비, 기타_가산, 기타_차감"]}
+                return errors.input_error(f"지원하지 않는 adjustment kind='{kind}' — 허용: 사업주_본인_급여, 가사관련경비, 기타_가산, 기타_차감")
         사업소득금액 = book_income + 가산합계 - 차감합계
         사업소득_계산과정 = {
             "장부상 사업 손익": book_income,
@@ -132,9 +131,8 @@ def _income_loss_offset_core(year, incomes, carryforwards, estimated, financial_
     else:
         # business 없이 incomes['사업']만 오면 오류 (옛 금액 입력 거절)
         if "사업" in incomes:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["사업소득은 business로 넣어 주세요. "
-                             "예: business={\"book_income\": 장부 손익, \"adjustments\": [{\"kind\": \"사업주_본인_급여\", \"amount\": ...}]}"]}
+            return errors.input_error("사업소득은 business로 넣어 주세요. "
+                             "예: business={\"book_income\": 장부 손익, \"adjustments\": [{\"kind\": \"사업주_본인_급여\", \"amount\": ...}]}")
         after = {
             "사업": incomes.get("사업", 0),
             "부동산임대": incomes.get("부동산임대", 0),
@@ -326,22 +324,20 @@ def income_loss_offset(year, incomes, carryforwards=None, estimated=False, finan
     """
     first, last = rate_bounds("wht_loss.offset_year")
     if year < first or year > last:   # 2027: 제45조제3항제2호가 주거용 건물 임대업 제외를 명시(이 계산과 같은 처리) — engine/verified2027.py
-        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2027) 밖"]}
+        return errors.input_error(f"year={year}은(는) 지원 범위(2016~2027) 밖", kind=errors.OUT_OF_RANGE)
 
     if carryforwards is None:
         carryforwards = []
 
     # history와 carryforwards 동시 입력 금지
     if history is not None and carryforwards:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["history와 carryforwards 중 하나만 사용"]}
+        return errors.input_error("history와 carryforwards 중 하나만 사용")
 
     # history 입력 시 검증
     if history is not None:
         for h in history:
             if h["year"] >= year:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"history의 year({h['year']})는 대상 연도({year})보다 작아야 함"]}
+                return errors.input_error(f"history의 year({h['year']})는 대상 연도({year})보다 작아야 함")
 
     # history가 있으면 history 연도부터 순서대로 계산
     if history is not None:
@@ -455,14 +451,13 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
     """
     first, last = rate_bounds("wht_loss.disaster_year")
     if year < first or year > last:   # 2027: 법인세법 제58조·영 제95조가 2027.1.1. 시행본에서 그대로
-        return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2027) 밖"]}
+        return errors.input_error(f"year={year}은(는) 지원 범위(2016~2027) 밖", kind=errors.OUT_OF_RANGE)
 
     # credit_items / other_credits 호환 처리
     판단 = []
     if credit_items is not None:
         if other_credits != 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["other_credits와 credit_items를 함께 입력할 수 없음 — 둘 중 하나만 사용"]}
+            return errors.input_error("other_credits와 credit_items를 함께 입력할 수 없음 — 둘 중 하나만 사용")
         공제대상_조세특례제한법 = 0
         법인세법상_공제 = []
         for item in credit_items:
@@ -473,8 +468,7 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
             elif 종류 == "법인세법":
                 법인세법상_공제.append({"종류": "법인세법", "금액": 금액})
             else:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"credit_items: 지원하지 않는 종류='{종류}' — 허용: 조세특례제한법, 법인세법"]}
+                return errors.input_error(f"credit_items: 지원하지 않는 종류='{종류}' — 허용: 조세특례제한법, 법인세법")
         other_credits = 공제대상_조세특례제한법
         for item in 법인세법상_공제:
             판단.append({"항목": "법인세법상 공제", "내용": f"법인세법 공제 {item['금액']:,}원 — 공제대상 법인세에서 빼지 않음",
@@ -485,8 +479,7 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
     # penalty_items / penalty 호환 처리
     if penalty_items is not None:
         if penalty != 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["penalty와 penalty_items를 함께 입력할 수 없음 — 둘 중 하나만 사용"]}
+            return errors.input_error("penalty와 penalty_items를 함께 입력할 수 없음 — 둘 중 하나만 사용")
         penalty = 0
         for item in penalty_items:
             근거 = item["근거"]
@@ -496,8 +489,7 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
                              "근거": "법인세법 시행령 제95조③"})
                 continue
             if 근거 not in ("법인세법 제75조의3", "국세기본법 제47조의2", "국세기본법 제47조의3", "국세기본법 제47조의4", "국세기본법 제47조의5"):
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"penalty_items: 지원하지 않는 근거='{근거}' — 허용: 법인세법 제75조의3, 국세기본법 제47조의2·제47조의3·제47조의4·제47조의5, 기타"]}
+                return errors.input_error(f"penalty_items: 지원하지 않는 근거='{근거}' — 허용: 법인세법 제75조의3, 국세기본법 제47조의2·제47조의3·제47조의4·제47조의5, 기타")
             penalty += 금액
     elif penalty != 0:
         pass  # 기존 호환: penalty 그대로 사용
@@ -506,8 +498,7 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
     자산계산과정 = None
     if assets is not None:
         if assets_before != 0 or assets_lost != 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["assets와 assets_before·assets_lost를 함께 입력할 수 없음 — assets 또는 assets_before/assets_lost 중 하나만 사용"]}
+            return errors.input_error("assets와 assets_before·assets_lost를 함께 입력할 수 없음 — assets 또는 assets_before/assets_lost 중 하나만 사용")
         # assets 목록 검증 및 합산
         총자산 = 0
         총상실 = 0
@@ -517,19 +508,16 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
             장부가액 = int(a.get("장부가액", 0))
             상실액 = int(a.get("상실액", 0))
             if 구분 not in ("사업용", "토지", "타인소유_변상책임있음", "타인소유_변상책임없음"):
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"자산 {i+1}: 구분='{구분}'은(는) 지원하지 않음 — 허용: 사업용(토지 제외), 토지, 타인소유_변상책임있음, 타인소유_변상책임없음"]}
+                return errors.input_error(f"자산 {i+1}: 구분='{구분}'은(는) 지원하지 않음 — 허용: 사업용(토지 제외), 토지, 타인소유_변상책임있음, 타인소유_변상책임없음")
             포함여부 = 구분 in ("사업용", "타인소유_변상책임있음")
             자산내역.append({"구분": 구분, "장부가액": 장부가액, "상실액": 상실액, "포함": 포함여부})
             if 포함여부:
                 총자산 += 장부가액
                 총상실 += 상실액
         if 총자산 <= 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["assets: 포함되는 자산(사업용 또는 변상책임 있는 타인 자산)의 장부가액이 0보다 커야 함"]}
+            return errors.input_error("assets: 포함되는 자산(사업용 또는 변상책임 있는 타인 자산)의 장부가액이 0보다 커야 함")
         if 총상실 > 총자산:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"assets: 총상실액({총상실}) > 총자산액({총자산}) 불가능"]}
+            return errors.input_error(f"assets: 총상실액({총상실}) > 총자산액({총자산}) 불가능")
         assets_before = 총자산
         assets_lost = 총상실
         자산계산과정 = {
@@ -542,16 +530,13 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
     else:
         # assets 없이 assets_before/assets_lost만 오면 오류 (옛 금액 입력 거절)
         if assets_before != 0 or assets_lost != 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["자산은 assets 목록으로 넣어 주세요. "
-                             "구분: 사업용 / 토지 / 타인소유_변상책임있음 / 타인소유_변상책임없음"]}
+            return errors.input_error("자산은 assets 목록으로 넣어 주세요. "
+                             "구분: 사업용 / 토지 / 타인소유_변상책임있음 / 타인소유_변상책임없음")
 
     if assets_before <= 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"assets_before({assets_before})는 0보다 커야 함(토지 제외 자산총액)"]}
+        return errors.input_error(f"assets_before({assets_before})는 0보다 커야 함(토지 제외 자산총액)")
     if assets_lost > assets_before:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"assets_lost({assets_lost}) > assets_before({assets_before}) 불가능"]}
+        return errors.input_error(f"assets_lost({assets_lost}) > assets_before({assets_before}) 불가능")
 
     자산상실비율 = assets_lost / assets_before
 

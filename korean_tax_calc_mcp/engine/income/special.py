@@ -1,5 +1,6 @@
 """특별세액공제 도구에서 지출을 검증하고 보험료·의료비·교육비를 계산해 표준세액공제와 비교한다."""
 
+from .. import errors
 from ... import vocab
 from ..errors import input_error
 from ..exact import exact as _x, floor_won as _floor
@@ -91,10 +92,11 @@ def _validate_special_inputs(year, earner_type, persons, expenses):
 
     # ── 입력 검사 ──────────────────────────────────────────────────────────
     if earner_type != "근로":
-        return input_error(f"earner_type='{earner_type}'은(는) 지원하지 않음 — '근로'만 계산")
+        return input_error(f"earner_type='{earner_type}'은(는) 지원하지 않음 — '근로'만 계산",
+                           kind=errors.OUT_OF_RANGE if earner_type in ("일용근로", "근로소득없음") else errors.INPUT)
 
     if year not in rate_years("income.preschool_institution"):      # 2027: 제59조의4는 제3항제1호라목(취학 전 아동 학원)만 개정 — engine/verified2027.py
-        problems.append(f"year={year}은(는) 지원 범위(2016~2027) 밖")
+        problems.append(errors.year_problem(year, f"year={year}은(는) 지원 범위(2016~2027) 밖"))
 
     # 본인 수 검사
     본인_list = [p for p in persons if p.get("relation") == "본인"]
@@ -170,8 +172,8 @@ def _validate_special_inputs(year, earner_type, persons, expenses):
                                 "(학원은 예능 학원으로서 대통령령으로 정하는 학원만 공제 — 제59조의4제3항제1호라목 개정). "
                                 "2026.12.31.까지 지급한 교육비면 paid_before_2027=true(종전 규정, 부칙 제22조)")
             elif inst == "학원":
-                problems.append(f"지출 {i+1}: 교육비_취학전(학원) — 2027.1.1. 이후 지급분은 '예능을 교습하는 학원으로서 대통령령으로 정하는 학원'만 공제 대상인데 "
-                                "그 대통령령이 대조일(2026-12-24) 현재 공포되지 않아 계산하지 않음. 유치원·어린이집·체육시설 지급분은 나눠 넣으면 계산")
+                problems.append(errors.RangeProblem(f"지출 {i+1}: 교육비_취학전(학원) — 2027.1.1. 이후 지급분은 '예능을 교습하는 학원으로서 대통령령으로 정하는 학원'만 공제 대상인데 "
+                                "그 대통령령이 대조일(2026-12-24) 현재 공포되지 않아 계산하지 않음. 유치원·어린이집·체육시설 지급분은 나눠 넣으면 계산"))
 
     if problems:
         return input_error(*problems)

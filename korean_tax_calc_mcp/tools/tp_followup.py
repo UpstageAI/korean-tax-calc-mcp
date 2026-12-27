@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StrictInt
 
+from ..engine import errors
 from ..engine import calc_tp_followup as _t
 from . import Tool
 from ._common import CalendarDate, _READ_ONLY
@@ -37,7 +38,7 @@ def tp_adjustment_followup(
             r["결과"]["대응조정 수정신고·경정청구"] = _t.correlative_adjustment_due(correlative_notice_date)
         return r
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

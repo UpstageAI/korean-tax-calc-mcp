@@ -33,6 +33,7 @@ import math
 import re
 import csv
 from fractions import Fraction
+from . import errors
 from .rate_table import select_rate
 from .. import kst
 
@@ -879,7 +880,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
     if not isinstance(tested_year, int) or isinstance(tested_year, bool) or select_rate("intl_tp.screen", tested_year) is None:
         문제.append("tested_year — 검토 대상 사업연도(2016 이후의 정수)")
     elif tested_year > y_max:
-        문제.append(f"tested_year={tested_year} — 자료 없음: {y_max}년 뒤 사업연도는 아직 공시 자료가 없어 선별할 수 없음(검토 대상 사업연도는 2016~{y_max})")
+        문제.append(errors.RangeProblem(f"tested_year={tested_year} — 자료 없음: {y_max}년 뒤 사업연도는 아직 공시 자료가 없어 선별할 수 없음(검토 대상 사업연도는 2016~{y_max})"))
     if not isinstance(tested_party, dict) or not isinstance(tested_party.get("is_resident"), bool) or not isinstance(tested_party.get("years"), dict):
         문제.append("tested_party — {name, is_resident(국내 법인이면 true, 국외특수관계인이면 false — 회사 이름으로 추측하지 않음), years: {연도: {revenue, cogs, opex, operating_profit, ...}}}")
     t_fn = None
@@ -926,11 +927,11 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
             문제.append(f"manual_decisions[{i}]({d['company_id']}) — reason 없음: 사람의 판단은 사유가 있어야 반영(시행규칙 제7조①7호)"); continue
         decisions[str(d["company_id"]).strip()] = d
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     try:
         raw = load_rows(file_path, rows, column_map)
     except (OSError, ValueError, StopIteration) as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"후보 목록을 읽지 못함: {e}"]}
+        return errors.input_error(f"후보 목록을 읽지 못함: {e}", kind=errors.exception_kind(e))
     p2, companies, pct_small = _parse(raw)
     for cid, c in companies.items():
         md = c["meta"].get("manual_decision")
@@ -960,7 +961,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
             except (ValueError, ArithmeticError):
                 p2.append(f"tested_party.years[{y}] — 숫자 아님")
     if p2:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": p2}
+        return errors.input_error(*p2)
     for c in list(companies.values()) + [tested]:
         for y in c["years"].values():
             y["_op_source"] = op_source
@@ -1060,11 +1061,11 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
         경고.append(f"판정 갈림 {len(split)}곳 — 앞 단계 정성 검토를 여러 번 받았는데 제외와 제외 아님이 갈린 회사. 범위(확인됨만·미확인 포함)에 넣지 않았고 빼지도 않음. "
                   "판정_갈림_회사의 물을 것을 확인해 manual_decisions로 정함. 범위_두_줄의 '판정 갈림까지 포함'은 참고")
     if len(final) < 2:
-        return {**({"안내": NO_PRACTICE} if not any(sc.get(k) not in (None, [], "") for k in PRACTICE_KEYS) else {}),
+        return errors.with_kind({**({"안내": NO_PRACTICE} if not any(sc.get(k) not in (None, [], "") for k in PRACTICE_KEYS) else {}),
                 "error": "비교대상이 둘 미만 — 정상가격 범위를 산정할 수 없음(시행령 제15조⑤: 둘 이상의 거래)",
                 "못_한_검사": 못함, "세_칸": 칸, **({"판정_갈림_회사": 갈림} if 갈림 else {}),
                 "넓히는_길": WIDEN, "제외_회사": _excluded(companies, rows_res),
-                "탈락_매트릭스": _matrix(companies, rows_res), "깔때기": _funnel(companies, rows_res), "경고": 경고, "영업이익_대사": 대사}
+                "탈락_매트릭스": _matrix(companies, rows_res), "깔때기": _funnel(companies, rows_res), "경고": 경고, "영업이익_대사": 대사})
     if tested_year > LAW_CHECKED_YEAR:
         경고.append(f"{tested_year} 사업연도 — 근거 조문은 {LAW_CHECKED_YEAR}년 시행본까지 대조한 것. 그 뒤 국조법령 개정 여부를 조문 MCP에서 확인")
     if len(final) <= 3:

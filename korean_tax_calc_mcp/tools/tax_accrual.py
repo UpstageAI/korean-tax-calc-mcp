@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
+from ..engine import errors
 from ..engine import tax_accrual as _acc
 from . import Tool
 from ._common import CalendarDate, _READ_ONLY
@@ -45,7 +46,7 @@ def tax_accrual_date(
     try:
         r = _acc.accrual(tax, base_date)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
     근거 = r.pop("근거")
     return {"결과": r, "근거": 근거,
             "주의": ["과세기간이 끝나는 날은 입력한 대로 봄 — 폐업(부가가치세법 제5조제3항), 사망·출국(소득세법 제5조), 해산·합병 등 사업연도 의제(법인세법 제8조)면 그 날을 넣을 것",
@@ -70,7 +71,7 @@ def collection_prescription(
             [{"kind": i.kind, "until": i.until.isoformat(), "on": i.on.isoformat() if i.on else None} for i in (interruptions or [])],
             [{"kind": s.kind, "from": s.start.isoformat(), "to": s.end.isoformat()} for s in (suspensions or [])])
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

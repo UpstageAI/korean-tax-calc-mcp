@@ -5,6 +5,7 @@ from fractions import Fraction
 from datetime import date, timedelta
 from typing import Literal
 
+from . import errors
 from .exact import floor_won, round_won
 from .inputs import is_number, parse_named_date
 from .rate_table import rate_row_from_first
@@ -36,13 +37,11 @@ def pension_account_withdrawal(
     """연금계좌 연금수령한도·인출순서 계산(소득세법 시행령 제40조의2·제40조의3)."""
     # ── 입력 검증 ──
     if contributions_not_deducted > contributions_total:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["contributions_not_deducted(세액공제 받지 못한 납입액)가 contributions_total(납입액 합계)보다 큼"]}
+        return errors.input_error("contributions_not_deducted(세액공제 받지 못한 납입액)가 contributions_total(납입액 합계)보다 큼")
 
     if any(v < 0 for v in [balance_at_period_start, withdrawal, contributions_total,
                             contributions_not_deducted, deferred_retirement_income, investment_income]):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["금액 항목에 음수가 있음"]}
+        return errors.input_error("금액 항목에 음수가 있음")
 
     bd = parse_named_date("birth_date", birth_date, _parse_date)
     jd = parse_named_date("join_date", join_date, _parse_date)
@@ -55,7 +54,7 @@ def pension_account_withdrawal(
     if bd > jd:
         문제목록.append(f"birth_date({bd.isoformat()})가 join_date({jd.isoformat()})보다 늦습니다")
     if 문제목록:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제목록}
+        return errors.input_error(*문제목록)
 
     #総잔액 (인출순서 나누기의 기준)
     잔액_과세제외 = contributions_not_deducted
@@ -64,8 +63,7 @@ def pension_account_withdrawal(
     총잔액 = 잔액_과세제외 + 잔액_이연퇴직 + 잔액_그밖
 
     if withdrawal > 총잔액:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"인출액({withdrawal:,}원)이 재원 잔액 합계({총잔액:,}원)를 초과"]}
+        return errors.input_error(f"인출액({withdrawal:,}원)이 재원 잔액 합계({총잔액:,}원)를 초과")
 
     # ── 연금수령 요건 (영 제40조의2③) ──
     # 55세 이후 개시 신청 + 가입일부터 5년 경과(이연퇴직소득 있으면 5년 요건 없음)
@@ -277,12 +275,11 @@ def inheritance_gift_valuation(
             if lease_보증금 and any(isinstance(it, dict) and (it.get("임대보증금") or it.get("전세금")) for it in 담보목록):
                 문제.append("임대보증금을 lease와 secured_debt에 함께 넣음 — 한 곳에만(lease에 넣으면 담보채권액에도 합산함)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     # 보충적 평가액 유효성
     if supplementary_value < 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["supplementary_value(보충적 평가액)가 음수"]}
+        return errors.input_error("supplementary_value(보충적 평가액)가 음수")
 
     # 평가기간
     if kind == "상속":
@@ -323,7 +320,7 @@ def inheritance_gift_valuation(
         if 종류 not in ("매매", "감정", "수용", "경매", "공매"):
             continue
         if isinstance(가액, bool):
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"market_values[{i}].가액이 0 이상의 숫자가 아님"]}
+            return errors.input_error(f"market_values[{i}].가액이 0 이상의 숫자가 아님")
         if not isinstance(가액, (int, float)) or 가액 < 0:
             continue
 

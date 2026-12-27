@@ -9,6 +9,7 @@
 """
 
 from datetime import date, timedelta
+from . import errors
 from .. import kst
 
 from . import calc as K
@@ -71,14 +72,14 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
     if not isinstance(due, date):
         problems.append("due: 법정신고기한(YYYY-MM-DD)이 필요합니다.")
     elif select_rate("proc_filing.amend_compare", due) is None:
-        problems.append("due: 법정신고기한 2021-01-01 이후분만 비교합니다. 그 전은 underreporting_penalty·late_payment_penalty로 날짜마다 따로 계산하세요.")
+        problems.append(errors.RangeProblem("due: 법정신고기한 2021-01-01 이후분만 비교합니다. 그 전은 underreporting_penalty·late_payment_penalty로 날짜마다 따로 계산하세요."))
     if filing == "과소신고" and (revenue is not None or zero_rated_base is not None):
         problems.append("revenue·zero_rated_base: 무신고(filing='무신고')일 때만 입력합니다.")
     pay_due = payment_due or due
     if isinstance(due, date) and payment_due is not None and payment_due < due:
         problems.append("payment_due: 법정납부기한이 법정신고기한보다 앞일 수 없습니다.")
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+        return errors.input_error(*problems)
 
     shifted = []
     기한_표_밖 = [due, pay_due]
@@ -102,7 +103,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
     if early:
         problems.append(f"{'as_of' if default_dates else 'dates'}: {', '.join(early)} — 법정신고·납부기한({fmt(pay_due)}) 다음 날 이후 날짜만 비교합니다." + (f" {outside_note_for(due, pay_due)}" if outside_note_for(due, pay_due) else ""))
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+        return errors.input_error(*problems)
 
     rows, basis = [], []
     for day in days:

@@ -5,6 +5,7 @@ from typing import Annotated
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import inputs as _chk
 from ..security import mask_secrets
 
@@ -50,8 +51,8 @@ def _range_err(*pairs, max_year: int | None = None):
         try:
             _chk.supported_year(name, value, max_year)
         except ValueError as e:
-            문제.append(str(e))
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제} if 문제 else None
+            문제.append(errors.problem_text(e))
+    return errors.input_error(*문제) if 문제 else None
 
 
 def _neg_err(*items) -> dict | None:
@@ -59,7 +60,7 @@ def _neg_err(*items) -> dict | None:
     음수가 맞는 입력은 여기에 넣지 않는다). 숫자가 아닌 값은 건드리지 않는다(각 도구의 기존 검증 몫)."""
     bad = [f"{n}={v:,} — {what}은(는) 음수일 수 없음. 0 이상으로 넣으세요"
            for n, v, what in items if isinstance(v, (int, float)) and not isinstance(v, bool) and v < 0]
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": bad} if bad else None
+    return errors.input_error(*bad) if bad else None
 
 
 def _rows(lst):
@@ -78,7 +79,7 @@ def _nonneg_int(v) -> bool:
 
 
 def _executive_retirement_error(problem):
-    return {
+    return errors.with_kind({
         "error": "입력 확인 필요 — 계산하지 않음",
         "문제": [str(problem)],
         "필요 입력": [
@@ -87,10 +88,11 @@ def _executive_retirement_error(problem):
             "근무 구간별 avg_pay_2019 또는 pay_3y_to_2019, avg_pay_final 또는 pay_3y_to_retire",
             "method_2011이 규정이면 bylaw_amount_2011",
         ],
-    }
+    }, errors.exception_kind(problem))
 
 
-def _inventory_credit_error(problem: str) -> dict:
+def _inventory_credit_error(exc) -> dict:
+    problem = errors.problem_text(exc)
     field = re.split(r"[= ]", problem, maxsplit=1)[0]
-    return {"error": "입력 확인 필요 — 계산하지 않음",
-            "문제": [mask_secrets(problem)], "필요 입력": [field]}
+    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
+            "문제": [mask_secrets(problem)], "필요 입력": [field]}, errors.exception_kind(exc))

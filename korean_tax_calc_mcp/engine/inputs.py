@@ -290,4 +290,6 @@ def supported_year(name: str, value, max_year: int | None = None) -> None:
     max_year: 그 도구가 쓰는 조문을 다음 해 시행본과 대조해 넣은 경우에만 넓힌다(engine/verified2027.py). 없으면 지금 도구의 상한(year_limit)."""
     max_year = year_limit() if max_year is None else max_year
     y = value if isinstance(value, int) and not isinstance(value, bool) else to_date(name, value).year
-    need(YEAR_MIN <= y <= max_year, f"{name}={value} — {YEAR_MIN}~{max_year}만 지원(연도표 없는 해는 계산하지 않음)")
+    if not YEAR_MIN <= y <= max_year:
+        from .errors import OutOfRange
+        raise OutOfRange(f"{name}={value} — {YEAR_MIN}~{max_year}만 지원(연도표 없는 해는 계산하지 않음)")

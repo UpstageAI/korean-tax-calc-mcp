@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from ..engine import errors
 from ..engine import (
     calc_deadline as DL,
     calc_local_withholding_penalty as LWP,
@@ -35,12 +36,12 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
         nd = _chk.to_date("notice_due", notice_due) if notice_due else None
         pd = _chk.to_date("paid_on", paid_on) if paid_on else None
     except ValueError as e:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+        return errors.input_error(str(e), kind=errors.exception_kind(e))
     문제 = []
     if d1 < d0:
         문제.append(f"until={until} — 법정납부기한 due={due}보다 앞 날짜(기한 안 납부면 가산세 없음 — 기한 당일 납부는 until=due로 넣으면 가산세 0)")
     if not rate_applies("proc_local.withholding_due", d0):
-        문제.append(f"due={due} — 2016.1.1. 이후 법정납부기한만 지원(그 전 시행본은 확인하지 못함 — 계산하지 않음)")
+        문제.append(errors.RangeProblem(f"due={due} — 2016.1.1. 이후 법정납부기한만 지원(그 전 시행본은 확인하지 못함 — 계산하지 않음)"))
     estimate = select_rate("proc_local.withholding_due_estimate", d0)
     pre2024 = estimate is None or estimate.value == "종전 추정"
     성립일_추정 = accrued_on is None and estimate is not None and pre2024
@@ -51,7 +52,7 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
             if ad > d0:
                 문제.append(f"accrued_on={accrued_on} — 납세의무 성립일(원천징수한 날)이 법정납부기한 due={due}보다 뒤일 수 없음")
         except ValueError as e:
-            문제.append(str(e))
+            문제.append(errors.problem_text(e))
     if (nd is None) != (pd is None):
         문제.append("notice_due(납세고지서에 따른 납부기한)와 paid_on(고지 후 납부일)은 함께 — 고지 없이 납부했으면 둘 다 비우고 until=납부일")
     if nd is not None and nd < d1:
@@ -63,7 +64,7 @@ def _local_withholding_penalty(unpaid_tax, due, until, notice_due, paid_on, dunn
     if notice_amount is not None and nd is None:
         문제.append("notice_amount — 납세고지가 있을 때만(notice_due와 함께)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     세목 = "지방소득세 특별징수분"
     한계 = ["특별징수의무·납부기한(지방세법 제103조의13·제103조의29)과 가산세를 부과하지 않는 경우(제103조의14 단서·제103조의29제4항 단서: 국가·지방자치단체 등, 제103조의13제3항 과부족 가감분), "
           "감면(지방세기본법 제57조)은 korean-tax-mcp law_article로 확인 — 이 도구는 주어진 세액·날짜로 금액만 계산",

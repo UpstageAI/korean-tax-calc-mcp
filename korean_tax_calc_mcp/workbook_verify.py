@@ -24,6 +24,7 @@ from openpyxl.formula import Tokenizer
 from openpyxl.formula.tokenizer import Token
 from openpyxl.utils import column_index_from_string, get_column_letter
 
+from .engine.errors import with_kind
 from .engine.inputs import is_number as _num
 
 AMOUNT_MIN = 1000          # 이 값 이상인 숫자 칸을 '금액으로 보이는 칸'으로 본다(세율·일수·건수를 거르는 단순한 기준)
@@ -353,7 +354,7 @@ def verify_workbook_impl(path: str, checks=None, annotate: bool = True, output_d
     from .tools_export import _sanitize_name, _unique_path
     guide = ("checks=[{cell: \"시트!칸\" 또는 정의된 이름, call: 계산 도구 결과의 호출_id(예: \"c7\") — 또는 tool + args, key: 결과에서 대조할 키(생략하면 값이 같은 키를 찾음), "
              "tolerance: 0, label}]. 칸만 적으면({cell}) 보관된 호출 결과에서 같은 값을 찾고, auto=true면 금액 칸 전체를 그렇게 맞춰 봄")
-    err = lambda msg: {"error": "입력 확인 필요 — " + msg, "안내": guide}
+    err = lambda msg: with_kind({"error": "입력 확인 필요 — " + msg, "안내": guide})
     en = lang == "en"
     # ── labels: 대조 결과 시트의 결과 키·근거 구절 표기를 바꾸는 표 {원래 키·구절: 표시할 글} — export_workbook의 labels와 같은 꼴 ──
     own = None
@@ -362,11 +363,11 @@ def verify_workbook_impl(path: str, checks=None, annotate: bool = True, output_d
             try:
                 labels = _json.loads(labels)
             except Exception:
-                return {"error": "입력 확인 필요 — labels가 올바른 JSON 객체가 아님", "안내": "labels={원래 키·근거 구절: 표시할 글}"}
+                return with_kind({"error": "입력 확인 필요 — labels가 올바른 JSON 객체가 아님", "안내": "labels={원래 키·근거 구절: 표시할 글}"})
         if not isinstance(labels, dict) or not all(isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip() for k, v in labels.items()):
-            return {"error": "입력 확인 필요 — labels는 {원래 키·근거 구절: 표시할 글} 꼴의 객체(글자 → 글자)", "안내": "예: {\"약정_순액\": \"Agreed net amount\"}"}
+            return with_kind({"error": "입력 확인 필요 — labels는 {원래 키·근거 구절: 표시할 글} 꼴의 객체(글자 → 글자)", "안내": "예: {\"약정_순액\": \"Agreed net amount\"}"})
         if any(v.strip().startswith("=") for v in labels.values()):
-            return {"error": "입력 확인 필요 — labels의 표시할 글은 '='로 시작할 수 없음", "안내": "수식이 아니라 글만 받음"}
+            return with_kind({"error": "입력 확인 필요 — labels의 표시할 글은 '='로 시작할 수 없음", "안내": "수식이 아니라 글만 받음"})
         from .workbook_i18n import Labels
         own = Labels(labels, en=en)
     tr = None

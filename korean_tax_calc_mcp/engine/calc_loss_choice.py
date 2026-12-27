@@ -9,6 +9,7 @@
 
 from fractions import Fraction
 
+from . import errors
 from . import calc_cit as CC
 from . import calc_income as INC
 from .calc_incentive import loss_carryback_refund as _corp_refund
@@ -52,7 +53,7 @@ def carryback_vs_carryforward(*, kind, year, loss, prior_base, future_bases, pri
     if kind not in ("법인", "개인"):
         problems.append("kind: '법인' 또는 '개인'을 입력하세요.")
     if isinstance(year, bool) or not isinstance(year, int) or select_rate("wht_loss.supported", year) is None:
-        problems.append("year: 결손금이 발생한 연도 2017~2027만 계산합니다(직전 연도 세율표가 2016년부터).")
+        problems.append(errors.year_problem(year, "year: 결손금이 발생한 연도 2017~2027만 계산합니다(직전 연도 세율표가 2016년부터)."))
     _int(loss, "loss", problems, positive=True)
     _int(prior_base, "prior_base", problems)
     _int(prior_credits, "prior_credits", problems)
@@ -78,20 +79,20 @@ def carryback_vs_carryforward(*, kind, year, loss, prior_base, future_bases, pri
     if carryback_options is not None and len(carryback_options) > MAX_CANDIDATES:
         problems.append(f"carryback_options: {MAX_CANDIDATES}개까지 넣을 수 있습니다.")
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+        return errors.input_error(*problems)
 
     x_max = min(loss, prior_base)
     for x in carryback_options or []:
         if isinstance(x, bool) or not isinstance(x, int) or not 0 <= x <= x_max:
             problems.append(f"carryback_options: {x!r} — 0 이상, 결손금과 직전 과세표준 중 작은 금액({x_max:,}원) 이하로 입력하세요.")
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+        return errors.input_error(*problems)
 
     py = year - 1
     try:
         full_refund, cap_min = _refund(kind, year, loss, prior_base, prior_credits, prior_decided_tax, x_max) if x_max else (0, None)
     except ValueError as exc:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(exc)]}
+        return errors.input_error(str(exc), kind=errors.exception_kind(exc))
 
     names = {0: "전액 이월"}
     if x_max and full_refund:

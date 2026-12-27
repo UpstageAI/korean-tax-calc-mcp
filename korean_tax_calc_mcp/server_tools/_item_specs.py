@@ -1,4 +1,5 @@
 """세무조정·소득 항목의 입력을 어휘와 대조한다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
+from ..engine import errors
 from .. import vocab
 
 
@@ -38,9 +39,9 @@ def _validate_items(items, field, specs, extra=None):
             if canon != k and canon in specs:
                 it[field] = canon
         return None
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems,
+    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": problems,
             "허용값": {k: {"필요": v.get("필요", []), "허용": v.get("허용", []), "설명": v.get("설명", "")} for k, v in specs.items()},
-            "안내": "문제·장부에 적힌 사실관계를 위 허용값의 종류로 나눠 다시 호출하세요. 한 금액에 두 성격이 섞여 있으면 항목을 나누세요."}
+            "안내": "문제·장부에 적힌 사실관계를 위 허용값의 종류로 나눠 다시 호출하세요. 한 금액에 두 성격이 섞여 있으면 항목을 나누세요."})
 
 
 # 한글 사실관계 필드명 → 도구 입력 필드명 매핑

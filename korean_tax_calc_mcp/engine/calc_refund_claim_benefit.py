@@ -10,6 +10,7 @@
 """
 from datetime import date
 
+from . import errors
 from . import calc_deadline as DL
 from .calc_deadline import rolled_skip_reasons as _skips
 from . import calc_local_procedure as LP
@@ -29,7 +30,7 @@ def national_deadline(kind: str, due_date: date, event_date: date | None) -> dic
     due = DL.roll(due_date)                                   # 제5조제1항
     old_end = DL.roll(DL.after_months(due["날짜"], 36))["날짜"]
     rule = select_rate("proc_deadline.claim_months", old_end)
-    need(rule is not None,
+    errors.require_range(rule is not None,
          f"due_date={due_date.isoformat()} — 종전 3년 청구기간이 2015.1.1. 전에 끝나 5년 규정을 적용하지 않음"
          "(국세기본법 부칙 법률 제12848호 제7조제2항)")
     five_raw = DL.after_months(due["날짜"], rule.value)
@@ -78,10 +79,10 @@ def refund_claim_benefit(
     need(tax in TAXES, "tax는 소득세·법인세·부가가치세 중 하나여야 합니다.")
     need(kind in ("통상", "후발적"), "kind는 통상·후발적 중 하나여야 합니다.")
     need(kind == "통상" or event_date is not None, "kind='후발적'은 event_date(사유가 발생한 것을 안 날)가 필요합니다.")
-    need(event_date is None or rate_applies("proc_deadline.claim_event", event_date), "event_date는 2016-01-01 이후만 계산합니다.")
+    errors.require_range(event_date is None or rate_applies("proc_deadline.claim_event", event_date), "event_date는 2016-01-01 이후만 계산합니다.")
     need(event_date is None or event_date <= claim_date, "event_date(안 날)는 경정청구일 이하여야 합니다.")
     need(claim_date <= end_date, "end_date(예상 지급결정일)는 경정청구일 이후여야 합니다.")
-    need(end_date >= FIRST_END,
+    errors.require_range(end_date >= FIRST_END,
          f"end_date={end_date.isoformat()} — 지급결정일 2022-01-01 이후만 계산합니다(그 전에는 경정청구 환급의 기산일 규정이 달랐음).")
     has_local = local_refund_amount is not None or local_payments or local_due_date is not None or local_end_date is not None
     need(not (tax == "부가가치세" and has_local), "부가가치세에는 뒤따르는 지방소득세가 없습니다. local_* 입력을 빼세요.")
@@ -90,7 +91,7 @@ def refund_claim_benefit(
              "지방소득세를 함께 계산하려면 local_refund_amount·local_payments·local_due_date가 모두 필요합니다.")
     local_end = local_end_date or end_date
     need(claim_date <= local_end, "local_end_date는 경정청구일 이후여야 합니다.")
-    need(local_end >= FIRST_END, "local_end_date는 2022-01-01 이후만 계산합니다.")
+    errors.require_range(local_end >= FIRST_END, "local_end_date는 2022-01-01 이후만 계산합니다.")
 
     for amount, paid, label in ((refund_amount, payments, "refund_amount"), (local_refund_amount, local_payments, "local_refund_amount")):
         if amount is None:

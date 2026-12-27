@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from . import errors
 from .rate_table import rate_applies, rate_bounds, rate_row_from_first, select_rate
 from .calc_capgains import add_years
 from .inputs import numeric_bool_issue, parse_named_date, parse_ymd as _d
@@ -117,7 +118,7 @@ def net_income_from_statement(item: dict, vd: date) -> tuple[float | None, list[
                 continue
             std, basis, start = m
             if start and vd < _d(start):
-                problems.append(f"{key} '{name}'({std})은 {start} 이후 평가분부터 — 평가기준일 {vd.isoformat()}에는 반영하지 않음")
+                problems.append(errors.RangeProblem(f"{key} '{name}'({std})은 {start} 이후 평가분부터 — 평가기준일 {vd.isoformat()}에는 반영하지 않음"))
                 continue
             total += sign * float(amt)
             lines.append({"구분": ("+ " if sign > 0 else "− ") + std, "금액": float(amt), "근거": basis})
@@ -377,7 +378,7 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
                        estimated_profit: dict | None = None, assets: list | None = None, kind: str = "증여") -> dict[str, Any]:
     vd = _d(valuation_date)
     if shares is None or int(shares) <= 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["shares(평가기준일 현재 발행주식총수)가 필요"]}
+        return errors.input_error("shares(평가기준일 현재 발행주식총수)가 필요")
     shares = int(shares)
     판단: list[dict] = []
     계산_상세: dict = {}
@@ -385,7 +386,7 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
     if assets:
         diff_sum, asset_lines, a_probs = value_assets(assets, valuation_date)
         if a_probs:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": a_probs}
+            return errors.input_error(*a_probs)
         계산_상세["자산별 평가"] = asset_lines
         if isinstance(net_asset, dict):
             net_asset = {**net_asset, "자산_평가차액": float(net_asset.get("자산_평가차액") or 0) + diff_sum}
@@ -395,17 +396,17 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
     if isinstance(net_asset, dict):
         net_asset, na_lines, na_problems = net_asset_from_statement(net_asset)
         if na_problems:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": na_problems}
+            return errors.input_error(*na_problems)
         계산_상세["순자산가액 산출"] = na_lines
     if net_asset is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["net_asset(평가기준일 현재 순자산가액, 또는 {자산_장부가액, 자산_평가차액, 부채_장부가액, 자산_가산, 자산_차감, 부채_가산, 부채_차감})이 필요"]}
+        return errors.input_error("net_asset(평가기준일 현재 순자산가액, 또는 {자산_장부가액, 자산_평가차액, 부채_장부가액, 자산_가산, 자산_차감, 부채_가산, 부채_차감})이 필요")
     na = max(0.0, float(net_asset))
     if float(net_asset) < 0:
         판단.append({"항목": "순자산가액", "결론": "0보다 작아 0으로 봄", "근거": "상증법 시행령 제55조①"})
     # 순손익가치
     inc_items = incomes or []
     if inc_items and len(inc_items) not in (1, 2, 3):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["incomes는 최근 3개 사업연도 [{사업연도, 순손익액, 주식수?}] 최근 연도부터"]}
+        return errors.input_error("incomes는 최근 3개 사업연도 [{사업연도, 순손익액, 주식수?}] 최근 연도부터")
     per_share = []
     inc_lines_all = []
     if capital_changes and inc_items:
@@ -414,18 +415,18 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
             if it.get("순손익액") is None and it.get("각사업연도소득") is not None:
                 n_calc, lines, probs = net_income_from_statement(it, vd)
                 if probs:
-                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": probs}
+                    return errors.input_error(*probs)
                 inc_lines_all.append({"사업연도": it.get("사업연도") or it.get("year"), "산출": lines}); it = {**it, "순손익액": n_calc}
             prepared.append(it)
         inc_items, cc_lines, cc_probs = apply_capital_changes(prepared, capital_changes, cap_rate)
         if cc_probs:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": cc_probs}
+            return errors.input_error(*cc_probs)
         계산_상세["증감자 조정"] = cc_lines
     for it in inc_items:
         if it.get("순손익액") is None and it.get("각사업연도소득") is not None:
             n_calc, lines, probs = net_income_from_statement(it, vd)
             if probs:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": probs}
+                return errors.input_error(*probs)
             it = {**it, "순손익액": n_calc}
             inc_lines_all.append({"사업연도": it.get("사업연도") or it.get("year"), "산출": lines})
         n = float(it.get("순손익액") if it.get("순손익액") is not None else it.get("net_income", 0))
@@ -458,7 +459,7 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
     if estimated_profit:
         est_avg, est_판단, est_probs = estimated_profit_check(estimated_profit, valuation_date, kind)
         if est_probs:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": est_probs}
+            return errors.input_error(*est_probs)
         판단.extend(est_판단)
         if est_avg is not None:
             ev_per = max(0.0, est_avg) / cap_rate
@@ -496,7 +497,7 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
         value = nav_per; method = f"순자산가치만 평가 — 사유 '{사유}'"
         판단.append({"항목": "평가 방법", "결론": method, "근거": basis_na})
     elif weighted is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["incomes(최근 3개 사업연도 순손익액)가 없고 순자산가치만 평가하는 사유도 없음"], "판단": 판단}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["incomes(최근 3개 사업연도 순손익액)가 없고 순자산가치만 평가하는 사유도 없음"], "판단": 판단})
     else:
         if 사유 and limited:
             판단.append({"항목": "평가 방법", "결론": f"사유 '{사유}'지만 가중평균 {weighted:,.2f} ≥ 순자산가치 {nav_per:,.2f}라 가중평균 적용(2026.2.27.~ 한정 규정)", "근거": basis_na})
@@ -510,7 +511,7 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
             판단.append({"항목": "하한", "결론": "하한 규정 없는 구간", "근거": floor_basis})
     # 할증
     if is_max_shareholder and sme is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["최대주주 할증 판정에 sme(중소기업 여부)가 필요(2023~ 중견기업은 mid_sized)"], "필요 입력": {"sme": "true 또는 false"}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": ["최대주주 할증 판정에 sme(중소기업 여부)가 필요(2023~ 중견기업은 mid_sized)"], "필요 입력": {"sme": "true 또는 false"}})
     prem, prem_basis, notes = _premium(vd, is_max_shareholder, ratio_over_50, bool(sme), mid_sized, premium_exclusion)
     final = value * (1 + prem)
     판단.append({"항목": "최대주주 할증", "결론": f"{prem*100:g}% → 1주당 {final:,.2f}원. {prem_basis}", "근거": "상속세 및 증여세법 제63조③, 시행령 제53조"})
@@ -535,7 +536,7 @@ def income_tax_unlisted_basis(transfer_date: str, shares: int, prior_year_income
                               business_start: str = "", status: str = "", stock_asset_ratio=None, rate: float = 0.10) -> dict[str, Any]:
     td = _d(transfer_date)
     if shares is None or int(shares) <= 0 or book_net_asset is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["shares(직전 사업연도 종료일 발행주식총수)와 book_net_asset(직전 사업연도 종료일 장부가액 순자산, 토지는 기준시가)이 필요"]}
+        return errors.input_error("shares(직전 사업연도 종료일 발행주식총수)와 book_net_asset(직전 사업연도 종료일 장부가액 순자산, 토지는 기준시가)이 필요")
     shares = int(shares)
     판단: list[dict] = []
     nav = max(0.0, float(book_net_asset)) / shares
@@ -546,8 +547,7 @@ def income_tax_unlisted_basis(transfer_date: str, shares: int, prior_year_income
                    "근거": "소득세법 시행령 제165조④1호가목. 이자율 10%: 2023.2.28. 개정 뒤는 소득세법 시행규칙 제81조②(2023.3.20. 신설) → 상속세 및 증여세법 시행규칙 제17조 '연간 100분의 10', "
                            "그 전은 기획재정부장관 고시 「비상장주식 평가시 적용할 이자율 고시」(2000년 10% 고시, 이후 개정 미확인 — 고시 원문은 법제처 행정규칙에 없음)"})
     if status and status not in ("청산", "휴폐업", "존속3년", "3년연속결손"):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"status='{status}' — 허용값: 청산, 휴폐업, 존속3년(2023.2.28. 이후 양도분), 3년연속결손(2023.2.27.까지 양도분)"]}
+        return errors.input_error(f"status='{status}' — 허용값: 청산, 휴폐업, 존속3년(2023.2.28. 이후 양도분), 3년연속결손(2023.2.27.까지 양도분)")
     개정사유 = select_rate("wht_stock.revised_nav_only", td)
     사유 = None
     if status in ("청산", "휴폐업"):
@@ -572,7 +572,7 @@ def income_tax_unlisted_basis(transfer_date: str, shares: int, prior_year_income
         판단.append({"항목": "평가 방법", "결론": method, "근거": "소득세법 시행령 제165조④3호(청산·사업개시 1년 미만·휴폐업·(2023.2.28.~) 주식 80%·존속 3년 이내; 2023.2.27.까지는 3년 연속 결손)"})
     else:
         if ev is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["prior_year_income(직전 사업연도 순손익액)이 필요"]}
+            return errors.input_error("prior_year_income(직전 사업연도 순손익액)이 필요")
         weighted = (ev * w_e + nav * w_n) / 5
         value = weighted; method = "가중평균 " + f"{w_e}:{w_n}"
         floor = select_rate("wht_stock.transfer_floor", td)

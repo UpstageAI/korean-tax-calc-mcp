@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from .. import errors
 from ..errors import NoYearTable, input_error
 from ..rate_table import rate_years, select_rate
 from ._data import income_value
@@ -125,7 +126,7 @@ def _child_rows(year, children, sd, 문제):
                           "settlement_date(신고·결정·연말정산일) 필요")
                 continue
             if grandchild == "미판정" and income_value("income_child.settled", sd):
-                문제.append(f"{name}: {year} 귀속 손자녀를 2024년 이후 신고·결정하는 경우 — 부칙 제3조① 적용 범위를 이 도구는 판단하지 않음")
+                문제.append(errors.RangeProblem(f"{name}: {year} 귀속 손자녀를 2024년 이후 신고·결정하는 경우 — 부칙 제3조① 적용 범위를 이 도구는 판단하지 않음"))
                 continue
         rows.append({"name": name, "rel": rel, "bd": bd, "age": age, "by": by, "born": born, "order": order,
                      "school": bool(school)})

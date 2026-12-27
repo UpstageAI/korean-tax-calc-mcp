@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from ..engine import errors
 from ..engine.rate_table import rate_applies
 from ..audit.agents.related_intake import norm_name
 from ..engine import calc_cit as C, calc_income as I, calc_nonprofit as NP, verified2027 as _V27
@@ -64,8 +65,7 @@ def _thin_capitalization_calc(equity, borrowings, total_interest, ratio, year, r
         return _thin_cap_by_loans(equity, borrowings, total_interest, ratio, year, recipient_residence_country,
                                   interest_treaty_rate, dividend_treaty_rate, recipient_type, loans, days_in_year)
     if borrowings is None or total_interest is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": ["borrowings·total_interest가 필요 — 또는 loans(차입금별 목록)를 넣는다"]}
+        return errors.input_error("borrowings·total_interest가 필요 — 또는 loans(차입금별 목록)를 넣는다")
     base = C.thin_capitalization(equity, borrowings, total_interest, ratio, year)
     result = {"결과": base, "근거": f"국제조세조정에 관한 법률 {법조}, 시행령 {영조}"}
 
@@ -100,7 +100,7 @@ def _thin_cap_by_loans(equity, borrowings, total_interest, ratio, year, country,
         elif sum(ints) != total_interest:
             문제.append(f"total_interest={total_interest:,} — loans의 interest 합계 {sum(ints):,}와 다름")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     old = not rate_applies("cit.thin_cap_apportion", year)
     주의.insert(0, C.thin_cap_order_note(year))
     주의.append(("정상적인 차입 규모·조건임을 증명한 차입금의 이자는 이 규정을 적용하지 않음(" +
@@ -173,7 +173,7 @@ def register(mcp, _guard):
         except _NoYearTable:
             raise                                   # 연도표 없음은 _guard가 {"error", "주의"}로(종전 Exception 기반 때와 같게)
         except (ValueError, KeyError, TypeError) as e:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+            return errors.input_error(str(e), kind=errors.exception_kind(e))
         extra = {"계산": calc, "판단": 판단}
         if pointer:
             extra["인정이자_연결"] = pointer
@@ -272,14 +272,14 @@ def register(mcp, _guard):
     결과: 이자배당등_합계·기타수익사업_소득·적용률·기타분_한도·한도·계상액·손금산입액·한도초과액·판단·근거.
     근거: 법인세법 제29조제1항(+ 조특법74면 조세특례제한법 제74조)."""
         if entity not in ("일반", "공익법인_장학", "조특법74"):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"entity='{entity}'은(는) 지원하지 않음 — 허용값: '일반', '공익법인_장학', '조특법74'"],
-                    "허용값": {"일반": {}, "공익법인_장학": {}, "조특법74": {}}}
+                    "허용값": {"일반": {}, "공익법인_장학": {}, "조특법74": {}}})
         try:
             r = NP.nonprofit_reserve_limit(year, interest_income, dividend_income, welfare_loan_interest,
                                             other_income, reserve_booked, entity, interest_separate_tax)
         except ValueError as e:
-            return {"error": f"입력 오류: {e}"}
+            return errors.error(f"입력 오류: {e}", kind=errors.exception_kind(e))
         if "error" in r:
             return r
         return _ok(r["결과"], r["근거"], 판단=r.get("판단", []), **({"주의": r.get("주의", [])} if r.get("주의") else {}))

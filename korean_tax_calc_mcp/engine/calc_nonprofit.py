@@ -3,6 +3,7 @@
 """
 from fractions import Fraction as _Fr
 
+from . import errors
 from .rate_table import rate_bounds, select_rate
 from .exact import trunc_won as _trunc
 
@@ -28,7 +29,7 @@ def nonprofit_reserve_limit(year, interest_income, dividend_income, welfare_loan
 
     # year는 2016 이상(상한 없음 — 조특법 제74조 일몰 뒤 연도도 계산)
     if year < rate_bounds("vat_local.nonprofit_reserve")[0]:
-        raise ValueError(f"year={year} — 2016 이상 필요")
+        raise errors.OutOfRange(f"year={year} — 2016 이상 필요")
 
     # 1호 합계 (제29조제1항 1호)
     이자배당등 = interest_income if not interest_separate_tax else 0

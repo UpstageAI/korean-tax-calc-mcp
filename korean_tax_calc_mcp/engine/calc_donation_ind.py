@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from . import errors
 from .inputs import to_date
 from .exact import exact as _x, floor_won as _floor
 
@@ -44,11 +45,10 @@ def individual_donation(year: int, base_income: int, carried_loss: int = 0, poli
                         volunteer: dict | None = None, in_kind: list | None = None) -> dict[str, Any]:
     판단: list[dict] = []
     if not (2016 <= int(year) <= 2027):      # 2027: 소득세법 제34조·영 제79조·제81조 그대로, 조특법 제58조제1항 단서(사업자) 그대로
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2016~2027만 지원"]}
+        return errors.input_error(f"year={year} — 2016~2027만 지원", kind=errors.OUT_OF_RANGE)
     if hometown and int(year) <= 2022:
         # 고향사랑 기부금 세액공제·필요경비(조세특례제한법 제58조)는 2023.1.1. 시행 — 20221231·20230101 시행본에는 제58조가 삭제 상태(2023년 중 시행본부터 있음)
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"hometown={hometown:,}원 — 고향사랑 기부금은 2023년 귀속분부터(고향사랑 기부금에 관한 법률·조세특례제한법 제58조 2023.1.1. 시행). {year}년에는 해당 없음"]}
+        return errors.input_error(f"hometown={hometown:,}원 — 고향사랑 기부금은 2023년 귀속분부터(고향사랑 기부금에 관한 법률·조세특례제한법 제58조 2023.1.1. 시행). {year}년에는 해당 없음", kind=errors.OUT_OF_RANGE)
     # 1) 현물·자원봉사 가액
     sp, ge, re = int(special), int(general), int(religious)
     for item in in_kind or []:
@@ -63,7 +63,7 @@ def individual_donation(year: int, base_income: int, carried_loss: int = 0, poli
         try:
             per_day = volunteer_per_day(int(year), volunteer.get("served_on"))
         except ValueError as e:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(e)]}
+            return errors.input_error(str(e), kind=errors.exception_kind(e))
         vol = volunteer_value(float(volunteer.get("hours", 0) or 0), int(volunteer.get("fuel", 0) or 0), int(volunteer.get("transport_fuel", 0) or 0), int(volunteer.get("materials", 0) or 0), per_day=per_day)
         sp += vol["가액"]
         판단.append({"항목": "특별재난지역 자원봉사용역", "결론": f"{vol['가액']:,}원 = {vol['봉사일수']}일×{per_day:,} + 직접비용 {vol['직접비용']:,} → 특례기부금"

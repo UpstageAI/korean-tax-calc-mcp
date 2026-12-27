@@ -14,6 +14,7 @@
 from datetime import date, timedelta
 from fractions import Fraction
 
+from . import errors
 from .rate_table import rate_bounds, rate_rows, select_rate
 from .inputs import need
 
@@ -87,10 +88,10 @@ def hybrid_instrument_interest(paid_on: date, fiscal_start: date, fiscal_end: da
                                dividend_received: int | None = None, period_end: date | None = None, inclusion_fy_end: date | None = None,
                                already_deducted: bool = False, tax_difference: int | None = None, payment_date: date | None = None) -> dict:
     payment = select_rate("intl_tp.hybrid_payment", paid_on)
-    need(payment is not None, f"paid_on은 {_FIRST.isoformat()}~{_LAST.isoformat()} — 구 제15조의3은 2018.1.1. 시행(법률 제15221호)이라 그 전 지급분은 대상 아님")
+    errors.require_range(payment is not None, f"paid_on은 {_FIRST.isoformat()}~{_LAST.isoformat()} — 구 제15조의3은 2018.1.1. 시행(법률 제15221호)이라 그 전 지급분은 대상 아님")
     need(fiscal_start <= paid_on <= fiscal_end, "paid_on은 fiscal_start~fiscal_end(이자를 지급한 사업연도) 안")
     period = select_rate("intl_tp.hybrid_period", fiscal_start)
-    need(period is not None, "fiscal_start가 2018.1.1. 전 — 구 제15조의3은 2018.1.1. 이후 개시하는 과세연도분부터 적용(법률 제15221호 부칙 제2조)이라 그 전 개시 사업연도의 지급이자는 대상 아님")
+    errors.require_range(period is not None, "fiscal_start가 2018.1.1. 전 — 구 제15조의3은 2018.1.1. 이후 개시하는 과세연도분부터 적용(법률 제15221호 부칙 제2조)이라 그 전 개시 사업연도의 지급이자는 대상 아님")
     need((fiscal_end - fiscal_start).days <= 365, "fiscal_start~fiscal_end는 1년 이하")
     need(type(interest_paid) is int and interest_paid > 0, "interest_paid(지급한 이자등, 원)는 양의 정수")
     dividend = interest_paid if dividend_received is None else dividend_received

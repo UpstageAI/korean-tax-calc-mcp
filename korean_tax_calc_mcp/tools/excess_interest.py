@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import Field, StrictBool, StrictInt
 
+from ..engine import errors
 from ..engine import calc_excess_interest as _e
 from . import Tool
 from ._common import Won, _READ_ONLY
@@ -29,7 +30,7 @@ def excess_interest_limits(
     try:
         return _e.excess_interest_limits(year, interest_paid, interest_received, income, depreciation, thin_cap_disallowed, hybrid_untaxed, financial)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

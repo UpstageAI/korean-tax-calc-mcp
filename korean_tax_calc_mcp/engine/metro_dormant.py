@@ -2,6 +2,7 @@
 from datetime import date
 from typing import NamedTuple
 
+from . import errors
 from .inputs import need
 from .periods import period_end_excluding_first_day
 from .rate_table import rate_rows
@@ -40,7 +41,7 @@ def judgment(facts: dict, acquired_on: date) -> dict:
     need(acquired_on >= event_on, "휴면법인 인수는 인수 당일 또는 그 뒤 취득분만 계산합니다. 인수 전 취득은 직접 사용·추징 요건을 별도 확인하세요")
     need(facts["direct_office_use"] is None and facts["within_recapture_period"] is None,
          "휴면법인 인수 후 취득에는 direct_office_use·within_recapture_period를 생략하세요")
-    need(event_on >= _EDITIONS[0].start, f"인수일 {event_on}의 지방세법 시행령 제27조 원문 필요")
+    errors.require_range(event_on >= _EDITIONS[0].start, f"인수일 {event_on}의 지방세법 시행령 제27조 원문 필요")
     takeover = _decree_at(event_on)
     # 취득일의 지원 범위는 호출하는 일반 취득세 계산기의 adj_local.acquisition 표를 따른다.
     act_start = next(start for start in reversed(_ACT_STARTS) if start <= acquired_on)

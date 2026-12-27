@@ -25,6 +25,7 @@
 """
 from datetime import date
 
+from . import errors
 from .rate_table import rate_rows, select_rate
 from . import calc_cit as C
 from . import calc_deadline as _DL
@@ -124,18 +125,18 @@ def statement(args: dict) -> dict:
     year = args.get("year")
     layout = select_rate("intl_filings.statement_layout", year) if isinstance(year, int) and not isinstance(year, bool) else None
     if layout is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["year — 사업연도(개시일이 속하는 해) 2016~2027"]}
+        return errors.input_error("year — 사업연도(개시일이 속하는 해) 2016~2027", kind=errors.year_kind(year))
     try:
         fy_start = date.fromisoformat(args.get("fy_start") or f"{year}-01-01")
         fy_end = date.fromisoformat(args.get("fy_end") or f"{year}-12-31")
     except (TypeError, ValueError):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["fy_start·fy_end — YYYY-MM-DD"]}
+        return errors.input_error("fy_start·fy_end — YYYY-MM-DD")
     if fy_start.year != year or fy_end < fy_start or (fy_end - fy_start).days > 365:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["fy_start는 year 안, fy_end는 fy_start 뒤 1년 이내"]}
+        return errors.input_error("fy_start는 year 안, fy_end는 fy_start 뒤 1년 이내")
     fy_days = (fy_end - fy_start).days + 1
     parties = args.get("parties")
     if not isinstance(parties, list) or not parties:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["parties — 국외특수관계인별 거래 목록(하나 이상)"]}
+        return errors.input_error("parties — 국외특수관계인별 거래 목록(하나 이상)")
     rows = []
     for i, p in enumerate(parties):
         if not isinstance(p, dict):
@@ -166,7 +167,7 @@ def statement(args: dict) -> dict:
         third = None
     third = {k: _amt((third or {}).get(k), f"third_party.{k}", 문제) for k in ("goods", "services", "intangibles")}
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     tot = lambda side, k: sum(r[side][k] for r in rows)          # noqa: E731
     rows = [{"p": p, 1: sa, 2: pu} for p, sa, pu in rows]

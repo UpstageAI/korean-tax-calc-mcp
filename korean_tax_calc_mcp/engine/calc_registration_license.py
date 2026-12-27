@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from . import errors
 from .rate_table import select_rate, year_values
 from .inputs import need, to_date
 
@@ -84,7 +85,7 @@ def calculate(
          "registration_type에 도구 설명에 열거된 등기 종류를 입력하세요.")
     day = to_date("as_of", as_of)
     rates = RATES_BY_YEAR.get(day.year)
-    need(rates is not None, "as_of는 지원 연도(2026·2027년)의 등기일을 입력하세요.")
+    errors.require_range(rates is not None, "as_of는 지원 연도(2026·2027년)의 등기일을 입력하세요.")
     edition = select_rate("vat_local.registration_edition", day)
     if edition is not None:
         need(kind in rates.real_estate_rates,

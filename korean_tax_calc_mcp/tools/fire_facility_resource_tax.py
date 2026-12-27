@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field, StrictInt
 
+from ..engine import errors
 from ..engine import verified2027 as _V27
 from ..engine.calc_property_tax import _MARKET_RATES, _PRICE_BREAKS
 from ..engine.exact import exact, floor_won
@@ -53,7 +54,7 @@ def fire_facility_resource_tax(
     입력: 과세연도, 주택 외 건축물/주택 건축물 부분, 건축물 시가표준액을 넣는다. 화재위험 건축물이면 구분이나 해당 부분 가액을 넣는다.
     계산: 과세표준 = 시가표준액 × 공정시장가액비율, 세액 = 누진세율(1만분의 4~12) × (1 + 화재위험 비중 + 2 × 대형 화재위험 비중)."""
     if year not in _YEARS:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2016~2027년분만 대조함"]}
+        return errors.input_error(f"year={year} — 2016~2027년분만 대조함", kind=errors.year_kind(year))
     house = building_kind == "주택(건축물 부분)"
     문제 = []
     if not house and (one_household_one_home or official_price is not None):
@@ -84,7 +85,7 @@ def fire_facility_resource_tax(
         문제.append(f"{year}년분 건축물 공정시장가액비율은 대조 전 — fair_market_ratio를 넣음(확인 필요)")
         ratio = ratio_src = None
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     base = floor_won(standard_value, ratio)
     x, 식 = _tax(base, select_rate("vat_local.fire_brackets", int(year)).value)

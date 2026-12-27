@@ -7,6 +7,7 @@
 - 이자율이 여럿이면 높은 이자율부터 부인한다(영 제78조의2제2항) — 초과인출금 적수를 높은 이자율 차입금 적수에 먼저 채운다.
 2016~2026 연말 시행본의 산식·순서 문언이 같다(2025.12.30. 개정은 '기획재정부령' → '재정경제부령' 명칭뿐).
 """
+from . import errors
 from fractions import Fraction
 
 _BASIS = [["소득세법", "제33조", "①5호", "가사의 경비와 이에 관련되는 경비는 필요경비에 산입하지 아니한다"],
@@ -29,18 +30,18 @@ def _int(v, what):
 
 def excess_withdrawal_interest(borrowings, excess_jeoksu=None, months=None):
     if not isinstance(borrowings, list) or not borrowings:
-        return {"error": "입력 확인 필요 — borrowings에 차입금을 1개 이상 넣는다"}
+        return errors.error("입력 확인 필요 — borrowings에 차입금을 1개 이상 넣는다")
     if (excess_jeoksu is None) == (months is None):
-        return {"error": "입력 확인 필요 — 초과인출금 적수(excess_jeoksu)와 월별 자산·부채(months) 중 하나만 넣는다"}
+        return errors.error("입력 확인 필요 — 초과인출금 적수(excess_jeoksu)와 월별 자산·부채(months) 중 하나만 넣는다")
     월별 = []
     try:
         if months is not None:
             if not isinstance(months, list) or not months:
-                return {"error": "입력 확인 필요 — months에 기간을 1개 이상 넣는다"}
+                return errors.error("입력 확인 필요 — months에 기간을 1개 이상 넣는다")
             total = 0
             for i, m in enumerate(months):
                 if not isinstance(m, dict):
-                    return {"error": f"입력 확인 필요 — months[{i}]는 객체여야 함"}
+                    return errors.error(f"입력 확인 필요 — months[{i}]는 객체여야 함")
                 name = str(m.get("기간") or f"기간{i + 1}")
                 자산 = _int(m.get("자산"), f"'{name}': 자산(원, 0 이상 정수)")
                 부채 = _int(m.get("부채"), f"'{name}': 부채(원, 0 이상 정수)")
@@ -59,7 +60,7 @@ def excess_withdrawal_interest(borrowings, excess_jeoksu=None, months=None):
         rows = []
         for i, b in enumerate(borrowings):
             if not isinstance(b, dict):
-                return {"error": f"입력 확인 필요 — borrowings[{i}]는 객체여야 함"}
+                return errors.error(f"입력 확인 필요 — borrowings[{i}]는 객체여야 함")
             name = str(b.get("차입금") or f"차입금{i + 1}")
             이자 = _int(b.get("지급이자"), f"'{name}': 지급이자(원, 0 이상 정수)")
             적수 = _int(b.get("적수"), f"'{name}': 적수(차입금 적수, 원·일, 0 이상 정수)")
@@ -86,9 +87,9 @@ def excess_withdrawal_interest(borrowings, excess_jeoksu=None, months=None):
             rows.append({"name": name, "rate": rate, "이자": 이자, "적수": 적수, "불분명": 불분명, "건설": 건설,
                          "남은이자": 이자 - 불분명 - 건설, "남은적수": Fraction(적수) - 제외})
     except ValueError as e:
-        return {"error": f"입력 확인 필요 — {e}"}
+        return errors.error(f"입력 확인 필요 — {e}", kind=errors.exception_kind(e))
     if len(rows) > 1 and any(r["rate"] is None for r in rows):
-        return {"error": "입력 확인 필요 — 차입금이 둘 이상이면 각각 이자율(연 %)이 필요함(높은 이자율부터 부인, 시행령 제78조의2제2항)"}
+        return errors.error("입력 확인 필요 — 차입금이 둘 이상이면 각각 이자율(연 %)이 필요함(높은 이자율부터 부인, 시행령 제78조의2제2항)")
     order = sorted(range(len(rows)), key=lambda i: (-(rows[i]["rate"] or 0), i))
     차입적수 = sum(r["남은적수"] for r in rows)
     적용 = min(Fraction(excess), 차입적수)

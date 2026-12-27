@@ -2,6 +2,7 @@
 
 거래처 이름이나 자유 문구에 날짜처럼 보이는 문자열이 올 수도 있어 실제 날짜 칸만 지정한다.
 """
+from ..engine import errors
 from ..engine.errors import input_error
 from ..engine.inputs import impossible_date_issue, input_path_tree
 
@@ -57,5 +58,5 @@ DATE_FIELDS = {name: input_path_tree(paths) for name, paths in (_VALUE_ERROR_FIE
 def calendar_input_error(tool, args, fields):
     issue = impossible_date_issue(args, fields)
     if issue:
-        return input_error(issue) if tool in _PROBLEM_FIELDS else {"error": f"입력 오류: {issue}"}
+        return input_error(issue) if tool in _PROBLEM_FIELDS else errors.error(f"입력 오류: {issue}")
     return None

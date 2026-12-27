@@ -6,6 +6,7 @@
 """
 from datetime import date, timedelta
 
+from . import errors
 from .rate_table import rate_bounds, rate_rows, select_rate
 from . import calc_deadline as DL
 from .inputs import need
@@ -44,16 +45,16 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
                                    violation_date: date | None = None) -> dict:
     filings = list(dict.fromkeys(filings or []))
     need(fiscal_end is not None or not filings, "filings(신고·제출 기한)를 계산하려면 fiscal_end(과세기간·사업연도 종료일)가 필요")
-    need(fiscal_end is None or select_rate("intl_filings.reporting_period", fiscal_end) is not None, f"fiscal_end — {_FIRST.isoformat()}~{_LAST.isoformat()}에 끝나는 과세기간·사업연도만 지원")
+    errors.require_range(fiscal_end is None or select_rate("intl_filings.reporting_period", fiscal_end) is not None, f"fiscal_end — {_FIRST.isoformat()}~{_LAST.isoformat()}에 끝나는 과세기간·사업연도만 지원")
     need(all(f in FILINGS for f in filings), f"filings 원소는 {' | '.join(FILINGS)}")
     need(filings or explanation_notice or request_date or allow_empty, "filings(대상으로 확인된 신고·제출), explanation_notice, request_date 중 하나는 필요")
     need(all(type(v) is int and v >= 0 for v in (trust_value, unexplained_amount, requested_amount)), "trust_value·unexplained_amount·requested_amount는 0 이상의 정수(원)")
     need(not trust_value or "해외신탁명세" in filings, "trust_value(해외신탁재산 가액)는 filings에 '해외신탁명세'가 있을 때만")
-    need("해외신탁명세" not in filings or fiscal_end >= _TRUST_FIRST,
+    errors.require_range("해외신탁명세" not in filings or fiscal_end >= _TRUST_FIRST,
          f"해외신탁명세는 {_TRUST_FIRST.isoformat()} 전에 끝난 과세기간·사업연도에는 이 도구가 다루지 않음 — 제58조제3항 개정규정은 2025.1.1. 시행이고 "
          "2025.1.1. 이후 개시하는 과세기간·사업연도부터 적용(법률 제19928호 부칙 제1조 단서·제3조)")
     need(violation_date is None or "해외신탁명세" in filings, "violation_date(해외신탁명세 위반행위일)는 filings에 '해외신탁명세'가 있을 때만")
-    need(violation_date is None or select_rate("intl_filings.trust_cap", violation_date) is not None, f"violation_date — 2025-01-01~{_NOTICE_LAST.isoformat()}")
+    errors.require_range(violation_date is None or select_rate("intl_filings.trust_cap", violation_date) is not None, f"violation_date — 2025-01-01~{_NOTICE_LAST.isoformat()}")
     need(violation_date is None or violation_date > fiscal_end,
          f"violation_date({violation_date}) — 과세기간·사업연도 종료일({fiscal_end}) 뒤의 날이어야 함. 명세 제출 기간이 종료일이 속하는 달의 말일부터라(제58조제3항) 그 과세기간 명세를 내지 않거나 거짓으로 낸 위반은 종료일 뒤에 생기는 것으로 봄")
     need((explanation_notice is None) == (explanation_for is None), "explanation_notice(소명 요구를 받은 날)와 explanation_for(해외금융계좌 | 취득자금)는 함께")
@@ -63,7 +64,7 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     need(not requested_amount or unexplained_amount <= requested_amount, "unexplained_amount(소명하지 않은 금액)가 requested_amount(요구받은 금액)보다 큼")
     need(request_date is None or not filings or any(f != "해외금융계좌 신고" for f in filings), "request_date(자료 제출·보완 요구를 받은 날)는 명세서(해외직접투자·해외부동산·해외신탁)에만 — 제58조제5항")
     for 이름, d in (("explanation_notice", explanation_notice), ("request_date", request_date)):
-        need(d is None or select_rate("intl_filings.report_notice", d) is not None, f"{이름}는 {_FIRST.isoformat()}~{_NOTICE_LAST.isoformat()}")
+        errors.require_range(d is None or select_rate("intl_filings.report_notice", d) is not None, f"{이름}는 {_FIRST.isoformat()}~{_NOTICE_LAST.isoformat()}")
     주의, rows, out = [], [], {}
     y = fiscal_end.year if fiscal_end else None
     for f in filings:

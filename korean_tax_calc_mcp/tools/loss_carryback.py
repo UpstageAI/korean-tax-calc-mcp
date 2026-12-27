@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, StrictInt
 
+from ..engine import errors
 from ..engine import calc_loss_carryback as _calc
 from . import Tool
 from ._common import CalendarDate, Won, _READ_ONLY
@@ -31,7 +32,7 @@ def personal_loss_carryback_refund(
         return _with_2027(_calc.personal_refund(year, loss, prior_base, prior_decided_tax,
                                                 carryback=carryback, prior_all_business=prior_all_business), "개인", year)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 def loss_carryback_reassessment(
@@ -54,7 +55,7 @@ def loss_carryback_reassessment(
                                              new_prior_base=new_prior_base, new_prior_limit=new_prior_limit,
                                              notified_on=notified_on, billed_on=billed_on), kind, year)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

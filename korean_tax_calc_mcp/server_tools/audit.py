@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from ..engine import errors
 from ..audit.agents import related as _R
 from ..audit.agents.precheck import run as _precheck_run
 from ..audit.agents.related_intake import norm_name
@@ -39,7 +40,7 @@ def _pdf_guard(fn):
                 return _host_ai_response(a[0] if a else k.get("pdf_path", ""), fn.__name__)
             return fn(*a, **k)
         except Exception as e:
-            return {"error": mask_secrets(str(e)), "안내": "PDF 처리 중 오류 — 문서 형식·내용을 확인하세요"}
+            return errors.with_kind({"error": mask_secrets(str(e)), "안내": "PDF 처리 중 오류 — 문서 형식·내용을 확인하세요"}, errors.exception_kind(e))
     return w
 
 
@@ -202,12 +203,11 @@ def _tunnel_fy(fiscal_year_end, fiscal_year_start):
         e = _chk.to_date("fiscal_year_end", fiscal_year_end)
         st = _chk.to_date("fiscal_year_start", fiscal_year_start) if fiscal_year_start else None
     except ValueError as ex:
-        return None, None, [], {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(ex)]}
+        return None, None, [], errors.input_error(str(ex), kind=errors.exception_kind(ex))
     if not (date(2016, 1, 1) <= e <= date(_chk.year_limit(), 12, 31)):
-        return None, None, [], {"error": "입력 확인 필요 — 계산하지 않음",
-                                "문제": [f"fiscal_year_end={fiscal_year_end} — 2016.1.1.~{_chk.year_limit()}.12.31. 종료 사업연도만 지원(그 밖은 시행본을 대조하지 않음)"]}
+        return None, None, [], errors.input_error(f"fiscal_year_end={fiscal_year_end} — 2016.1.1.~{_chk.year_limit()}.12.31. 종료 사업연도만 지원(그 밖은 시행본을 대조하지 않음)", kind=errors.OUT_OF_RANGE)
     if st is not None and st > e:
-        return None, None, [], {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"fiscal_year_start={fiscal_year_start}가 fiscal_year_end={fiscal_year_end}보다 뒤"]}
+        return None, None, [], errors.input_error(f"fiscal_year_start={fiscal_year_start}가 fiscal_year_end={fiscal_year_end}보다 뒤")
     return e.isoformat(), (st.isoformat() if st else None), [], None
 
 
@@ -215,7 +215,7 @@ def _tunnel_sales_err(sales_total, sales_by_corp, excluded) -> dict | None:
     """매출액은 음수일 수 없고, 특수관계법인 매출 합계는 총 매출액을 넘을 수 없음(특수관계법인거래비율 = 특관매출 ÷ 총매출, 법 제45조의3①1호가목)."""
     sbc = sales_by_corp if isinstance(sales_by_corp, dict) else {}
     if isinstance(sales_total, bool):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"sales_total={sales_total!r} — 총 매출액(원)은 0 이상의 숫자"]}
+        return errors.input_error(f"sales_total={sales_total!r} — 총 매출액(원)은 0 이상의 숫자")
     err = _tunnel_amounts_err("sales_by_corp", sbc)
     if err:
         return err
@@ -225,15 +225,14 @@ def _tunnel_sales_err(sales_total, sales_by_corp, excluded) -> dict | None:
         return e
     tot = sum(v for v in sbc.values() if _chk.is_number(v))
     if _chk.is_number(sales_total) and tot > sales_total:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"sales_by_corp 합계 {tot:,.0f}원이 sales_total {sales_total:,.0f}원보다 큼 — 특수관계법인 매출은 총 매출액의 일부입니다. 두 금액을 확인하세요"]}
+        return errors.input_error(f"sales_by_corp 합계 {tot:,.0f}원이 sales_total {sales_total:,.0f}원보다 큼 — 특수관계법인 매출은 총 매출액의 일부입니다. 두 금액을 확인하세요")
     return None
 
 
 def _tunnel_amounts_err(field, values):
     for k, v in (values or {}).items():
         if isinstance(v, bool):
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{field}[{k!r}]={v!r} — 숫자로 넣으세요"]}
+            return errors.input_error(f"{field}[{k!r}]={v!r} — 숫자로 넣으세요")
     return None
 
 
@@ -308,9 +307,9 @@ def register(mcp, _guard):
             a, b = norm_name(a), norm_name(b)
             return _R.judge_all_at(case, a, b, on) if with_citation else _R.judge_all(case, a, b, on)
         except CallBudgetExceeded as e:
-            return {"error": str(e)}
+            return errors.error(str(e), kind=errors.LOOKUP_FAILED)
         except ValueError as e:
-            return {"error": "입력 확인 필요 — 판정하지 않음", "문제": [str(e)]}
+            return errors.with_kind({"error": "입력 확인 필요 — 판정하지 않음", "문제": [str(e)]}, errors.exception_kind(e))
 
     @mcp.tool(annotations=CALC, description="""Kinship degree check between two individuals and family scope for tax purposes (친족관계).
 두 개인의 친족관계(혈족·인척 촌수, 배우자)와 기준일 친족 범위 해당 여부. 언제: 두 사람이 친족인지, 국세기본법·상증법상 친족 범위에 들어가는지 확인할 때.
@@ -353,7 +352,7 @@ def register(mcp, _guard):
             try:
                 on = _chk.to_date("on", on).isoformat()
             except ValueError as ex:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [str(ex)]}
+                return errors.input_error(str(ex), kind=errors.exception_kind(ex))
         who, why = _R.dominant_shareholder(people, [tuple(x) for x in family], _R.stake_rows(stakes), corp, on or "2099-12-31")
         out = {"지배주주": who, "판정": why}
         if on:

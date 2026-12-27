@@ -23,6 +23,7 @@ from openpyxl.formula import Tokenizer
 from openpyxl.formula.tokenizer import Token
 from openpyxl.utils import column_index_from_string, get_column_letter
 
+from .engine import errors
 from .workbook_cache import FUNCTIONS
 
 HEAD_ROW, FIRST_ROW = 4, 5
@@ -44,7 +45,7 @@ _GUIDE = ("extra_sheets=[{sheet, title, note, headers: [머리글…], rows: [[�
 
 
 def _err(msg: str, guide: str = _GUIDE) -> dict:
-    return {"error": "입력 확인 필요 — " + msg, "안내": guide}
+    return errors.with_kind({"error": "입력 확인 필요 — " + msg, "안내": guide})
 
 
 def _get(d: dict, key: str, keys: dict = _KEYS):

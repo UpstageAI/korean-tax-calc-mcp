@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from .. import errors
 from ..rate_table import rate_applies, rate_row_from_first, rate_years, select_rate
 from .. import calc_deadline as _DLN
 from ..calc_deadline import add_months
@@ -31,48 +32,48 @@ def _company_filing_input_error(
     year, reserve_balance
 ):
     if not isinstance(revenue, int) or revenue < 0:
-        return {"error": "입력 오류: revenue — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: revenue — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(revenue_prev, int) or revenue_prev < 0:
-        return {"error": "입력 오류: revenue_prev — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: revenue_prev — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(assets, int) or assets < 0:
-        return {"error": "입력 오류: assets — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: assets — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(liabilities, int) or liabilities < 0:
-        return {"error": "입력 오류: liabilities — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: liabilities — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(employees, int) or employees < 0:
-        return {"error": "입력 오류: employees — 0 이상의 정수로 넣으세요(예: 12)"}
+        return errors.error("입력 오류: employees — 0 이상의 정수로 넣으세요(예: 12)")
     if members is not None and (not isinstance(members, int) or members < 0):
-        return {"error": "입력 오류: members — 0 이상의 정수로 넣으세요(예: 12)"}
+        return errors.error("입력 오류: members — 0 이상의 정수로 넣으세요(예: 12)")
     if established_on is not None:
         try:
             if not isinstance(established_on, str) or len(established_on) != 10:
                 raise ValueError
             _est = date.fromisoformat(established_on)
         except ValueError:
-            return {"error": "입력 오류: established_on — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)"}
+            return errors.error("입력 오류: established_on — YYYY-MM-DD 형식의 실제 날짜로 넣으세요(예: 2025-03-31)")
         # 최초 사업연도는 설립등기일에 시작(법인세법 시행령 제4조제1항제1호) — 설립일이 그 사업연도 종료일보다 뒤면 그 사업연도가 있을 수 없음(0.59.1)
         if _est > fe:
-            return {"error": f"입력 오류: established_on={established_on} — 설립일이 사업연도 종료일({fe.isoformat()}, year={year})보다 뒤. "
-                             "설립 전 사업연도는 없음(법인세법 시행령 제4조제1항) — year·fy_end 또는 설립일을 확인하세요"}
+            return errors.error(f"입력 오류: established_on={established_on} — 설립일이 사업연도 종료일({fe.isoformat()}, year={year})보다 뒤. "
+                             "설립 전 사업연도는 없음(법인세법 시행령 제4조제1항) — year·fy_end 또는 설립일을 확인하세요")
     if not isinstance(reserve_balance, int) or reserve_balance < 0:
-        return {"error": "입력 오류: reserve_balance — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: reserve_balance — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
 
 
 def _transaction_input_error(transactions):
     if not isinstance(transactions.관련물품, int) or transactions.관련물품 < 0:
-        return {"error": "입력 오류: related_goods — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: related_goods — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(transactions.관련용역, int) or transactions.관련용역 < 0:
-        return {"error": "입력 오류: related_services — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: related_services — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(transactions.관련무형, int) or transactions.관련무형 < 0:
-        return {"error": "입력 오류: related_intangibles — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: related_intangibles — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(transactions.상대최대물품, int) or transactions.상대최대물품 < 0:
-        return {"error": "입력 오류: party_max_goods — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: party_max_goods — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(transactions.상대최대용역, int) or transactions.상대최대용역 < 0:
-        return {"error": "입력 오류: party_max_services — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: party_max_services — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     if not isinstance(transactions.상대최대무형, int) or transactions.상대최대무형 < 0:
-        return {"error": "입력 오류: party_max_intangibles — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+        return errors.error("입력 오류: party_max_intangibles — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
     for _nm, _v in (("third_party_goods", transactions.제3자물품), ("third_party_services", transactions.제3자용역), ("third_party_intangibles", transactions.제3자무형)):
         if isinstance(_v, bool) or not isinstance(_v, int) or _v < 0:
-            return {"error": f"입력 오류: {_nm} — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)"}
+            return errors.error(f"입력 오류: {_nm} — 0 이상의 원 단위 정수로 넣으세요(예: 1500000 — 쉼표·소수점 없이)")
 
 
 def _external_audit(args, revenue_prev, fs, corp_type, assets, liabilities, employees, members):
@@ -352,9 +353,9 @@ def corporate_filing_obligations(args: dict):
     year = args.get("year", 0)
     corp_type = args.get("corp_type", "주식회사") or "주식회사"
     if corp_type not in ("주식회사", "유한회사"):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"corp_type='{corp_type}' 은(는) 지원하지 않음 — '주식회사'|'유한회사'"],
-                "허용값": {"corp_type": ["주식회사", "유한회사"]}}
+                "허용값": {"corp_type": ["주식회사", "유한회사"]}})
     revenue = args.get("revenue", 0) or 0
     revenue_prev = args.get("revenue_prev", 0) or 0
     assets = args.get("assets", 0) or 0
@@ -383,7 +384,7 @@ def corporate_filing_obligations(args: dict):
 
     # 2027: 외부감사법 시행령 제5조, 법인세법 제60조⑨·시행령 제97조의2, 국조법 제16조·제58조·시행령 제34조·제36조가 2027.1.1. 기준 시행본에서 그대로(대조일 2026-12-24)
     if not isinstance(year, int) or isinstance(year, bool) or year not in rate_years("cit.filing_years"):
-        return {"error": "입력 오류: year은 2016~2027"}
+        return errors.error("입력 오류: year은 2016~2027", kind=errors.year_kind(year))
     from ..date_basis import fiscal_year
     fs, fe, fy_given = fiscal_year(year, args.get("fy_start"), args.get("fy_end"))
     error = _company_filing_input_error(

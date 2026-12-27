@@ -35,6 +35,7 @@ from datetime import date, timedelta
 
 from . import verified2027 as V27
 from .rate_table import rate_bounds, rate_rows, select_rate
+from .errors import ERROR_KIND, OUT_OF_RANGE, OutOfRange
 from .inputs import years_to
 from .periods import period_end_counting_first_day
 
@@ -137,6 +138,10 @@ def _handle_export_type(tx, i):
 
 class InputError(ValueError):
     pass
+
+
+class UnsupportedTransaction(InputError, OutOfRange):
+    """지원하는 시점·거래 유형 밖."""
 
 
 def _d(v, what):
@@ -475,9 +480,9 @@ def _deemed_parts(tx, i, kind, 간이):
     if day is None:
         raise InputError(f"거래{i}: {event} 필요")
     if select_rate("vat_timing.deemed_scope", day) is None:
-        raise InputError(f"거래{i}: 간주공급은 2016~2027년 거래 지원(2028년 이후 시행본은 대조 전)")
+        raise UnsupportedTransaction(f"거래{i}: 간주공급은 2016~2027년 거래 지원(2028년 이후 시행본은 대조 전)")
     if tx.get("반출", "국내") != "국내":
-        raise InputError(f"거래{i}: 국내 간주공급만 지원")
+        raise UnsupportedTransaction(f"거래{i}: 국내 간주공급만 지원")
     if tx.get("대가") or tx.get("세금계산서") or tx.get("세금계산서_발급일"):
         raise InputError(f"거래{i}: 간주공급의 대가·세금계산서 발급일 입력은 지원하지 않음")
 
@@ -518,7 +523,7 @@ def _deemed_parts(tx, i, kind, 간이):
             excluded = "매입세액 공제받지 않은 자기매입 재화"
         if excluded is None and item.get("감가상각") is not None:
             if 간이:
-                raise InputError(f"거래{i}: 감가상각자산 간주시가는 일반과세자의 경과 과세기간 기준만 지원")
+                raise UnsupportedTransaction(f"거래{i}: 감가상각자산 간주시가는 일반과세자의 경과 과세기간 기준만 지원")
             asset = item["감가상각"]
             if not isinstance(asset, dict):
                 raise InputError(f"거래{i}: 감가상각은 객체로 입력")
@@ -540,7 +545,8 @@ def _deemed_parts(tx, i, kind, 간이):
     with years_to(LAST_VERIFIED.year):       # 간주공급 조문(제10조·제29조, 시행령 제66조)도 2027.1.1. 시행본에서 그대로
         result = vat_deemed_supply_items(f"{day.year}-{1 if day.month <= 6 else 2}", [item])
     if "error" in result:
-        raise InputError(" / ".join(result.get("문제", [result["error"]])))
+        error_type = UnsupportedTransaction if result.get(ERROR_KIND) == OUT_OF_RANGE else InputError
+        raise error_type(" / ".join(result.get("문제", [result["error"]])))
     return kind, [{"공급시기": day, "금액": result["과세표준"], "사유": f"재화의 {event}", "근거": basis}], []
 
 
@@ -565,7 +571,7 @@ def _cap_at_closure(parts, closed, kind, 판단, tx, name):
     for p in parts:
         if p["공급시기"] > closed:
             if not deferred:
-                raise InputError(f"{name}: 공급시기 {p['공급시기'].isoformat()}가 폐업일({closed.isoformat()}) 뒤 — '{kind}'은 공급한 때가 곧 공급시기라 폐업 뒤의 공급으로 봄. "
+                raise UnsupportedTransaction(f"{name}: 공급시기 {p['공급시기'].isoformat()}가 폐업일({closed.isoformat()}) 뒤 — '{kind}'은 공급한 때가 곧 공급시기라 폐업 뒤의 공급으로 봄. "
                                  "폐업일 의제는 장기할부·중간지급조건부·완성도기준지급·계속적 공급·조건부판매·위탁판매수출처럼 폐업 전에 공급하고 공급시기만 뒤에 오는 거래에 적용")
             moved += p["금액"]
             p = {**p, "공급시기": closed, "사유": p["사유"] + f" → 원래 공급시기 {p['공급시기'].isoformat()}가 폐업일 뒤라 폐업일", "근거": p["근거"] + ", " + basis}
@@ -596,7 +602,7 @@ def judge(transactions, 사업자="일반", period=None, closed_on=None):
             merged = {}
             for p in parts:
                 if p["공급시기"] < FIRST:
-                    raise InputError(f"{name}: 공급시기 {p['공급시기']} — 2016-01-01 전 공급분은 지원하지 않음")
+                    raise UnsupportedTransaction(f"{name}: 공급시기 {p['공급시기']} — 2016-01-01 전 공급분은 지원하지 않음")
                 _after_2026_note(판단, p["공급시기"])
                 key = (p["공급시기"], p["사유"], p["근거"])
                 merged[key] = merged.get(key, 0) + p["금액"]
@@ -623,7 +629,7 @@ def judge(transactions, 사업자="일반", period=None, closed_on=None):
         merged = {}
         for p in parts:
             if p["공급시기"] < FIRST:
-                raise InputError(f"{name}: 공급시기 {p['공급시기']} — 2016-01-01 전 공급분은 지원하지 않음")
+                raise UnsupportedTransaction(f"{name}: 공급시기 {p['공급시기']} — 2016-01-01 전 공급분은 지원하지 않음")
             _after_2026_note(판단, p["공급시기"])
             key = (p["공급시기"], p["사유"], p["근거"])
             merged[key] = merged.get(key, 0) + p["금액"]

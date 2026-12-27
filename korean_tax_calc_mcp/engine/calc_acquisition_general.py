@@ -8,6 +8,7 @@
 from datetime import date, timedelta
 from fractions import Fraction
 
+from . import errors
 from . import calc_deadline as DL
 from . import metro_dormant
 from .inputs import need
@@ -89,7 +90,7 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     rule = select_rate("adj_local.acquisition", acquired_on)
     if rule is None and metro is not None and metro["event"] == metro_dormant.EVENT:
         raise ValueError(f"취득일 {acquired_on}의 일반 취득세 표준세율·부가세목 원문 필요")
-    need(rule is not None, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()} 취득분만 지원(2023.3.14. 개정 전 조문은 이 도구가 다루지 않음 — 조문 MCP에서 확인)")
+    errors.require_range(rule is not None, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()} 취득분만 지원(2023.3.14. 개정 전 조문은 이 도구가 다루지 않음 — 조문 MCP에서 확인)")
     need(not (asset == "주택" and cause == "매매·교환"), "주택의 유상취득은 가액별 세율(1~3%)과 다주택·법인 중과가 걸림 — 개인의 주택 매매는 calc_acquisition_house, "
          "법인의 주택 취득(지방세법 제13조의2)은 조문 MCP에서 요건을 확인")
     need(not nonprofit or cause == "증여", "nonprofit(비영리사업자)은 cause='증여'일 때만(지방세법 제11조제1항제2호 단서)")
@@ -98,8 +99,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     need(registered_on is None or registered_on >= acquired_on, "registered_on(등기·등록 신청서 접수일)이 취득일보다 앞섬")
     need(not qualified_merger or cause == "합병·분할", "qualified_merger(법인세법 제44조제2항·제3항의 합병)는 cause='합병·분할'일 때만(지방세법 제15조제1항제3호)")
     need(not burdened_gift or cause == "매매·교환", "burdened_gift(부담부 증여의 채무 부분)는 cause='매매·교환'일 때만 — 채무액 부분을 유상취득으로 계산할 때 넣음")
-    need(not burdened_gift or rate_applies("adj_local.burdened_gift", acquired_on), "burdened_gift는 2024-01-01 이후 취득분만 — 부담부 증여의 신고기한 문구(지방세법 제20조제1항, 2023.12.29. 개정)는 2024.1.1. 시행본부터 있음. 그 전의 취득은 조문 MCP에서 확인")
-    need(cause != "합병·분할" or rate_applies("adj_local.merger", acquired_on), "합병·분할은 2023-03-14 이후 취득분만 — 지방세법 제11조제5항(2023.3.14. 신설) 전의 취득은 부칙을 조문 MCP에서 확인")
+    errors.require_range(not burdened_gift or rate_applies("adj_local.burdened_gift", acquired_on), "burdened_gift는 2024-01-01 이후 취득분만 — 부담부 증여의 신고기한 문구(지방세법 제20조제1항, 2023.12.29. 개정)는 2024.1.1. 시행본부터 있음. 그 전의 취득은 조문 MCP에서 확인")
+    errors.require_range(cause != "합병·분할" or rate_applies("adj_local.merger", acquired_on), "합병·분할은 2023-03-14 이후 취득분만 — 지방세법 제11조제5항(2023.3.14. 신설) 전의 취득은 부칙을 조문 MCP에서 확인")
     need(special_case is None or special_case in SPECIAL_CASES, f"special_case는 {' | '.join(SPECIAL_CASES)}")
     need(special_case is None or not (one_house_inheritance or qualified_merger), "special_case는 one_house_inheritance·qualified_merger와 함께 쓸 수 없음(제15조제1항의 호가 다름)")
     need(special_case is None or cause != "개수·지목변경", "cause='개수·지목변경'은 중과기준세율만 적용(제15조제2항) — special_case를 넣지 않음")
@@ -275,7 +276,7 @@ def deemed_acquisition(case: str, ratio_after: float, property_total: int, acqui
     need(0 <= ratio_before_max <= 1, "ratio_before_max는 0~1의 소수")
     need(type(property_total) is int and property_total >= 0, "property_total(법인 장부상 부동산등 총가액, 원)은 0 이상의 정수")
     rule = select_rate("adj_local.acquisition", acquired_on)
-    need(rule is not None, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원(지방세법 제7조제5항 2023.3.14. 개정 전 취득은 이 도구가 다루지 않음)")
+    errors.require_range(rule is not None, f"acquired_on={acquired_on.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원(지방세법 제7조제5항 2023.3.14. 개정 전 취득은 이 도구가 다루지 않음)")
     need(case == "최초" or ratio_before_max > 0, f"case='{case}'는 ratio_before_max(이전 비율)가 필요")
     need(case != "지분 증가" or ratio_before_max > 0.5, "case='지분 증가'는 이미 과점주주였던 경우 — ratio_before_max(이전 최고비율)가 50%를 넘어야 함")
     need(case != "다시 과점주주" or ratio_before_max > 0.5, "case='다시 과점주주'의 ratio_before_max는 그 이전에 과점주주가 된 당시의 비율(50% 초과) — 지금 비율 직전의 비율이 아님")

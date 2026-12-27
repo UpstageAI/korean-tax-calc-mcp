@@ -1,6 +1,7 @@
 """근로소득 총급여(earned_income_gross_pay) 본문 — server.py에서 분리. 도구 등록(스키마·docstring·_guard)은 server.py의 얇은 래퍼가 맡는다."""
 from typing import Any
 from datetime import date
+from .engine import errors
 from .engine import calc_income as I
 from . import vocab
 from .engine import calc_capgains as CG, calc_inhgift as IG, inputs as _chk, verified2027 as _V27
@@ -76,23 +77,23 @@ def _egp_월정액급여_산정(year: int, items: list, 판정: dict, 제외_idx
         월수들 = {int((it.get("facts") or {})["months"]) for it in items
                   if it.get("kind") in _EGP_근무월수_종류 and (it.get("facts") or {}).get("months") not in (None, "")}
         if len(월수들) > 1:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"연장근로수당: 월정액급여 산정용 근무월수가 항목마다 다름 {sorted(월수들)} — "
                              "연장근로수당 facts.months(근무월수)를 넣거나 monthly_regular_wage를 직접 입력"],
-                    "필요 입력": {"연장근로수당": ["months", "monthly_regular_wage"]}}
+                    "필요 입력": {"연장근로수당": ["months", "monthly_regular_wage"]}})
         if 월수들:
             근무월수 = 월수들.pop(); 월수_출처 = "식사대·자가운전보조금 등 facts.months"
         else:
             근무월수 = 12; 월수_출처 = "근무월수 입력 없음 — 12개월로 봄"
     if 근무월수 <= 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["연장근로수당: 근무월수(months)가 0 이하"],
-                "필요 입력": {"연장근로수당": ["months"]}}
+                "필요 입력": {"연장근로수당": ["months"]}})
 
     if not any(it.get("kind") == "급여" and i not in 제외_idx for i, it in enumerate(items)):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["연장근로수당: monthly_regular_wage가 없고, 월정액급여를 산정할 해당 연도 급여(봉급·임금) 항목도 없음"],
-                "필요 입력": {"연장근로수당": ["monthly_regular_wage"], "급여": ["amount"]}}
+                "필요 입력": {"연장근로수당": ["monthly_regular_wage"], "급여": ["amount"]}})
 
     for i, it in enumerate(items):
         k = it.get("kind", "")
@@ -164,10 +165,10 @@ def _egp_월정액급여_산정(year: int, items: list, 판정: dict, 제외_idx
 
     if 모호:
         필요.setdefault("연장근로수당", []).append("monthly_regular_wage")
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"연장근로수당: monthly_regular_wage가 없어 월정액급여를 항목으로 산정하려 했으나 판단할 수 없는 항목이 있음 — {m}"
                          for m in 모호],
-                "필요 입력": 필요}
+                "필요 입력": 필요})
 
     포함합 = sum(x["금액"] for x in 포함)
     월정액 = 포함합 // 근무월수
@@ -205,16 +206,16 @@ def earned_income_gross_pay_impl(year, items) -> dict:
             if all((it.get("facts") or {}).get("purpose") == "보육" for it in _보육) \
                     and all(c not in (None, "") for c in _자녀) and len(set(_자녀)) == len(_자녀):
                 continue
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"같은 kind '{k}'가 {cnt}번 입력됨 — {year}년 보육수당은 자녀 1명당 월 한도이므로 "
                              "자녀별로 나눌 때는 모든 항목을 purpose='보육'으로 하고 facts.child(자녀 이름)를 서로 다르게 넣거나, "
                              "한 항목에 child_ages(과세기간 개시일 기준 자녀 나이 목록)를 넣으세요"],
-                    "필요 입력": {k: ["amount", "months", "purpose", "child", "child_age"]}}
+                    "필요 입력": {k: ["amount", "months", "purpose", "child", "child_age"]}})
         if cnt > 1:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"같은 kind '{k}'가 {cnt}번 입력됨 — 월 한도는 한 항목으로 합쳐 입력하세요"],
                     "필요 입력": {k: ["amount", "months", "meal_provided" if k == "식사대" else
-                                       "vehicle" if k == "자가운전보조금" else "purpose"]}}
+                                       "vehicle" if k == "자가운전보조금" else "purpose"]}})
 
     # ── 3. 필요 사실 누락 체크 ──
     # facts 자체가 없는 항목({kind, amount}만 있는 경우)은 허용:
@@ -230,8 +231,8 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                              ("child_born_on", "출생일"), ("settlement_date", "정산일")):
             value = facts.get(field) if isinstance(facts, dict) else None
             if _chk.is_impossible_ymd(value, allow_time=False):
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.{field}={value!r} — {label} YYYY-MM-DD"],
-                        "필요 입력": {k: [field]}}
+                return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.{field}={value!r} — {label} YYYY-MM-DD"],
+                        "필요 입력": {k: [field]}})
         필요 = _EGP_KIND_필요사실.get(k, ["amount"])
         빠진 = []
         for f in 필요:
@@ -243,9 +244,9 @@ def earned_income_gross_pay_impl(year, items) -> dict:
         if 빠진:
             누락[k] = 빠진
     if 누락:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"항목 kind='{k}': 필요 사실 {빠진} 누락" for k, 빠진 in 누락.items()],
-                "필요 입력": 누락}
+                "필요 입력": 누락})
 
     # ── 4. 항목별 판정 ──
     항목별: list[dict] = []
@@ -279,8 +280,8 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                 try:
                     _pdd = date.fromisoformat(str(_pd)[:10])
                 except ValueError:
-                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.paid_date={_pd!r} — 지급일 YYYY-MM-DD"],
-                            "필요 입력": {k: ["paid_date"]}}
+                    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.paid_date={_pd!r} — 지급일 YYYY-MM-DD"],
+                            "필요 입력": {k: ["paid_date"]}})
                 rp, used = vocab.rule_paid(k, year, _pdd)
                 if used and not (k == "출산·보육수당" and facts.get("purpose") != "보육"):
                     r = {**r, **{kk: rp.get(kk) for kk in _EGP_지급일_종류[k]}}
@@ -309,8 +310,8 @@ def earned_income_gross_pay_impl(year, items) -> dict:
             rd = facts.get("resolution_date")
             if rd:
                 if _chk.is_impossible_ymd(str(rd)):
-                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.resolution_date={rd!r} — 결의일 YYYY-MM-DD"],
-                            "필요 입력": {k: ["resolution_date"]}}
+                    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.resolution_date={rd!r} — 결의일 YYYY-MM-DD"],
+                            "필요 입력": {k: ["resolution_date"]}})
                 결의연도 = int(str(rd)[:4])
                 if 결의연도 != year:
                     제외_항목.append({"kind": k, "금액": amount, "사유": f"{결의연도}년 귀속(잉여금처분결의일) — {year}년 총급여에서 제외",
@@ -410,8 +411,8 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                 # 2024년 지급분은 2021.1.1. 이후 출생 자녀면 '출생일 이후 2년 이내'가 아니어도 대상(제12조3호머목1) 괄호)
                 _born = str(facts.get("child_born_on") or "")[:10]
                 if _chk.is_impossible_ymd(_born):
-                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.child_born_on={_born!r} — 출생일 YYYY-MM-DD"],
-                            "필요 입력": {k: ["child_born_on"]}}
+                    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: facts.child_born_on={_born!r} — 출생일 YYYY-MM-DD"],
+                            "필요 입력": {k: ["child_born_on"]}})
                 출생기준일 = income_value("income.birth_cutoff", year)
                 특례_2024 = 출생기준일 is not None and _born >= 출생기준일
                 출산규정 = income_value("income.birth_exemption", year)
@@ -497,11 +498,11 @@ def earned_income_gross_pay_impl(year, items) -> dict:
                 pYG = facts.get("prior_year_gross")
                 if pYG is None:
                     # 직전 과세기간 총급여액은 이번 호출 항목으로 알 수 없음 — 항상 입력 필요
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
+                    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                             "문제": ["연장근로수당: eligible_occupation=True이나 직전연도 총급여(prior_year_gross) 누락"
                                      + ("" if mrw is not None else " — 월정액급여는 monthly_regular_wage가 없으면 같은 호출의 항목으로 산정")],
                             "필요 입력": {"연장근로수당": ["prior_year_gross"] + (
-                                ["monthly_regular_wage"] if mrw is None and not any(x.get("kind") == "급여" for x in items) else [])}}
+                                ["monthly_regular_wage"] if mrw is None and not any(x.get("kind") == "급여" for x in items) else [])}})
                 월정액한도 = r["월정액급여한도"]
                 총급여한도 = r["직전연도총급여한도"]
                 월정액_초과 = None
@@ -632,13 +633,13 @@ def earned_income_gross_pay_impl(year, items) -> dict:
         elif k == "실비변상여비":
             actual_cost = facts.get("actual_cost")
             if actual_cost is None:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
+                return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                         "문제": ["실비변상여비: actual_cost(실비 정산 여부, true/false) 누락"],
-                        "필요 입력": {"실비변상여비": ["actual_cost"]}}
+                        "필요 입력": {"실비변상여비": ["actual_cost"]}})
             if not isinstance(actual_cost, bool):
-                return {"error": "입력 확인 필요 — 계산하지 않음",
+                return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                         "문제": ["실비변상여비: actual_cost는 실비 정산 여부(true/false)여야 함 — 숫자가 입력됨"],
-                        "필요 입력": {"실비변상여비": ["actual_cost"]}}
+                        "필요 입력": {"실비변상여비": ["actual_cost"]}})
             if actual_cost:
                 비과세액 = amount; 과세액 = 0
                 사유 = "실비변상 실제 비용 정산 지급 — 전액 비과세(영 제12조 3호, 법 제12조3호자목)"
@@ -796,10 +797,9 @@ def retirement_income_tax_impl(income, years_of_service, retire_year, years_befo
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     _chk.int_range("years_of_service", years_of_service, 1, 60, "근속연수(1년 미만의 기간은 1년으로 보아 올려 넣음, 소득세법 제48조① 괄호) ")
     if income < 0:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"income={income:,} — 퇴직소득금액은 음수가 될 수 없음(비과세를 뺀 퇴직급여 합계, 0원 이상). 퇴직급여가 없으면 0을 넣으세요"]}
+        return errors.input_error(f"income={income:,} — 퇴직소득금액은 음수가 될 수 없음(비과세를 뺀 퇴직급여 합계, 0원 이상). 퇴직급여가 없으면 0을 넣으세요")
     if years_before_2013 > years_of_service:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"years_before_2013={years_before_2013} — 근속연수 {years_of_service}년 이내"]}
+        return errors.input_error(f"years_before_2013={years_before_2013} — 근속연수 {years_of_service}년 이내")
     if retire_year < rate_years("income_retirement.transition").stop:
         tr = I.retirement_tax_transition(income, years_of_service, retire_year, years_before_2013)
         new, old, share = tr["개정규정"], tr["종전규정"], tr["개정규정_비율"]
@@ -999,8 +999,8 @@ def dividend_tax_credit_impl(year, items, other_base, taxable_base, grossup, fin
     if (other_base is None) == (taxable_base is None):
         문제.append("other_base(금융소득 뺀 과세표준)와 taxable_base(과세표준 전체) 중 하나만 입력")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제,
-                "예시": {"year": 2024, "items": [{"kind": "예금이자", "amount": 10_000_000}, {"kind": "상장법인현금배당", "amount": 40_000_000}], "other_base": 50_000_000}}
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제,
+                "예시": {"year": 2024, "items": [{"kind": "예금이자", "amount": 10_000_000}, {"kind": "상장법인현금배당", "amount": 40_000_000}], "other_base": 50_000_000}})
 
     rate_14 = I.withholding_rate("이자", year)          # 제129조①1호라목·2호나목
     rate_25 = I.withholding_rate("비영업대금", year)     # 제129조①1호나목
@@ -1011,10 +1011,10 @@ def dividend_tax_credit_impl(year, items, other_base, taxable_base, grossup, fin
         p2p_flags = []
         for i, it in enumerate(its):
             if not isinstance(it, dict):
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"항목 {i+1}: {{kind, amount, ...}} 형식이어야 함"]}
+                return errors.input_error(f"항목 {i+1}: {{kind, amount, ...}} 형식이어야 함")
             p = it.pop("p2p", None)
             if p is not None and it.get("kind") not in _DTC_비영업대금:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"항목 {i+1}({it.get('kind')}): p2p는 비영업대금이익·소비대차전환이자에만"]}
+                return errors.input_error(f"항목 {i+1}({it.get('kind')}): p2p는 비영업대금이익·소비대차전환이자에만")
             p2p_flags.append(bool(p))
         agg = financial_income_aggregate.__wrapped__(year, copy.deepcopy(its))
         if "error" in agg:
@@ -1055,8 +1055,7 @@ def dividend_tax_credit_impl(year, items, other_base, taxable_base, grossup, fin
         gu, f14, f25, partner = grossup or 0, financial_14 or 0, financial_25 or 0, partner_dividend or 0
         종합과세 = f14 + f25 > M
         if gu and not 종합과세:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"이자소득등(Gross-up 제외) {f14 + f25:,}원이 2천만원 이하인데 Gross-up {gu:,}원 — Gross-up은 2천만원 초과 배당에만 생김(제56조④, 제17조③)"]}
+            return errors.input_error(f"이자소득등(Gross-up 제외) {f14 + f25:,}원이 2천만원 이하인데 Gross-up {gu:,}원 — Gross-up은 2천만원 초과 배당에만 생김(제56조④, 제17조③)")
         F = f14 + f25 + gu
         출처 = "숫자 입력"
         가산율별 = {}
@@ -1064,11 +1063,9 @@ def dividend_tax_credit_impl(year, items, other_base, taxable_base, grossup, fin
     if other_base is None:
         other_base = taxable_base - F
         if other_base < 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"과세표준 {taxable_base:,}원 < 이자소득등(Gross-up 포함) {F:,}원 — 종합소득공제가 금융소득 외 소득보다 큰 경우는 지원하지 않음(다른 과세표준을 음수로 둘지 판단 필요)"]}
+            return errors.input_error(f"과세표준 {taxable_base:,}원 < 이자소득등(Gross-up 포함) {F:,}원 — 종합소득공제가 금융소득 외 소득보다 큰 경우는 지원하지 않음(다른 과세표준을 음수로 둘지 판단 필요)", kind=errors.OUT_OF_RANGE)
     if partner > other_base:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"출자공동사업자배당 {partner:,}원이 다른 과세표준 {other_base:,}원보다 큼 — 종합소득공제를 어디서 뺐는지 판단이 필요해 지원하지 않음(제62조2호 나목 단서)"]}
+        return errors.input_error(f"출자공동사업자배당 {partner:,}원이 다른 과세표준 {other_base:,}원보다 큼 — 종합소득공제를 어디서 뺐는지 판단이 필요해 지원하지 않음(제62조2호 나목 단서)", kind=errors.OUT_OF_RANGE)
 
     # 제62조2호: 가목(이자소득등 × 원천징수세율) + 나목(다른 종합소득 산출세액, 출자공동사업자배당 비교세액 하한)
     가목 = _trunc_won(f14, rate_14) + _trunc_won(f25, rate_25)
@@ -1168,12 +1165,12 @@ def religious_income_impl(year, amount, scholarship, meals_in_kind, meal_allowan
     # 금액 칸은 strict int — bool(True=1원)·문자열은 검증 단계에서 거부
     문제: list[str] = []
     if not income_value("income.religious_tax", year):
-        문제.append(f"{year}년은 종교인소득 과세 전 — 소득세법 제21조①26호는 2018.1.1. 시행(부칙 <제13558호,2015.12.15> 제1조 단서)")
+        문제.append(errors.RangeProblem(f"{year}년은 종교인소득 과세 전 — 소득세법 제21조①26호는 2018.1.1. 시행(부칙 <제13558호,2015.12.15> 제1조 단서)"))
     근로_안내 = ("종교인소득을 근로소득으로 원천징수하거나 확정신고하면 근로소득으로 본다(소득세법 제21조"
                + income_value("income.religious_wage_clause", year) + " — 2018~2020 ③, 2021~ ④). 그 경우 비과세는 제12조3호(근로소득 비과세)로 보고 "
                "earned_income_gross_pay(총급여) → wage_income_tax(근로소득공제·산출세액)로 계산한다.")
     if route == "근로소득":
-        문제.append("route='근로소득' — 이 도구는 기타소득 경로만 계산. " + 근로_안내)
+        문제.append(errors.RangeProblem("route='근로소득' — 이 도구는 기타소득 경로만 계산. " + 근로_안내))
     if meal_allowance > 0 and (meal_months is None or meal_provided is None):
         문제.append("식사대가 있으면 meal_months(개월 수)와 meal_provided(현물 식사 제공 여부)가 필요")
     if vehicle_allowance > 0 and (vehicle_months is None or vehicle is None):
@@ -1185,7 +1182,7 @@ def religious_income_impl(year, amount, scholarship, meals_in_kind, meal_allowan
     if not 문제 and 비과세_입력합 > amount:
         문제.append(f"비과세 항목 입력 합계 {비과세_입력합:,}원이 받은 금액 총액 {amount:,}원보다 큼 — amount는 비과세 지급액을 포함한 총액")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     식사월한도, 식사근거 = _연도값(_종교인_식사대_월한도, year)
     보육월한도, 보육자녀별, 보육근거 = _연도값(_종교인_보육_월한도, year)
@@ -1331,14 +1328,13 @@ def capital_gains_income_impl(asset_type, acquisition_date, transfer_date, trans
     if asset_type == "분양권" and (
         burdened_gift is not None or acquisition_standard_price is not None or transfer_standard_price is not None
     ):
-        return {"error": "지원 안 함 — 분양권은 실지거래가액 입력만 지원"}
+        return errors.error("지원 안 함 — 분양권은 실지거래가액 입력만 지원", kind=errors.OUT_OF_RANGE)
 
     # 부담부증여 처리 (소득세법 시행령 제159조) — 환산취득가액 처리보다 먼저 실행하여
     # acquisition_price가 0인 상태에서의 환산취득가액 오류 체크를 우회
     if burdened_gift is not None:
         if transfer_price > 0 or acquisition_price > 0:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["burdened_gift와 transfer_price·acquisition_price를 함께 입력할 수 없음 — 둘 중 하나만 사용"]}
+            return errors.input_error("burdened_gift와 transfer_price·acquisition_price를 함께 입력할 수 없음 — 둘 중 하나만 사용")
         증여가액 = int(burdened_gift["증여가액"])
         채무액 = int(burdened_gift["채무액"])
         평가 = burdened_gift["평가"]
@@ -1359,8 +1355,7 @@ def capital_gains_income_impl(asset_type, acquisition_date, transfer_date, trans
                           f"양도가액 = 증여가액 {증여가액:,}원 × 비율 = {양도_가액:,}원(= 채무액); "
                           f"취득가액 = 실지취득가액 {취득_실지:,}원 × 비율 = {취득_가액:,}원 (영 제159조①)")
         else:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"burdened_gift 평가='{평가}' 은(는) '시가'|'기준시가' 중 하나여야 함"]}
+            return errors.input_error(f"burdened_gift 평가='{평가}' 은(는) '시가'|'기준시가' 중 하나여야 함")
         # burden_gift 계산값을 이후 calc_cg 호출에 사용
         _bp = 양도_가액
         _ba = 취득_가액
@@ -1393,8 +1388,7 @@ def capital_gains_income_impl(asset_type, acquisition_date, transfer_date, trans
             else:
                 최종필요경비 = 실제필요경비
         else:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"acquisition_price=0: 환산취득가액 계산 필요 — acquisition_standard_price와 transfer_standard_price 둘 다 입력 필요 (소득세법 시행령 제176조의2②2호)"]}
+            return errors.input_error(f"acquisition_price=0: 환산취득가액 계산 필요 — acquisition_standard_price와 transfer_standard_price 둘 다 입력 필요 (소득세법 시행령 제176조의2②2호)")
 
     # 토지·건물에 one_house/exempt_met=False는 무시 (주택 요건 무관)
     is_주택 = asset_type == "주택"
@@ -1406,19 +1400,16 @@ def capital_gains_income_impl(asset_type, acquisition_date, transfer_date, trans
     # residence_start/end로 residence_years 계산 (residence_years가 이미 있으면 검증만)
     if residence_periods is not None:
         if residence_start is not None or residence_end is not None:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": ["residence_periods와 residence_start·residence_end를 함께 입력할 수 없음 — 하나만 사용"]}
+            return errors.input_error("residence_periods와 residence_start·residence_end를 함께 입력할 수 없음 — 하나만 사용")
         effective_residence_years = CG.residence_years_from_periods(residence_periods, date.fromisoformat(acquisition_date), 양도일_dt)
         if residence_years is not None and residence_years != effective_residence_years:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"residence_years({residence_years})와 residence_periods로 계산한 거주기간({effective_residence_years}년)이 다름"]}
+            return errors.input_error(f"residence_years({residence_years})와 residence_periods로 계산한 거주기간({effective_residence_years}년)이 다름")
     elif residence_start is not None:
         start_dt = date.fromisoformat(residence_start)
         end_dt = date.fromisoformat(residence_end) if residence_end else 양도일_dt
         calc_residence_years = CG.held_years(start_dt, end_dt)
         if residence_years is not None and residence_years != calc_residence_years:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"residence_years({residence_years})와 residence_start/end로 계산한 거주기간({calc_residence_years}년)이 다름"]}
+            return errors.input_error(f"residence_years({residence_years})와 residence_start/end로 계산한 거주기간({calc_residence_years}년)이 다름")
         effective_residence_years = calc_residence_years
     else:
         effective_residence_years = residence_years
@@ -1661,9 +1652,9 @@ def gift_tax_impl(gift_date, gift_value, relation, recipient_minor, prior_gifts_
         _kin = {True: "4촌 이내 혈족·3촌 이내 인척(2025.3.14. 이후 증여 — 법률 제20777호)",
                 False: "6촌 이내 혈족·4촌 이내 인척(2025.3.14. 전 증여 — 법률 제20777호 부칙 제4조로 종전)",
                 None: "2025.3.14. 이후 증여는 4촌 이내 혈족·3촌 이내 인척, 그 전 증여는 6촌 이내 혈족·4촌 이내 인척"}[_new_kin]
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"relation='{rel_in}'은(는) 알 수 없는 관계"],
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"relation='{rel_in}'은(는) 알 수 없는 관계"],
                 "허용값": {"배우자": "남편·아내", "직계존속": "부모·조부모(계부모 포함)", "직계비속": "자녀·손자녀", "기타친족": f"{_kin} — 형제자매·삼촌·조카·사촌·장인장모·시부모·사위·며느리 등", "기타": "친족 아닌 사람"},
-                "근거": "상속세 및 증여세법 제53조"}
+                "근거": "상속세 및 증여세법 제53조"})
     촌수_자동 = None
     if relation == "기타친족" and kin_type is None and kin_degree is None:
         촌수_자동 = _GIFT_KIN_DEGREE.get(rel_in.replace(" ", ""))
@@ -1692,8 +1683,7 @@ def capital_gains_tax_impl(base, asset_type, acquisition_date, transfer_date, re
     from .server import _ok   # 순환 import 회피 — 호출 시점에 가져옴
     transfer_year = int(transfer_date[:4])
     if asset_type != "분양권" and transfer_year not in rate_years("wht_capgains.asset_tax_years"):
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"transfer_date={transfer_date} — 2016~2027 양도분만 지원(2028.1.1. 이후 양도분은 법률 제22151호의 2028.1.1. 시행 개정규정 반영 전)"]}
+        return errors.input_error(f"transfer_date={transfer_date} — 2016~2027 양도분만 지원(2028.1.1. 이후 양도분은 법률 제22151호의 2028.1.1. 시행 개정규정 반영 전)", kind=errors.OUT_OF_RANGE)
     판단: list[dict] = []
     if transfer_year == _V27.YEAR_2027_START.year:
         판단.append(_V27.judgement([
@@ -1703,14 +1693,14 @@ def capital_gains_tax_impl(base, asset_type, acquisition_date, transfer_date, re
     중과 = None
     if heavy_multi_home or 중과사실:
         if asset_type != "주택":
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"heavy_multi_home·houses_count·adjusted_area·exclusion_reason은 주택에만 입력(asset_type={asset_type})"],
-                    "필요 입력": {"heavy_multi_home": "false 또는 비워 둠(주택이 아닌 자산)"}}
+                    "필요 입력": {"heavy_multi_home": "false 또는 비워 둠(주택이 아닌 자산)"}})
         if (heavy_multi_home and not 중과사실 and designated_area
                 and _chk.parse_named_date("transfer_date", transfer_date) < rate_bounds("wht_capgains.multi_house")[0]):
-            return {"error": "지원하지 않음 — 지정지역 다주택 가산(제104조④1호·2호, 2018.4.1. 전 양도)",
+            return errors.with_kind({"error": "지원하지 않음 — 지정지역 다주택 가산(제104조④1호·2호, 2018.4.1. 전 양도)",
                     "문제": ["heavy_multi_home=True·designated_area=True, 2018.4.1. 전 양도: 지정지역 1세대 3주택 이상 등 +10%p(제104조④1호·2호) — 지원하지 않음"],
-                    "지원하지 않음": "지정지역 다주택 가산(제104조④1호·2호)"}
+                    "지원하지 않음": "지정지역 다주택 가산(제104조④1호·2호)"}, errors.OUT_OF_RANGE)
         중과 = CG.다주택_중과_판정(acquisition_date, transfer_date, houses_count=houses_count, adjusted_area=adjusted_area,
                             exclusion_reason=exclusion_reason, exclusion_basis=exclusion_basis,
                             heavy_multi_home=heavy_multi_home, flag_only_ok=True)
@@ -1753,7 +1743,7 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
     """server.housing_rental_income의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok, _rate_year, _등록임대_판정, _주택간주임대료, _주택임대_고가기준   # 순환 import 회피 — 호출 시점에 가져옴
     if not houses or not all(isinstance(h, dict) for h in houses):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["houses는 [{기준시가, 월세?, 보증금?, ...}] 목록"]}
+        return errors.input_error("houses는 [{기준시가, 월세?, 보증금?, ...}] 목록")
     문제: list[str] = []
     판단: list[dict] = []
     정리 = []
@@ -1766,16 +1756,16 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
         if 소재 not in ("국내", "국외"):
             문제.append(f"{nm}: 소재는 '국내' 또는 '국외'")
         if h.get("겸용"):
-            문제.append(f"{nm}: 겸용주택 — 주택 부분 판정(시행령 제8조의2④: 주택 면적 > 사업용 면적이면 전부 주택)을 지원하지 않음. "
-                      "판정한 주택 부분만 넣고 겸용=False로 다시 호출")
+            문제.append(errors.RangeProblem(f"{nm}: 겸용주택 — 주택 부분 판정(시행령 제8조의2④: 주택 면적 > 사업용 면적이면 전부 주택)을 지원하지 않음. "
+                      "판정한 주택 부분만 넣고 겸용=False로 다시 호출"))
         if h.get("공동소유") and h.get("주택수_산입") is False and int(h.get("보증금", 0) or 0):
-            문제.append(f"{nm}: 주택 수에 넣지 않는 공동소유 주택의 보증금 간주임대료는 지원하지 않음")
+            문제.append(errors.RangeProblem(f"{nm}: 주택 수에 넣지 않는 공동소유 주택의 보증금 간주임대료는 지원하지 않음"))
         if h.get("공동소유") and not isinstance(h.get("주택수_산입"), bool):
             문제.append(f"{nm}: 공동소유 주택 — 주택 수 판정(시행령 제8조의2③2호: 최대 지분자, 2020~ 수입 600만원 이상·고가주택 30% 초과 지분자 등)을 "
                       "지원하지 않음. 본인 주택 수에 넣는지 주택수_산입(true/false)과 본인 귀속 월세를 넣을 것")
         보증금 = int(h.get("보증금", 0) or 0)
         if 소재 == "국외" and 보증금 and 소유자 == "본인":
-            문제.append(f"{nm}: 국외주택 보증금 간주임대료는 지원하지 않음")
+            문제.append(errors.RangeProblem(f"{nm}: 국외주택 보증금 간주임대료는 지원하지 않음"))
         if 소재 == "국내" and h.get("기준시가") is None:
             문제.append(f"{nm}: 국내 주택은 기준시가(원) 입력 — 1주택 비과세 고가주택·소형주택 판정에 필요")
         if 소재 == "국내" and 보증금 and 소유자 == "본인" and not h.get("면적"):
@@ -1788,10 +1778,10 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
                    "일수": h.get("일수"), "산입": (h.get("주택수_산입") if h.get("공동소유") else True),
                    "등록임대": bool(h.get("등록임대")), "등록_월수": 월수, "원본": h})
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     본인 = [h for h in 정리 if h["소유자"] == "본인"]
     if not 본인:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["본인 소유 주택이 없음 — 소유자='본인'인 임대 주택을 넣을 것"]}
+        return errors.input_error("본인 소유 주택이 없음 — 소유자='본인'인 임대 주택을 넣을 것")
 
     # 1) 주택 수(부부 합산, 국외 포함 — 제12조2호나목·시행령 제8조의2③; 소형주택 제외는 간주임대료에만)
     산입주택 = [h for h in 정리 if h["산입"]]
@@ -1890,9 +1880,9 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
 
     # 4) 2019~ 분리과세 선택 가능(제14조③7호, 제64조의2; 법률 제12852호 부칙 제4조: 2019.1.1. 이후 발생 소득분부터)
     if other_income_amount is None:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
+        return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"총수입금액 {총수입:,}원 ≤ 2천만원 — 분리과세 세액 계산에 other_income_amount(분리과세 주택임대소득을 뺀 종합소득금액) 필요"],
-                "필요 입력": {"other_income_amount": "원"}}
+                "필요 입력": {"other_income_amount": "원"}})
     등록수입 = 0
     의무 = []
     for r in 주택별:
@@ -1901,7 +1891,7 @@ def housing_rental_income_impl(year, houses, other_income_amount, other_taxable_
             continue
         ok, why = _등록임대_판정(year, h["원본"], h["이름"])
         if ok is None:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [why]}
+            return errors.input_error(why)
         판단.append({"항목": f"등록임대 — {h['이름']}", "결론": why + ("" if ok else " → 필요경비율 50%"),
                      "근거": "소득세법 시행령 제122조의2①②"})
         if not ok:
@@ -1977,7 +1967,7 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
     """server.estimated_business_income의 본문(서명·설명은 그쪽 참조)."""
     from .server import _ok, _rate_norm   # 순환 import 회피 — 호출 시점에 가져옴
     if isinstance(year, int) and not isinstance(year, bool) and year > rate_years("income_business.estimate_multiplier")[-1]:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 2016~2027 귀속연도"]}
+        return errors.input_error(f"year={year} — 2016~2027 귀속연도", kind=errors.OUT_OF_RANGE)
     base_rate = _rate_norm(base_rate)
     simple_rate = _rate_norm(simple_rate)
     if isinstance(multiplier, str) and multiplier.strip().endswith("%"):
@@ -1990,24 +1980,20 @@ def estimated_business_income_impl(year, industry_group, prior_year_revenue, rev
     _exp_kinds = {"매입", "임차료", "인건비", "기타", "자산취득"}
     for i, r in enumerate(revenues or []):
         if r.get("구분") not in _rev_kinds:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"revenues 항목 {i+1}: 구분='{r.get('구분')}' 허용값 아님 — {sorted(_rev_kinds)}"]}
+            return errors.input_error(f"revenues 항목 {i+1}: 구분='{r.get('구분')}' 허용값 아님 — {sorted(_rev_kinds)}")
     for i, e in enumerate(expenses or []):
         if e.get("구분") not in _exp_kinds:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
-                    "문제": [f"expenses 항목 {i+1}: 구분='{e.get('구분')}' 허용값 아님 — {sorted(_exp_kinds)}"]}
+            return errors.input_error(f"expenses 항목 {i+1}: 구분='{e.get('구분')}' 허용값 아님 — {sorted(_exp_kinds)}")
 
     # 기준금액표
     기준표 = {"가": {"간편장부": 300_000_000, "단순경비율": 60_000_000},
               "나": {"간편장부": 150_000_000, "단순경비율": 36_000_000},
               "다": {"간편장부": 75_000_000,  "단순경비율": 24_000_000}}
     if industry_group not in 기준표:
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"industry_group='{industry_group}'은(는) 허용값 아님 — '가'|'나'|'다'"]}
+        return errors.input_error(f"industry_group='{industry_group}'은(는) 허용값 아님 — '가'|'나'|'다'")
     기준 = 기준표[industry_group]
     if personal_service and industry_group != "다":
-        return {"error": "입력 확인 필요 — 계산하지 않음",
-                "문제": [f"personal_service=true는 다군(수리 및 기타 개인서비스업 중 부가령 제42조제1호 인적용역)에서만 — industry_group='{industry_group}'"]}
+        return errors.input_error(f"personal_service=true는 다군(수리 및 기타 개인서비스업 중 부가령 제42조제1호 인적용역)에서만 — industry_group='{industry_group}'")
     # 영 제143조④2호(2023.2.28. 개정, 부칙 제7조① 2023 과세기간 발생 소득부터): 수리 및 기타 개인서비스업 중 인적용역은 나목(3,600만원)
     인적용역_나목 = personal_service and income_value("income_business.service_group_b", year)
     단순기준 = 기준표["나"]["단순경비율"] if 인적용역_나목 else 기준["단순경비율"]
@@ -2148,21 +2134,20 @@ def other_income_aggregate_impl(year, items) -> dict:
         for f in _금액필드:
             v = it.get(f)
             if isinstance(v, bool):
-                return {"error": f"입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"항목 '{it.get('kind', '')}': {f}에 bool이 입력됨 — 숫자여야 함"]}
+                return errors.input_error(f"항목 '{it.get('kind', '')}': {f}에 bool이 입력됨 — 숫자여야 함")
 
     for it in items:
         k = it.get("kind", "")
         amount = int(it.get("amount", 0))
         if k in ("슬롯머신당첨금", "승마투표권환급금") and _chk.is_impossible_ymd(it.get("occurred_on")):
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: occurred_on — YYYY-MM-DD 형식의 실제 날짜가 필요"]}
+            return errors.input_error(f"{k}: occurred_on — YYYY-MM-DD 형식의 실제 날짜가 필요")
         rule = vocab.rule(k, year)
         basis = vocab.basis(k, year)
 
         if k in ("뇌물", "배임수재", "알선수재"):
             forfeited = int(it.get("forfeited", 0)) if k == "뇌물" else 0
             if k == "뇌물" and forfeited > amount:
-                return {"error": f"뇌물 몰수·추징 확정액 {forfeited:,}원이 받은 금액 {amount:,}원을 초과 — 입력 확인 필요"}
+                return errors.error(f"뇌물 몰수·추징 확정액 {forfeited:,}원이 받은 금액 {amount:,}원을 초과 — 입력 확인 필요")
             소득 = amount - forfeited
             원천징수세액 = 0
             항목별.append({"kind": k, "총수입금액": amount, "비과세": 0, "필요경비": 0,
@@ -2177,7 +2162,7 @@ def other_income_aggregate_impl(year, items) -> dict:
         elif k == "위약금·배상금":
             deposit_substituted = int(it.get("deposit_substituted", 0))
             if deposit_substituted > amount:
-                return {"error": f"계약금 대체 위약금 {deposit_substituted:,}원이 위약금 총액 {amount:,}원을 초과 — 입력 확인 필요"}
+                return errors.error(f"계약금 대체 위약금 {deposit_substituted:,}원이 위약금 총액 {amount:,}원을 초과 — 입력 확인 필요")
             소득 = amount
             원천징수세액 = int((amount - deposit_substituted) * rule["원천징수세율"])
             # 과세최저한(소득세법 제84조3호): 건별 기타소득금액이 5만원 이하이면 과세하지 않음
@@ -2211,8 +2196,7 @@ def other_income_aggregate_impl(year, items) -> dict:
 
         elif k == "직무발명보상금_퇴직후":
             if rule.get("미지원"):
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"직무발명보상금_퇴직후({year}년): {rule['미지원']} — 이 종류로 계산하지 않음"]}
+                return errors.input_error(f"직무발명보상금_퇴직후({year}년): {rule['미지원']} — 이 종류로 계산하지 않음", kind=errors.OUT_OF_RANGE)
             employment_exempt_used = int(it["employment_exempt_used"])
             비과세한도 = rule["비과세한도"]
             비과세 = max(0, min(amount, 비과세한도 - employment_exempt_used))
@@ -2223,7 +2207,7 @@ def other_income_aggregate_impl(year, items) -> dict:
                 try:
                     _pdd = date.fromisoformat(str(it["paid_date"])[:10])
                 except ValueError:
-                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{k}: paid_date={it['paid_date']!r} — 지급일 YYYY-MM-DD"]}
+                    return errors.input_error(f"{k}: paid_date={it['paid_date']!r} — 지급일 YYYY-MM-DD")
                 _특수제외 = vocab.rule_on(k, int(_pdd.strftime("%Y%m%d"))).get("특수관계자비과세제외", False)
                 if _pdd.year != year:
                     기타_주의.append(f"{k}: 지급일 {_pdd}이 귀속연도 {year}년과 다름 — 기타소득 수입시기는 지급받은 날(시행령 제50조①)이라 귀속연도를 다시 확인")
@@ -2250,8 +2234,7 @@ def other_income_aggregate_impl(year, items) -> dict:
         elif k == "복권당첨금":
             actual_cost = int(it.get("actual_cost", 0))
             if actual_cost > amount:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"복권당첨금: 구입비 {actual_cost:,}원이 당첨금 {amount:,}원을 초과"]}
+                return errors.input_error(f"복권당첨금: 구입비 {actual_cost:,}원이 당첨금 {amount:,}원을 초과")
             소득 = amount - actual_cost
             필요경비 = actual_cost
             과세최저한 = rule.get("과세최저한", 50000)
@@ -2279,16 +2262,14 @@ def other_income_aggregate_impl(year, items) -> dict:
             # 적중한 개별투표당 환급금(기본: 이 항목의 환급금), 건별 권면 표시 금액 합계(제84조1호)
             개별환급금 = int(it.get("per_bet_refund", amount))
             if unit_bet > amount or 개별환급금 > amount:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"승마투표권환급금: 단위투표금액 {unit_bet:,}원·개별투표당 환급금 {개별환급금:,}원은 환급금 {amount:,}원을 넘을 수 없음"]}
+                return errors.input_error(f"승마투표권환급금: 단위투표금액 {unit_bet:,}원·개별투표당 환급금 {개별환급금:,}원은 환급금 {amount:,}원을 넘을 수 없음")
             소득 = amount - unit_bet
             # 2016.6.30.까지 원인 발생분(법률 제13558호 부칙): 제84조1호 = 권면 합계 10만원 이하이고 단위투표금액당 환급금이 단위투표금액의 100배 이하
             종전, 개정 = rate_rows("income.racing_floor")
             종전84 = False
             if income_value("income.gaming_midyear", year):
                 if not it.get("occurred_on"):
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
-                            "문제": ["승마투표권환급금: 2016년은 과세최저한(제84조1호)이 2016.7.1.에 바뀜 — occurred_on(환급금 지급 원인 발생일 YYYY-MM-DD) 필요"]}
+                    return errors.input_error("승마투표권환급금: 2016년은 과세최저한(제84조1호)이 2016.7.1.에 바뀜 — occurred_on(환급금 지급 원인 발생일 YYYY-MM-DD) 필요")
                 종전84 = str(it["occurred_on"]) < 개정.start.isoformat()
             # 제84조1호 가·나목: 권면 합계 요건을 빼고 먼저 본다
             기준 = 종전.value if 종전84 else 개정.value
@@ -2298,8 +2279,7 @@ def other_income_aggregate_impl(year, items) -> dict:
             과세최저한_조건 = False
             if 가목 or 나목:
                 if it.get("ticket_total") in (None, ""):
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
-                            "문제": [f"승마투표권환급금 {amount:,}원: 과세최저한(소득세법 제84조1호)은 건별 권면 표시 금액 합계가 10만원 이하여야 함 — ticket_total(권면 금액 합계) 입력 필요"]}
+                    return errors.input_error(f"승마투표권환급금 {amount:,}원: 과세최저한(소득세법 제84조1호)은 건별 권면 표시 금액 합계가 10만원 이하여야 함 — ticket_total(권면 금액 합계) 입력 필요")
                 ticket_total = int(it["ticket_total"])
                 과세최저한_조건 = ticket_total <= 100000
             if 과세최저한_조건:
@@ -2322,15 +2302,13 @@ def other_income_aggregate_impl(year, items) -> dict:
         elif k == "슬롯머신당첨금":
             stake = int(it.get("stake", 0))
             if stake > amount:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"슬롯머신당첨금: 투입금액 {stake:,}원이 당첨금 {amount:,}원을 초과"]}
+                return errors.input_error(f"슬롯머신당첨금: 투입금액 {stake:,}원이 당첨금 {amount:,}원을 초과")
             # 제84조2호: 2016.6.30.까지 발생분 건별 500만원 미만, 2016.7.1.부터 건별 200만원 이하(법률 제13558호 부칙)
             종전, 개정 = rate_rows("income.slot_floor")
             종전84 = False
             if income_value("income.gaming_midyear", year):
                 if not it.get("occurred_on"):
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
-                            "문제": ["슬롯머신당첨금: 2016년은 과세최저한(제84조2호)이 2016.7.1.에 바뀜(500만원 미만 → 200만원 이하) — occurred_on(당첨일 YYYY-MM-DD) 필요"]}
+                    return errors.input_error("슬롯머신당첨금: 2016년은 과세최저한(제84조2호)이 2016.7.1.에 바뀜(500만원 미만 → 200만원 이하) — occurred_on(당첨일 YYYY-MM-DD) 필요")
                 종전84 = str(it["occurred_on"]) < 개정.start.isoformat()
             과세최저한 = 종전.value if 종전84 else 개정.value
             if (amount < 과세최저한) if 종전84 else (amount <= 과세최저한):
@@ -2390,14 +2368,12 @@ def other_income_aggregate_impl(year, items) -> dict:
             수입일 = str(it.get("receipt_date") or "")
             if 수입일:
                 if not _chk.is_ymd(수입일) or int(수입일[:4]) != year:
-                    return {"error": "입력 확인 필요 — 계산하지 않음",
-                            "문제": [f"{k}: receipt_date '{수입일}'는 {year}년 안의 YYYY-MM-DD여야 함"]}
+                    return errors.input_error(f"{k}: receipt_date '{수입일}'는 {year}년 안의 YYYY-MM-DD여야 함")
                 rule = vocab.rule_on(k, int(수입일.replace("-", "")))
                 basis = vocab.basis_on(k, int(수입일.replace("-", "")))
             elif "필요경비율" not in rule:
                 # 시행령 제87조: 2018.3.31.까지 발생분 1호나목 100분의 80, 2018.4.1.부터 1호의2 100분의 70(2018.2.13. 개정)
-                return {"error": "입력 확인 필요 — 계산하지 않음",
-                        "문제": [f"{k}({year}년): 필요경비율이 해당 연도 중에 바뀜(2018.3.31.까지 발생분 80%, 2018.4.1.부터 70% — 소득세법 시행령 제87조1호나목·1호의2) — receipt_date(YYYY-MM-DD, 받은 날) 입력 필요"]}
+                return errors.input_error(f"{k}({year}년): 필요경비율이 해당 연도 중에 바뀜(2018.3.31.까지 발생분 80%, 2018.4.1.부터 70% — 소득세법 시행령 제87조1호나목·1호의2) — receipt_date(YYYY-MM-DD, 받은 날) 입력 필요")
             필요경비율 = rule.get("필요경비율", 0)
             actual_expense = int(it.get("actual_cost", it.get("actual_expense", 0)))
             과세대상금액 = amount

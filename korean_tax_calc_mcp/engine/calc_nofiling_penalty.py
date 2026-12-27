@@ -19,6 +19,7 @@
 
 from datetime import date, timedelta
 
+from . import errors
 from . import offshore_scope as OS
 from .calc_deadline import after_months, effective_due, outside_note_for, span_end, span_outside_note
 from .rate_table import rate_applies, rate_names, rate_rows, select_rate
@@ -152,7 +153,7 @@ def nofiling_penalty(*, unfiled_tax, due, kind="일반", books_or_corporation=Fa
         if traded_on is not None and not isinstance(traded_on, date):
             problems.append("traded_on: 거래일(YYYY-MM-DD)을 입력하세요.")
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+        return errors.input_error(*problems)
     args = dict(unfiled_tax=unfiled_tax, due=due, books_or_corporation=books_or_corporation, revenue=revenue,
                 zero_rated_base=zero_rated_base, late_filed_on=late_filed_on, foreknown=foreknown)
     if rule == "old":
@@ -192,7 +193,7 @@ def _old_rule(*, kind, rule_j, old_computed_tax, old_prepaid_tax, old_prepaid_re
     if prepaid_rev and isinstance(revenue, int) and prepaid_rev > revenue:
         problems.append("old_prepaid_revenue: 기납부세액 관련 수입금액이 수입금액보다 큽니다.")
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+        return errors.input_error(*problems)
     js = [rule_j]
     if kind == "역외_부정행위":
         js.append({"항목": "역외 부정행위", "결론": "구 제47조의2제2항에는 국제거래 부정행위 60%가 없어 부정행위 40%로 계산",
@@ -237,7 +238,7 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
     if not isinstance(due, date):
         problems.append("due: 법정신고기한(YYYY-MM-DD)이 필요합니다.")
     elif select_rate("proc_filing.nofiling_regime", due) is None:
-        problems.append("due: 법정신고기한 2015-01-01 이후분만 계산합니다. 그 전은 당시 시행본과 부칙 적용례를 조문에서 확인하세요.")
+        problems.append(errors.RangeProblem("due: 법정신고기한 2015-01-01 이후분만 계산합니다. 그 전은 당시 시행본과 부칙 적용례를 조문에서 확인하세요."))
     rev = _won("revenue", revenue, problems, required=bool(books_or_corporation))
     if revenue is not None and not books_or_corporation:
         problems.append("revenue: 복식부기의무자·법인의 소득세·법인세 무신고일 때만 입력합니다(books_or_corporation=true).")
@@ -253,7 +254,7 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
             problems.append(f"late_filed_on: {effective_due(due)[1]} — 그날까지 신고했으면 기한 안의 신고입니다."
                             + (f" {outside_note_for(due)}" if outside_note_for(due) else ""))
     if problems:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems}
+        return errors.input_error(*problems)
 
     pct, per_10k = RATES[kind]
     by_tax = tax * pct // 100

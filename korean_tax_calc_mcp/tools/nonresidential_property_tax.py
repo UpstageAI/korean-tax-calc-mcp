@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field, StrictInt
 
+from ..engine import errors
 from ..engine.exact import floor_won
 from ..engine.rate_table import year_values
 from . import Tool
@@ -34,7 +35,7 @@ def nonresidential_property_tax(
     언제: 2026·2027년 일반 상가 건물분과 토지의 재산세 본세를 각각 계산할 때.
     입력: 6월 1일 기준 과세 구분과 시가표준액을 넣는다. 건물·부속토지를 나누고 상한 적용 시 직전 본세 상당액을 넣는다. 도시지역분·부가세목·조례 감면 제외."""
     if year not in _RULES:
-        return {"error": "2026·2027년분의 상가·토지 재산세만 지원합니다."}
+        return errors.error("2026·2027년분의 상가·토지 재산세만 지원합니다.", kind=errors.year_kind(year))
     ratio, burden_ratio, by_asset = _RULES[year]
     base = floor_won(standard_value, ratio)
     brackets = by_asset[asset_class]

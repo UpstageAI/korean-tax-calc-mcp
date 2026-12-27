@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import (
     calc_batch0300 as B,
     calc_cit as C,
@@ -243,9 +244,9 @@ def register(mcp, _guard):
     입력: 사건일(2016~2027), 투자 후 지분율, 거래·누적 금액(미 달러)을 넣는다. 거래일에 따라 사전·사후 신고와 금액 기준이 달라진다."""
         # 허용값 검증 — 엔진의 목록을 그대로 씀(중복 정의 금지)
         if event not in F._EVENT_TYPES:
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"event='{event}' 은(는) 허용값이 아님"],
-                    "허용값": {"event": sorted(F._EVENT_TYPES)}}
+                    "허용값": {"event": sorted(F._EVENT_TYPES)}})
         
         r = F.foreign_exchange_reporting(
             event=event,

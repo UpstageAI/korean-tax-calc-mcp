@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine.rate_table import rate_applies
 from ..engine import (
     calc_cit as C,
@@ -50,7 +51,7 @@ def register(mcp, _guard):
         if year is not None:
             row = next((x for x in r["계산"]["연도별"] if x.get("year") == year), None)
             if row is None:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year} — 계산한 연도({r['계산']['연도별'][0]['year']}~{r['계산']['연도별'][-1]['year']}) 밖"]}
+                return errors.input_error(f"year={year} — 계산한 연도({r['계산']['연도별'][0]['year']}~{r['계산']['연도별'][-1]['year']}) 밖")
             이름 = {"포인트": "포인트 충당부채", "판매보증": "판매보증 충당부채"}.get(kind, "충당부채")
             근거 = "법인세법 제40조①"
             extra["세무조정"] = [a for a in (

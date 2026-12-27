@@ -9,6 +9,7 @@
 
 from datetime import date
 
+from . import errors
 from .rate_table import rate_bounds, select_rate
 from . import verified2027 as V27
 
@@ -78,10 +79,11 @@ _적용표 = [
 
 
 class 입력확인(Exception):
-    def __init__(self, 문제: list[str], **extra):
+    def __init__(self, 문제: list[str], *, kind=errors.INPUT, **extra):
         super().__init__("; ".join(문제))
         self.문제 = 문제
         self.extra = extra
+        self.kind = kind
 
 
 def _d(s, 필드: str) -> date:
@@ -262,7 +264,7 @@ def distribute(매각대금: int, 집행비용: int, 매각일: str, 재산종�
     sale = _d(매각일, "sale_date")
     if select_rate("vat_local.priority_scope", sale) is None:
         raise 입력확인([f"sale_date={매각일} — 2016-01-01~2027-12-31 매각(결정)분만 지원"
-                    f"(2028년 이후는 국세기본법 제35조·임대차보호법령 대조 전, 대조일 {V27.VERIFIED_ON_TEXT})"])
+                    f"(2028년 이후는 국세기본법 제35조·임대차보호법령 대조 전, 대조일 {V27.VERIFIED_ON_TEXT})"], kind=errors.OUT_OF_RANGE)
     if 집행비용 > 매각대금:
         raise 입력확인([f"집행비용 {집행비용:,} > 매각대금 {매각대금:,}"])
     판단: list[dict] = []
@@ -274,7 +276,7 @@ def distribute(매각대금: int, 집행비용: int, 매각일: str, 재산종�
             raise 입력확인([f"claims[{i}]는 {{종류, 금액, ...}} 객체"])
         k = raw.get("종류")
         if k in 미지원_종류:
-            raise 입력확인([f"claims[{i}] 종류={k}: {미지원_종류[k]}"], 지원하지_않음=k)
+            raise 입력확인([f"claims[{i}] 종류={k}: {미지원_종류[k]}"], kind=errors.OUT_OF_RANGE, 지원하지_않음=k)
         if k not in 지원_종류:
             raise 입력확인([f"claims[{i}] 종류={k!r} — 허용값: {', '.join(sorted(지원_종류))}"])
         if int(raw.get("금액", -1)) < 0:
@@ -322,13 +324,13 @@ def distribute(매각대금: int, 집행비용: int, 매각일: str, 재산종�
     for c in 일반:
         if c.설정일 and any(s.설정일 > c.설정일 for s in 담보):
             raise 입력확인([f"{c.이름}: 가압류일 {c.설정일.isoformat()} 뒤에 설정된 담보권이 있음 — 가압류채권과 후순위 담보권 안분·흡수배당은 지원하지 않음"],
-                        지원하지_않음="가압류 안분·흡수배당")
+                        kind=errors.OUT_OF_RANGE, 지원하지_않음="가압류 안분·흡수배당")
     if 임금 and any(s.종류 in ("전세권", "확정일자임차보증금") for s in 담보):
         raise 입력확인(["일반임금채권과 전세권·확정일자 임차보증금이 함께 있음 — 근로기준법 제38조①은 질권·저당권 담보채권만 임금보다 앞선다고 정해 순위 판단이 별도 필요(지원하지 않음)"],
-                    지원하지_않음="일반임금채권과 전세권·확정일자 임차권의 순위")
+                    kind=errors.OUT_OF_RANGE, 지원하지_않음="일반임금채권과 전세권·확정일자 임차권의 순위")
     if 임금 and 당해 and not 담보:
         raise 입력확인(["담보권 없이 일반임금채권과 당해세가 함께 있음 — 근로기준법 제38①단서('질권·저당권에 우선하는 조세') 해당 여부 판단이 별도 필요(지원하지 않음)"],
-                    지원하지_않음="담보권 없는 당해세와 일반임금채권의 순위")
+                    kind=errors.OUT_OF_RANGE, 지원하지_않음="담보권 없는 당해세와 일반임금채권의 순위")
     if any(c.종류 == "소액임차보증금" for c in cs) and 재산종류 not in ("주택", "상가건물"):
         raise 입력확인([f"소액임차보증금은 주택·상가건물 매각에만(주택임대차보호법 제8조, 상가건물 임대차보호법 제14조) — property_type={재산종류}"])
 
@@ -343,11 +345,11 @@ def distribute(매각대금: int, 집행비용: int, 매각일: str, 재산종�
                    "근거": "법률 제19189호 부칙 제3조(2023.4.1. 이후 매각결정분부터 적용)"})
     if 특례:
         if len(양도재산) != len(담보):
-            raise 입력확인(["양도 전 설정(①3호의2)과 양도 후 설정(①3호) 담보권이 함께 있음 — 혼재 순위는 지원하지 않음"], 지원하지_않음="3호·3호의2 담보권 혼재")
+            raise 입력확인(["양도 전 설정(①3호의2)과 양도 후 설정(①3호) 담보권이 함께 있음 — 혼재 순위는 지원하지 않음"], kind=errors.OUT_OF_RANGE, 지원하지_않음="3호·3호의2 담보권 혼재")
         if len(담보) > 1:
-            raise 입력확인(["①3호의2 담보권이 둘 이상 — 직전 보유자 체납액 한도를 담보권별로 나누는 계산은 지원하지 않음"], 지원하지_않음="3호의2 담보권 복수")
+            raise 입력확인(["①3호의2 담보권이 둘 이상 — 직전 보유자 체납액 한도를 담보권별로 나누는 계산은 지원하지 않음"], kind=errors.OUT_OF_RANGE, 지원하지_않음="3호의2 담보권 복수")
         if any(c.종류 == "지방세" for c in 일반조세):
-            raise 입력확인(["①3호의2 매각에 당해세 아닌 지방세가 있음 — 지방세기본법에는 3호의2 특례가 없어 국세와의 순환관계가 생김(지원하지 않음)"], 지원하지_않음="3호의2와 지방세 순환")
+            raise 입력확인(["①3호의2 매각에 당해세 아닌 지방세가 있음 — 지방세기본법에는 3호의2 특례가 없어 국세와의 순환관계가 생김(지원하지 않음)"], kind=errors.OUT_OF_RANGE, 지원하지_않음="3호의2와 지방세 순환")
         for c in 당해:
             if c.국세 and c.세목 != "종합부동산세":
                 c.당해세 = False
@@ -460,14 +462,14 @@ def distribute(매각대금: int, 집행비용: int, 매각일: str, 재산종�
             해당 = [(s, ts) for s, ts in 해당 if ts]
             if len(해당) > 1:
                 raise 입력확인(["당해세 순위 대신 변제(제35조⑦) 대상 임차인·전세권자가 둘 이상 — 대신 변제 순서·나눔은 지원하지 않음"],
-                            지원하지_않음="제35조⑦ 대상 둘 이상")
+                            kind=errors.OUT_OF_RANGE, 지원하지_않음="제35조⑦ 대상 둘 이상")
             if 해당:
                 s, ts = 해당[0]
                 A = sum(t.받은 for t in ts)
                 S = min(A, s.남은)
                 if S < A and len(ts) > 1:
                     raise 입력확인(["대신 변제 금액이 당해세 둘 이상에 걸쳐 일부만 — 어느 당해세에서 줄일지 지원하지 않음"],
-                                지원하지_않음="제35조⑦ 일부 대신 변제의 세목 간 배분")
+                                kind=errors.OUT_OF_RANGE, 지원하지_않음="제35조⑦ 일부 대신 변제의 세목 간 배분")
                 for t in ts:
                     줄임 = S if len(ts) == 1 else t.받은
                     t.받은 -= 줄임

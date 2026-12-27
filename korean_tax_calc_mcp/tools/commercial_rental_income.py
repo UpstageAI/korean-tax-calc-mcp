@@ -5,6 +5,7 @@ from typing import Annotated
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import calc_income, verified2027
 from ..engine.inputs import YEAR_MIN
 from ..security import mask_secrets
@@ -12,8 +13,8 @@ from . import Tool
 
 
 def input_error(exc):
-    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [mask_secrets(str(exc))],
-            "필요 입력": ["귀속연도(2016~2027)와 오류 항목을 보완한 비주택 계약 목록(2027년 귀속에 간주임대료가 생기면 rate)"]}
+    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [mask_secrets(str(exc))],
+            "필요 입력": ["귀속연도(2016~2027)와 오류 항목을 보완한 비주택 계약 목록(2027년 귀속에 간주임대료가 생기면 rate)"]}, errors.exception_kind(exc))
 
 
 def commercial_rental_income(

@@ -39,6 +39,7 @@ from __future__ import annotations
 from datetime import date
 from fractions import Fraction
 
+from . import errors
 from .rate_table import rate_bounds, rate_rows, select_rate
 from . import calc_income as I
 from . import verified2027 as V27
@@ -79,7 +80,7 @@ PRE2014 = rate_bounds("intl_worker.post_2013_work")[0]
 
 def _year_ok(year: int):
     if year not in FLAT_TEXT:
-        raise ValueError(f"귀속연도 {year} — 2016~2027만 지원(2028 귀속은 대조 전)")
+        raise errors.OutOfRange(f"귀속연도 {year} — 2016~2027만 지원(2028 귀속은 대조 전)")
 
 
 add_years = same_day_years_later_or_march_1   # 2월 29일이 없는 해면 3월 1일
@@ -212,9 +213,9 @@ def expert_windows(first_work_date: date, sobujang: bool = False) -> dict:
     # 기산: '최초로 근로를 제공한 날부터 기산하여 연속적으로 5년이 되는 날이 속하는 달까지'(서면인터넷방문상담2팀-39, 2005.1.5.; 국제세원관리담당관실-137, 2012.3.21.) → 첫날 산입
     first, last = rate_bounds("intl_worker.expert")
     if D < first:
-        raise ValueError("최초 근로일이 2015.1.1. 전 — 법률 제12853호 부칙 제61조(종전 제18조제2항) 대상이라 이 도구는 계산하지 않음")
+        raise errors.OutOfRange("최초 근로일이 2015.1.1. 전 — 법률 제12853호 부칙 제61조(종전 제18조제2항) 대상이라 이 도구는 계산하지 않음")
     if D > last:
-        raise ValueError("최초 근로일이 2029.12.31. 이후 — 제18조제1항 시작 기한(법률 제22152호, 2029.12.31.) 초과")
+        raise errors.OutOfRange("최초 근로일이 2029.12.31. 이후 — 제18조제1항 시작 기한(법률 제22152호, 2029.12.31.) 초과")
     rule = select_rate("intl_worker.expert", D).value
     if sobujang:
         material = select_rate("intl_worker.materials_expert", D)

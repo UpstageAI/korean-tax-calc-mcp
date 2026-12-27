@@ -9,6 +9,7 @@ from __future__ import annotations
 import calendar
 from datetime import date, timedelta
 
+from . import errors
 from . import calc_deadline as DL
 from .inputs import need
 from .rate_table import rate_applies, rate_bounds
@@ -189,7 +190,7 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     """
     need(start in ("신고", "고지"), "start는 '신고'(신고한 세액) 또는 '고지'(납부고지한 세액) 중 하나")
     need(tax_amount >= 0, f"tax_amount={tax_amount:,} — 0 이상")
-    need(rate_applies("adj_accrual.collection_due", due), f"due={due.isoformat()} — 기한 2016-01-01~2027-12-31만 계산(그 밖의 시행본은 대조하지 않음)")
+    errors.require_range(rate_applies("adj_accrual.collection_due", due), f"due={due.isoformat()} — 기한 2016-01-01~2027-12-31만 계산(그 밖의 시행본은 대조하지 않음)")
     years = 10 if tax_amount >= _FIVE_HUNDRED_MILLION else 5
     판단, 주의 = [], []
     outside: list[int] = []

@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine import errors
 from ..engine import calc_vat as V, verified2027 as _V27
 from ..engine.exact import exact as _exact, trunc_won as _trunc_won
 from ..security import mask_secrets
@@ -65,13 +66,13 @@ def _bundled_supply_general(total_price, vat_included, appraisal, standard_value
     """다른 자산이 있거나 건물 일부가 면세일 때의 안분(영 제64조①). 자산별 비율을 정확한 분수로 구하고, 끝수는 토지에서 맞춘다."""
     from fractions import Fraction as Fr
     if not isinstance(other_assets, list):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["other_assets는 목록 [{name, book_value?, standard_value?, appraisal?}]"]}
+        return errors.input_error("other_assets는 목록 [{name, book_value?, standard_value?, appraisal?}]")
     자산 = [{"name": "건물", "감정": (appraisal or {}).get("building"), "기준": (standard_value or {}).get("building"), "장부": (book_value or {}).get("building")},
             {"name": "토지", "감정": (appraisal or {}).get("land"), "기준": (standard_value or {}).get("land"), "장부": (book_value or {}).get("land")}]
     for a in other_assets:
         모름 = set(a) - {"name", "book_value", "standard_value", "appraisal"} if isinstance(a, dict) else {"형식"}
         if 모름 or not a.get("name"):
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"other_assets 항목은 name 필수, 허용 키 name·book_value·standard_value·appraisal (입력 {a})"]}
+            return errors.input_error(f"other_assets 항목은 name 필수, 허용 키 name·book_value·standard_value·appraisal (입력 {a})")
         자산.append({"name": a["name"], "감정": a.get("appraisal"), "기준": a.get("standard_value"), "장부": a.get("book_value")})
 
     def 비율(키, 대상):
@@ -88,7 +89,7 @@ def _bundled_supply_general(total_price, vat_included, appraisal, standard_value
     else:
         없음 = [a["name"] for a in 자산 if not a["장부"]]
         if 없음:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"감정가액·기준시가가 모든 자산에 있지 않아 장부가액이 필요함: {', '.join(없음)}"]}
+            return errors.input_error(f"감정가액·기준시가가 모든 자산에 있지 않아 장부가액이 필요함: {', '.join(없음)}")
         몫 = 비율("장부", 자산)
         있음 = [a for a in 자산 if a["기준"]]
         if 있음:
@@ -249,20 +250,20 @@ def register(mcp, _guard):
             return _e
         from ..engine.calc_vat import vat_foreign_currency_base as _fn
         if context not in ("공급", "대리납부"):
-            return {"error": "입력 확인 필요 — 계산하지 않음",
+            return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                     "문제": [f"context='{context}'은(는) 지원하지 않음 — 허용값: '공급', '대리납부'"],
-                    "허용값": {"공급": {}, "대리납부": {}}}
+                    "허용값": {"공급": {}, "대리납부": {}}})
         if not items:
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["items가 비어 있음"]}
+            return errors.input_error("items가 비어 있음")
         try:
             r = _fn(context, items)
         except ValueError as e:
             msg = mask_secrets(str(e))
             if "지급방식" in msg:
-                return {"error": "입력 확인 필요 — 계산하지 않음",
+                return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음",
                         "문제": [msg],
-                        "허용값": {"원화매입": {}, "보유외화": {}}}
-            return {"error": f"입력 오류: {e}"}
+                        "허용값": {"원화매입": {}, "보유외화": {}}}, errors.exception_kind(e))
+            return errors.error(f"입력 오류: {e}", kind=errors.exception_kind(e))
         if "error" in r:
             return r
         return _ok(r["결과"], r["근거"], 판단=r.get("판단", []))
@@ -302,8 +303,8 @@ def register(mcp, _guard):
                 if 허용값:
                     값목록 = [v.strip().strip("'") for v in 허용값.group(1).split(",")]
                     허용값_딕트 = {v: {} for v in 값목록}
-                    return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [msg], "허용값": 허용값_딕트}
-            return {"error": f"입력 오류: {e}"}
+                    return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [msg], "허용값": 허용값_딕트}, errors.exception_kind(e))
+            return errors.error(f"입력 오류: {e}", kind=errors.exception_kind(e))
         if "error" in r:
             return r
         return _ok(r["결과"], r["근거"], 판단=r.get("판단", []), 주의=r.get("주의", []))

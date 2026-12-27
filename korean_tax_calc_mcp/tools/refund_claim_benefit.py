@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
+from ..engine import errors
 from ..engine import calc_refund_claim_benefit as _benefit
 from . import Tool
 from ._common import CalendarDate
@@ -44,7 +45,7 @@ def refund_claim_benefit(
             tax, refund_amount, _pairs(payments), due_date, claim_date, end_date, kind, event_date,
             local_refund_amount, _pairs(local_payments), local_due_date, local_end_date)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

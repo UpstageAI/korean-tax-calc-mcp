@@ -133,7 +133,7 @@ def test_expat_year_applies_to_wages_and_monthly_limit(year, wage_rule, monthly)
     result = cit.expat_cost_recharge({"year": year, "items": [item]})
     assert cit._파견인건비_특례_시대(year) == wage_rule
     assert result["결과"]["합계"]["근로자_비과세"] == monthly
-    assert cit.expat_cost_recharge({"year": 2028, "items": [item]}) == {"error": "입력 오류: year은 2016~2027"}
+    assert cit.expat_cost_recharge({"year": 2028, "items": [item]}) == {"error": "입력 오류: year은 2016~2027", "오류 종류": "범위 밖"}
 
 
 def test_filing_uses_start_date_for_audit_and_original_deadline_for_transition():
@@ -143,7 +143,7 @@ def test_filing_uses_start_date_for_audit_and_original_deadline_for_transition()
     for end, due in [("2020-09-30", "2020-12-31"), ("2020-10-01", "2021-04-30")]:
         details, _, _ = filing._foreign_investment_deadline(True, date.fromisoformat(end), date(2020, 1, 1))
         assert details["기한(이월 전)"] == due
-    assert filing.corporate_filing_obligations({"year": 2028}) == {"error": "입력 오류: year은 2016~2027"}
+    assert filing.corporate_filing_obligations({"year": 2028}) == {"error": "입력 오류: year은 2016~2027", "오류 종류": "범위 밖"}
 
 
 def test_loss_limit_and_car_caps():

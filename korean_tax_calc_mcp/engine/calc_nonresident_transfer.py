@@ -16,6 +16,7 @@ from datetime import date
 from fractions import Fraction
 import math
 
+from . import errors
 from .rate_table import rate_bounds, select_rate
 from . import calc_inhgift as IG
 from . import calc_deadline as DL
@@ -46,7 +47,7 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
     # 2027 지급분: 소득세법 제119·126·156조, 법인세법 제93·98조의4, 소득령 제179조⑪, 법인령 제132조⑧이 2027.1.1. 시행본에서 그대로(engine/verified2027.py).
     # 법인세법 제92조②1호는 가목(유가증권)·나목(가상자산)으로 나뉘고 제98조①7호의 인용만 '제1호 단서' → '제1호가목'으로 바뀜(세율·산식 같음)
     if not isinstance(year, int) or isinstance(year, bool) or select_rate("intl_transfer.withholding", year) is None:
-        return _err(f"year={year!r} — 지급 연도 2016~2027")
+        return _err(f"year={year!r} — 지급 연도 2016~2027", kind=errors.year_kind(year))
     for n, v in (("gross_price", gross_price), ("transfer_expenses", transfer_expenses)):
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
             return _err(f"{n}={v!r} — 0 이상 정수(원)")
@@ -195,7 +196,7 @@ def inheritance_gift(kind, event_date, value, **kw):
         return _err(f"event_date={event_date!r} — 상속개시일·증여일 YYYY-MM-DD")
     if select_rate("intl_transfer.estate_supported", d.year) is None:
         return _err(f"event_date={event_date} — 2016~2027 상속개시·증여분만(2028.1.1. 이후는 상속세 및 증여세법 제67조~제69조 개정 규정 적용 — "
-                    "법률 제22150호 부칙 제10조~제12조, 이 도구는 대조 전)")
+                    "법률 제22150호 부칙 제10조~제12조, 이 도구는 대조 전)", kind=errors.OUT_OF_RANGE)
     if kind == "상속":
         foreign = kw.pop("foreign_address", True)
         r = IG.inheritance_tax(year=d.year, estate_value=value, resident=False, **kw)

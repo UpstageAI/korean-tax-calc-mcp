@@ -5,6 +5,7 @@ from typing import Annotated
 from mcp.types import ToolAnnotations
 from pydantic import Field, SkipValidation, StrictInt
 
+from ..engine import errors
 from ..engine.calc_vehicle_tax_proration import prorate_vehicle_tax
 from . import Tool
 from ._common import CalendarDate
@@ -31,7 +32,7 @@ def vehicle_tax_proration(
             paid_tax=paid_tax, truncate_unit=truncate_unit, confirmed_basis=confirmed_basis,
         )
     except ValueError as exc:
-        return {"error": str(exc)}
+        return errors.error(str(exc), kind=errors.exception_kind(exc))
 
 
 TOOLS = (

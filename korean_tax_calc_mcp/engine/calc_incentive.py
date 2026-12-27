@@ -29,6 +29,7 @@ import math
 import re
 from datetime import date
 
+from . import errors
 from . import calc_cit as CC
 from .rate_table import rate_bounds, rate_names, rate_rows, rate_years, select_rate
 from .rounding import num_text
@@ -113,7 +114,7 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
     if industry not in STARTUP_INDUSTRIES:
         문제.append(f"industry={industry!r} — {' | '.join(STARTUP_INDUSTRIES)}")
     if not isinstance(year, int) or not YEAR_MIN <= year <= _STARTUP_YEAR_MAX:
-        문제.append(f"year={year!r} — {YEAR_MIN}~{_STARTUP_YEAR_MAX}")
+        문제.append(errors.year_problem(year, f"year={year!r} — {YEAR_MIN}~{_STARTUP_YEAR_MAX}"))
     if not isinstance(first_income_year, int) or isinstance(first_income_year, bool):
         문제.append("first_income_year — 해당 사업에서 최초로 소득이 발생한 과세연도(정수)")
     _won(tax, "tax(산출세액)", 문제); ok_b = _won(taxable_base, "taxable_base(과세표준)", 문제, allow_zero=False)
@@ -126,9 +127,9 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
     if founded:
         first_founded, last_founded = rate_bounds("incentive.startup_rates")
         if founded > last_founded:
-            문제.append(_STARTUP_2027_FOUNDED)
+            문제.append(errors.RangeProblem(_STARTUP_2027_FOUNDED))
         elif founded < first_founded:
-            문제.append("founded_on — 2016.1.1.~2026.12.31. 창업만 지원(지원 연도 2016~2026)")
+            문제.append(errors.RangeProblem("founded_on — 2016.1.1.~2026.12.31. 창업만 지원(지원 연도 2016~2026)"))
         if isinstance(first_income_year, int) and first_income_year < founded.year:
             문제.append("first_income_year — 창업한 해보다 앞설 수 없음")
         if started and started < founded:
@@ -136,10 +137,10 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
         if venture and venture < founded:
             문제.append("venture_confirmed_on — 창업일보다 앞설 수 없음")
         if venture and venture > rate_bounds("incentive.startup_venture_rate")[1]:
-            문제.append("venture_confirmed_on — 2027.1.1. 이후 벤처기업 확인분은 개정 제6조제1항제1호라목(권역별 50~80%)을 적용(법률 제22152호 부칙 제40조제2항 — "
-                      "시행 전 창업했더라도 시행 이후 확인받으면 개정규정). " + ZONE_2027)
+            문제.append(errors.RangeProblem("venture_confirmed_on — 2027.1.1. 이후 벤처기업 확인분은 개정 제6조제1항제1호라목(권역별 50~80%)을 적용(법률 제22152호 부칙 제40조제2항 — "
+                      "시행 전 창업했더라도 시행 이후 확인받으면 개정규정). " + ZONE_2027))
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     판단, 주의 = [], []
     근거 = ["조세특례제한법 제6조제1항·제3항", "조세특례제한법 시행령 제5조"]
@@ -184,7 +185,7 @@ def startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxa
                 else:
                     vcap = venture.year + 5
                     if first_income_year < venture.year:
-                        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["제2항(창업벤처중소기업)은 first_income_year에 벤처기업 확인일 이후 최초로 소득이 발생한 과세연도를 넣음"]}
+                        return errors.input_error("제2항(창업벤처중소기업)은 first_income_year에 벤처기업 확인일 이후 최초로 소득이 발생한 과세연도를 넣음")
                     route, start, rate, why = "제2항(창업벤처중소기업)", min(first_income_year, vcap), _rule("startup_venture_rate", venture), "창업 후 3년 안에 벤처기업 확인 — 확인 후 최초 소득 과세연도부터 5개 과세연도 50%"
                     근거.append("조세특례제한법 제6조제2항")
                     주의.append("제2항 대상 벤처기업은 시행령 제5조제4항의 유형(벤처투자 유형 등 또는 연구개발비가 수입금액의 5% 이상)이어야 하고, 확인이 취소되거나 유효기간이 끝나 재확인받지 못하면 그 과세연도부터 감면하지 않음")
@@ -270,7 +271,7 @@ def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, ta
                               employees_prev=None, employees_now=None):
     문제 = []
     if not isinstance(year, int) or not YEAR_MIN <= year <= SME_YEAR_MAX:
-        문제.append(f"year={year!r} — {YEAR_MIN}~{SME_YEAR_MAX}")
+        문제.append(errors.year_problem(year, f"year={year!r} — {YEAR_MIN}~{SME_YEAR_MAX}"))
     if size not in ("소기업", "중기업"):
         문제.append("size — 소기업 | 중기업(중소기업 중 소기업이 아닌 기업)")
     if not isinstance(hq_in_capital_area, bool):
@@ -287,7 +288,7 @@ def sme_special_tax_reduction(year, size, hq_in_capital_area, industry_group, ta
         if any(isinstance(e, bool) or not isinstance(e, (int, float)) or e < 0 for e in emp):
             문제.append("employees_prev·employees_now — 직전·해당 과세연도 상시근로자 수를 둘 다(0 이상)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     rates = _rule("special_rates", year)
     location = "수도권" if hq_in_capital_area else "수도권 밖"
@@ -348,15 +349,15 @@ def loss_carryback_refund(year, loss, prior_base, prior_credits=0, carryback=Non
     제72조·시행령 제110조가 2027.1.1. 시행본에서 그대로인 것을 대조한 호출자만 2027을 넘긴다."""
     문제 = []
     if not isinstance(year, int) or not YEAR_MIN + 1 <= year <= year_max:
-        문제.append(f"year={year!r} — 결손금이 발생한 사업연도 {YEAR_MIN + 1}~{year_max}(직전 사업연도 세율표가 {YEAR_MIN}년부터)")
+        문제.append(errors.year_problem(year, f"year={year!r} — 결손금이 발생한 사업연도 {YEAR_MIN + 1}~{year_max}(직전 사업연도 세율표가 {YEAR_MIN}년부터)"))
     _won(loss, "loss(결손금)", 문제, allow_zero=False); _won(prior_base, "prior_base(직전 사업연도 과세표준)", 문제)
     _won(prior_credits, "prior_credits(직전 사업연도 공제·감면세액)", 문제)
     if carryback is not None:
         _won(carryback, "carryback(소급공제 받으려는 결손금)", 문제, allow_zero=False)
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     if carryback is not None and (carryback > loss or carryback > prior_base):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["carryback — 해당 사업연도 결손금과 직전 사업연도 과세표준을 넘을 수 없음(시행령 제110조제5항)"]}
+        return errors.input_error("carryback — 해당 사업연도 결손금과 직전 사업연도 과세표준을 넘을 수 없음(시행령 제110조제5항)")
     py = year - 1
     직전세액 = CC.corp_tax(prior_base, py)
     한도 = max(0, 직전세액 - prior_credits)
@@ -427,7 +428,7 @@ def sme_status(year, industry_code, revenue, total_assets, domestic_affiliates=N
     # 2027 과세연도: 조특령 제2조·제6조제4항, 중소기업기본법 시행령 별표 1·3이 2027.1.1. 기준 시행본에서 그대로(대조일 2026-12-24)
     year_ok = isinstance(year, int) and not isinstance(year, bool) and YEAR_MIN <= year <= SME_YEAR_MAX
     if not year_ok:
-        문제.append(f"year={year!r} — {YEAR_MIN}~{SME_YEAR_MAX}")
+        문제.append(errors.year_problem(year, f"year={year!r} — {YEAR_MIN}~{SME_YEAR_MAX}"))
     code = (industry_code or "").strip().upper() if isinstance(industry_code, str) else ""
     industry_rule = _rule("sme_industry_rule", year) if year_ok else None
     codes = _size_codes(year) if year_ok else SIZE_CODES
@@ -446,7 +447,7 @@ def sme_status(year, industry_code, revenue, total_assets, domestic_affiliates=N
     if first_exceeded_year is not None and (not isinstance(first_exceeded_year, int) or isinstance(year, int) and first_exceeded_year > year):
         문제.append("first_exceeded_year — 규모 기준을 처음 넘은 과세연도(해당 과세연도 이전)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
 
     size_rule = _rule("sme_assets_and_grace", year)
     한도, 소한도 = _size_limit(code, year, "중소"), _size_limit(code, year, "소")
@@ -536,7 +537,7 @@ def _split(total, weights):
 def reduction_income_segments(segments, common_income=0, common_expenses=0, same_industry=False, deductions=None):
     문제 = []
     if not isinstance(segments, list) or len(segments) < 2:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["segments — 사업 2개 이상 [{name, eligible(감면 대상이면 true), revenue, direct_expenses, direct_income?}]"]}
+        return errors.input_error("segments — 사업 2개 이상 [{name, eligible(감면 대상이면 true), revenue, direct_expenses, direct_income?}]")
     names = set()
     for i, s in enumerate(segments):
         s = s or {}
@@ -558,14 +559,14 @@ def reduction_income_segments(segments, common_income=0, common_expenses=0, same
         elif _won(v, f"deductions.{k}", 문제):
             ded[k] = v
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     rev = [s["revenue"] for s in segments]
     dexp = [s["direct_expenses"] for s in segments]
     if common_income and not sum(rev):
-        return {"error": "계산하지 않음", "문제": ["공통익금을 나눌 수입금액이 없음 — 시행규칙 제76조⑥ 단서(국세청장이 정하는 작업시간·사용시간·사용면적 등 기준)는 계산하지 않음"]}
+        return errors.with_kind({"error": "계산하지 않음", "문제": ["공통익금을 나눌 수입금액이 없음 — 시행규칙 제76조⑥ 단서(국세청장이 정하는 작업시간·사용시간·사용면적 등 기준)는 계산하지 않음"]}, errors.OUT_OF_RANGE)
     exp_w = rev if same_industry else dexp
     if common_expenses and not sum(exp_w):
-        return {"error": "계산하지 않음", "문제": [("수입금액" if same_industry else "개별손금") + "이 없어 공통손금을 나눌 수 없음 — 시행규칙 제76조⑥ 단서(국세청장이 정하는 작업시간·사용시간·사용면적 등 기준)는 계산하지 않음"]}
+        return errors.with_kind({"error": "계산하지 않음", "문제": [("수입금액" if same_industry else "개별손금") + "이 없어 공통손금을 나눌 수 없음 — 시행규칙 제76조⑥ 단서(국세청장이 정하는 작업시간·사용시간·사용면적 등 기준)는 계산하지 않음"]}, errors.OUT_OF_RANGE)
     ci = _split(common_income, rev) if common_income else [0] * len(segments)
     ce = _split(common_expenses, exp_w) if common_expenses else [0] * len(segments)
     inc = [s["revenue"] + (s.get("direct_income") or 0) - s["direct_expenses"] + a - b for s, a, b in zip(segments, ci, ce)]
@@ -677,7 +678,7 @@ def rural_special_tax(year, items):
     문제 = []
     # 2027 과세연도: 농어촌특별세법 제3조·제5조 그대로, 제4조는 제4호·제11호의2만 개정(법률 제22147호), 시행령 제4조 그대로(대조일 2026-12-24)
     if not isinstance(year, int) or isinstance(year, bool) or year not in rate_years("incentive.rural_tax_pct"):
-        문제.append(f"year={year!r} — {YEAR_MIN}~2027 과세연도")
+        문제.append(errors.year_problem(year, f"year={year!r} — {YEAR_MIN}~2027 과세연도"))
     if not isinstance(items, list) or not items:
         문제.append("items — [{article('제24조'처럼 조세특례제한법 조문), amount(그 조문으로 실제 적용받은 감면세액, 원), name?}] 1건 이상")
     parsed = []
@@ -688,13 +689,13 @@ def rural_special_tax(year, items):
             문제.append(f"items[{i}].article={it.get('article')!r} — 조세특례제한법 조문을 '제24조'·'제29조의8'·'제76조제1항'처럼")
         ok = _won(it.get("amount"), f"items[{i}].amount(감면세액)", 문제)
         if art and ok and num in _RST_SAVINGS:
-            문제.append(f"items[{i}].article={art} — 저축·이자소득·배당소득 감면(제86조의3~제91조의…)은 세율과 비과세 범위가 달라 계산하지 않음(농어촌특별세법 제5조①2호·④, 제4조4호)")
+            문제.append(errors.RangeProblem(f"items[{i}].article={art} — 저축·이자소득·배당소득 감면(제86조의3~제91조의…)은 세율과 비과세 범위가 달라 계산하지 않음(농어촌특별세법 제5조①2호·④, 제4조4호)"))
         if art == "제20조" and isinstance(year, int) and _rule("rural_article20_deleted", int(year)):
-            문제.append(f"items[{i}].article=제20조 — 조세특례제한법 제20조(공공차관 도입에 따른 과세특례)는 2026.12.22. 개정으로 삭제(법률 제22152호, 2027.1.1. 시행)되고 "
-                      "농어촌특별세법 제4조제11호의2에서도 빠짐. 2027 과세연도에 종전 규정으로 감면받는 경우의 경과 규정은 이 도구가 판단하지 않아 계산하지 않음")
+            문제.append(errors.RangeProblem(f"items[{i}].article=제20조 — 조세특례제한법 제20조(공공차관 도입에 따른 과세특례)는 2026.12.22. 개정으로 삭제(법률 제22152호, 2027.1.1. 시행)되고 "
+                      "농어촌특별세법 제4조제11호의2에서도 빠짐. 2027 과세연도에 종전 규정으로 감면받는 경우의 경과 규정은 이 도구가 판단하지 않아 계산하지 않음"))
         parsed.append((art, para, it.get("amount"), it.get("name")))
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     decree, changed = _rst_decree(year)
     tax_pct = _rule("rural_tax_pct", year)
     항_번호 = _rule("rural_decree_paragraph", year)
@@ -824,8 +825,8 @@ def _iec_2027(hc, size, outside, outside_prev, claimed_2026):
         return None, ["2027 과세연도 상시근로자 수가 직전(2026)·전전(2025) 과세연도보다 늘지 않아 제1항 공제 없음(전전전 2024 과세연도는 2024.12.31. 이전에 개시해 비교 대상에서 제외)"], []
     if size != "중소기업":
         if inc_b > 0:
-            return None, [], [f"2027 과세연도 {size}: 전전(2025) 과세연도 대비 증가 인원 {num(inc_b)}명이 있어 B 금액이 생기는 경우 — 제29조의8제1항 단서(최소고용증가인원수 초과)와 제3호 금액을 "
-                              "직전 대비·전전 대비에 어떻게 나눠 적용하는지 법문에 계산 순서가 없어 계산하지 않음. 필요한 것: 이 경우의 계산례(시행규칙 서식 작성방법 또는 예규)"]
+            return None, [], [errors.RangeProblem(f"2027 과세연도 {size}: 전전(2025) 과세연도 대비 증가 인원 {num(inc_b)}명이 있어 B 금액이 생기는 경우 — 제29조의8제1항 단서(최소고용증가인원수 초과)와 제3호 금액을 "
+                              "직전 대비·전전 대비에 어떻게 나눠 적용하는지 법문에 계산 순서가 없어 계산하지 않음. 필요한 것: 이 경우의 계산례(시행규칙 서식 작성방법 또는 예규)")]
         new = _iec_2026(prev, cur, size, outside)
         if new is None:
             return None, ["2027 과세연도 상시근로자 수가 2026 과세연도보다 늘지 않아 제1항 공제 없음"], []
@@ -902,10 +903,10 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
     if not isinstance(year, int) or isinstance(year, bool):
         문제.append("year — 과세연도(정수)")
     elif year > supported_years[-1]:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year!r} — 2023~2027 과세연도. 2028 과세연도는 전전전 과세연도 대비 금액(C)이 더해짐 — "
-                                                         "요건은 조문 MCP employment_credit_requirements_guide(year=과세연도, credit='통합고용')로 확인"]}
+        return errors.input_error(f"year={year!r} — 2023~2027 과세연도. 2028 과세연도는 전전전 과세연도 대비 금액(C)이 더해짐 — "
+                                                         "요건은 조문 MCP employment_credit_requirements_guide(year=과세연도, credit='통합고용')로 확인", kind=errors.OUT_OF_RANGE)
     elif year < supported_years[0]:
-        return {"error": "계산하지 않음", "문제": ["통합고용세액공제는 2023 과세연도부터. 2022 과세연도까지 늘어난 인원은 고용을 증대시킨 기업에 대한 세액공제(조세특례제한법 제29조의7) 대상 — 이 도구는 계산하지 않음"]}
+        return errors.with_kind({"error": "계산하지 않음", "문제": ["통합고용세액공제는 2023 과세연도부터. 2022 과세연도까지 늘어난 인원은 고용을 증대시킨 기업에 대한 세액공제(조세특례제한법 제29조의7) 대상 — 이 도구는 계산하지 않음"]}, errors.OUT_OF_RANGE)
     if size not in ("중소기업", "중견기업", "일반"):
         문제.append(f"size={size!r} — 중소기업 | 중견기업 | 일반")
     hc = {}
@@ -955,11 +956,11 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
         if v is not None and not isinstance(v, bool):
             문제.append(f"{nm} — true | false")
     if not 문제 and converted and conversion is None:
-        문제.append("converted — 정규직 전환 공제는 2024.12.31.까지 전환한 인원까지(제29조의8제4항 — 2025·2026년 전환분 규정 없음)")
+        문제.append(errors.RangeProblem("converted — 정규직 전환 공제는 2024.12.31.까지 전환한 인원까지(제29조의8제4항 — 2025·2026년 전환분 규정 없음)"))
     if not 문제 and (converted or returned_from_leave) and size == "일반":
         문제.append("정규직 전환·육아휴직 복귀 공제는 중소기업·중견기업만")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     outside = bool(outside_capital_area)
     keep_years = 2 if size in ("중소기업", "중견기업") else 1
     num = lambda x: float(x) if x.denominator != 1 else int(x)
@@ -976,7 +977,7 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
         if credit_method == "A+B" and first == year:
             row27, notes27, problems27 = _iec_2027(hc, size, outside, prior_year_outside_capital_area, claimed_2026)
             if problems27:
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": problems27}
+                return errors.input_error(*problems27)
             판단.extend(notes27)
             if row27:
                 total_credit += row27["공제액"]
@@ -1029,7 +1030,7 @@ def integrated_employment_credit(year, size, headcounts, outside_capital_area=Fa
             if expired and any(y not in hc for y in mids):
                 continue
             if any(y not in hc for y in mids):
-                return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{first} 과세연도분의 {nth}차 공제를 보려면 headcounts에 {mids} 과세연도가 모두 있어야 함"]}
+                return errors.input_error(f"{first} 과세연도분의 {nth}차 공제를 보려면 headcounts에 {mids} 과세연도가 모두 있어야 함")
             if any(hc[y][0] < hc[first][0] for y in mids):
                 y_credit = o_credit = 0
                 status = "중단"
@@ -1214,11 +1215,11 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
     문제 = []
     갈래, bad = _fy_2027(year, fy_start)
     if bad:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [bad]}
+        return errors.input_error(bad)
     if year == _FY_TRANSITION_YEAR and not isinstance(year, bool):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [EIC_2027_FY_OLD if 갈래 == "종전" else EIC_2027_FY_NEW if 갈래 == "개정" else EIC_2027]}
+        return errors.input_error(EIC_2027_FY_OLD if 갈래 == "종전" else EIC_2027_FY_NEW if 갈래 == "개정" else EIC_2027, kind=errors.OUT_OF_RANGE)
     if not isinstance(year, int) or isinstance(year, bool) or year not in rate_years("incentive.eic_credit_years"):
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year!r} — 2018~2026 과세연도(새로 늘어난 인원은 2024 과세연도분까지, 2025·2026은 앞 해 분의 2차·3차 공제만). 2017년 이전은 다른 제도라 계산하지 않음"]}
+        return errors.input_error(f"year={year!r} — 2018~2026 과세연도(새로 늘어난 인원은 2024 과세연도분까지, 2025·2026은 앞 해 분의 2차·3차 공제만). 2017년 이전은 다른 제도라 계산하지 않음", kind=errors.year_kind(year))
     if size not in ("중소기업", "중견기업", "일반"):
         문제.append(f"size={size!r} — 중소기업 | 중견기업 | 일반")
     hc, tr = {}, lambda v: F(int(F(str(v)) * 100), 100)
@@ -1250,7 +1251,7 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
     if not 문제 and (year not in hc or year - 1 not in hc):
         문제.append(f"headcounts에 {year - 1}·{year} 과세연도가 모두 있어야 함(창업한 해면 직전 과세연도를 0으로)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     outside = bool(outside_capital_area)
     keep_years = 2 if size in ("중소기업", "중견기업") else 1
     num = lambda x: float(x) if x.denominator != 1 else int(x)
@@ -1301,7 +1302,7 @@ def employment_increase_credit(year, size, headcounts, outside_capital_area=Fals
         if nth > 1 and any(y not in hc for y in mids):
             if expired:
                 continue
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"{first} 과세연도분의 {nth}차 공제를 보려면 headcounts에 {mids} 과세연도가 모두 있어야 함"]}
+            return errors.input_error(f"{first} 과세연도분의 {nth}차 공제를 보려면 headcounts에 {mids} 과세연도가 모두 있어야 함")
 
         def stopped(upto):      # 제2항 전단: 전체가 준 해가 있으면 중단, 청년등만 줄었으면 청년등 외 금액
             ys = range(first + 1, upto + 1)
@@ -1465,17 +1466,17 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
     문제 = []
     갈래, bad = _fy_2027(year, fy_start)
     if bad:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [bad]}
+        return errors.input_error(bad)
     investment_years = rate_years("incentive.investment_main")
     if year == _FY_TRANSITION_YEAR and not isinstance(year, bool):
         if 갈래 != "종전":
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [IIC_2027 + (f" (fy_start={fy_start} — 2027.1.1. 이후 개시)" if 갈래 == "개정" else "")]}
+            return errors.input_error(IIC_2027 + (f" (fy_start={fy_start} — 2027.1.1. 이후 개시)" if 갈래 == "개정" else ""), kind=errors.OUT_OF_RANGE)
         r = integrated_investment_credit(_FY_TRANSITION_YEAR - 1, size, investments, prior3_total, history_months, months, in_overconcentration_zone, expansion, graduated_year, graduate_status)
         if "error" not in r:
             r["판단"] = [IIC_2027_OLD.format(fy_start)] + list(r["판단"])
         return r
     if not isinstance(year, int) or isinstance(year, bool) or year not in investment_years:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [f"year={year!r} — 2020~2026 과세연도(통합투자세액공제는 2021.1.1. 이후 신고분부터 — 법률 제17759호 부칙 제4조제1항. 2019 과세연도 이전은 자산별 투자세액공제라 계산하지 않음)"]}
+        return errors.input_error(f"year={year!r} — 2020~2026 과세연도(통합투자세액공제는 2021.1.1. 이후 신고분부터 — 법률 제17759호 부칙 제4조제1항. 2019 과세연도 이전은 자산별 투자세액공제라 계산하지 않음)", kind=errors.year_kind(year))
     basic_rates = _rule("investment_main", year)
     graduate_band = "졸업 뒤 3년" in basic_rates["일반"]
     sizes = ("중소기업", "중견기업", "일반") + (("졸업 뒤 3년",) if graduate_band else ())
@@ -1505,7 +1506,7 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
     if isinstance(months, bool) or not isinstance(months, int) or not 1 <= months <= 12:
         문제.append("months — 해당 과세연도 개월 수(1~12)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     판단 = []
     rate_year = filing_rate_year or year      # 2020 과세연도(2021.1.1. 이후 신고분)는 제24조 개정규정(2021 시행) 율표
     졸업_주의 = None
@@ -1571,7 +1572,7 @@ def integrated_investment_credit(year, size, investments, prior3_total=0, histor
     if temp_mode == "의무":
         chosen, label = temp, "임시 투자 세액공제(2023 과세연도 투자분은 제3호 적용)"
         if temp is None:
-            return {"error": "계산하지 않음", "문제": ["2023 과세연도 임시 투자 세액공제에는 '졸업 뒤 3년' 구간이 없음"]}
+            return errors.with_kind({"error": "계산하지 않음", "문제": ["2023 과세연도 임시 투자 세액공제에는 '졸업 뒤 3년' 구간이 없음"]}, errors.OUT_OF_RANGE)
     elif temp is not None and temp["합계"] > main["합계"]:
         chosen, label = temp, f"임시 투자 세액공제(제3호) — 본칙(제2호) {main['합계']:,}원보다 커서 선택"
     else:
@@ -1625,16 +1626,16 @@ def rnd_tax_credit(year, size, current, prior4, revenue=None, graduated_year=Non
     문제 = []
     갈래, bad = _fy_2027(year, fy_start)
     if bad:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [bad]}
+        return errors.input_error(bad)
     if year == _FY_TRANSITION_YEAR and not isinstance(year, bool):
         if 갈래 != "종전":
-            return {"error": "입력 확인 필요 — 계산하지 않음", "문제": [RND_2027 + (f" (fy_start={fy_start} — 2027.1.1. 이후 개시)" if 갈래 == "개정" else "")]}
+            return errors.input_error(RND_2027 + (f" (fy_start={fy_start} — 2027.1.1. 이후 개시)" if 갈래 == "개정" else ""), kind=errors.OUT_OF_RANGE)
         r = rnd_tax_credit(_FY_TRANSITION_YEAR - 1, size, current, prior4, revenue, graduated_year, months)
         if "error" not in r:
             r["판단"] = [RND_2027_OLD.format(fy_start)] + list(r["판단"])
         return r
     if not isinstance(year, int) or isinstance(year, bool) or not YEAR_MIN <= year <= YEAR_MAX:
-        문제.append(f"year={year!r} — {YEAR_MIN}~{YEAR_MAX} 과세연도")
+        문제.append(errors.year_problem(year, f"year={year!r} — {YEAR_MIN}~{YEAR_MAX} 과세연도"))
     if size not in _RND_SIZES:
         문제.append(f"size={size!r} — {' | '.join(_RND_SIZES)}")
     _won(current, "current(해당 과세연도 일반연구·인력개발비)", 문제)
@@ -1648,7 +1649,7 @@ def rnd_tax_credit(year, size, current, prior4, revenue=None, graduated_year=Non
     if isinstance(months, bool) or not isinstance(months, int) or not 1 <= months <= 12:
         문제.append("months — 해당 과세연도 개월 수(1~12)")
     if 문제:
-        return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제}
+        return errors.input_error(*문제)
     판단 = []
     general = _rule("rnd_general", year)
     sme_rates = _rule("rnd_sme_rates", year)

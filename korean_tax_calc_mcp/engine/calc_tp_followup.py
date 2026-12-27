@@ -6,6 +6,7 @@
 from datetime import date, timedelta
 from fractions import Fraction
 
+from . import errors
 from .rate_table import rate_bounds, rate_rows, select_rate
 from . import calc_deadline as DL
 from .inputs import need
@@ -42,17 +43,21 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
     need(counterparty in PARTY, f"counterparty는 {' | '.join(PARTY)}")
     need(exclusion in EXCLUSIONS, f"exclusion은 {' | '.join(e or '(없음)' for e in EXCLUSIONS)}")
     rule = select_rate("intl_tp.adjustment", start_date)
-    need(rule is not None, f"start_date={start_date.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원")
+    errors.require_range(rule is not None, f"start_date={start_date.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원")
     need(type(returned) is int and 0 <= returned <= adjustment, "returned(반환받는 금액, 원)는 0 이상 익금산입액 이하의 정수")
     need(exclusion != "신고 때 바로 처분 선택" or basis == "신고", "exclusion='신고 때 바로 처분 선택'은 basis='신고'일 때만(시행령 제25조제1항제4호)")
-    need(exclusion != "신고 때 바로 처분 선택" or rule.value["immediate"],
+    errors.require_range(exclusion != "신고 때 바로 처분 선택" or rule.value["immediate"],
          f"start_date={start_date.isoformat()} — 시행령 제25조제1항제4호(신고 때 바로 처분 선택)는 2023.2.28. 신설(대통령령 제33272호, 공포일 시행, 이 호의 적용례 없음) — 그 전 신고에는 이 사유가 없음")
     need(exclusion != "부과제척기간 4개월 내 만료" or basis == "결정·경정", "exclusion='부과제척기간 4개월 내 만료'는 basis='결정·경정'일 때만(시행령 제25조제1항제3호)")
     need(map_notice_date is None or map_notice_date >= start_date, "map_notice_date(상호합의 결과 통보일)가 start_date보다 앞섬")
     need(map_notice_date is None or basis == "결정·경정", "map_notice_date는 basis='결정·경정'일 때만 — 상호합의 결과 통보일부터 세는 것은 과세당국이 결정·경정한 경우(시행령 제22조제1항제2호 괄호)")
     need(map_notice_date is None or map_start_date is not None, "map_notice_date를 넣으면 map_start_date(상호합의절차 개시일)도 필요 — 임시유보 처분 통지서를 받은 날부터 90일 이내에 개시된 경우에만 결과 통보일부터 셈(시행령 제22조제1항제2호 괄호)")
     need(map_start_date is None or (basis == "결정·경정" and not exclusion), "map_start_date는 basis='결정·경정'이고 임시유보를 하는 경우에만")
-    need(map_start_date is None or start_date <= map_start_date <= (map_notice_date or _LAST), "map_start_date(상호합의절차 개시일)는 start_date 이후, 결과 통보일 이전만 받음 — 통지서를 받기 전에 개시된 상호합의절차는 이 도구가 다루지 않는 경우(조문 MCP에서 확인)")
+    if map_start_date is not None and not start_date <= map_start_date <= (map_notice_date or _LAST):
+        message = "map_start_date(상호합의절차 개시일)는 start_date 이후, 결과 통보일 이전만 받음 — 통지서를 받기 전에 개시된 상호합의절차는 이 도구가 다루지 않는 경우(조문 MCP에서 확인)"
+        if map_notice_date is not None and map_start_date > map_notice_date:
+            raise ValueError(message)
+        raise errors.OutOfRange(message)
     need((exclusion == "부과제척기간 4개월 내 만료") == (assessment_period_end is not None), "exclusion='부과제척기간 4개월 내 만료'는 assessment_period_end(부과제척기간 만료일)와 함께 넣음 — 다른 경우에는 넣지 않음")
     need(transfer_notice_date is None or (exclusion and basis == "결정·경정" and transfer_notice_date >= start_date),
          "transfer_notice_date(이전소득금액통지서를 받은 날)는 과세당국이 결정·경정하면서 임시유보를 하지 않는 경우(exclusion)에만, start_date 이후 — 통지서는 과세당국이 처분할 때 보냄(시행령 제25조제3항·제5항)")
