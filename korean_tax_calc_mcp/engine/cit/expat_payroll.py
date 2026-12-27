@@ -1,5 +1,6 @@
 """해외 파견 인건비의 청구액과 손금, 국외근로 비과세를 계산한다."""
 
+from ..rate_table import rate_row_from_first, rate_years, select_rate
 from ..exact import exact as _x
 from ..exact import trunc_won
 from ..inputs import is_number, numeric_bool_issue
@@ -151,7 +152,7 @@ def expat_cost_recharge(args: dict):
     year = args.get("year", 0)
     items = args.get("items", None)
     # 2027: 법인세법 제15조·제19조, 영 제19조제3호·제106조, 국조법 제7조, 소득세법 제12조제3호 거목·영 제16조가 2027.1.1. 시행본에서 그대로(engine/verified2027.py)
-    if not isinstance(year, int) or year < 2016 or year > 2027:
+    if not isinstance(year, int) or year not in rate_years("cit.expat_years"):
         return {"error": "입력 오류: year은 2016~2027"}
     if not isinstance(items, list) or not items:
         return {"error": "입력 오류: items(목록) 필요"}
@@ -164,8 +165,8 @@ def expat_cost_recharge(args: dict):
     유형허용 = {"일반", "건설·선박"}
     # 국외근로 비과세(소득세법 시행령 제16조①1호): 일반 월 100만원, 원양어업·국외항행 선박·국외 건설현장은 월 300만원(2023년까지) →
     # 월 500만원(2024.2.29. 개정, 대통령령 제34265호 부칙 제2조: 2024년 과세기간에 지급받는 소득부터)
-    _건설선박 = 5_000_000 if int(args.get("year") or 0) >= 2024 else 3_000_000
-    월별비과세 = {"일반": 1_000_000, "건설·선박": _건설선박}
+    월별비과세 = select_rate("cit.expat_exempt", year).value
+    _건설선박 = 월별비과세["건설·선박"]
 
     항목목록 = []
     합계 = {"원가": 0, "현지법인_귀속원가": 0, "정상청구액": 0, "청구액": 0, "미청구": 0,
@@ -239,9 +240,7 @@ def _파견인건비_특례_시대(year: int) -> str:
       2023.12.21. 시행본 제19조제3호 문언(중소·중견기업, 100분의 100 직접·간접 출자 해외현지법인, 내국법인 지급분이 합계의 100분의 50 미만)도 같음(법제처 2026-11-15 대조).
     2024~: 모든 내국법인, 소득세법 제127조제1항 근로소득세 원천징수 요건(대통령령 제34266호 2024.2.29. 개정,
       부칙 제5조 '이 영 시행일(2024.2.29.)이 속하는 사업연도부터')."""
-    if year <= 2019:
-        return "없음"
-    return "중소중견" if year <= 2023 else "원천징수"
+    return rate_row_from_first("cit.expat_wages", year).value
 
 
 def _파견인건비_특례(시대, sme, 완전자회사, 원천징수, 내국지급, 현지지급) -> dict:

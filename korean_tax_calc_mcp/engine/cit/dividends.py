@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from ..rate_table import rate_bounds, rate_rows
 from ..inputs import is_ymd, to_date
 from ..periods import same_day_months_later
 from ..exact import exact as _x
@@ -109,14 +110,10 @@ def _calc_ownership_ratio(inv):
 
 
 # 법인세법 제18조의2② 제외 종류 → 그 날 이후 받는 배당부터(investees[].exclusion 허용값)
-_EXCLUSION_FROM = {
-    "소득공제법인": 19000101,   # 2019.1.1~ (법률 제16833호 부칙 제3조로 2020.12.22 추가)
-    "감면법인": 19000101,       # 2019.1.1~ (구 조문 포함 전 기간)
-    "신탁재산": 20210101,       # 2021.1.1~ (법률 제17652호 부칙 제3조①)
-    "재평가적립금감액": 20240101,  # 2024.1.1~ (법률 제19930호 부칙 제3조)
-    "자본준비금감액": 20240101,    # 2024.1.1~ (법률 제19930호 부칙 제3조)
-    "감자등의제배당": 20240101,    # 2024.1.1~ (법률 제19930호 부칙 제3조)
-}
+_EXCLUSION_FROM = {}
+for _row in rate_rows("cit_dividend.exclusions"):
+    for _kind in _row.value:
+        _EXCLUSION_FROM.setdefault(_kind, _date_key(_row.start.isoformat()))
 
 
 def _is_exclusion_applicable(exclusion_kind, received_on_key):
@@ -139,143 +136,52 @@ def _is_exclusion_applicable(exclusion_kind, received_on_key):
         return False, f"해당 연도에는 제18조의2② 제외 대상 아님(2024.1.1 이후 받는 분부터)"
 
 
+# 기존 계산과 공개 부품은 수령일을 YYYYMMDD 정수로 비교한다.
+_GENERAL_OLD, _GENERAL_REVISED = rate_rows("cit_dividend.general")
+_HOLDING_OLD, _HOLDING_INTERMEDIATE, _HOLDING_REVISED = rate_rows("cit_dividend.holding")
+_INTEGRATED = rate_rows("cit_dividend.integrated")[0]
+_HOLDING_INTERMEDIATE_FROM = _date_key(_HOLDING_INTERMEDIATE.start.isoformat())
+_GENERAL_REVISED_FROM = _date_key(_GENERAL_REVISED.start.isoformat())
+_HOLDING_REVISED_FROM = _date_key(_HOLDING_REVISED.start.isoformat())
+_INTEGRATED_FROM = _date_key(_INTEGRATED.start.isoformat())
+_ELECTION_FIRST, _ELECTION_LAST = (
+    _date_key(day.isoformat()) for day in rate_bounds("cit_dividend.holding_election")
+)
+
+
+def _bracket_rate(ratio, table, key):
+    for threshold, inclusive, rate in table[key]:
+        matches = ratio >= threshold if inclusive else ratio > threshold
+        if matches:
+            return rate
+    return table["기본"]
+
+
 def _get_integrated_exclusion_rate(ratio):
-    """2023.1.1 이후 통합 표: 50%↑ 100%, 20~50% 80%, 20%↓ 30%."""
-    if ratio >= 0.5:
-        return 1.0
-    elif ratio >= 0.2:
-        return 0.8
-    else:
-        return 0.3
+    return _bracket_rate(ratio, _INTEGRATED.value, "구간")
 
 
 def _get_general_exclusion_rate_2019_2022(ratio, listed, received_on_key):
-    """2019~2022 일반 익금불산입률."""
-    if received_on_key >= 20200101:
-        # 2020~2022: 상장 100% 100, 30% 이상~100% 미만 50, 30% 미만 30
-        #            비상장 100% 100, 50% 이상~100% 미만 50, 50% 미만 30
-        if ratio >= 1.0:
-            return 1.0
-        elif listed:
-            if ratio >= 0.3:  # 30% 이상
-                return 0.5
-            else:
-                return 0.3
-        else:
-            if ratio >= 0.5:  # 50% 이상
-                return 0.5
-            else:
-                return 0.3
-    else:
-        # 2019: 100% 100%, 30% 초과~100% 미만 50%, 30% 이하 30%
-        # 비상장법인 50% 초과~100% 미만 50%, 50% 이하 30%
-        if ratio >= 1.0:
-            return 1.0
-        elif listed:
-            if ratio > 0.3:  # 30% 초과
-                return 0.5
-            else:
-                return 0.3
-        else:
-            if ratio > 0.5:  # 50% 초과
-                return 0.5
-            else:
-                return 0.3
+    row = _GENERAL_REVISED if received_on_key >= _GENERAL_REVISED_FROM else _GENERAL_OLD
+    return _bracket_rate(ratio, row.value, "상장" if listed else "비상장")
 
 
 def _get_general_exclusion_rate_2016_2018(ratio, listed):
-    """2016~2018 일반(구 제18조의3) 익금불산입률."""
-    # 상장: 100% 100%, 30% 초과 50%, 30% 이하 30%
-    # 비상장: 100% 100%, 50% 초과 50%, 50% 이하 30%
-    if ratio >= 1.0:
-        return 1.0
-    elif listed:
-        if ratio > 0.3:
-            return 0.5
-        else:
-            return 0.3
-    else:
-        if ratio > 0.5:
-            return 0.5
-        else:
-            return 0.3
+    return _bracket_rate(ratio, _GENERAL_OLD.value, "상장" if listed else "비상장")
 
 
 def _get_holding_exclusion_rate_2019_2022(ratio, listed, received_on_key, is_subsidiary):
-    """2019~2022 지주회사 익금불산입률."""
     if not is_subsidiary:
-        # 자회사 아니면 일반 규정 적용 (법 제18조의2)
-        if received_on_key >= 20200101:
-            if ratio >= 1.0:
-                return 1.0
-            elif ratio >= 0.5:
-                return 0.5
-            else:
-                return 0.3
-        else:
-            if ratio >= 1.0:
-                return 1.0
-            elif ratio > 0.5:
-                return 0.5
-            else:
-                return 0.3
-
-    # 자회사: 법 제18조의3 표
-    if received_on_key >= 20200101:
-        # 2020~2022: 40% 이상 100%, 30% 이상~40% 미만 90%, 30% 미만 80%
-        # 비상장: 80% 이상 100%, 50% 이상~80% 미만 90%, 50% 미만 80%
-        if listed:
-            if ratio >= 0.4:
-                return 1.0
-            elif ratio >= 0.3:
-                return 0.9
-            else:
-                return 0.8
-        else:
-            if ratio >= 0.8:
-                return 1.0
-            elif ratio >= 0.5:
-                return 0.9
-            else:
-                return 0.8
-    else:
-        # 2019: 40% 초과 100%, 30% 초과~40% 이하 90%, 30% 이하 80%
-        # 비상장: 80% 초과 100%, 50% 초과~80% 이하 90%, 50% 이하 80%
-        if listed:
-            if ratio > 0.4:
-                return 1.0
-            elif ratio > 0.3:
-                return 0.9
-            else:
-                return 0.8
-        else:
-            if ratio > 0.8:
-                return 1.0
-            elif ratio > 0.5:
-                return 0.9
-            else:
-                return 0.8
+        # 이 부품을 직접 부르는 경우 종전에는 상장 여부와 무관하게 50% 경계를 썼다.
+        return _get_general_exclusion_rate_2019_2022(ratio, False, received_on_key)
+    row = _HOLDING_REVISED if received_on_key >= _HOLDING_REVISED_FROM else _HOLDING_INTERMEDIATE
+    return _bracket_rate(ratio, row.value, "상장" if listed else "비상장")
 
 
 def _get_holding_exclusion_rate_2016_2018(ratio, listed, is_subsidiary):
-    """2016~2018 지주회사(구 제18조의2) 익금불산입률."""
     if not is_subsidiary:
-        # 자회사 아니면 구 제18조의3(일반) 적용
         return _get_general_exclusion_rate_2016_2018(ratio, listed)
-
-    # 자회사: 구 법 제18조의2①1·2호
-    # 상장 자회사: 40% 초과 100%, 이하 80%
-    # 비상장 자회사: 80% 초과 100%, 이하 80%
-    if listed:
-        if ratio > 0.4:
-            return 1.0
-        else:
-            return 0.8
-    else:
-        if ratio > 0.8:
-            return 1.0
-        else:
-            return 0.8
+    return _bracket_rate(ratio, _HOLDING_OLD.value, "상장" if listed else "비상장")
 
 
 def _check_subsidiary(ratio, listed, venture, subsidiary_flag):
@@ -295,9 +201,9 @@ def _check_subsidiary(ratio, listed, venture, subsidiary_flag):
 
 def _build_rule_text(received_on_key, company_type):
     """적용 규정 텍스트 생성."""
-    if received_on_key >= 20230101:
+    if received_on_key >= _INTEGRATED_FROM:
         return "법인세법 제18조의2(2023.1.1 이후)"
-    elif received_on_key >= 20190101:
+    elif received_on_key >= _HOLDING_INTERMEDIATE_FROM:
         if company_type == "지주회사":
             return "법인세법 제18조의3(지주회사, 2019.1.1~2022.12.31)"
         return "법인세법 제18조의2(2019.1.1~2022.12.31)"
@@ -419,53 +325,25 @@ def _dividend_investee_facts(
 def _dividend_rule_and_rate(
     company_type, received_on_key, ratio, inv, holding_legacy_election, is_excluded
 ):
-    # 지주회사 자회사 요건 판정 (2016~2022)
-    is_subsidiary = None
-    if company_type == "지주회사" and received_on_key < 20230101:
-        is_subsidiary = _check_subsidiary(
-            ratio,
-            inv.get("listed", False),
-            inv.get("venture", False),
-            inv.get("subsidiary"),
-        )
+    integrated = received_on_key >= _INTEGRATED_FROM
+    election = holding_legacy_election and _ELECTION_FIRST <= received_on_key <= _ELECTION_LAST
+    listed = inv.get("listed", False)
+    is_subsidiary = False
+    if company_type == "지주회사" and (not integrated or election):
+        is_subsidiary = _check_subsidiary(ratio, listed, inv.get("venture", False), inv.get("subsidiary"))
 
-    # 지주회사 종전 선택(holding_legacy_election)이면 subsidiary 여부도 판정
-    if company_type == "지주회사" and holding_legacy_election and received_on_key >= 20230101 and received_on_key <= 20261231:
-        if is_subsidiary is None:
-            is_subsidiary = _check_subsidiary(
-                ratio,
-                inv.get("listed", False),
-                inv.get("venture", False),
-                inv.get("subsidiary"),
-            )
-
-    # 적용 규정 텍스트
     rule_text = _build_rule_text(received_on_key, company_type)
-
-    # 익금불산입률 계산
     if is_excluded:
         exclusion_rate = 0
-    elif received_on_key >= 20230101:
-        if company_type == "지주회사" and holding_legacy_election and received_on_key <= 20261231 and is_subsidiary:
-            exclusion_rate = _get_holding_exclusion_rate_2019_2022(ratio, inv.get("listed", False), received_on_key, True)
+    elif integrated and not is_subsidiary:
+        exclusion_rate = _get_integrated_exclusion_rate(ratio)
+    elif is_subsidiary:
+        if received_on_key >= _HOLDING_INTERMEDIATE_FROM:
+            exclusion_rate = _get_holding_exclusion_rate_2019_2022(ratio, listed, received_on_key, True)
         else:
-            exclusion_rate = _get_integrated_exclusion_rate(ratio)
-    elif received_on_key >= 20190101:
-        if company_type == "지주회사":
-            if is_subsidiary:
-                exclusion_rate = _get_holding_exclusion_rate_2019_2022(ratio, inv.get("listed", False), received_on_key, True)
-            else:
-                exclusion_rate = _get_general_exclusion_rate_2019_2022(ratio, inv.get("listed", False), received_on_key)
-        else:
-            exclusion_rate = _get_general_exclusion_rate_2019_2022(ratio, inv.get("listed", False), received_on_key)
+            exclusion_rate = _get_holding_exclusion_rate_2016_2018(ratio, listed, True)
     else:
-        if company_type == "지주회사":
-            if is_subsidiary:
-                exclusion_rate = _get_holding_exclusion_rate_2016_2018(ratio, inv.get("listed", False), True)
-            else:
-                exclusion_rate = _get_general_exclusion_rate_2016_2018(ratio, inv.get("listed", False))
-        else:
-            exclusion_rate = _get_general_exclusion_rate_2016_2018(ratio, inv.get("listed", False))
+        exclusion_rate = _get_general_exclusion_rate_2019_2022(ratio, listed, received_on_key)
     return rule_text, exclusion_rate
 
 
@@ -486,7 +364,8 @@ def dividend_received_deduction(
     problems = []
     needed = []
 
-    if year < 2016 or year > 2027:   # 2027: 제18조의2·영 제17조의2가 2027.1.1. 시행본에서 그대로
+    first, last = rate_bounds("cit.dividend_years")
+    if year < first or year > last:   # 2027: 제18조의2·영 제17조의2가 2027.1.1. 시행본에서 그대로
         problems.append(f"year({year})가 2016~2027 범위 밖")
 
     if not investees:

@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..engine.rate_table import rate_applies
 from ..engine import (
     calc_cit as C,
     calc_foreign as F,
@@ -86,9 +87,10 @@ wholly_owned_capital_increase=True(시가가 액면 미만인 법인의 신주�
         law = F.related_party_law(foreign_related, transaction_type, year)
         gap = abs(market_price - actual_price) * quantity; base = market_price * quantity
         if law["적용"] == "국조법":
+            종전국조법 = year is not None and year <= 2020
             판단 = [law["결론"],
-                   "차액은 입력한 시가를 정상가격으로 본 금액 — 이 도구는 입력한 시가가 정상가격인지 판정하지 않음. 정상가격은 국조법 " + ("제5조" if (year is not None and year <= 2020) else "제8조") + "의 산출방법(비교가능 제3자 가격·재판매가격·원가가산·거래순이익률·이익분할, 그 밖의 방법은 앞의 방법으로 산출할 수 없을 때만)으로 따로 산출",
-                   "익금산입액이 국외특수관계인에게서 반환된 것으로 확인되지 않으면 배당으로 처분하거나 출자로 조정(국조법 제13조①)" if not (year is not None and year <= 2020) else "익금산입액 미반환분의 처분은 당시 국조법 소득처분 규정 확인",
+                   "차액은 입력한 시가를 정상가격으로 본 금액 — 이 도구는 입력한 시가가 정상가격인지 판정하지 않음. 정상가격은 국조법 " + ("제5조" if 종전국조법 else "제8조") + "의 산출방법(비교가능 제3자 가격·재판매가격·원가가산·거래순이익률·이익분할, 그 밖의 방법은 앞의 방법으로 산출할 수 없을 때만)으로 따로 산출",
+                   "익금산입액이 국외특수관계인에게서 반환된 것으로 확인되지 않으면 배당으로 처분하거나 출자로 조정(국조법 제13조①)" if not 종전국조법 else "익금산입액 미반환분의 처분은 당시 국조법 소득처분 규정 확인",
                    "국조법의 특수관계(지분 50% 이상 소유·공통 지배 등)는 법인세법의 특수관계와 범위가 다름 — 국외특수관계인 해당 여부는 호출자 판정"]
             if law.get("주의"): 판단.append(law["주의"])
             return _ok({"시가총액": int(base), "차액": int(gap), "차액비율": round(gap / base, 4) if base else None,
@@ -113,7 +115,7 @@ wholly_owned_capital_increase=True(시가가 액면 미만인 법인의 신주�
 결과: 한도율(소수)과 근거(법인세법 제13조제1항 단서). 2027 사업연도는 제13조·시행령 제10조가 그대로라 2026과 같은 한도율이고 대조 기록을 붙인다. 시행령 제10조제1항 각 호 법인(회생계획·경영정상화계획 이행 등)은 sme=True로 넣으면 100% —
   같은 항 제7호(조세특례제한법 제74조에 따라 고유목적사업준비금을 손금산입할 수 있는 비영리내국법인)는 2024.1.1. 이후 개시 사업연도의 신고분부터(대통령령 제34266호 부칙 제2조). Limit on using loss carryforwards in a year; returns the deduction limit ratio by fiscal year start."""
         extra = {}
-        if not sme and year >= 2024:
+        if not sme and rate_applies("cit.nonprofit_loss", year):
             extra["주의"] = ["시행령 제10조제1항 각 호 법인(제7호: 조세특례제한법 제74조제1항(제4호~제6호 제외)·제4항 고유목적사업준비금 손금산입 비영리내국법인 — 2024.1.1. 이후 개시 사업연도부터, "
                            "대통령령 제34266호 부칙 제2조)이면 한도 100% — sme=True로 다시 계산"]
         elif not sme:

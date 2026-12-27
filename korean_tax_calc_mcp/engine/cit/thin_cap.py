@@ -1,14 +1,19 @@
 """국외지배주주 차입금의 과소자본 지급이자와 소득처분을 계산한다."""
 from fractions import Fraction as Fr
 
+from ..rate_table import rate_bounds
 from ..errors import input_error
 from ..inputs import to_date
+
+
+_APPORTION_FROM = rate_bounds("cit.thin_cap_apportion")[0]
+_EXCESS_INTEREST_FROM = rate_bounds("cit.thin_cap_excess_interest")[0]
 
 
 def thin_cap_basis(year=None):
     """과소자본 조문 — 국조법은 2021.1.1. 전부개정으로 제14조 → 제22조, 시행령은 2021.2.17. 전부개정으로
     제24조~제26조 → 제46조~제50조. 2020 사업연도까지는 개정 전 조문. → (법 조, 시행령 조 범위)"""
-    return ("제14조", "제24조~제26조") if year is not None and year <= 2020 else ("제22조", "제46조~제50조")
+    return ("제14조", "제24조~제26조") if year is not None and year < _APPORTION_FROM else ("제22조", "제46조~제50조")
 
 
 def thin_capitalization(equity, borrowings, total_interest, ratio=2, year=None):
@@ -47,7 +52,7 @@ THIN_CAP_KINDS = {"직접": "직접", "국외지배주주": "직접", "direct": 
 
 def thin_cap_loans_basis(year):
     """사업연도 → 차입금별 계산 근거 문자열 묶음."""
-    if year is not None and year <= 2020:
+    if year is not None and year < _APPORTION_FROM:
         return {"법": "구 국제조세조정에 관한 법률 제14조제1항", "배정": "구 시행령 제25조제1항",
                 "처분": "구 시행령 제25조제6항", "상계": "구 국제조세조정에 관한 법률 제14조제4항",
                 "배수": "구 시행령 제26조", "출자금액": "구 시행령 제25조제3항·제4항"}
@@ -58,10 +63,10 @@ def thin_cap_loans_basis(year):
 
 def thin_cap_order_note(year):
     """제22조(구 제14조)와 소득 대비 과다이자(제24조, 구 제15조의2)의 관계 — 연도별 원문."""
-    if year is None or year >= 2021:
+    if year is None or year >= _APPORTION_FROM:
         return ("소득 대비 과다 지급이자(국제조세조정에 관한 법률 제24조)도 적용되면 둘 중 손금불산입액이 큰 것 하나만 적용, 같으면 제22조"
                 "(같은 법 제26조제1항) — 이 도구는 제24조 금액을 계산하지 않음")
-    if year >= 2019:
+    if year >= _EXCESS_INTEREST_FROM:
         return ("소득 대비 과다이자비용(구 국제조세조정에 관한 법률 제15조의2, 2019.1.1. 이후 개시 과세연도분부터 — 법률 제17651호 부칙 제6조)도 "
                 "적용되면 둘 중 큰 것 하나만 적용, 같으면 제14조(구 같은 법 제16조제1항) — 이 도구는 그 금액을 계산하지 않음")
     return "2018 사업연도까지는 소득 대비 과다이자비용 규정(구 제15조의2)이 적용되지 않음(법률 제17651호 부칙 제6조: 2019.1.1. 이후 개시 과세연도분부터)"
@@ -131,7 +136,7 @@ def thin_capitalization_loans(equity, loans, ratio=2, year=None, days_in_year=No
     if any(r["입력"] == "jeoksu" for r in rows) and not days_in_year:
         주의.append(f"연중 일수를 {D}일(역년 사업연도)로 봄 — 사업연도가 역년과 다르거나 1년이 아니면 days_in_year를 넣는다")
 
-    old = year is not None and year <= 2020
+    old = year is not None and year < _APPORTION_FROM
     B = thin_cap_loans_basis(year)
     # 순서: 이자율 높은 것 → 차입일 늦은 것 → (같으면) 묶음
     rows_sorted = sorted(rows, key=lambda r: (-r["이자율"], -(r["차입일"].toordinal() if r["차입일"] else 0), r["순번"]))

@@ -1,6 +1,7 @@
 """법인세 신고에 적용할 재고자산 평가방법과 전기·당기 유보 조정을 계산한다."""
 from datetime import date
 
+from ..rate_table import rate_bounds
 from ..errors import input_error
 from ..periods import month_end_months_later, same_day_months_later
 from .rates import months_in
@@ -310,7 +311,8 @@ def inventory_valuation_adjustment(
                 'valuations': {방법별: int, 시가?}, 'prior_adjustment'?: int}]
     """
     # ── 입력 검사 ──────────────────────────────────────────────────────────
-    if not (2016 <= year <= 2027):   # 2027: 제42조·영 제73조·제74조가 2027.1.1. 시행본에서 그대로
+    first, last = rate_bounds("cit.inventory_years")
+    if not (first <= year <= last):   # 2027: 제42조·영 제73조·제74조가 2027.1.1. 시행본에서 그대로
         return input_error(f"year={year}은(는) 2016~2027 범위를 벗어남")
 
     if fy_start is None:

@@ -11,6 +11,7 @@ from ..engine import (
     verified2027 as _V27,
     inputs as _chk,
 )
+from ..engine.cit.rates import VERIFIED_2027_TABLE_YEAR
 from ..tools_cit import minimum_tax_adjustment_impl as _minimum_tax_adjustment_impl
 
 from ._common import CALC, WON, _ok
@@ -333,7 +334,7 @@ def register(mcp, _guard):
 배제 순서·서식은 minimum_tax_adjustment."""
         _chk.int_range("grace_year", grace_year, 0, 5, "중소기업 졸업 후 경과 연차(0=해당 없음) ")
         # 2027: 세율이 그대로라 2026 표로 계산(법인세 연도표는 늘리지 않음)
-        return _ok({"최저한세": C.min_tax(base_before_incentives, sme=sme, grace_year=grace_year, year=min(year, 2026))}, "조세특례제한법 제132조①")
+        return _ok({"최저한세": C.min_tax(base_before_incentives, sme=sme, grace_year=grace_year, year=min(year, VERIFIED_2027_TABLE_YEAR))}, "조세특례제한법 제132조①")
 
     @mcp.tool(annotations=CALC)
     @_guard

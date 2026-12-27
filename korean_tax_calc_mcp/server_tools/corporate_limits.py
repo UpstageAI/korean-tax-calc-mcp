@@ -1,10 +1,11 @@
 """기업업무추진비 한도와 가지급금 인정이자를 계산한다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
-from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from ..engine import calc_cit as C, calc as K, verified2027 as _V27, inputs as _chk
+from ..engine.cit.rates import VERIFIED_2027_TABLE_YEAR
+from ..engine.rate_table import rate_applies, rate_bounds
 from ..engine.exact import exact as _exact, trunc_won as _trunc_won
 from ..tools_cit import deemed_interest_impl as _deemed_interest_impl
 
@@ -162,18 +163,18 @@ def _ent_dates(year, fy_start, fy_end, filing_date, market_used: bool, revenue_u
     out["regime_due"] = None
     _due = _late_due(fe, filing_date)
     if _due is not None and market_used:
-        reg_d = C.market_regime(_due, fe)
+        reg_d = C.market_regime(_due, fe, statutory_due=True)
         if (reg_d["비율"], tuple(reg_d["대상"])) != (reg["비율"], tuple(reg["대상"])):
             out["regime_due"] = reg_d
             out["주의"].append(_LATE_NOTE.format(filed=filed.isoformat(), due=_due.isoformat(), key="신고기한기준_결과")
                              + f" — 신고기한 기준 전통시장등 비율 {reg_d['비율']}·대상 {', '.join(reg_d['대상']) or '없음'}({reg_d['부칙']})")
     out["기준"] = {"사업연도": f"{fs.isoformat()}~{fe.isoformat()}", "신고일": filed.isoformat() + (" (신고기한 추정)" if est else ""),
                  "전통시장등_비율": reg["비율"], "전통시장등_대상": list(reg["대상"]), "전통시장등_부칙": reg["부칙"]}
-    d20 = DB.days_overlap(fs, fe, date(2020, 1, 1), date(2020, 12, 31))
+    d20 = DB.days_overlap(fs, fe, *rate_bounds("cit_expense.revenue_proration"))
     if d20:
         out["days_2020"] = (d20, (fe - fs).days + 1)
         out["기준"]["2020년_일수"] = f"{d20}/{(fe - fs).days + 1}"
-    if market_used and fe > date(2028, 12, 31):
+    if market_used and rate_applies("cit_expense.market_spending_end", fe):
         out["주의"].append("조특법 제136조⑥은 2028.12.31. 이전 지출분만 — 그 뒤 지출분은 전통시장등 금액에서 빼고 넣는다")
     return out
 
@@ -204,7 +205,7 @@ def register(mcp, _guard):
         dd = _ent_dates(year, fy_start, fy_end, filing_date, market > 0, (general_revenue + related_revenue) > 0)
         reg = dd["regime"]
         # 2027 사업연도: 제25조제4항(기본한도·수입금액별 한도)·조특법 제136조제3항·제6항이 그대로 — 2026 연도표 값으로 계산(법인세 연도표는 늘리지 않음)
-        table_year = min(year, 2026)
+        table_year = min(year, VERIFIED_2027_TABLE_YEAR)
         r = C.entertain(table_year, sme, general_revenue, related_revenue, expensed, culture=culture, months=months, market=market,
                         days_2020=dd["days_2020"], market_ratio=None if reg is None else reg["비율"])
         basis = "법인세법 제25조, 시행령 제42조" + (f", 조세특례제한법 제136조⑥({reg['부칙']})" if reg and market else "") + (", 조세특례제한법 제136조④⑤(2020년 일수 일할)" if dd["days_2020"] else "")

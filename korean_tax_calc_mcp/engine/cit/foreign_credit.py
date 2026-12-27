@@ -1,9 +1,13 @@
 """법인세 외국납부세액공제의 자회사 간접세액과 국가별 공제한도·이월액을 계산한다."""
 
+from ..rate_table import rate_bounds
 from ... import vocab
 from ..inputs import is_ymd
 from .dividends import _date_key
-from .rates import corp_tax
+from .rates import VERIFIED_2027_TABLE_YEAR, corp_tax
+
+
+_PARTICIPATION_FROM = rate_bounds("cit.foreign_participation")[0].isoformat()
 
 
 def _check_foreign_income(subsidiaries, ci, foreign_income):
@@ -22,7 +26,7 @@ def _check_foreign_income(subsidiaries, ci, foreign_income):
                 "안내": "배당을 받은 날로 적용 규정을 판정하므로 실제 수령일이 필요함",
             }
         pe = s.get("participation_exempt", None)
-        if received_on >= "2023-01-01":
+        if received_on >= _PARTICIPATION_FROM:
             if pe is None:
                 누락키 = f"countries[{ci}].subsidiaries[{si}].participation_exempt"
                 return {
@@ -89,7 +93,7 @@ def _subsidiary_tax_credit(ci, si, sub, indirect_rule, method):
 
     participation_exempt = sub.get("participation_exempt", None)
     # 받은 날의 시행 구간은 누락 항목을 반환하기 전에 검사한다.
-    if received_on >= "2023-01-01" and participation_exempt is None:
+    if received_on >= _PARTICIPATION_FROM and participation_exempt is None:
         participation_exempt = False
     else:
         participation_exempt = bool(participation_exempt)
@@ -385,7 +389,7 @@ def foreign_tax_credit(year, base, base_includes_grossup, method, countries, mon
 
     # ── 과세표준·산출세액 결정 (방법별) ─────────────────────────────
     # 2027 사업연도: 제55조가 2027.1.1. 시행본에서 그대로라 2026 세율표로 계산(법인세 연도표는 늘리지 않음 — engine/verified2027.py)
-    rate_year = min(year, 2026)
+    rate_year = min(year, VERIFIED_2027_TABLE_YEAR)
     if method == "손금산입":
         과세표준 = base
         산출세액 = corp_tax(base, rate_year, months) if base > 0 else 0
