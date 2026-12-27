@@ -605,9 +605,15 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 </details>
 
 <details>
-<summary><b>Authorship (Solar Pro 4 and Claude)</b></summary>
+<summary><b>Authorship (Solar Pro 4, Claude, Codex) and review (Antigravity, Claude)</b></summary>
 
-**Authorship notice:** Versions 0.3.0–0.12.2 (2026-10-10 to 10-26) were written by **Solar Pro 4** (Solar Work CLI), reviewed by CodeSolar and cross-checked with tests by Claude (parts of 0.8.0 and all of 0.9.2 were fixed/written by Claude). **From 0.13.0 (2026-10-28) on, the existing calculator skeleton remains Solar Pro 4's, while new tools, year-by-year statute checks and bug fixes are written by Claude (Anthropic)** and reviewed by CodeSolar. **From 0.26.0 (2026-11-10) on, Claude writes the spec and answer tests for each new tool first, Solar Pro 4 implements the skeleton, and Claude reviews and completes it** (author noted per commit). Each [CHANGELOG](CHANGELOG.md) section states who wrote it.
+**Authorship notice**
+
+- Code: Anthropic Claude and OpenAI Codex write new tools, fixes and cleanups on top of the original calculator skeleton written by Upstage Solar Pro 4.
+- Code review: a model other than the one that wrote the change reviews it. Google Antigravity does this; when Antigravity is unavailable, a different Claude model than the author reviews it in a fresh session. Earlier versions were reviewed by CodeSolar (service since discontinued).
+- Merge conditions: the review passes and the full test suite passes. Changes that should not alter behavior are merged only when tool responses match the previous version.
+- Answer keys and sources: test answers and the year-by-year rate and limit tables come from the original texts of Korean statutes (in-force versions and addenda) from the Ministry of Government Legislation; where the statute alone does not settle a point, National Tax Service rulings are followed.
+- Per-version changes are in the [CHANGELOG](CHANGELOG.md).
 
 </details>
 
