@@ -3,10 +3,12 @@ import math
 from datetime import date, timedelta
 
 from . import vocab
-from .engine.rate_table import rate_applies, rate_bounds, select_rate
+from .engine.rate_table import rate_applies, rate_bounds, rate_rows, select_rate
 from .engine import calc_cit as C, calc_deadline as DL, inputs as _chk, verified2027 as _V27
 from .engine.date_basis import ymd
 from .engine.exact import exact as _exact, floor_won as _floor_won, trunc_won as _trunc_won
+
+_MARKET_RATE_RAISE_YEAR = rate_rows("cit_year.전통시장등_비율")[1].start
 
 
 def bad_debt_adjustment_impl(year, sme, book, receivables_prev_end_book, receivables_end_book, writeoffs, prior_excess, loss_rate_digits, excluded_receivables_prev_end_book, excluded_receivables_end_book, fy_start, fy_end) -> dict:
@@ -748,7 +750,7 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
         비율 = 시장비율
         대상설명 = "+".join(시장대상)
         부칙근거 = 시장부칙
-        if year == 2025 and dd["regime"] is None:
+        if year == _MARKET_RATE_RAISE_YEAR and dd["regime"] is None:
             judgments.append({"항목": "전통시장등 비율(2025 사업연도)", "성격": "전통시장", "결론": "20% 적용 — 2025.12.31 시행 조문 본문은 100분의 10이지만, 2025.12.23 개정 법률 제21223호 부칙 제31조로 2026.1.1 이후 신고분부터 20%. 개정 전 기준(10%)이 필요하면 따로 계산",
                               "금액": 0, "근거": "조세특례제한법 제136조⑥, 법률 제21223호 부칙 제31조", "이유": "본문 시행본과 부칙 적용 시점이 달라 결과가 다르게 보일 수 있음"})
         judgments.append({"항목": "전통시장등 추가한도", "성격": "전통시장", "결론": f"{대상설명} 지출 {전통시장등_총액:,}원 → 추가한도 min({전통시장등_총액:,}, (기본한도+수입금액한도) {ent['일반한도']:,} × {비율}) = {ent['전통시장한도']:,}원 (조특법 제136조⑥, {부칙근거})",
@@ -792,7 +794,7 @@ def entertainment_adjustment_impl(year, sme, months, include_vat, ledger, revenu
         extra["기준"] = dd["기준"]
     if 주의:
         extra["주의"] = 주의
-    if year == 2027:
+    if year == _V27.YEAR_2027_START.year:
         extra["대조"] = _ent_2027()
     return _ok(unified, 근거_문자열, 세무조정=settlements, 판단=judgments, 계산=calc_dict,
                산식=f"기본한도 = 중소 {기본한도_중소:,}원·일반 {기본한도_일반:,}원 × 월수/12, 수입금액 한도 = 수입금액 구간별 비율을 적용한 금액(+ 특수관계 10%), 문화한도 = min(문화비, 일반한도 × 20%), 전통시장등한도 = min(전통시장등 지출, (기본한도+수입금액한도) × {시장비율}) [신고일 기준 대상·비율], 한도 = 기본 + 수입금액 + 문화 + 전통시장등, 한도초과 = 시부인 대상 − 한도",

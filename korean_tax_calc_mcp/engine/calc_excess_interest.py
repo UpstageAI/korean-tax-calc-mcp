@@ -8,6 +8,7 @@
 """
 from fractions import Fraction
 
+from . import tp_era, verified2027
 from .inputs import need
 from .rate_table import rate_applies, rate_bounds, select_rate
 
@@ -35,6 +36,7 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
     need(type(income) is int, "income(각 사업연도의 소득금액, 원)은 정수 — 결손이면 음수")
     a = _arts(year)
     old = not rate_applies("wht_interest.new_law", year)
+    old_article_4_2 = tp_era.era(year) == tp_era.ERA_2020
     zero_floor = rate_applies("wht_interest.zero_floor", year)
     article_40 = rate_applies("wht_interest.article_40_order", year)
     revised_decree = rate_applies("wht_interest.revised_decree", year)
@@ -97,15 +99,16 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
         순서근거 = "국제조세조정에 관한 법률 제26조제2항·제3항(2024.12.31. 개정 전 — 법인세법 제40조 귀속 규정은 2025.1.1. 이후 개시 사업연도부터)"
     else:
         뒤 = f"{a['정상']}(정상가격에 의한 과세조정 등), 법인세법 제28조(지급이자 손금불산입)"
-        순서근거 = "구 국제조세조정에 관한 법률 제16조제2항·제3항(" + ("2019.1.1. 시행본" if year == 2019 else "2019.12.31. 개정 — 제4조의2 추가") + ")"
+        개정본 = "2019.12.31. 개정 — 제4조의2 추가" if old_article_4_2 else "2019.1.1. 시행본"
+        순서근거 = f"구 국제조세조정에 관한 법률 제16조제2항·제3항({개정본})"
     순서.append({"순서": len(순서) + 1, "규정": 뒤, "적용": "위 규정을 먼저 적용한 뒤 남은 이자에 적용"})
     판단.append({"항목": "적용 순서", "결론": f"{a['과소']} 또는 {a['과다']} → {a['혼성']} → {뒤.split('(')[0]}" + (", 법인세법 제28조·제40조 등" if article_40 else ", 법인세법 제28조"),
                  "근거": 순서근거})
-    if year > 2026:
+    if year >= verified2027.YEAR_2027_START.year:
         주의.append("국제조세조정에 관한 법률 제24조~제26조는 2027.1.1. 시행본(2026.12.22. 개정)에서 바뀌지 않음(2026.12.26. 조문 이력 대조) — 시행령 제54조·제55조도 2026.12.26. 현재 시행예정 개정이 없음(조문 이력 대조). 2027년에 시행령 개정이 공포되면 그 적용례를 조문 MCP에서 확인")
     if old:
         주의.append("2019·2020년 개시 사업연도는 2019-12-31·2020-12-31 기준 시행본 문언으로 대조함 — 구 제15조의2·제16조(제15조의2 부분)는 2019.1.1. 시행, 그 뒤 개시 과세연도분부터(법률 제15221호 부칙 제1조 단서·제2조). 구 제14조·제15조의3의 2019 사업연도 중 개정 여부는 조문 MCP에서 확인")
-    if year == 2020:
+    if old_article_4_2:
         주의.append("2020년 개시 사업연도는 구 제16조 2019.12.31. 개정본(제4조의2 추가)으로 적용 순서를 적음 — 법률 제16843호 부칙 제2조(2020.1.1. 이후 개시 과세연도분부터), 이 조만의 적용례는 없음(2026-12-26 부칙 대조)")
     if revised_decree:
         주의.append("조정소득금액의 소득금액은 법 제6조·제7조·제22조·제23조·제25조, 법인세법 제28조 및 시행령 제60조의2를 적용하기 전의 각 사업연도 소득금액, 감가상각비는 법인세법 제23조에 따라 손비로 계상한 금액(시행령 제54조제3항) — 넣은 income·depreciation이 그 금액인지 확인")

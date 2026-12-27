@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from .engine import calc as K, calc_cit as C, calc_deadline as DL, calc_income as I, calc_vat as V, inputs as _chk
 from .engine import offshore_scope as _OS
 from .engine import tax_accrual as _ACC
+from .engine import verified2027 as _V27
 from .engine.rate_table import rate_applies, rate_rows, select_rate
 from .engine.exact import floor_won as _floor_won
 
@@ -710,7 +711,7 @@ def assessment_limitation_impl(due_date, case, offshore, inheritance_gift, withh
         판단.append({"항목": "거짓·누락신고", "결론": "신고서를 낸 자가 거짓신고·누락신고를 한 부분만 15년 — 나머지 부분은 10년(case='일반')", "근거": "국세기본법 제26조의2제4항제3호"})
     if case == "부정행위" and not inheritance_gift:
         주의.append("부정행위로 세금계산서·계산서 관련 가산세(소득세법 제81조의10제1항제4호 등) 부과 대상이 되는 경우 그 가산세는 10년(제26조의2제2항제3호) — 역외거래 15년은 포탈·환급·공제받은 국세(제2호)에만. 이 도구는 그 가산세를 따로 계산하지 않음")
-    if end["날짜"].year > 2027:
+    if end["날짜"] > _V27.YEAR_2027_END:
         주의.append("만료일까지 시행될 조문은 대조일 현재 공포된 2027.1.1. 시행본까지만 반영 — 그 뒤 개정은 조문 MCP에서 확인")
     주의 += ["국세기본법 제26조의2의 다른 특례 — 이월결손금을 공제한 과세기간(제3항), 상속세·증여세를 안 날부터 1년(제5항) — 와 2019.12.31. 개정 전 기간은 이 도구가 계산하지 않음. 원문은 korean-tax-mcp law_article",
           "쟁송·경정청구 특례(제26조의2제6항): 불복 결정·판결 확정일부터 1년(제1호·제5호), 상호합의 종료일부터 1년(제2호), "
@@ -940,7 +941,7 @@ def refund_claim_deadline_impl(kind, tax, due_date, year, fiscal_year_end, perio
     if not tax:
         주의.append("세목(tax)을 넣지 않음 — 원천징수분·종합부동산세면 tax를 함께 넣어야 청구 요건과 부칙 적용 시기(제45조의2제5항·제6항)를 봄")
     _날짜들 = [d for d in (end["날짜"], ev, due_raw) if d is not None]
-    if any(d.year >= 2027 for d in _날짜들):
+    if any(d >= _V27.YEAR_2027_START for d in _날짜들):
         주의.append("2027년 이후 날짜가 걸림 — 2027.1.1. 시행 국세기본법 개정(법률 제22143호)에서 제45조의2·제5조가 바뀌었는지는 대조하지 못함. 2027년분은 개정 여부를 조문 MCP에서 확인")
     if tax == "부가가치세" and vat_type == "예정" and not due_date and kind in ("통상", "증액경정"):
         # 예정신고기간분: 신고기간별로 경정청구할 수 있다는 회신은 있으나 5년을 어느 기한부터 세는지 직접 다룬 회신은 찾지 못함 → 이른 쪽으로 냄
