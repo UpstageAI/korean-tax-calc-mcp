@@ -4,6 +4,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from . import source as lawsource
+from .calls import CallBudgetExceeded
 from .law_text import _list, _name_key, normalize_article
 from .runtime import bind, cached
 
@@ -271,6 +272,8 @@ def name_notes(law, as_of=""):
 @cached(maxsize=128)
 def _en_versions(law):
     try: d = _get("lawSearch.do", "target=elaw&display=20&query=" + urllib.parse.quote(law))
+    except CallBudgetExceeded:
+        raise
     except Exception: return []
     # 2026-11-15: 영문법령 검색 응답의 법령명에 검색어 강조 태그(<strong class="tbl_tx_type">)가 붙어 이름 비교가 모두 실패했음 → 태그를 떼고, 띄어쓰기만 다른 이름도 같은 법령으로 봄
     return [v for v in _list(d.get("LawSearch", {}).get("law")) if _name_key(re.sub(r"<[^>]+>", "", v.get("법령명한글") or "")) == _name_key(law)]

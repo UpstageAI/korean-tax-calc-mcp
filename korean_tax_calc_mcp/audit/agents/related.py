@@ -12,6 +12,7 @@ from collections import defaultdict
 
 from ...engine.exact import exact
 from ...engine.date_basis import year_start_from_end
+from ...lawcore.calls import CallBudgetExceeded
 
 
 def stake_rows(stakes, name="stakes"):
@@ -603,6 +604,8 @@ def cite_at(law, on):
                 out = (name, f"{jo}①", f"{name} {jo}①(기준일 {on[:10]} 시행본) — {body}")
             _CITE_CACHE[key] = out
             return out
+    except CallBudgetExceeded:
+        raise
     except law_api.NoKey:
         pass  # LAW_OC 없음 → 아래 고정 이동표로 fallback
     except Exception:

@@ -9,6 +9,7 @@ from ..audit.agents import related as _R
 from ..audit.agents.precheck import run as _precheck_run
 from ..audit.agents.related_intake import norm_name
 from ..engine import verified2027 as _V27, inputs as _chk
+from ..lawcore.calls import CallBudgetExceeded
 from ..security import mask_secrets
 
 from ._common import CALC, CALC_OPEN, _neg_err
@@ -295,6 +296,8 @@ def register(mcp, _guard):
             case["group_exempt"] = {norm_name(k): v for k, v in (group_exempt or {}).items()}
             a, b = norm_name(a), norm_name(b)
             return _R.judge_all_at(case, a, b, on) if with_citation else _R.judge_all(case, a, b, on)
+        except CallBudgetExceeded as e:
+            return {"error": str(e)}
         except ValueError as e:
             return {"error": "입력 확인 필요 — 판정하지 않음", "문제": [str(e)]}
 

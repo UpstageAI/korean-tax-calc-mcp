@@ -14,6 +14,8 @@ from threading import RLock
 from typing import Callable, Protocol, TypedDict
 from urllib.parse import parse_qsl
 
+from . import calls
+
 
 class Source(Protocol):
     def get(self, path: str, query: str) -> dict: ...
@@ -97,7 +99,12 @@ class DrfSource:
         url = f"{self.base}/{path}?OC={oc}&type=JSON&{query}"
         headers = {"User-Agent": self.user_agent} if self.user_agent else {}
         try:
-            raw = self.request(urllib.request.Request(url, headers=headers), site="law", ctx=self.ctx)
+            req = urllib.request.Request(url, headers=headers)
+            if getattr(self.request, "lawcore_counts_attempts", False) is not True:
+                calls.attempt("law", req)
+            raw = self.request(req, site="law", ctx=self.ctx)
+        except calls.CallBudgetExceeded:
+            raise
         except self.passthrough_errors:
             raise
         except urllib.error.URLError as error:

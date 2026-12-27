@@ -118,6 +118,12 @@ def test_mask_contract_in_copy(tmp_path):
     run_copy(tmp_path, "mask")
 
 
+def test_call_budget_in_copy(tmp_path, monkeypatch):
+    monkeypatch.setenv("LAWCORE_CALL_BUDGET", "1")
+    monkeypatch.setenv("LAWCORE_CALL_LOG", str(tmp_path / "calls.jsonl"))
+    run_copy(tmp_path, "calls")
+
+
 def test_public_names_in_copy(tmp_path):
     run_copy(tmp_path, "names")
 
@@ -361,6 +367,32 @@ def check_lookup():
     assert recorded.calls[0][0] == "lawSearch.do"
 
 
+def check_calls():
+    from portable.calls import CallBudgetExceeded
+    from portable.source import DrfSource
+
+    sent = []
+
+    def transport(req, **kwargs):
+        sent.append(req)
+        return b"{}"
+
+    secret = "example-portable-credential"
+    source = DrfSource(oc=secret, base="https://example.invalid", request=transport)
+    assert source.get("lawSearch.do", "target=eflaw&query=sample") == {}
+    try:
+        source.get("lawService.do", "target=eflaw&MST=1")
+    except CallBudgetExceeded as error:
+        assert (error.limit, error.used) == (1, 1)
+    else:
+        raise AssertionError("상한 뒤의 전송은 차단해야 합니다")
+    assert len(sent) == 1
+    raw = Path(os.environ["LAWCORE_CALL_LOG"]).read_text(encoding="utf-8")
+    assert secret not in raw
+    rows = [json.loads(line) for line in raw.splitlines()]
+    assert [(row["attempt"], row["blocked"]) for row in rows] == [(1, False), (2, True)]
+
+
 def check_clocks():
     from portable.source import SystemClock
 
@@ -439,5 +471,5 @@ def check_runtime():
 if __name__ == "__main__":
     # -I -S로 작업 트리, PYTHONPATH, 설치된 패키지가 모두 없는 프로세스에서 실행한다.
     sys.path.insert(0, sys.argv[2])
-    {"lookup": check_lookup, "clocks": check_clocks, "runtime": check_runtime, "mask": check_mask,
+    {"calls": check_calls, "lookup": check_lookup, "clocks": check_clocks, "runtime": check_runtime, "mask": check_mask,
      "names": check_names, "editions": check_editions, "documents": check_documents, "history": check_history}[sys.argv[1]]()
