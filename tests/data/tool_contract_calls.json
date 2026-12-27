@@ -3,7 +3,13 @@
   "cause": "매매·교환",
   "asset": "농지 외 부동산",
   "tax_base": 1000000000,
-  "acquired_on": "2026-03-10"
+  "acquired_on": "2026-03-10",
+  "metro": {
+   "event": "대도시 설립",
+   "event_on": "2022-03-10",
+   "property_in_metro": true,
+   "exempt_industry_direct_use": false
+  }
  },
  "amended_return_timing_compare": {
   "additional_tax": 10000000,
@@ -375,7 +381,8 @@
   ],
   "year_end": "2026-12-31",
   "fiscal_start": "2026-01-01",
-  "market_rate": 0.045714285714285714
+  "market_rate": 0.045714285714285714,
+  "recipient": "대표자"
  },
  "depreciation_adjustment": {
   "year": 2025,
@@ -942,7 +949,16 @@
    "legal_share": "3/5",
    "actual": 1000000000
   },
-  "children": 1
+  "children": 1,
+  "business_farm_deduction": 500000000,
+  "recapture": {
+   "reason": "자산 처분",
+   "event_on": "2026-11-02",
+   "assessed_on": "2026-12-01",
+   "disposal_ratio": 0.45,
+   "justified": false,
+   "death_date": "2026-01-09"
+  }
  },
  "input_tax_recalculation": {
   "asset_type": "건물·구축물",

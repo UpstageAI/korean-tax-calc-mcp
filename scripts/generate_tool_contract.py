@@ -132,9 +132,14 @@ def _usable(tool, args):
     return output_keys(a)
 
 
-def build(candidates=None):
+def build(candidates=None, samples=None):
     tools = sorted(server.mcp._tool_manager.list_tools(), key=lambda t: t.name)
     calls = json.loads(CALLS.read_text(encoding="utf-8")) if CALLS.exists() else {}
+    if samples:
+        unknown = samples.keys() - {tool.name for tool in tools}
+        if unknown:
+            raise ValueError(f"등록되지 않은 표본 도구: {sorted(unknown)}")
+        calls.update(samples)
     for t in tools:
         if t.name in calls or not candidates:
             continue
@@ -158,9 +163,11 @@ def build(candidates=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--candidates", help="{도구: [args, ...]} 후보 표본 JSON")
+    ap.add_argument("--samples", help="추가·갱신할 표본 호출 {도구: 인자} JSON")
     ns = ap.parse_args()
     cand = json.loads(Path(ns.candidates).read_text(encoding="utf-8")) if ns.candidates else None
-    contract, calls = build(cand)
+    extra = json.loads(Path(ns.samples).read_text(encoding="utf-8")) if ns.samples else None
+    contract, calls = build(cand, extra)
     CALLS.write_text(json.dumps(calls, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     CONTRACT.write_text(json.dumps(contract, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     n_out = sum(1 for v in contract.values() if v["출력"] is not None)

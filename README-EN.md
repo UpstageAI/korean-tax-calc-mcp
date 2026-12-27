@@ -264,7 +264,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 |---|---|
 | `corporate_tax` | tax |
 | `entertainment_limit` | entertainment limit |
-| `deemed_interest` | deemed interest |
+| `deemed_interest` | deemed interest and optional income disposition by recipient |
 | `unfair_transaction` | unfair transaction test |
 | `loss_carryforward_limit` | loss carryforward limit |
 | `nonbusiness_interest_disallowance` | non-business interest (advance exclusions, day-balances, ordering) |
@@ -368,7 +368,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `deemed_bonus_resettlement` | deemed bonus resettlement |
 | `special_tax_credit` | special tax credit |
 | `capital_gains_income` | capital gains, including residential pre-sale rights (tax base and tax with `apply_basic_deduction=True`) |
-| `inheritance_tax` | inheritance tax |
+| `inheritance_tax` | inheritance tax with optional family-business deduction recapture and interest |
 | `gift_tax` | gift tax |
 | `estimated_business_income` | estimated business income |
 | `personal_deduction` | personal deductions |
@@ -475,7 +475,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `vehicle_ownership_tax` | Non-commercial passenger vehicle ownership tax (2026–2027), including age relief, electric cars, local education tax and 2026 prepayment discounts |
 | `vehicle_acquisition_tax` | Vehicle acquisition tax on standard sales (2026), including value-basis selection, the exemption threshold, and surtax status. Shows tax before and after confirmed multiple-child relief. |
 | `residential_property_tax` | residential property tax with statutory caps, urban surcharge and local education tax |
-| `acquisition_tax` | Real-estate acquisition tax at standard rates by cause, with local education tax, rural special tax and due date |
+| `acquisition_tax` | Real-estate acquisition tax at standard rates by cause, with optional metropolitan corporate surcharge, local education tax, rural special tax and due date |
 | `corporate_local_income_tax` | Corporate local income tax by fiscal-year rate table, apportionment among municipalities and due date |
 | `deemed_acquisition_majority_shareholder` | Deemed acquisition tax for majority shareholders: deemed share, tax base, 2% tax, rural special tax and due date |
 | `fire_facility_resource_tax` | Local resource and facility tax for fire services on buildings (2016–2027): progressive rates, fire-risk 200%/300% and mixed-use split |

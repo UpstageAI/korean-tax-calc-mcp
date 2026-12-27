@@ -66,6 +66,11 @@ NATIONAL_CLAIM_RULE_FROM = date(2021, 2, 17)   # 국세기본법 시행령 대�
 LOCAL_CLAIM_RULE_FROM = date(2022, 1, 1)       # 지방세기본법 시행령 대통령령 제32294호 부칙 제2조제1항
 
 
+def rate_per_thousand_on(day: date) -> int | None:
+    """부과일 한 날의 국세환급가산금 기본이자율(연 천분율)."""
+    return next(rate for start, end, rate in _RATE_PERIODS if start <= day <= end)
+
+
 def _accrue(refund_amount: int, payments: list[tuple[date, int]], end_date: date):
     """마지막 납부부터 환급 원금을 배정해 (원금×천분율×일수 합, 이율 미확인 여부, 납부별 내역)을 돌려준다."""
     need(refund_amount > 0, "refund_amount는 양의 정수 원이어야 합니다.")

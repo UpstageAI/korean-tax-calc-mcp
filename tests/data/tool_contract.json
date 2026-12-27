@@ -44,6 +44,17 @@
      "type": "boolean",
      "default": false
     },
+    "metro": {
+     "default": null,
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MetroAcquisition"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "nonprofit": {
      "type": "boolean",
      "default": false
@@ -110,7 +121,68 @@
     "cause",
     "tax_base"
    ],
-   "$defs": {}
+   "$defs": {
+    "MetroAcquisition": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "direct_office_use": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "event": {
+       "type": "string",
+       "enum": [
+        "대도시 설립",
+        "대도시 지점·분사무소 설치",
+        "대도시 전입",
+        "대도시 공장 신설·증설",
+        "해당 없음"
+       ]
+      },
+      "event_on": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "exempt_industry_direct_use": {
+       "type": "boolean"
+      },
+      "property_in_metro": {
+       "type": "boolean"
+      },
+      "within_recapture_period": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "event",
+      "exempt_industry_direct_use",
+      "property_in_metro"
+     ]
+    }
+   }
   },
   "출력": {
    "맨위": [
@@ -127,6 +199,7 @@
     "기한(이월 전)",
     "납세의무 성립일",
     "농어촌특별세",
+    "대도시 중과",
     "세율",
     "신고·납부기한",
     "지방교육세",
@@ -3584,6 +3657,27 @@
       }
      ]
     },
+    "recipient": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string",
+       "enum": [
+        "대표자",
+        "임원",
+        "직원",
+        "주주",
+        "법인",
+        "개인사업자",
+        "기타",
+        "귀속 불분명"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "year_end": {
      "type": "string"
     }
@@ -3687,6 +3781,7 @@
     "가수금적수",
     "가지급금적수",
     "부당행위",
+    "소득처분",
     "수령이자",
     "시가이자",
     "익금산입",
@@ -7664,6 +7759,17 @@
      "type": "integer",
      "default": 0
     },
+    "recapture": {
+     "default": null,
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BusinessRecapture"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "renounced_to_next": {
      "type": "integer",
      "default": 0
@@ -7704,7 +7810,116 @@
     "estate_value",
     "year"
    ],
-   "$defs": {}
+   "$defs": {
+    "BusinessRecapture": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "assessed_on": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "confirmed_rules": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "integer",
+         "enum": [
+          2019,
+          2020,
+          2023
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "death_date": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "determined_tax": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "disposal_ratio": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "employment_year_end": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "event_on": {
+       "type": "string"
+      },
+      "justified": {
+       "type": "boolean"
+      },
+      "longest_compliance_end": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "reason": {
+       "type": "string",
+       "enum": [
+        "자산 처분",
+        "가업 미종사",
+        "지분 감소",
+        "고용 요건 위반"
+       ]
+      }
+     },
+     "required": [
+      "event_on",
+      "justified",
+      "reason"
+     ]
+    }
+   }
   },
   "출력": {
    "맨위": [
@@ -7715,6 +7930,7 @@
     "판단"
    ],
    "결과": [
+    "가업상속 사후관리 추징",
     "감정평가수수료",
     "과세가액",
     "과세표준",
