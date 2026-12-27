@@ -1,8 +1,8 @@
 {
- "release": "1.2.0",
- "commit": "0b79ee44b46e3414186bdd837feda4434d6c1c33",
+ "release": "1.2.1",
+ "commit": "840519699d2af72c0e720ed6babbe741441b750d",
  "연도_상수": {
-  "합": 227,
+  "합": 115,
   "파일": {
    "korean_tax_calc_mcp/audit/agents/precheck/corp.py": 2,
    "korean_tax_calc_mcp/audit/agents/precheck/income.py": 2,
@@ -38,7 +38,6 @@
    "korean_tax_calc_mcp/engine/cit/foreign_credit.py": 2,
    "korean_tax_calc_mcp/engine/cit/minimum_tax.py": 1,
    "korean_tax_calc_mcp/engine/cit/nonbusiness_interest.py": 1,
-   "korean_tax_calc_mcp/engine/metro_dormant.py": 18,
    "korean_tax_calc_mcp/engine/tax_accrual.py": 4,
    "korean_tax_calc_mcp/engine/vat_period.py": 1,
    "korean_tax_calc_mcp/engine/verified2027.py": 2,
@@ -59,10 +58,9 @@
    "korean_tax_calc_mcp/tools/loss_choice.py": 1,
    "korean_tax_calc_mcp/tools/nonresidential_property_tax.py": 1,
    "korean_tax_calc_mcp/tools_adjustments.py": 2,
-   "korean_tax_calc_mcp/tools_cit.py": 99,
+   "korean_tax_calc_mcp/tools_cit.py": 6,
    "korean_tax_calc_mcp/tools_income.py": 7,
    "korean_tax_calc_mcp/tools_procedure.py": 2,
-   "korean_tax_calc_mcp/tools_vat.py": 1,
    "korean_tax_calc_mcp/workbook_export/asset_tax.py": 4
   }
  },
