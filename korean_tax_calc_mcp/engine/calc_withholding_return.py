@@ -19,6 +19,8 @@
 범위 밖: 2016.1.1. 전 신고분, 부표(제4쪽 이후), 반기별 납부, 수정신고서의 상·하단 표기."""
 import datetime as _dt
 
+from .rate_table import rate_applies, rate_bounds, rate_names, rate_rows, select_rate
+
 BASIS = "소득세법 제128조, 시행령 제185조, 시행규칙 별지 제21호서식(원천징수이행상황신고서) 작성방법"
 # (코드, 구분, 항목, 가감계 코드 또는 None)
 ROWS = [("A01", "근로소득", "간이세액", "A10"), ("A02", "근로소득", "중도퇴사", "A10"), ("A03", "근로소득", "일용근로", "A10"), ("A04", "근로소득", "연말정산 합계", "A10"),
@@ -36,20 +38,17 @@ UNITS = ["A10", "A20", "A30", "A40", "A47", "A50", "A60", "A69", "A70", "A71", "
 # <개정 2026. 3. 20.> 서식(재정경제부령 제22호): A26 다음에 A27 분납신청(가감계 밖)·A28 납부금액(세액 가감계 A30)
 ROWS_2026 = ROWS[:ROWS.index(("A26", "사업소득", "연말정산", "A30")) + 1] + [("A27", "사업소득", "연말정산 분납신청", None), ("A28", "사업소득", "연말정산 납부금액", "A30")] \
     + ROWS[ROWS.index(("A26", "사업소득", "연말정산", "A30")) + 1:]
+FORM_HISTORY = [(row.start, row.value) for row in rate_rows("wht_filing.form")]
 FORM_OLD, FORM_NEW = "<개정 2025. 3. 21.>", "<개정 2026. 3. 20.>"
-NEW_FORM_FROM = _dt.date(2026, 3, 20)       # 재정경제부령 제22호 시행일
-OLD_FORM_FROM = _dt.date(2025, 3, 21)       # 기획재정부령 제1124호(2025.3.21.) 서식 개정일
-FIRST_FILING = _dt.date(2016, 1, 1)
-# (시행일, 서식 표시) — 신고·제출일로 고른다
-FORM_HISTORY = [(_dt.date(2015, 3, 13), "<개정 2015. 3. 13.>"), (_dt.date(2016, 2, 25), "<개정 2016. 2. 25.>"), (_dt.date(2016, 3, 16), "<개정 2016. 3. 16.>"),
-                (_dt.date(2017, 3, 10), "<개정 2017. 3. 10.>"), (_dt.date(2018, 11, 26), "<개정 2018. 11. 26.>"), (_dt.date(2019, 3, 20), "<개정 2019. 3. 20.>"),
-                (_dt.date(2020, 3, 13), "<개정 2020. 3. 13.>"), (_dt.date(2021, 3, 16), "<개정 2021. 3. 16.>"), (_dt.date(2022, 3, 18), "<개정 2022. 3. 18.>"),
-                (_dt.date(2023, 1, 1), "<개정 2022. 12. 31.>"), (_dt.date(2023, 3, 20), "<개정 2023. 3. 20.>"), (_dt.date(2023, 12, 29), "<개정 2023. 12. 29.>"),
-                (_dt.date(2024, 3, 22), "<개정 2024. 3. 22.>"), (_dt.date(2025, 1, 1), "<개정 2024. 12. 31.>"), (OLD_FORM_FROM, FORM_OLD), (NEW_FORM_FROM, FORM_NEW)]
-# 칸이 서식에 있는 신고·제출일 구간(시작, 끝 다음 날) — 없는 코드는 전 기간
-CODE_SPAN = {"A05": (_dt.date(2016, 2, 25), None), "A06": (_dt.date(2016, 2, 25), None), "A43": (_dt.date(2018, 1, 1), None), "A44": (_dt.date(2018, 1, 1), None),
-             "A49": (_dt.date(2021, 3, 16), None), "A71": (_dt.date(2022, 3, 18), _dt.date(2025, 1, 1)), "A59": (_dt.date(2023, 12, 29), None),
-             "A27": (NEW_FORM_FROM, None), "A28": (NEW_FORM_FROM, None)}
+_서식_시행일 = {label: start for start, label in FORM_HISTORY}
+OLD_FORM_FROM, NEW_FORM_FROM = _서식_시행일[FORM_OLD], _서식_시행일[FORM_NEW]
+FIRST_FILING, _ = rate_bounds("wht_filing.filing_supported")
+# 기존 CODE_SPAN은 끝 다음 날을 내보내고, 표의 through는 마지막 날을 포함한다.
+CODE_SPAN = {}
+for _name in rate_names("wht_filing"):
+    if _name.startswith("wht_filing.code_"):
+        _start, _end = rate_bounds(_name)
+        CODE_SPAN[_name.removeprefix("wht_filing.code_")] = (_start, _end + _dt.timedelta(days=1) if _end else None)
 CODE_WHY = {"A05": "근로소득 연말정산 분납 칸은 <개정 2016. 2. 25.> 서식부터", "A06": "근로소득 연말정산 분납 칸은 <개정 2016. 2. 25.> 서식부터",
             "A43": "종교인소득 칸은 2018.1.1. 시행(<개정 2017. 3. 10.> 서식)", "A44": "종교인소득 칸은 2018.1.1. 시행(<개정 2017. 3. 10.> 서식)",
             "A49": "가상자산 칸은 <개정 2021. 3. 16.> 서식부터", "A71": "금융투자소득 칸은 <개정 2022. 3. 18.>~<개정 2024. 3. 22.> 서식에만 있음(2025.1.1. 시행 서식에서 삭제)",
@@ -58,9 +57,11 @@ CODE_WHY = {"A05": "근로소득 연말정산 분납 칸은 <개정 2016. 2. 25.
 
 def form_for(fd):
     """신고·제출일 → (서식 표시, 그 서식 제1쪽 줄 목록)."""
-    label = [lb for d0, lb in FORM_HISTORY if d0 <= fd][-1]
-    rows = [r for r in ROWS_2026 if r[0] not in CODE_SPAN or (CODE_SPAN[r[0]][0] <= fd and (CODE_SPAN[r[0]][1] is None or fd < CODE_SPAN[r[0]][1]))]
-    return label, rows
+    form = select_rate("wht_filing.form", fd)
+    if form is None:
+        raise IndexError("list index out of range")
+    rows = [r for r in ROWS_2026 if r[0] not in CODE_SPAN or rate_applies("wht_filing.code_" + r[0], fd)]
+    return form.value, rows
 ALIASES = {"근로소득 간이세액": "A01", "일용근로": "A03", "사업소득": "A25", "사업소득 매월징수": "A25", "기타소득": "A42", "기타소득 그 외": "A42", "인적용역 기타소득": "A59",
            "이자소득": "A50", "배당소득": "A60", "법인원천": "A80", "내·외국법인원천": "A80", "비거주자 양도소득": "A70", "퇴직소득": "A22"}
 _NUM = ("인원", "총지급액", "소득세", "농어촌특별세", "가산세")
@@ -84,9 +85,9 @@ def withholding_return(year, month, lines, paid_month=None, prior_unrefunded=0, 
         문제.append(f"filed_on={filed_on!r} — 신고·제출일 YYYY-MM-DD")
         fd = None
     assumed = False
-    if not isinstance(year, int) or isinstance(year, bool) or not 2016 <= year <= 2027:      # 2027: 서식은 신고일 기준(대조일 현재 <개정 2026. 3. 20.>이 최신)
+    if not isinstance(year, int) or isinstance(year, bool) or select_rate("wht_filing.income_year", year) is None:      # 2027: 서식은 신고일 기준(대조일 현재 <개정 2026. 3. 20.>이 최신)
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제 + [f"year={year!r} — 귀속연도 2016~2027"]}
-    if fd is None and year != 2025 and isinstance(month, int) and 1 <= month <= 12:
+    if fd is None and not rate_applies("wht_filing.default_old_form", year) and isinstance(month, int) and 1 <= month <= 12:
         # 신고일이 없으면 법정 신고기한(지급월의 다음 달 10일)에 신고한 것으로 보고 서식을 고른다 — 2025년 귀속은 종전처럼 <개정 2025. 3. 21.> 서식
         _pm = paid_month if isinstance(paid_month, int) and 1 <= paid_month <= 12 else month
         fd = _dt.date(year + 1, 1, 10) if _pm == 12 else _dt.date(year, _pm + 1, 10)
@@ -95,7 +96,7 @@ def withholding_return(year, month, lines, paid_month=None, prior_unrefunded=0, 
     if fd is None:
         form, rows = FORM_OLD, form_for(OLD_FORM_FROM)[1]
     else:
-        if fd < FIRST_FILING:
+        if select_rate("wht_filing.filing_supported", fd) is None:
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제 + [f"filed_on={fd} — 2016.1.1. 전 신고분은 범위 밖"]}
         form, rows = form_for(fd)
         if not assumed and isinstance(month, int) and 1 <= month <= 12 and fd < _dt.date(year, month, 1):

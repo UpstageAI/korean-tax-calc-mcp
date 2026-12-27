@@ -79,6 +79,15 @@ def rate_bounds(name: str) -> tuple[int | date, int | date | None]:
     return rows[0].start, through
 
 
+def rate_row_from_first(name: str, at: int | date) -> RateRow:
+    """하한 검사 없이 종전 값을 적용하던 계산용. 첫 행보다 앞서면 첫 값을 쓴다."""
+    rows, end = _series(name)
+    if end is not None:
+        raise ValueError(f"{name}: 종료 기한이 있는 표")
+    row = select_rate(name, at)
+    return row if row is not None else deepcopy(rows[0])
+
+
 def rate_applies(name: str, at: int | date) -> bool:
     """적용 여부 표에서 true인 구간만 적용한다. 범위 밖이나 false인 행은 제외한다."""
     row = select_rate(name, at)

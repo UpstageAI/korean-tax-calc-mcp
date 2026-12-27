@@ -2,6 +2,10 @@
 세율·이자율은 연도표(calc_cit.YEAR) 기준. hardcode 대신 사업연도별 표(2016~2026)를 경유한다."""
 
 from .exact import floor_won, round_won
+from .rate_table import rate_bounds, rate_rows
+
+_결손금_기간표 = rate_rows("wht_loss.personal_span")
+_가공세금계산서_세율표 = rate_rows("wht_misc.invoice_penalty")
 
 RATE_OVERDRAFT = 0.046  # 당좌대출이자율 (법인세법 시행규칙 제43조제2항) — 2016.3.7.부터 4.6%, 2016.3.6.까지 발생분은 6.9%(server.deemed_interest가 날짜로 나눔)
 
@@ -57,9 +61,14 @@ def fake_invoice_rate(issued_on=""):
     2017.12.31. 이전 2%(구 ③ 본문, 2016.12.20. 개정본 포함), 2018.1.1. 이후 3%(2017.12.19. 개정, 부칙 제6조),
     2026.1.1. 이후 4%(2025.12.23. 개정, 부칙 제3조). 날짜 미입력은 엔진 호환용 3% — 도구(invoice_penalty·invoice_penalty_bundle)는 날짜 없이 계산하지 않는다.
     과세표준: 2019.12.31. 이전은 '세금계산서등에 적힌 금액', 2020.1.1. 이후 '적힌 공급가액'(2019.12.31. 개정)."""
-    if issued_on and issued_on >= "2026-01-01": return 0.04
-    if issued_on and issued_on < "2018-01-01": return 0.02
-    return 0.03
+    rows = _가공세금계산서_세율표
+    if not issued_on:
+        return 0.03
+    # 직접 호출은 날짜 문자열을 사전순으로 비교한다.
+    for row in reversed(rows[1:]):
+        if issued_on >= row.start.isoformat():
+            return row.value
+    return rows[0].value
 
 
 def penalty_fake_invoice(supply, issued_on=""): return won(supply * fake_invoice_rate(issued_on))  # 부가가치세법 제60조③2호(가공 수취)
@@ -220,9 +229,10 @@ def _income_loss_offset_core(year, incomes, carryforwards, estimated, financial_
 
         # 공제기간: 2020년 이후 발생 15년, 2009~2019년 발생 10년, 2008년 이전 발생 5년
         # (구 소득세법 제45조② "5년내", 법률 제9270호 부칙 제4조 — 10년은 2009.1.1. 이후 최초 발생 결손금부터)
-        유효기간 = 15 if cf_year >= 2020 else (10 if cf_year >= 2009 else 5)
+        유효기간 = next((row.value for row in reversed(_결손금_기간표) if cf_year >= row.start),
+                    _결손금_기간표[0].value)
         if cf_year + 유효기간 < year:
-            근거 = " — 구 소득세법 제45조②(5년), 법률 제9270호 부칙 제4조" if cf_year <= 2008 else ""
+            근거 = " — 구 소득세법 제45조②(5년), 법률 제9270호 부칙 제4조" if cf_year <= _결손금_기간표[1].start - 1 else ""
             소멸목록.append({
                 "연도": cf_year, "종류": cf_kind, "금액": cf_amount,
                 "사유": f"{cf_year}년 발생 이월결손금({유효기간}년 경과) 소멸{근거}",
@@ -314,7 +324,8 @@ def income_loss_offset(year, incomes, carryforwards=None, estimated=False, finan
            "공제 내역": [{"결손금", "공제한 소득", "금액"}], "소멸": [...],
            "이력_계산": [{year, 종합소득금액, 남은_결손금}]}
     """
-    if year < 2016 or year > 2027:   # 2027: 제45조제3항제2호가 주거용 건물 임대업 제외를 명시(이 계산과 같은 처리) — engine/verified2027.py
+    first, last = rate_bounds("wht_loss.offset_year")
+    if year < first or year > last:   # 2027: 제45조제3항제2호가 주거용 건물 임대업 제외를 명시(이 계산과 같은 처리) — engine/verified2027.py
         return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2027) 밖"]}
 
     if carryforwards is None:
@@ -442,7 +453,8 @@ def disaster_loss_credit(year, assets_before=0, assets_lost=0, current_tax=0,
       penalty_items: [{근거:'법인세법 제75조의3'|'국세기본법 제47조의2'|'국세기본법 제47조의3'|'국세기본법 제47조의4'|'국세기본법 제47조의5'|'기타', 금액}] — 항목형 가산세 입력.
     결과: {"자산상실비율", "공제대상 법인세", "재해손실세액공제", "판정", "자산계산과정"(assets 사용 시), "판단"(credit_items·penalty_items 사용 시)}
     """
-    if year < 2016 or year > 2027:   # 2027: 법인세법 제58조·영 제95조가 2027.1.1. 시행본에서 그대로
+    first, last = rate_bounds("wht_loss.disaster_year")
+    if year < first or year > last:   # 2027: 법인세법 제58조·영 제95조가 2027.1.1. 시행본에서 그대로
         return {"error": f"입력 확인 필요 — 계산하지 않음", "문제": [f"year={year}은(는) 지원 범위(2016~2027) 밖"]}
 
     # credit_items / other_credits 호환 처리

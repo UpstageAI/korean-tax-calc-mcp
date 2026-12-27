@@ -9,32 +9,35 @@
 from fractions import Fraction
 
 from .inputs import need
+from .rate_table import rate_applies, rate_bounds, select_rate
 
-_FIRST, _LAST = 2019, 2027
-NEW_LAW_FROM = 2021        # 2020.12.22. 전부개정(법률 제17651호) — 2021.1.1. 이후 개시 과세연도분부터(부칙 제2조)
-ZERO_FLOOR_FROM = 2022     # 조정소득금액 음수 → 영(시행령 제54조④, 2022.2.15. 신설 — 2022.1.1. 이후 개시 과세연도부터, 부칙 제2조)
-ORDER_40_FROM = 2025       # 제26조②③에 법인세법 제40조 귀속 규정 추가(2024.12.31. 개정 — 2025.1.1. 이후 개시 사업연도부터, 부칙 제4조)
-DECREE_2025_FROM = 2025    # 시행령 제54조③2호(제60조의2 추가)·제55조(지주회사 제외) — 2025.2.28. 개정, 2025.1.1. 이후 개시 사업연도부터(부칙 제2조·제3조)
+_FIRST, _LAST = rate_bounds("wht_interest.supported")
+NEW_LAW_FROM, _ = rate_bounds("wht_interest.new_law")
+ZERO_FLOOR_FROM, _ = rate_bounds("wht_interest.zero_floor")
+ORDER_40_FROM, _ = rate_bounds("wht_interest.article_40_order")
+DECREE_2025_FROM, _ = rate_bounds("wht_interest.revised_decree")
 
 
 def _arts(year):
     """그 사업연도에 적용되는 조문 번호."""
-    if year >= NEW_LAW_FROM:
-        return {"과소": "제22조", "과다": "제24조", "혼성": "제25조", "순서": "제26조", "정상": "제6조·제7조",
-                "법": "국제조세조정에 관한 법률", "영": "시행령 제54조·제55조"}
-    return {"과소": "구 제14조", "과다": "구 제15조의2", "혼성": "구 제15조의3", "순서": "구 제16조",
-            "정상": "구 제4조" if year == 2019 else "구 제4조·제4조의2",
-            "법": "구 국제조세조정에 관한 법률(2020.12.22. 전부개정 전)", "영": "구 시행령 제28조의3"}
+    row = select_rate("wht_interest.articles", year)
+    if row is None:
+        # 지원 시작 전 직접 호출의 종전 조문 표시.
+        row = select_rate("wht_interest.articles", _FIRST + 1)
+    return row.value
 
 
 def excess_interest_limits(year: int, interest_paid: int, interest_received: int, income: int, depreciation: int,
                            thin_cap_disallowed: int = 0, hybrid_untaxed: int = 0, financial: bool = False) -> dict:
-    need(type(year) is int and _FIRST <= year <= _LAST, f"year는 {_FIRST}~{_LAST}(사업연도 개시일이 속하는 해)")
+    need(type(year) is int and select_rate("wht_interest.supported", year) is not None, f"year는 {_FIRST}~{_LAST}(사업연도 개시일이 속하는 해)")
     need(all(type(v) is int and v >= 0 for v in (interest_paid, interest_received, depreciation, thin_cap_disallowed, hybrid_untaxed)),
          "interest_paid·interest_received·depreciation·thin_cap_disallowed·hybrid_untaxed는 0 이상의 정수(원)")
     need(type(income) is int, "income(각 사업연도의 소득금액, 원)은 정수 — 결손이면 음수")
     a = _arts(year)
-    old = year < NEW_LAW_FROM
+    old = not rate_applies("wht_interest.new_law", year)
+    zero_floor = rate_applies("wht_interest.zero_floor", year)
+    article_40 = rate_applies("wht_interest.article_40_order", year)
+    revised_decree = rate_applies("wht_interest.revised_decree", year)
     cite = lambda art, rest="": f"{a['법']} {art.removeprefix('구 ')}{rest}"
     판단, 주의, 확인 = [], [], []
     if old:
@@ -43,7 +46,7 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
                      "근거": "법률 제17651호 부칙 제1조·제2조(2021.1.1. 이후 개시 과세연도분부터 새 조문), 법률 제15221호 부칙 제1조 단서"})
     순이자 = max(interest_paid - interest_received, 0)                      # 시행령 제54조①(구 제28조의3①): 음수면 영
     원조정 = income + depreciation + 순이자                                  # 법 제24조①2호(구 제15조의2①2호)
-    if year >= ZERO_FLOOR_FROM or 원조정 >= 0:
+    if zero_floor or 원조정 >= 0:
         조정소득 = max(원조정, 0)
         한도 = int(Fraction(조정소득) * 30 // 100)
     else:
@@ -55,9 +58,9 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
                      "근거": cite(a['과다'], "제1항, ") + ("시행령 제54조(2021.12.30. 시행본 기준), 대통령령 제32423호 부칙 제2조" if not old else "구 시행령 제28조의3")})
     if financial:
         소득대비 = 0
-        범위 = ("금융 및 보험업을 하는 내국법인(금융지주회사가 아닌 지주회사는 제외)" if year >= DECREE_2025_FROM
+        범위 = ("금융 및 보험업을 하는 내국법인(금융지주회사가 아닌 지주회사는 제외)" if revised_decree
               else "금융 및 보험업을 하는 내국법인(2025.1.1. 전 개시 사업연도라 지주회사 제외 단서 없음)")
-        근거 = {True: "국제조세조정에 관한 법률 제24조제3항, 시행령 제55조" + ("(2025.2.28. 개정, 부칙 제3조)" if year >= DECREE_2025_FROM else "(2025.2.28. 개정 전)"),
+        근거 = {True: "국제조세조정에 관한 법률 제24조제3항, 시행령 제55조" + ("(2025.2.28. 개정, 부칙 제3조)" if revised_decree else "(2025.2.28. 개정 전)"),
                False: "구 국제조세조정에 관한 법률 제15조의2제2항, 구 시행령 제28조의3제5항"}[not old]
         판단.append({"항목": f"소득 대비 과다이자({a['과다']})", "결론": f"{범위}에는 적용하지 않음 — 넣은 대로", "근거": 근거})
     else:
@@ -86,7 +89,7 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
         else:
             순서.append({"순서": 2, "규정": "제25조(혼성금융상품)", "금액": hybrid_untaxed, "적용": "적정기간 종료일이 속하는 사업연도에 익금산입(넣은 금액)", "소득처분": "기타사외유출"})
             주의.append("2021.1.1. 전에 지급한 이자분은 제25조제2항 개정규정에도 불구하고 종전 제15조의3에 따름(법률 제17651호 부칙 제24조) — 넣은 금액에 그 이자분이 섞였으면 빼고 넣음. 그 밖의 적용 시기는 2021.1.1. 이후 개시 과세연도분부터(같은 부칙 제2조). 제25조 익금산입액은 넣은 값 그대로임 — 제22조·제24조로 이미 손금불산입한 이자와 겹치는 부분의 처리, 익금산입에 따르는 이자 상당액(제25조제2항 후단)은 이 도구가 계산하지 않음. 조문 MCP에서 확인")
-    if year >= ORDER_40_FROM:
+    if article_40:
         뒤 = "제6조·제7조(정상가격에 의한 과세조정), 법인세법 제28조(지급이자 손금불산입), 법인세법 제40조의 손금 귀속사업연도 규정 중 대통령령으로 정하는 것"
         순서근거 = "국제조세조정에 관한 법률 제26조제2항·제3항(2024.12.31. 개정, 법률 제20612호 부칙 제4조)"
     elif not old:
@@ -96,7 +99,7 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
         뒤 = f"{a['정상']}(정상가격에 의한 과세조정 등), 법인세법 제28조(지급이자 손금불산입)"
         순서근거 = "구 국제조세조정에 관한 법률 제16조제2항·제3항(" + ("2019.1.1. 시행본" if year == 2019 else "2019.12.31. 개정 — 제4조의2 추가") + ")"
     순서.append({"순서": len(순서) + 1, "규정": 뒤, "적용": "위 규정을 먼저 적용한 뒤 남은 이자에 적용"})
-    판단.append({"항목": "적용 순서", "결론": f"{a['과소']} 또는 {a['과다']} → {a['혼성']} → {뒤.split('(')[0]}" + (", 법인세법 제28조·제40조 등" if year >= ORDER_40_FROM else ", 법인세법 제28조"),
+    판단.append({"항목": "적용 순서", "결론": f"{a['과소']} 또는 {a['과다']} → {a['혼성']} → {뒤.split('(')[0]}" + (", 법인세법 제28조·제40조 등" if article_40 else ", 법인세법 제28조"),
                  "근거": 순서근거})
     if year > 2026:
         주의.append("국제조세조정에 관한 법률 제24조~제26조는 2027.1.1. 시행본(2026.12.22. 개정)에서 바뀌지 않음(2026.12.26. 조문 이력 대조) — 시행령 제54조·제55조도 2026.12.26. 현재 시행예정 개정이 없음(조문 이력 대조). 2027년에 시행령 개정이 공포되면 그 적용례를 조문 MCP에서 확인")
@@ -104,14 +107,14 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
         주의.append("2019·2020년 개시 사업연도는 2019-12-31·2020-12-31 기준 시행본 문언으로 대조함 — 구 제15조의2·제16조(제15조의2 부분)는 2019.1.1. 시행, 그 뒤 개시 과세연도분부터(법률 제15221호 부칙 제1조 단서·제2조). 구 제14조·제15조의3의 2019 사업연도 중 개정 여부는 조문 MCP에서 확인")
     if year == 2020:
         주의.append("2020년 개시 사업연도는 구 제16조 2019.12.31. 개정본(제4조의2 추가)으로 적용 순서를 적음 — 법률 제16843호 부칙 제2조(2020.1.1. 이후 개시 과세연도분부터), 이 조만의 적용례는 없음(2026-12-26 부칙 대조)")
-    if year >= DECREE_2025_FROM:
+    if revised_decree:
         주의.append("조정소득금액의 소득금액은 법 제6조·제7조·제22조·제23조·제25조, 법인세법 제28조 및 시행령 제60조의2를 적용하기 전의 각 사업연도 소득금액, 감가상각비는 법인세법 제23조에 따라 손비로 계상한 금액(시행령 제54조제3항) — 넣은 income·depreciation이 그 금액인지 확인")
     elif not old:
         주의.append("조정소득금액의 소득금액은 법 제6조·제7조·제22조·제23조·제25조 및 법인세법 제28조를 적용하기 전의 각 사업연도 소득금액(시행령 제54조제3항, 2025.2.28. 개정 전 — 시행령 제60조의2는 빠짐), 감가상각비는 법인세법 제23조에 따라 손비로 계상한 금액 — 넣은 income·depreciation이 그 금액인지 확인")
     else:
         주의.append("구 시행령 제28조의3은 감가상각비만 법인세법 제23조에 따라 손비로 계상한 금액으로 정하고(제3항) 소득금액을 어느 조정 전 금액으로 볼지는 정하지 않음(2021.2.17. 시행령 제54조제3항에서 처음 정함) — 넣은 income의 기준을 확인")
         확인.append("2019~2020 사업연도 조정소득금액의 '소득금액'을 과소자본·정상가격 조정 등 적용 전으로 볼지 — 구 시행령에 정함이 없음")
-    if year >= ZERO_FLOOR_FROM:
+    if zero_floor:
         배분 = "서로 다른 이자율이 함께 있으면 높은 이자율부터, 이자율이 같으면 차입시기가 늦은 차입금부터 손금불산입(제24조제4항, 시행령 제54조제5항)"
     elif not old:
         배분 = "서로 다른 이자율이 함께 있으면 높은 이자율부터 손금불산입(제24조제4항) — 같은 이자율의 순서 규정(시행령 제54조제5항)은 2022.2.15. 신설이라 2021년 개시 사업연도 시행령에는 없음"
@@ -123,7 +126,7 @@ def excess_interest_limits(year: int, interest_paid: int, interest_received: int
     out = {"결과": {"순이자비용": 순이자, "조정소득금액": 조정소득, "제24조 한도(30%)": 한도, "제24조 손금불산입액": 소득대비, "제22조 손금불산입액": thin_cap_disallowed,
                     "적용 규정": 적용 or "해당 없음", "손금불산입액": 불산입, "소득처분": 처분, "적용 순서": 순서},
            "판단": 판단, "계산": {"순이자비용": f"max({interest_paid:,} − {interest_received:,}, 0)",
-                                "조정소득금액": f"{income:,} + 감가상각비 {depreciation:,} + 순이자비용 {순이자:,}" + (" (음수면 영)" if year >= ZERO_FLOOR_FROM else " (2022.1.1. 전 개시 사업연도 — 음수도 그대로)")},
+                                "조정소득금액": f"{income:,} + 감가상각비 {depreciation:,} + 순이자비용 {순이자:,}" + (" (음수면 영)" if zero_floor else " (2022.1.1. 전 개시 사업연도 — 음수도 그대로)")},
            "주의": 주의,
            "근거": (f"국제조세조정에 관한 법률 제22조·제24조·제25조·제26조, 시행령 제54조·제55조" if not old
                   else "구 국제조세조정에 관한 법률(2020.12.22. 전부개정 전) 제14조·제15조의2·제15조의3·제16조, 구 시행령 제28조의3")}

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from .rate_table import rate_applies, rate_bounds, rate_row_from_first, select_rate
 from .calc_capgains import add_years
 from .inputs import numeric_bool_issue, parse_ymd as _d
 
@@ -33,6 +34,8 @@ def _int_amounts(o):
 
 # ── 재무제표 → 순손익액·순자산가액 (영 제56조④, 제55조·규칙 제17조의2) ──────────────────
 
+_외화평가_시작일 = rate_bounds("wht_stock.exchange_adjustment")[0].isoformat()
+_손익조정_시작일 = rate_bounds("wht_stock.income_adjustments")[0].isoformat()
 _INC_ADD = {   # 가산(각 사업연도소득에 더함): 키워드 → (표준명, 근거, 적용 시작일)
     # 영 제56조④1호가목 = 법인세법 제18조4호(국세·지방세 과오납금의 환급금에 대한 이자). 이월익금(제18조2호)은 가산 항목이 아님 → _NOT_ITEMS
     "환급금이자": ("국세·지방세 과오납금의 환급금 이자(법인세법 제18조4호)", "영 제56조④1호가목", None),
@@ -41,9 +44,9 @@ _INC_ADD = {   # 가산(각 사업연도소득에 더함): 키워드 → (표준
     "수입배당금": ("수입배당금 익금불산입액", "법인세법 제18조의2·제18조의3(2023~ 제18조의4) — 영 제56조④1호", None),
     "기부금이월": ("기부금 한도초과 이월액 손금산입", "법인세법 제24조④(→⑤) — 영 제56조④1호", None),
     "기부금 이월": ("기부금 한도초과 이월액 손금산입", "법인세법 제24조④(→⑤) — 영 제56조④1호", None),
-    "외화평가이익": ("화폐성외화자산등 평가이익(미평가분)", "영 제56조④1호(2019.2.12.~, 부칙 제10조 시행 이후 상속·증여분)", "2019-02-12"),
-    "외화 평가이익": ("화폐성외화자산등 평가이익(미평가분)", "영 제56조④1호(2019.2.12.~)", "2019-02-12"),
-    "27조의2 손금산입": ("업무용승용차 관련비용 손금산입액(제27조의2③④)", "영 제56조④1호(2020.2.11.~)", "2020-02-11"),
+    "외화평가이익": ("화폐성외화자산등 평가이익(미평가분)", "영 제56조④1호(2019.2.12.~, 부칙 제10조 시행 이후 상속·증여분)", _외화평가_시작일),
+    "외화 평가이익": ("화폐성외화자산등 평가이익(미평가분)", "영 제56조④1호(2019.2.12.~)", _외화평가_시작일),
+    "27조의2 손금산입": ("업무용승용차 관련비용 손금산입액(제27조의2③④)", "영 제56조④1호(2020.2.11.~)", _손익조정_시작일),
 }
 _INC_SUB = {   # 차감
     "법인세": ("법인세액(외국납부세액 포함)", "영 제56조④2호가목", None),
@@ -57,10 +60,10 @@ _INC_SUB = {   # 차감
     "가산금": ("벌금·과료·과태료·가산금·강제징수비 손금불산입(제21조3호)", "영 제56조④2호나목", None),
     "강제징수비": ("벌금·과료·과태료·가산금·강제징수비 손금불산입(제21조3호)", "영 제56조④2호나목", None),
     "임의 공과금": ("법령에 따라 의무적으로 납부하는 것이 아닌 공과금 손금불산입(제21조4호)", "영 제56조④2호나목", None),
-    "징벌적 손해배상": ("징벌적 목적의 손해배상금 손금불산입(제21조의2)", "영 제56조④2호나목(2020.2.11.~, 부칙 제9조③ 시행 이후 상속·증여분 평가)", "2020-02-11"),
+    "징벌적 손해배상": ("징벌적 목적의 손해배상금 손금불산입(제21조의2)", "영 제56조④2호나목(2020.2.11.~, 부칙 제9조③ 시행 이후 상속·증여분 평가)", _손익조정_시작일),
     "업무무관": ("업무무관 비용 손금불산입(제27조)", "영 제56조④2호나목", None),
-    "업무용승용차 한도초과": ("업무용승용차 관련비용 손금불산입(제27조의2)", "영 제56조④2호다목(2020.2.11.~)", "2020-02-11"),
-    "업무용승용차": ("업무용승용차 관련비용 손금불산입(제27조의2)", "영 제56조④2호다목(2020.2.11.~)", "2020-02-11"),
+    "업무용승용차 한도초과": ("업무용승용차 관련비용 손금불산입(제27조의2)", "영 제56조④2호다목(2020.2.11.~)", _손익조정_시작일),
+    "업무용승용차": ("업무용승용차 관련비용 손금불산입(제27조의2)", "영 제56조④2호다목(2020.2.11.~)", _손익조정_시작일),
     "징수불이행": ("징수불이행 세액", "영 제56조④2호나목", None),
     "기부금 한도초과": ("기부금 한도초과액 손금불산입(제24조)", "영 제56조④2호다목", None),
     "기부금한도초과": ("기부금 한도초과액 손금불산입(제24조)", "영 제56조④2호다목", None),
@@ -69,8 +72,8 @@ _INC_SUB = {   # 차감
     "과다경비": ("과다경비 등 손금불산입(제26조)", "영 제56조④2호다목", None),
     "지급이자 손금불산입": ("업무무관자산 등 지급이자 손금불산입(제28조)", "영 제56조④2호다목", None),
     "감가상각 시인부족": ("감가상각 시인부족액 중 상각부인액 추인액(시인부족액−상각부인액 손금산입분)", "영 제56조④2호라목", None),
-    "외화평가손실": ("화폐성외화자산등 평가손실", "영 제56조④2호마목(2019.2.12.~)", "2019-02-12"),
-    "외화 평가손실": ("화폐성외화자산등 평가손실", "영 제56조④2호마목(2019.2.12.~)", "2019-02-12"),
+    "외화평가손실": ("화폐성외화자산등 평가손실", "영 제56조④2호마목(2019.2.12.~)", _외화평가_시작일),
+    "외화 평가손실": ("화폐성외화자산등 평가손실", "영 제56조④2호마목(2019.2.12.~)", _외화평가_시작일),
 }
 
 
@@ -327,22 +330,14 @@ def value_assets(assets: list[dict], valuation_date: str | None = None) -> tuple
 # ── (A) 상증법 보충적 평가 ────────────────────────────────────────────────────
 
 def _floor_ratio_inh(vd: date) -> tuple[float | None, str]:
-    if vd < date(2017, 4, 1):
-        return None, "영 제54조① 2017.3.31.까지 하한 없음"
-    if vd < date(2018, 4, 1):
-        return 0.70, "영 제54조① 단서(순자산가치 80%)를 대통령령 제27835호 부칙 제7조가 2017.4.1.~2018.3.31. 상속·증여분은 70%로"
-    return 0.80, "영 제54조① 단서(2018.4.1.~ 순자산가치의 80%)"
+    row = rate_row_from_first("wht_stock.valuation_floor", vd)
+    return row.value, row.source
 
 
 def _net_asset_only_rule(vd: date) -> tuple[list[str], str, bool]:
     """(사유 목록, 근거, 부동산·주식 80% 사유에 '가중평균 < 순자산가치' 한정 여부)"""
-    if vd < date(2017, 2, 7):
-        return ["청산", "개시3년미만", "휴폐업", "3년연속결손"], "영 제54조④(2015.2.3.본): 청산 진행·사업 계속 곤란, 사업개시 전·개시 후 3년 미만·휴폐업, 직전 3년 연속 결손", False
-    if vd < date(2018, 2, 13):
-        return ["청산", "개시3년미만", "휴폐업", "3년연속결손", "주식80", "존속3년"], "영 제54조④(2017.2.7.): + 자산 중 주식등 80% 이상, 잔여 존속기한 3년 이내 — 평가기준일이 2018.2.13. 전이라 종전 규정(대통령령 제28638호 부칙 제8조 '시행 이후 평가하는 경우'는 평가기준일 도래 기준, 기획재정부 재산세제과-955)", False
-    if vd < date(2026, 2, 27):
-        return ["청산", "개시3년미만", "휴폐업", "부동산80", "주식80", "존속3년"], "영 제54조④(2018.2.13.): 3년 연속 결손 사유 삭제, 자산 중 부동산 80% 이상 신설 — 부칙 제8조 '시행 이후 평가하는 경우부터': 평가기준일이 2018.2.13. 이후인 경우(기획재정부 재산세제과-955)", False
-    return ["청산", "개시3년미만", "휴폐업", "부동산80", "주식80", "존속3년"], "영 제54조④(2026.2.27.): 부동산·주식 80% 사유는 가중평균이 순자산가치보다 낮은 경우로 한정 — 대통령령 제36131호 부칙 제11조('이 영 시행 이후 평가하는 경우부터'), 평가기준일 기준(같은 문언의 2018 부칙 제8조를 기획재정부 재산세제과-955가 '평가기준일이 도래하는 경우'로 해석)", True
+    row = rate_row_from_first("wht_stock.nav_only", vd)
+    return row.value["사유"], row.source, row.value["가중평균미달필요"]
 
 
 def _premium(vd: date, is_max: bool, ratio_over_50: bool | None, sme: bool, mid_sized: bool, exclusion: str | None) -> tuple[float, str, list[str]]:
@@ -351,18 +346,19 @@ def _premium(vd: date, is_max: bool, ratio_over_50: bool | None, sme: bool, mid_
         return 0.0, "최대주주등이 아님 — 할증 없음(법 제63조③)", notes
     if exclusion:
         return 0.0, f"할증 제외 사유 '{exclusion}'(영 제53조⑧(구 ⑥·⑦) 각 호)", notes
-    if vd < date(2020, 1, 1):
+    rates = rate_row_from_first("wht_stock.premium", vd).value
+    if rates["과반"] is not None:
         if sme:
             return 0.0, "중소기업 최대주주 — 조세특례제한법 제101조로 2019.12.31.까지 상속·증여분 할증 미적용(법문 10%/15%는 적용되지 않음)", notes
         if ratio_over_50 is None:
             notes.append("최대주주등 지분이 50%(2017~ 의결권 있는 주식 기준)를 초과하는지 몰라 20%로 계산 — 초과하면 30%(ratio_over_50=True)")
-            return 0.20, "법 제63조③(2019.12.31.까지): 20%, 50% 초과 보유 시 30%", notes
-        return (0.30 if ratio_over_50 else 0.20), "법 제63조③(2019.12.31.까지): 20%, 50% 초과 보유 시 30%", notes
+            return rates["일반"], "법 제63조③(2019.12.31.까지): 20%, 50% 초과 보유 시 30%", notes
+        return (rates["과반"] if ratio_over_50 else rates["일반"]), "법 제63조③(2019.12.31.까지): 20%, 50% 초과 보유 시 30%", notes
     if sme:
         return 0.0, "중소기업 제외(법 제63조③, 영 제53조⑥·2020.1.1.~)", notes
-    if mid_sized and vd >= date(2023, 1, 1):
+    if mid_sized and rates["중견제외"]:
         return 0.0, "중견기업(직전 3개 사업연도 매출액 평균 5천억 미만) 제외(영 제53조⑦, 2023.1.1.~ 상속·증여분)", notes
-    return 0.20, "법 제63조③(2020.1.1.~): 20% 단일", notes
+    return rates["일반"], "법 제63조③(2020.1.1.~): 20% 단일", notes
 
 
 def goodwill_value(avg_income_3y: float, equity: float, rate: float = 0.10, years: int = 5) -> tuple[float, str]:
@@ -481,7 +477,7 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
         gw, gw_note = goodwill_value(avg_total, float(equity), cap_rate)
         gw_note = f"영업권 {gw:,.0f}원 — {gw_note}"
     loss3 = len(per_share) == 3 and all(x < 0 for _, x in per_share)
-    excl_gw = 사유 in ("청산", "휴폐업", "부동산80", "주식80", "3년연속결손") or (사유 == "개시3년미만") or (loss3 and vd >= date(2018, 2, 13))   # 2018.2.13.~ 직전 3년 연속 결손 법인은 영업권 합산 제외(영 제55조③ 3호)
+    excl_gw = 사유 in ("청산", "휴폐업", "부동산80", "주식80", "3년연속결손") or (사유 == "개시3년미만") or (loss3 and rate_applies("wht_stock.loss_goodwill_excluded", vd))   # 2018.2.13.~ 직전 3년 연속 결손 법인은 영업권 합산 제외(영 제55조③ 3호)
     if excl_gw and gw:
         gw_note += (" → 직전 3년 연속 결손 법인이라 영업권 합산 제외(영 제55조③3호, 2018.2.13.~)" if loss3 and not 사유 else " → 순자산가치만 평가하는 법인이라 영업권 합산 제외(영 제55조③ 단서)"); gw = 0.0
     nav_per = (na + gw) / shares
@@ -552,21 +548,22 @@ def income_tax_unlisted_basis(transfer_date: str, shares: int, prior_year_income
     if status and status not in ("청산", "휴폐업", "존속3년", "3년연속결손"):
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": [f"status='{status}' — 허용값: 청산, 휴폐업, 존속3년(2023.2.28. 이후 양도분), 3년연속결손(2023.2.27.까지 양도분)"]}
+    개정사유 = select_rate("wht_stock.revised_nav_only", td)
     사유 = None
     if status in ("청산", "휴폐업"):
         사유 = status
     elif status == "존속3년":
-        사유 = status if td >= date(2023, 2, 28) else None
+        사유 = status if 개정사유 is not None else None
     elif status == "3년연속결손":
         # 구 영 제165조④3호다목(2023.2.27.까지 양도분): 양도일이 속하는 사업연도 전 3년 이내 사업연도부터 계속 결손
-        if td < date(2023, 2, 28):
+        if 개정사유 is None:
             사유 = status
         else:
             판단.append({"항목": "3년 연속 결손", "결론": "2023.2.28. 이후 양도분은 순자산가치만 평가 사유가 아님(같은 날 개정으로 삭제) — 가중평균으로 계산",
                        "근거": "소득세법 시행령 제165조④3호(2023.2.28. 개정)"})
     if business_start and td < add_years(_d(business_start), 1):
         사유 = 사유 or "개시1년미만"
-    if 사유 is None and td >= date(2023, 2, 28) and stock_asset_ratio is not None and float(stock_asset_ratio) >= 0.8:
+    if 사유 is None and 개정사유 is not None and stock_asset_ratio is not None and float(stock_asset_ratio) >= 개정사유.value:
         사유 = "주식80"
     heavy = real_estate_ratio is not None and float(real_estate_ratio) >= 0.5
     w_e, w_n = (2, 3) if heavy else (3, 2)
@@ -578,8 +575,9 @@ def income_tax_unlisted_basis(transfer_date: str, shares: int, prior_year_income
             return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["prior_year_income(직전 사업연도 순손익액)이 필요"]}
         weighted = (ev * w_e + nav * w_n) / 5
         value = weighted; method = "가중평균 " + f"{w_e}:{w_n}"
-        if td >= date(2018, 4, 1) and weighted < nav * 0.8:
-            value = nav * 0.8; method = "하한 — 장부 순자산가치 × 80%"
+        floor = select_rate("wht_stock.transfer_floor", td)
+        if floor is not None and weighted < nav * floor.value:
+            value = nav * floor.value; method = "하한 — 장부 순자산가치 × 80%"
             판단.append({"항목": "하한", "결론": f"가중평균 {weighted:,.2f} < 순자산가치 {nav:,.2f}×80% → {value:,.2f}", "근거": "소득세법 시행령 제165조④ 단서(2018.4.1. 이후 양도분, 제28637호 부칙 제1조)"})
         판단.append({"항목": "가중평균", "결론": f"({ev:,.2f}×{w_e} + {nav:,.2f}×{w_n}) ÷ 5 = {weighted:,.2f}", "근거": "소득세법 시행령 제165조④1호"})
     판단.append({"항목": "할증", "결론": "양도세 기준시가·대주주 시가총액에는 최대주주 할증을 적용하지 않음(법 제99조①4호는 상증법 제63조①1호나목만 준용, 영 제165조④·제157조에 할증 규정 없음)", "근거": "소득세법 제99조①4호, 시행령 제157조④·제165조④"})

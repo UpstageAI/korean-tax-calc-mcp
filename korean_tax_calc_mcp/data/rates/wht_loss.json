@@ -1,0 +1,98 @@
+{
+  "supported": {
+    "basis": "결손금 발생연도(year)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2017,
+        "value": true,
+        "source": "소득세법 제85조의2·법인세법 제72조(직전 연도 세율표는 2016년부터)"
+      }
+    ]
+  },
+  "temporary_carryback": {
+    "basis": "결손금 발생연도(year)",
+    "kind": "year",
+    "through": 2021,
+    "rows": [
+      {
+        "start": 2020,
+        "value": true,
+        "source": "구 조세특례제한법 제8조의4(2020·2021년 결손금 소급공제 한시 특례)"
+      }
+    ]
+  },
+  "choice_span": {
+    "basis": "결손금 발생연도(year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2017,
+        "value": 10,
+        "source": "소득세법 제45조제3항·법인세법 제13조제1항(2020년 전 발생분)"
+      },
+      {
+        "start": 2020,
+        "value": 15,
+        "source": "소득세법 제45조제3항·법인세법 제13조제1항(2020년 이후 발생분)"
+      }
+    ]
+  },
+  "personal_span": {
+    "basis": "이월결손금 발생연도(carryforwards[].year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 1,
+        "value": 5,
+        "source": "구 소득세법 제45조제2항(2008년까지 발생분)"
+      },
+      {
+        "start": 2009,
+        "value": 10,
+        "source": "소득세법 제45조, 법률 제9270호 부칙 제4조(2009년 이후 최초 발생 결손금)"
+      },
+      {
+        "start": 2020,
+        "value": 15,
+        "source": "소득세법 제45조제3항(2020년 이후 발생 결손금)"
+      }
+    ]
+  },
+  "interest": {
+    "basis": "당초 환급세액 통지일(notified_on)",
+    "kind": "date",
+    "rows": [
+      {
+        "start": "2022-02-15",
+        "value": [22, 100000],
+        "source": "국세기본법 시행령 제27조의4제1항(2022.2.15. 개정), 소득세법 시행령 제149조의2제4항·법인세법 시행령 제110조제4항"
+      }
+    ]
+  },
+  "offset_year": {
+    "basis": "결손금을 공제할 과세연도(year)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2016,
+        "value": true,
+        "source": "소득세법 제45조(2016~2027년 과세기간 지원)"
+      }
+    ]
+  },
+  "disaster_year": {
+    "basis": "재해손실세액공제 사업연도(year)",
+    "kind": "year",
+    "through": 2027,
+    "rows": [
+      {
+        "start": 2016,
+        "value": true,
+        "source": "법인세법 제58조·시행령 제95조(2016~2027년 사업연도 지원)"
+      }
+    ]
+  }
+}
