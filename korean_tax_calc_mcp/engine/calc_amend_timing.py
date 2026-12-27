@@ -14,36 +14,41 @@ from .. import kst
 from . import calc as K
 from . import calc_cit as C
 from .calc_deadline import add_months, after_months, effective_due, fmt, outside_note_for, span_end
-from .calc_nofiling_penalty import late_relief_raw, late_relief_table, nofiling_penalty
+from .calc_nofiling_penalty import RELIEF_2027_FROM, late_relief_raw, late_relief_table, nofiling_penalty
+from .rate_table import rate_applies, rate_rows, select_rate
 from .calc_vat import late_payment
 
-RATE_22_FROM = date(2022, 2, 15)   # 시행령 제27조의4: 이날부터 1일 10만분의 22, 그 전 기간분은 10만분의 25
+RATE_22_FROM = rate_rows("proc_payment.daily_22")[0].start   # 시행령 제27조의4: 이날부터 1일 10만분의 22, 그 전 기간분은 10만분의 25
 
-FIRST_DUE = date(2021, 1, 1)
+_compare_rule = rate_rows("proc_filing.amend_compare")[0]
+FIRST_DUE = _compare_rule.start
+_LAST_OLD_FILING = RELIEF_2027_FROM - timedelta(days=1)
 MAX_DATES = 12
 # 제48조제2항제1호: (법정신고기한이 지난 후 개월 수, 감면율 %, 목)
-AMEND_RELIEF = ((1, 90, "가목"), (3, 75, "나목"), (6, 50, "다목"), (12, 30, "라목"), (18, 20, "마목"), (24, 10, "바목"))
+AMEND_RELIEF = tuple(map(tuple, _compare_rule.value))
 
 
 def amend_relief_table(due):
     """수정신고 감면 구간 [(마지막 날, 감면율 %, 목)] — 말일이 토요일·공휴일이면 그 다음 날(국세기본법 제4조·민법 제161조)."""
-    return [(span_end(after_months(due, months))[0], rate, item) for months, rate, item in AMEND_RELIEF]
+    rule = select_rate("proc_filing.amend_compare", due)
+    bands = rule.value if rule else AMEND_RELIEF
+    return [(span_end(after_months(due, months))[0], rate, item) for months, rate, item in bands]
 
 
 def late_relief_bounds(due):
     """기한 후 신고 감면 경계일 — 2026.12.31.까지 신고분(종전 구간)과 2027.1.1. 이후 신고분(1주일 75% 포함)을 이어 붙인다."""
-    switch = date(2027, 1, 1)
+    switch = RELIEF_2027_FROM
     out = []
-    for last_day, rate, item in late_relief_table(due, date(2026, 12, 31)):
+    for last_day, rate, item in late_relief_table(due, _LAST_OLD_FILING):
         if last_day < switch:
             out.append((last_day, rate, item))
         else:
-            if due < date(2026, 12, 31):
-                out.append((date(2026, 12, 31), rate, item + "(2026.12.31.까지 신고분)"))
+            if due < _LAST_OLD_FILING:
+                out.append((_LAST_OLD_FILING, rate, item + "(2026.12.31.까지 신고분)"))
             break
     for last_day, rate, item in late_relief_table(due, switch):
         if last_day >= switch:
-            if out and out[-1][1] == rate and out[-1][0] == date(2026, 12, 31):
+            if out and out[-1][1] == rate and out[-1][0] == _LAST_OLD_FILING:
                 out.pop()
             out.append((last_day, rate, item + "(법률 제22143호)"))
     return out
@@ -65,7 +70,7 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         problems.append("filing: '과소신고'(수정신고) 또는 '무신고'(기한 후 신고)를 입력하세요.")
     if not isinstance(due, date):
         problems.append("due: 법정신고기한(YYYY-MM-DD)이 필요합니다.")
-    elif due < FIRST_DUE:
+    elif select_rate("proc_filing.amend_compare", due) is None:
         problems.append("due: 법정신고기한 2021-01-01 이후분만 비교합니다. 그 전은 underreporting_penalty·late_payment_penalty로 날짜마다 따로 계산하세요.")
     if filing == "과소신고" and (revenue is not None or zero_rated_base is not None):
         problems.append("revenue·zero_rated_base: 무신고(filing='무신고')일 때만 입력합니다.")
@@ -126,8 +131,8 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
         row["첫_시점보다"] = row["가산세_합계"] - first
 
     table = amend_relief_table(due) if filing == "과소신고" else late_relief_bounds(due)
-    raws = ([after_months(due, m) for m, _, _ in AMEND_RELIEF] if filing == "과소신고"
-            else [r for f in (date(2026, 12, 31), date(2027, 1, 1)) for r, _, _ in late_relief_raw(due, f)])
+    raws = ([after_months(due, m) for m, _, _ in select_rate("proc_filing.amend_compare", due).value] if filing == "과소신고"
+            else [r for f in (_LAST_OLD_FILING, RELIEF_2027_FROM) for r, _, _ in late_relief_raw(due, f)])
     넘긴_말일 = {}
     for r in raws:
         end, msg = span_end(r)
@@ -144,16 +149,16 @@ def amend_timing_compare(*, additional_tax, due, filing="과소신고", fraud=Fa
     if 표_밖:
         notes.append(표_밖)
     daily = late_payment(additional_tax, 1, start=(days[-1] + timedelta(days=1)).isoformat())
-    old_rate = pay_due + timedelta(days=1) < RATE_22_FROM
+    old_rate = not rate_applies("proc_payment.daily_22", pay_due + timedelta(days=1))
 
     if filing == "과소신고":
         basis += ["국세기본법 제47조의3제1항(과소신고가산세)", "제48조제2항제1호(수정신고 감면)"]
     else:
         basis += ["국세기본법 제47조의2(무신고가산세)", "제48조제2항제2호(기한 후 신고 감면"
-                  + (", 2027.1.1. 이후 신고는 법률 제22143호 부칙 제6조)" if days[-1] >= date(2027, 1, 1) else ")")]
+                  + (", 2027.1.1. 이후 신고는 법률 제22143호 부칙 제6조)" if days[-1] >= RELIEF_2027_FROM else ")")]
     basis.append("제47조의4제1항제1호·시행령 제27조의4(납부지연가산세 1일 10만분의 22"
                  + (", 2022.2.14.까지의 기간분은 10만분의 25)" if old_rate else ")"))
-    if pay_due >= date(2027, 1, 1):
+    if rate_applies("proc_payment.include_payment", pay_due):
         basis.append("법률 제22143호 부칙 제5조제1항(법정납부기한 2027.1.1. 이후 — 납부일까지)")
 
     kind_name = "수정신고" if filing == "과소신고" else "기한 후 신고"

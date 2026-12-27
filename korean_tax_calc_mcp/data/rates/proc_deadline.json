@@ -1,0 +1,112 @@
+{
+  "civil_saturday": {
+    "basis": "감면 구간의 역법상 말일",
+    "kind": "date",
+    "rows": [
+      {"start": "2009-08-09", "value": true, "source": "민법 제161조(토요일 또는 공휴일을 확인한 최초 시행본)"}
+    ]
+  },
+  "labor_day": {
+    "basis": "휴일 판정 대상일",
+    "kind": "date",
+    "rows": [
+      {"start": "2025-11-11", "value": "노동절", "source": "국세기본법 제5조제1항제3호, 노동절 제정에 관한 법률(명칭 변경)"}
+    ]
+  },
+  "fixed_holidays": {
+    "basis": "공휴일표 밖의 달력 연도",
+    "kind": "year",
+    "rows": [
+      {"start": 2013, "value": [[10, 9, "한글날"]], "source": "관공서의 공휴일에 관한 규정 제2조제2호(2012.12.28. 개정)"},
+      {"start": 2026, "value": [[10, 9, "한글날"], [5, 1, "노동절"], [7, 17, "제헌절"]], "source": "관공서의 공휴일에 관한 규정 제2조(노동절·제헌절 포함)"}
+    ]
+  },
+  "limitation_due": {
+    "basis": "제척기간 계산에 넣은 기한·성립일·추징사유발생일(due_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2016-01-01", "value": true, "source": "국세기본법 제26조의2(대조한 최초 기준일)"}
+    ]
+  },
+  "offshore_uncertain": {
+    "basis": "납세의무 성립일 생략 시 제척기간 기준일(due_date)",
+    "kind": "date",
+    "through": "2019-12-31",
+    "rows": [
+      {"start": "2019-01-01", "value": true, "source": "국세기본법 제26조의2, 법률 제16097호 부칙 제10조(2019년 기한이면 성립일 확인)"}
+    ]
+  },
+  "limitation_revised": {
+    "basis": "휴일 특례를 적용한 제척기간 만료일",
+    "kind": "date",
+    "rows": [
+      {"start": "2027-01-01", "value": true, "source": "국세기본법 제26조의2, 법률 제22143호 부칙 제3조·제4조(만료일 기준 안내)"}
+    ]
+  },
+  "claim_event": {
+    "basis": "사유 발생을 안 날 또는 처분 통지를 받은 날(event_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2016-01-01", "value": true, "source": "국세기본법 제45조의2(2015.12.15. 개정 전 경과조치를 제외한 지원 범위)"}
+    ]
+  },
+  "claim_months": {
+    "basis": "기한 특례를 적용한 종전 3년 청구기간 만료일",
+    "kind": "date",
+    "rows": [
+      {"start": "2015-01-01", "value": 60, "source": "국세기본법 제45조의2제1항, 법률 제12848호 부칙 제7조제2항"}
+    ]
+  },
+  "holding_five": {
+    "basis": "휴일 특례를 적용한 납부기한 후 5년 만료일",
+    "kind": "date",
+    "rows": [
+      {"start": "2023-01-01", "value": true, "source": "국세기본법 제45조의2제6항, 법률 제19189호 부칙 제1조·제5조제3항"}
+    ]
+  },
+  "holding_event": {
+    "basis": "후발 사유를 안 날 또는 증액 처분 통지일",
+    "kind": "date",
+    "rows": [
+      {"start": "2023-01-01", "value": true, "source": "국세기본법 제45조의2제6항, 법률 제19189호 부칙 제1조·제5조제3항"}
+    ]
+  },
+  "holding_end": {
+    "basis": "통지 후 90일과 5년 한도 중 이른 날(휴일 보정 후)",
+    "kind": "date",
+    "rows": [
+      {"start": "2023-01-01", "value": true, "source": "국세기본법 제45조의2제6항, 법률 제19189호 부칙 제1조·제5조제3항"}
+    ]
+  },
+  "carry_extension": {
+    "basis": "휴일 특례 적용 후 통상 5년 기한",
+    "kind": "date",
+    "through": "2025-12-30",
+    "rows": [
+      {"start": "2015-01-01", "value": "2025-12-31", "source": "국세기본법 제45조의2제1항제2호, 법률 제20611호 부칙 제6조제2항·제3항"}
+    ]
+  },
+  "carry_claim": {
+    "basis": "실제 경정청구일(claim_date)",
+    "kind": "date",
+    "through": "2025-12-31",
+    "rows": [
+      {"start": "2025-01-01", "value": true, "source": "국세기본법 제45조의2제1항제2호, 법률 제20611호 부칙 제6조제2항·제3항"}
+    ]
+  },
+  "increase_period": {
+    "basis": "처분 통지를 받은 날부터 역법으로 센 3개월 말일(휴일 보정 전)",
+    "kind": "date",
+    "rows": [
+      {"start": "2016-01-01", "value": {"days": 90}, "source": "구 국세기본법 제45조의2제1항 단서(2024.12.31. 개정 전)"},
+      {"start": "2025-01-01", "value": {"months": 3}, "source": "국세기본법 제45조의2제1항 단서, 법률 제20611호 부칙 제6조제1항"}
+    ]
+  },
+  "increase_notice": {
+    "basis": "증액경정 처분 통지를 받은 날(event_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2025-01-01", "value": true, "source": "국세기본법 제45조의2제1항 단서, 법률 제20611호 부칙 제6조제1항"}
+    ]
+  }
+}

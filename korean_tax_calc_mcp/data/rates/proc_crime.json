@@ -1,0 +1,28 @@
+{
+  "notice": {
+    "basis": "통고처분일(notice_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2014-06-30", "value": {"edition": "T1", "articles_15_16": false}, "source": "조세범 처벌절차법 시행령 제12조제2항 별표(대통령령 제25435호)"},
+      {"start": "2019-02-12", "value": {"edition": "T2", "articles_15_16": true}, "source": "조세범 처벌절차법 시행령 별표, 대통령령 제29539호 부칙(공포일 시행)"},
+      {"start": "2026-02-27", "value": {"edition": "T3", "articles_15_16": true}, "source": "조세범 처벌절차법 시행령 별표, 대통령령 제36144호 부칙(공포일 시행)"}
+    ]
+  },
+  "act": {
+    "basis": "행위일(act_date)",
+    "kind": "date",
+    "rows": [
+      {"start": "2014-06-30", "value": {"edition": "T1", "articles_15_16": false}, "source": "조세범 처벌절차법 시행령 제12조제2항 별표(대통령령 제25435호)"},
+      {"start": "2019-02-12", "value": {"edition": "T2", "articles_15_16": true}, "source": "조세범 처벌절차법 시행령 별표, 대통령령 제29539호 부칙(공포일 시행)"},
+      {"start": "2026-02-27", "value": {"edition": "T3", "articles_15_16": true}, "source": "조세범 처벌절차법 시행령 별표, 대통령령 제36144호 부칙(공포일 시행)"}
+    ]
+  },
+  "missing_offenses": {
+    "basis": "행위일(act_date)",
+    "kind": "date",
+    "through": "2019-02-11",
+    "rows": [
+      {"start": "2019-01-01", "value": true, "source": "조세범 처벌법 제15조·제16조, 처벌절차법 시행령 별표(대통령령 제29539호 개정 전 저·처목 없음)"}
+    ]
+  }
+}

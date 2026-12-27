@@ -9,12 +9,13 @@ from datetime import date, timedelta
 from . import calc_deadline as DL
 from .calc_deadline import rolled_skip_reasons as _skips
 from .inputs import need
+from .rate_table import rate_applies, rate_rows, select_rate
 from .periods import ONE_DAY as _DAY
 
-FIRST = date(2021, 1, 1)          # 이 날 이후 기준일만 계산(그 전 시행본은 대조하지 않음)
+FIRST = rate_rows("proc_local.limitation")[0].start          # 이 날 이후 기준일만 계산(그 전 시행본은 대조하지 않음)
 VERIFIED_ON = date(2026, 12, 24)  # 원문 대조일
 
-LIMITATION_YEARS = {"일반": 5, "무신고": 7, "부정행위": 10}
+LIMITATION_YEARS = rate_rows("proc_local.limitation")[0].value
 START_KINDS = ("신고납부", "납세의무성립일", "특별징수", "추징사유발생일")
 
 
@@ -22,13 +23,14 @@ def assessment_limitation(base_date: date, start: str = "신고납부", case: st
                           inherited_gift_or_nominee: bool = False) -> dict:
     need(start in START_KINDS, f"start는 {', '.join(START_KINDS)} 중 하나여야 합니다.")
     need(case in LIMITATION_YEARS, "case는 일반·무신고·부정행위 중 하나여야 합니다.")
-    need(base_date >= FIRST, f"base_date={base_date.isoformat()} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
+    rule = select_rate("proc_local.limitation", base_date)
+    need(rule is not None, f"base_date={base_date.isoformat()} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
     need(not (case == "무신고" and start != "신고납부"),
          "무신고는 신고납부하도록 규정된 지방세(start='신고납부')에만 해당합니다. 그 밖에는 case='일반' 또는 '부정행위'로 넣으세요.")
     need(not inherited_gift_or_nominee or case == "무신고",
          "상속·증여·명의신탁·과점주주 간주취득 10년은 무신고(제38조제1항제2호 단서)일 때만 해당합니다.")
 
-    years = 10 if inherited_gift_or_nominee else LIMITATION_YEARS[case]
+    years = 10 if inherited_gift_or_nominee else rule.value[case]
     판단, 근거 = [], ["지방세기본법 제38조제1항제" + {"일반": "3", "무신고": "2", "부정행위": "1"}[case] + "호"
                     + (" 단서" if inherited_gift_or_nominee else "")]
     outside: list[int] = []
@@ -66,9 +68,9 @@ def assessment_limitation(base_date: date, start: str = "신고납부", case: st
     if start == "추징사유발생일":
         주의.append("추징사유 발생일부터 세는 것은 추징세액을 신고납부하도록 규정되지 않은 경우(시행령 제19조제2항제3호나목) — 신고납부하도록 규정된 경우는 그 신고기한의 다음 날부터라(가목) "
                   "start='신고납부'에 그 신고기한을 넣어 계산")
-    if inherited_gift_or_nominee and base_date < date(2023, 3, 14):
+    if inherited_gift_or_nominee and not rate_applies("proc_local.gift_debt", base_date):
         주의.append("부담부 증여를 포함한다는 문구는 2023.3.14. 개정으로 들어감 — 그 전 부담부 증여 취득분은 부칙을 확인")
-    if start == "추징사유발생일" and base_date < date(2026, 2, 5):
+    if start == "추징사유발생일" and not rate_applies("proc_local.recapture", base_date):
         주의.append("중과세 예외 적용분 추징은 2026.2.5. 개정으로 명시됨 — 그 전 사유 발생분은 비과세·감면 추징만 이 기산일에 해당")
     if outside:
         주의.append(DL.outside_note(sorted(set(outside))))
@@ -85,8 +87,10 @@ def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, kn
     need(kind in ("통상", "결정경정", "후발적"), "kind는 통상·결정경정·후발적 중 하나여야 합니다.")
     need(kind == "후발적" or due_date is not None, "due_date(법정신고기한, 특별징수분은 납부기한)가 필요합니다.")
     need(kind == "통상" or known_on is not None, "known_on(결정·경정을 안 날 또는 사유 발생을 안 날)이 필요합니다.")
-    for name, value in (("due_date", due_date), ("known_on", known_on)):
-        need(value is None or value >= FIRST, f"{name}={value} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
+    due_rule = select_rate("proc_local.claim_due", due_date) if due_date is not None else None
+    known_rule = select_rate("proc_local.claim_known", known_on) if known_on is not None else None
+    for name, value, rule in (("due_date", due_date, due_rule), ("known_on", known_on, known_rule)):
+        need(value is None or rule is not None, f"{name}={value} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
 
     기한명 = "특별징수세액 납부기한" if special_collection else "법정신고기한"
     판단, 결과, outside = [], {}, []
@@ -114,13 +118,13 @@ def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, kn
             if "제24조제1항" not in 근거:
                 근거.append("제24조제1항")
         결과[f"{기한명}(적용)"] = DL.fmt(due["날짜"])
-        five_year = limit(due["날짜"], "5년 기한", months=60)
+        five_year = limit(due["날짜"], "5년 기한", months=due_rule.value)
         결과["5년 기한"] = five_year.isoformat()
 
     if kind == "통상":
         결과["경정청구_기한"] = five_year.isoformat()
     else:
-        ninety = limit(known_on, "90일 기한", days=90)       # 안 날의 다음 날부터 90일(제23조, 민법 제157조)
+        ninety = limit(known_on, "90일 기한", days=known_rule.value)       # 안 날의 다음 날부터 90일(제23조, 민법 제157조)
         결과["안 날"] = DL.fmt(known_on)
         결과["90일 기한"] = ninety.isoformat()
         if kind == "후발적":

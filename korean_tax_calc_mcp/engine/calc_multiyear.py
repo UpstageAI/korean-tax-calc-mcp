@@ -14,12 +14,15 @@ from . import tp_era as ERA
 from .date_basis import next_year_end
 from . import calc_cit as CC
 from .inputs import year_limit
+from .rate_table import rate_bounds, rate_rows, select_rate
 
-YEAR_MIN, YEAR_MAX = 2016, 2026
+YEAR_MIN, YEAR_MAX = rate_bounds("proc_multiyear.ledger_year")
+_FIRST_LOSS_YEAR = rate_rows("proc_multiyear.loss_years")[0].start
 
 
 def _carry_years(loss_year):
-    return 15 if loss_year >= 2020 else 10
+    row = select_rate("proc_multiyear.loss_years", loss_year)
+    return row.value if row else 10
 
 
 def _last_year():
@@ -49,7 +52,7 @@ def loss_carryforward_ledger(years, sme=True, opening_losses=None):
         문제.append(f"years — {ok_years[0]}~{ok_years[-1]} 사이에 빠진 연도가 있음(소득이 0인 해도 넣어야 잔액·소멸을 맞게 계산)")
     for i, o in enumerate(opening_losses or []):
         yr, amt = (o or {}).get("year"), (o or {}).get("amount")
-        if not isinstance(yr, int) or not 2009 <= yr < (ok_years[0] if ok_years else _last_year()):
+        if not isinstance(yr, int) or not _FIRST_LOSS_YEAR <= yr < (ok_years[0] if ok_years else _last_year()):
             문제.append(f"opening_losses[{i}].year={yr!r} — 2009년부터 첫 사업연도 전까지(2008.12.31. 이전 개시 사업연도 발생분은 공제기간 5년이라 2016년 이후 사업연도에 남는 잔액이 없음 — 구 법인세법 제13조제1호(2008.12.26. 시행본 '개시일전 5년이내'), 법률 제9267호 부칙 제3조: 10년은 2009.1.1. 이후 최초로 개시하는 사업연도 발생분부터)")
         if isinstance(amt, bool) or not isinstance(amt, int) or amt <= 0:
             문제.append(f"opening_losses[{i}].amount — 미공제 결손금 잔액(원, 양의 정수)")
@@ -239,9 +242,9 @@ def tax_adjustment_schedule(years, sme=True, opening_reserves=None, opening_loss
                        + ("(2019년까지 개시한 과세연도의 임시유보는 과세당국의 처분으로만 규정 — 최초 신고 때 스스로 조정한 금액의 처분은 조문에 없음: 근거 없음(구 국조법령 2016~2019 시행본, 2026-11-15), 서면질의 필요)" if ERA.era(yr) == ERA.ERA_OLD else ""),
                        "근거": _d["판단_근거"]})
         if eq:
-            old = yr <= 2020
+            basis = select_rate("proc_multiyear.equity_basis", yr).value
             판단.append({"항목": f"{yr}년 출자의 증가", "결론": f"{sum(eq.values()):,}원 — 국외특수관계인(내국법인이 출자한 법인)에게서 반환받은 것으로 확인되지 않은 익금산입액은 그 법인에 대한 출자의 증가로 조정. 사외유출이 아니어서 원천징수 대상 처분이 아니고, 유보 표와 따로 누계로 보여 줌",
-                       "근거": "구 국제조세조정에 관한 법률 제9조①, 구 시행령 제16조①2호" if old else "국제조세조정에 관한 법률 제13조①, 시행령 제23조①1호"})
+                       "근거": basis})
     led = loss_carryforward_ledger(incomes, sme, opening_losses)
     if "error" in led:
         return led

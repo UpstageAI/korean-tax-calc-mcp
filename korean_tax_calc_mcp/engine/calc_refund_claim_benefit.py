@@ -14,25 +14,27 @@ from . import calc_deadline as DL
 from .calc_deadline import rolled_skip_reasons as _skips
 from . import calc_local_procedure as LP
 from . import calc_refund_interest as RI
+from .rate_table import rate_applies, rate_rows, select_rate
 from .inputs import need
 
 TAXES = ("소득세", "법인세", "부가가치세")
 LOCAL_NAME = {"소득세": "개인지방소득세", "법인세": "법인지방소득세"}
 FIRST_END = max(RI.NATIONAL_CLAIM_RULE_FROM, RI.LOCAL_CLAIM_RULE_FROM)   # 2022-01-01
-FIRST_EVENT = date(2016, 1, 1)
+FIRST_EVENT = rate_rows("proc_deadline.claim_event")[0].start
 UNKNOWN = "○○○"
 
 
 def national_deadline(kind: str, due_date: date, event_date: date | None) -> dict:
     """국세기본법 제45조의2제1항 본문·제2항의 기한. refund_claim_deadline 도구와 같은 계산."""
     due = DL.roll(due_date)                                   # 제5조제1항
-    five_raw = DL.after_months(due["날짜"], 60)
-    five = DL.roll(five_raw)
-    outside = list(due["표_밖_연도"]) + list(five["표_밖_연도"])
     old_end = DL.roll(DL.after_months(due["날짜"], 36))["날짜"]
-    need(old_end >= date(2015, 1, 1),
+    rule = select_rate("proc_deadline.claim_months", old_end)
+    need(rule is not None,
          f"due_date={due_date.isoformat()} — 종전 3년 청구기간이 2015.1.1. 전에 끝나 5년 규정을 적용하지 않음"
          "(국세기본법 부칙 법률 제12848호 제7조제2항)")
+    five_raw = DL.after_months(due["날짜"], rule.value)
+    five = DL.roll(five_raw)
+    outside = list(due["표_밖_연도"]) + list(five["표_밖_연도"])
     out = {"법정신고기한(적용)": DL.fmt(due["날짜"]), "5년 기한": five["날짜"].isoformat()}
     notes = []
     if due["건너뜀"]:
@@ -57,7 +59,7 @@ def _refusal(claim_date: date, end: date, basis: str, kind: str, other: date | N
     text = f"경정청구일 {DL.fmt(claim_date)}이 기한 {DL.fmt(end)} 뒤 — {basis}의 청구기간이 지남"
     if kind == "후발적" and other is not None and claim_date <= other:
         text += f". 신고 세액이 과다한 통상 사유라면 5년 기한 {DL.fmt(other)}까지는 kind='통상'으로 다시 계산"
-    if kind == "통상" and tax in ("소득세", "법인세") and date(2025, 1, 1) <= claim_date <= date(2025, 12, 31):
+    if kind == "통상" and tax in ("소득세", "법인세") and rate_applies("proc_deadline.carry_claim", claim_date):
         text += (". 다만 이월하여 공제받는 세액공제액(조세특례제한법 제144조제1항, 법인세법·소득세법 제57조제2항 본문)의 경정청구였다면 5년이 지났어도 2025.12.31.까지 "
                  "청구할 수 있었음(국세기본법 부칙 법률 제20611호 제6조제2항·제3항) — 이 도구는 그 특례의 환급액을 계산하지 않으니 기한은 refund_claim_deadline(carryforward_credit=true)로 확인")
     return text
@@ -76,7 +78,7 @@ def refund_claim_benefit(
     need(tax in TAXES, "tax는 소득세·법인세·부가가치세 중 하나여야 합니다.")
     need(kind in ("통상", "후발적"), "kind는 통상·후발적 중 하나여야 합니다.")
     need(kind == "통상" or event_date is not None, "kind='후발적'은 event_date(사유가 발생한 것을 안 날)가 필요합니다.")
-    need(event_date is None or event_date >= FIRST_EVENT, "event_date는 2016-01-01 이후만 계산합니다.")
+    need(event_date is None or rate_applies("proc_deadline.claim_event", event_date), "event_date는 2016-01-01 이후만 계산합니다.")
     need(event_date is None or event_date <= claim_date, "event_date(안 날)는 경정청구일 이하여야 합니다.")
     need(claim_date <= end_date, "end_date(예상 지급결정일)는 경정청구일 이후여야 합니다.")
     need(end_date >= FIRST_END,

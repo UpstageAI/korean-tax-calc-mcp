@@ -21,25 +21,16 @@ from datetime import date, timedelta
 
 from . import offshore_scope as OS
 from .calc_deadline import after_months, effective_due, outside_note_for, span_end, span_outside_note
+from .rate_table import rate_applies, rate_names, rate_rows, select_rate
 from .verified_note import after_verified_note
 
-FIRST_DUE = date(2015, 1, 1)
-SPLIT_UNTIL = date(2017, 1, 1)      # 법정신고기한 2015-01-01~2016-12-31은 세목별 기준일로 신·구 규정을 가른다(법률 제12848호 부칙 제10조)
+FIRST_DUE, SPLIT_UNTIL = (r.start for r in rate_rows("proc_filing.nofiling_regime")[:2])
 # 법률 제12848호(2014.12.23.) 부칙 제10조 — 제47조의2 개정규정의 세목별 적용 시기. 값: (개정규정이 적용되는 기준일의 첫날, 기준일 이름, 항)
 # 2026-12-26 대조: 개정 전(2014.7.2. 시행본, 2014.12.31. 기준 조회)과 2015.1.1.·2016.1.1.·2016.7.1. 시행본.
-TAX_TYPES = {
-    "종합소득세": (date(2015, 1, 1), "과세기간 개시일", "제1항"),
-    "법인세": (date(2015, 1, 1), "사업연도 개시일", "제1항"),
-    "부가가치세": (date(2015, 1, 1), "과세기간 개시일", "제1항"),
-    "양도소득세": (date(2015, 7, 1), "양도일", "제2항"),
-    "퇴직소득세": (date(2015, 7, 1), "퇴직일", "제2항"),
-    "청산소득_법인세": (date(2015, 7, 1), "해산·합병·분할일", "제3항"),
-    "상속세": (date(2015, 7, 1), "상속개시일", "제4항"),
-    "증여세": (date(2015, 7, 1), "증여일", "제4항"),
-    "개별소비세등": (date(2015, 7, 1), "반출·출고·판매하거나 입장·유흥음식·영업행위를 한 날(개별소비세·교통·에너지·환경세·주세)", "제5항"),
-    "증권거래세": (date(2015, 7, 1), "주권 등 양도일", "제6항"),
-    "수입_부가가치세등": (date(2015, 7, 1), "수입신고일(수입 재화의 부가가치세·교통·에너지·환경세·개별소비세·주세)", "제9항"),
-}
+TAX_TYPES = {}
+for _name in rate_names("proc_nofiling_events"):
+    _row = rate_rows(_name)[0]
+    TAX_TYPES[_name.split(".", 1)[1]] = (_row.start, _row.value["기준일"], _row.value["항"])
 EXCLUSIONS_2015 = (   # 2015.1.1.·2016.1.1.·2016.7.1. 시행본(호 없음)
     "부가가치세법 제69조에 따라 납부의무가 면제되면 적용하지 않음(제47조의2제3항제2호)",
     "부가가치세법 제45조제3항 단서의 대손세액 상당 부분은 제외(제4항)",
@@ -58,20 +49,18 @@ OLD_EXCLUSIONS = (
 )
 # 제48조제2항제2호의 50%·30%·20%는 2020-01-01 시행본부터 — 기한 후 신고일이 이 날 이후면 법정신고기한이 그 전이어도 적용(법률 제16841호 부칙 제8조),
 # 그 전 신고는 종전 50%·20%(1·6개월, 부칙 제22조).
-RELIEF_VERIFIED_FROM = date(2020, 1, 1)
-LATE_RELIEF_2019 = ((1, 50, "가목"), (6, 20, "나목"))
-E_SERVICE_EXCLUSION_UNTIL = date(2020, 12, 22)  # 제47조의2제3항제1호 삭제일
+_late_rows = rate_rows("proc_filing.late_relief")
+RELIEF_VERIFIED_FROM, RELIEF_2027_FROM = (r.start for r in _late_rows[1:3])
+LATE_RELIEF_2019, LATE_RELIEF, LATE_RELIEF_2027 = (tuple(map(tuple, r.value)) for r in _late_rows[:3])
+E_SERVICE_EXCLUSION_UNTIL = rate_rows("proc_filing.e_service_repeal")[0].start
 VERIFIED_ON = date(2026, 12, 24)
 RATES = {"일반": (20, 7), "부정행위": (40, 14), "역외_부정행위": (60, 14)}  # (세액 대비 %, 수입금액 대비 1만분율)
-LATE_RELIEF = ((1, 50, "가목"), (3, 30, "나목"), (6, 20, "다목"))
-# 법률 제22143호 — 기한 후 신고일이 2027-01-01 이후인 경우(부칙 제6조). 첫 칸은 1주일.
-RELIEF_2027_FROM = date(2027, 1, 1)
-LATE_RELIEF_2027 = (("1주일", 75, "가목"), (1, 50, "나목"), (3, 30, "다목"), (6, 20, "라목"))
 
 
 def late_relief_raw(due, filed_on):
     """기한 후 신고 감면 구간 [(달력으로 센 마지막 날, 감면율 %, 목)] — 신고일이 2027-01-01 이후면 개정 구간."""
-    table = LATE_RELIEF_2027 if filed_on >= RELIEF_2027_FROM else LATE_RELIEF if filed_on >= RELIEF_VERIFIED_FROM else LATE_RELIEF_2019
+    row = select_rate("proc_filing.late_relief", filed_on)
+    table = row.value if row else LATE_RELIEF_2019
     return [(due + timedelta(days=7) if span == "1주일" else after_months(due, span), rate, item) for span, rate, item in table]
 
 
@@ -89,13 +78,8 @@ EXCLUSIONS = (
 
 def _overlap_note(due):
     """제6항 — 겹치면 큰 가산세 하나만. 상대 조문은 법정신고기한이 지날 때의 시행본으로(2017.1.1.·2018.1.1.·2019.1.1. 시행본 대조, 2020년부터는 EXCLUSIONS)."""
-    if due < date(2018, 1, 1):
-        return "소득세법 제81조제8항·제13항·제115조, 법인세법 제76조제1항 가산세와 겹치면 큰 금액 하나만(제6항, 2017.1.1. 시행본)"
-    if due < date(2019, 1, 1):
-        return "소득세법 제81조제8항·제115조, 법인세법 제76조제1항 가산세와 겹치면 큰 금액 하나만(제6항, 2018.1.1. 시행본)"
-    if due < date(2020, 1, 1):
-        return "소득세법 제81조제8항·제115조, 법인세법 제75조의3 가산세와 겹치면 큰 금액 하나만(제6항, 2019.1.1. 시행본)"
-    return EXCLUSIONS[3]
+    row = select_rate("proc_filing.overlap", due)
+    return row.value if row else rate_rows("proc_filing.overlap")[0].value
 
 
 def _limits(due, rule="2017"):
@@ -106,7 +90,7 @@ def _limits(due, rule="2017"):
     out = list(EXCLUSIONS)
     if isinstance(due, date):
         out[3] = _overlap_note(due)
-        if due < date(2019, 1, 1):
+        if not rate_applies("proc_filing.education_note", due):
             out[4] = ("교육세법 제9조 신고 중 금융·보험업자가 아닌 자의 신고, 농어촌특별세법·종합부동산세법 신고는 대상이 아님(제1항). "
                       "2016.12.31. 이전에 시작한 과세기간분이면 교육세법 신고는 모두 대상이 아님(구 제47조의2제1항, 법률 제14382호 부칙 제3조)")
     return out
@@ -125,7 +109,8 @@ def _won(name, value, problems, required=True):
 
 def _rule(due, tax_type, event_on, problems):
     """법정신고기한 2015~2016년분의 적용 규정 — ('2015' 개정규정 | 'old' 구 규정 | None, 판단 dict). 2017년 이후는 ('2017', None)."""
-    if not isinstance(due, date) or due >= SPLIT_UNTIL or due < FIRST_DUE:
+    regime = select_rate("proc_filing.nofiling_regime", due) if isinstance(due, date) else None
+    if regime is None or regime.value != "세목별":
         if tax_type is not None or event_on is not None:
             problems.append("tax_type·event_on은 법정신고기한 2015-01-01~2016-12-31일 때만 넣습니다(그때만 세목별로 신·구 규정이 갈림).")
         return "2017", None
@@ -140,7 +125,7 @@ def _rule(due, tax_type, event_on, problems):
     if event_on > due:
         problems.append("event_on: 기준일이 법정신고기한보다 늦습니다.")
         return None, None
-    new_rule = event_on >= start
+    new_rule = select_rate("proc_nofiling_events." + tax_type, event_on) is not None
     j = {"항목": "적용 규정(법정신고기한 2015~2016년분)",
          "결론": (f"{tax_type} — {what} {event_on.isoformat()}이 {start.isoformat()} 이후라 2015.1.1. 시행 개정규정(무신고납부세액 기준)"
                 if new_rule else
@@ -251,7 +236,7 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
         problems.append("kind: '일반', '부정행위', '역외_부정행위' 가운데 하나를 입력하세요.")
     if not isinstance(due, date):
         problems.append("due: 법정신고기한(YYYY-MM-DD)이 필요합니다.")
-    elif due < FIRST_DUE:
+    elif select_rate("proc_filing.nofiling_regime", due) is None:
         problems.append("due: 법정신고기한 2015-01-01 이후분만 계산합니다. 그 전은 당시 시행본과 부칙 적용례를 조문에서 확인하세요.")
     rev = _won("revenue", revenue, problems, required=bool(books_or_corporation))
     if revenue is not None and not books_or_corporation:
@@ -307,7 +292,7 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
             judgments.append({"항목": "기한 후 신고 감면", "결론": "결정할 것을 미리 알고 낸 기한 후 신고로 입력되어 감면하지 않음",
                               "근거": "국세기본법 제48조제2항제2호"})
         else:
-            if due < RELIEF_VERIFIED_FROM:
+            if rate_applies("proc_filing.before_revised_due", due):
                 judgments.append({"항목": "기한 후 신고 감면율", "결론": ("기한 후 신고일이 2020.1.1. 이후라 법정신고기한이 그 전이어도 개정 감면율(1·3·6개월 50%·30%·20%) — "
                                   "그 전에 이미 기한 후 신고한 분을 다시 신고한 것이면 종전 감면율(부칙 제22조 후단)") if late_filed_on >= RELIEF_VERIFIED_FROM
                                   else "기한 후 신고일이 2020.1.1. 전이라 종전 감면율(1개월 50%·6개월 20%)",
@@ -329,10 +314,10 @@ def _nofiling(*, unfiled_tax, due, kind="일반", books_or_corporation=False, re
             _밖 = span_outside_note([r for r, _, _ in late_relief_raw(적용기한, late_filed_on)], late_filed_on)
             if _밖:
                 notes.append(_밖)
-            if late_filed_on >= date(2018, 1, 1):    # 제3호라목은 2018.1.1. 시행본에서 생김(2017.1.1. 시행본에는 없음)
+            if rate_applies("proc_filing.interim_filed", late_filed_on):    # 제3호라목은 2018.1.1. 시행본에서 생김(2017.1.1. 시행본에는 없음)
                 notes.append("예정·중간신고 무신고분을 확정신고기한까지 기한 후 신고한 경우의 50% 감면(제48조제2항제3호라목)은 따로 계산하지 않음"
-                             + ("(이 목은 2018.1.1. 시행본에서 생겼고, 그 전 법정신고기한분에 적용되는지는 대조하지 않음)" if due < date(2018, 1, 1) else ""))
-    if not books_or_corporation and due < E_SERVICE_EXCLUSION_UNTIL and rule != "old":
+                             + ("(이 목은 2018.1.1. 시행본에서 생겼고, 그 전 법정신고기한분에 적용되는지는 대조하지 않음)" if not rate_applies("proc_filing.interim_due", due) else ""))
+    if not books_or_corporation and not rate_applies("proc_filing.e_service_repeal", due) and rule != "old":
         notes.append("부가가치세 무신고라면: 2020.12.22. 전에는 부가가치세법 제53조의2에 따라 전자적 용역을 공급하는 자의 부가가치세에 무신고가산세를 적용하지 않았음(당시 제47조의2제3항제1호)")
     if isinstance(due, date) and max(due, late_filed_on or due) > VERIFIED_ON:
         notes.append("법정신고기한·기한 후 신고일이 " + after_verified_note(

@@ -1,0 +1,103 @@
+{
+  "daily_22": {
+    "basis": "일수분의 대상일(법정납부기한 다음 날)",
+    "kind": "date",
+    "rows": [
+      {"start": "2022-02-15", "value": true, "source": "국세기본법 시행령 제27조의4(2022.2.15.부터의 기간분)"}
+    ]
+  },
+  "include_payment": {
+    "basis": "휴일 특례 적용 후 법정납부기한",
+    "kind": "date",
+    "rows": [
+      {"start": "2027-01-01", "value": true, "source": "국세기본법 제47조의4제1항제1호, 법률 제22143호 부칙 제5조제1항"}
+    ]
+  },
+  "due": {
+    "basis": "입력한 법정납부기한(due)",
+    "kind": "date",
+    "rows": [
+      {"start": "2016-01-01", "value": true, "source": "국세기본법 제47조의4·시행령 제27조의4(대조한 최초 법정납부기한)"}
+    ]
+  },
+  "withholding_due": {
+    "basis": "원천징수 법정납부기한(due), 지원 범위 및 휴일 연장 대상",
+    "kind": "date",
+    "rows": [
+      {"start": "2016-01-01", "value": true, "source": "국세기본법 제47조의5·시행령 제27조의4(대조한 최초 법정납부기한)"}
+    ]
+  },
+  "accrued": {
+    "basis": "납세의무 성립일(accrued_on)",
+    "kind": "date",
+    "rows": [
+      {"start": "2020-01-01", "value": true, "source": "국세기본법 제47조의4제1항제1호, 법률 제16097호 부칙 제11조"}
+    ]
+  },
+  "assumed": {
+    "basis": "성립일 생략 시 휴일 특례 적용 후 법정납부기한(due)",
+    "kind": "date",
+    "rows": [
+      {"start": "2020-01-01", "value": "개정 추정", "source": "국세기본법 제47조의4제1항제1호, 법률 제16097호 부칙 제11조(당해 연도 기한에서 추정)"},
+      {"start": "2021-01-01", "value": "개정", "source": "국세기본법 제47조의4제1항제1호, 법률 제16097호 부칙 제11조"}
+    ]
+  },
+  "withholding_assumed": {
+    "basis": "성립일 생략 시 휴일 특례 적용 후 원천징수 법정납부기한",
+    "kind": "date",
+    "rows": [
+      {"start": "2020-01-01", "value": "종전 추정", "source": "국세기본법 제47조의5제1항, 법률 제16841호 부칙 제21조(1월 10일까지 전년 지급분으로 추정)"},
+      {"start": "2020-01-11", "value": "개정", "source": "국세기본법 제47조의5제1항, 법률 제16841호 부칙 제21조"}
+    ]
+  },
+  "withholding_accrued": {
+    "basis": "원천징수 납세의무 성립일(지급일 accrued_on)",
+    "kind": "date",
+    "rows": [
+      {"start": "2020-01-01", "value": true, "source": "국세기본법 제47조의5제1항, 법률 제16841호 부칙 제21조"}
+    ]
+  },
+  "payment_end": {
+    "basis": "휴일 특례 적용 후 납부일·고지일(until)",
+    "kind": "date",
+    "rows": [
+      {"start": "2026-07-01", "value": true, "source": "국세기본법 제47조의4·제47조의5, 법률 제21212호 부칙 제1조 단서·제4조"}
+    ]
+  },
+  "payment_due_revised": {
+    "basis": "휴일 특례 적용 후 법정납부기한(due)",
+    "kind": "date",
+    "rows": [
+      {"start": "2026-07-01", "value": true, "source": "국세기본법 제47조의4·제47조의5, 법률 제21212호 부칙 제1조 단서·제4조"}
+    ]
+  },
+  "notice_revised": {
+    "basis": "휴일 특례 적용 후 지정납부기한(notice_due)",
+    "kind": "date",
+    "rows": [
+      {"start": "2026-07-01", "value": true, "source": "국세기본법 제47조의4·제47조의5, 법률 제21212호 부칙 제1조 단서·제4조"}
+    ]
+  },
+  "paid_after_notice": {
+    "basis": "고지 후 납부일(paid_on)",
+    "kind": "date",
+    "rows": [
+      {"start": "2026-07-01", "value": true, "source": "국세기본법 제47조의4·제47조의5, 법률 제21212호 부칙 제1조 단서·제4조"}
+    ]
+  },
+  "notice_boundary": {
+    "basis": "휴일 특례 적용 후 지정납부기한(notice_due)",
+    "kind": "date",
+    "through": "2026-06-30",
+    "rows": [
+      {"start": "2026-06-30", "value": true, "source": "국세기본법 제47조의4·제47조의5, 법률 제21212호 부칙 제1조 단서·제4조(시행 전날 경계 안내)"}
+    ]
+  },
+  "stamp": {
+    "basis": "법정납부기한 문자열의 앞 네 자리",
+    "kind": "year",
+    "rows": [
+      {"start": 2019, "value": true, "source": "국세기본법 제47조의4제9항(2018.12.31. 신설)"}
+    ]
+  }
+}
