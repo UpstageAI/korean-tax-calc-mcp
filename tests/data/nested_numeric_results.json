@@ -297,5 +297,9 @@
   },
   "inheritance_tax": {
     "recapture.disposal_ratio": "aa214c704a5fd89a 08a60689415344a9 1f0548aabc51ecfd d50b4b1767e28f60 d50b4b1767e28f60"
+  },
+  "inheritance_tax/repeat": {
+    "recapture.prior_included_amount": "8130b298b9c1a452 cd8c526d85ebe2a8 7d1f12acf9a99555 4f7051d138bf982f 4f7051d138bf982f",
+    "recapture.prior_recaptured_ratio": "8130b298b9c1a452 5adda7751287b58a 5f18995ff6b2f5e9 5adda7751287b58a 5adda7751287b58a"
   }
 }

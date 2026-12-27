@@ -51,6 +51,11 @@ def with_value(sample, path, value):
 
 
 def schema_samples(samples):
+    estate = samples["inheritance_tax"]
+    yield "inheritance_tax/repeat", "inheritance_tax", {**estate, "recapture": {
+        **estate["recapture"], "disposal_ratio": 0.70, "prior_recaptured_ratio": 0.45,
+        "prior_included_amount": 225_000_000,
+    }}
     yield "corporate_tax/correction", "corporate_tax", {**samples["corporate_tax"], "accounting_correction": {
         "overpaid_tax": 20_000_000, "available_tax": [1_000_000], "prior_amended_tax": 7_000_000,
     }}

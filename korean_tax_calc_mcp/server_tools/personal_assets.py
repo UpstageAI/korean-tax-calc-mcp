@@ -72,13 +72,15 @@ _GIFT_KIN_DEGREE = {
 
 
 class BusinessRecapture(BaseModel):
-    """최초 추징에 적용할 사실. 가업상속공제액은 business_farm_deduction에 입력한다."""
+    """가업상속공제 사후관리 추징. 공제액은 business_farm_deduction에 입력한다."""
     model_config = ConfigDict(extra="forbid")
     reason: Literal["자산 처분", "가업 미종사", "지분 감소", "고용 요건 위반"] = Field(description="법정 사유를 확인한 경우. 지분 감소는 물납 예외 제외, 고용은 해당 시행본의 인원·총급여 요건 미달을 확인(2023년 규정은 5년 평균이 모두 미달)")
     death_date: CalendarDate | None = Field(default=None, description="당초 상속세 입력에 상속개시일이 없으면 여기에 입력")
     justified: StrictBool = Field(description="시행령상 정당한 사유에 해당하는지")
     event_on: CalendarDate = Field(description="추징 사유 발생일")
-    disposal_ratio: Annotated[float, Field(ge=0, le=1, strict=True)] | None = Field(default=None, description="자산 처분일 때 상속개시 당시 가액 기준 누적 처분 비율(45%는 0.45) — 최초 추징 기준. 이미 추징한 뒤 다시 처분해 계산하면 종전 처분분을 빼야 함(시행령 제15조제15항 단서, 이 계산은 다루지 않음)")
+    disposal_ratio: Annotated[float, Field(ge=0, le=1, strict=True)] | None = Field(default=None, description="자산 처분일 때 상속개시 당시 가액 기준 누적 처분비율. 이미 추징한 처분분도 포함한다(70%는 0.70).")
+    prior_recaptured_ratio: Annotated[float, Field(ge=0, le=1, strict=True)] | None = Field(default=None, description="같은 자산 처분 사유로 앞서 상속세가 부과된 처분분의 합계 비율(45%는 0.45). 분모는 상속개시 당시 전체 가업용 자산가액. 최초 추징이면 생략한다.")
+    prior_included_amount: Won | None = Field(default=None, description="종전 자산 처분 추징에서 과세가액에 실제 산입한 합계액(원). 종전 추징률이 달라질 수 있거나 건별 원 미만 절사로 합계가 달라지면 입력한다. 그 밖에는 공제액 × 종전 처분비율로 계산한다.")
     assessed_on: CalendarDate | None = Field(default=None, description="추징 상속세 부과일. 생략하면 부과일 이율과 이자상당액을 미정으로 표시")
     determined_tax: Won | None = Field(default=None, description="해당 사유로 결정된 추가 상속세액. 생략하면 추가 산출세액을 사용")
     employment_year_end: CalendarDate | None = Field(default=None, description="구법 고용 요건 위반 시 상속이 개시된 과세기간·사업연도 말일")
@@ -164,12 +166,12 @@ def register(mcp, _guard):
         abroad: Annotated[bool, Field(description="피상속인이나 상속인이 외국에 주소 — 신고기한 9개월(death_date를 넣었을 때만 씀)")] = False,
         foreign_tax_imposed: Annotated[int, Field(ge=0, description="외국에 있는 상속재산에 외국 법령으로 부과된 상속세(원화) — 외국납부세액공제(상증법 제29조). 넣으면 foreign_tax_base 필수")] = 0,
         foreign_tax_base: Annotated[int | None, Field(ge=0, description="그 외국 법령에 따른 상속세 과세표준(원화) — 공제액 = 산출세액 × 이 값 ÷ 과세표준, 외국 부과세액까지(시행령 제21조제1항)")] = None,
-        recapture: Annotated[BusinessRecapture | None, Field(description="가업상속공제 사후관리 최초 추징. death_date와 실제 가업상속공제액을 함께 입력", json_schema_extra={"x-opt-in": True})] = None,
+        recapture: Annotated[BusinessRecapture | None, Field(description="가업상속공제 사후관리 추징. death_date와 실제 가업상속공제액을 함께 입력. 재차 자산 처분 시 prior_recaptured_ratio에 종전 추징 처분비율을 입력", json_schema_extra={"x-opt-in": True})] = None,
     ) -> dict:
         """Inheritance tax: taxable value, deductions, tax base, calculated tax and tax payable (상속세).
     언제: 거주자 피상속인의 상속공제와 납부할 상속세를 계산할 때.
     입력: 상속개시연도(2016~2027)를 넣는다 — 세율·공제는 상속개시일 현재 법령이 기준이라 상속개시일(death_date)을 함께 넣으면 연도와 맞는지 확인하고 성립일·신고기한을 낸다. 기한 내 신고는 filed=true, 기한후 신고는 false와 late_filed_on을 함께 넣는다. 2020.1.1. 이후 기한후신고 공제는 실제 신고일 기준이다.
-    선택 입력: 가업상속공제 최초 추징은 recapture에 발생 사유와 날짜를 넣는다. 당초 상속세와 별도로 과세가액 산입액·추가 산출세액·부과일 기준 이자를 표시한다.
+    선택 입력: 가업상속공제 추징은 recapture에 발생 사유와 날짜를 넣는다. 재차 자산 처분이면 앞서 추징한 처분비율을 입력한다. 당초 상속세와 별도로 이번 과세가액 산입액·추가 산출세액·부과일 기준 이자를 표시한다.
     Optional recapture calculates family-business inheritance deduction recapture and interest at the assessment-date rate."""
         _dd = None
         if death_date is not None:
