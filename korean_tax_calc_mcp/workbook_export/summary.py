@@ -7,7 +7,7 @@ from openpyxl.utils import get_column_letter
 from .. import kst
 from .cells import (
     _cell_value, _format_basis_short, _is_basis_list, _is_wrapped_basis_list,
-    _numeric_items, _set_money, write_header, write_scalar, write_disclaimer,
+    _numeric_items, _set_money, write_call_error, write_header, write_scalar, write_disclaimer,
 )
 from .state import WorkbookState
 
@@ -65,8 +65,9 @@ def _summary_sheet(wb, title, company, period, calls, 결과들, review_notes, b
     head(["call", "계산", "주요 값", "", "", "", "계산 시트"])
     for i, cd in enumerate(결과들):
         ws.cell(r, 1, i + 1); ws.cell(r, 2, cd.get("label", "")).alignment = wrap
+        height = 1
         if cd.get("error"):
-            ws.cell(r, 3, "오류 — 계산 시트 참고")
+            height = write_call_error(ws, r, 3, cd["error"], vertical=True)
         else:
             res = (cd.get("data") or {}).get("결과")
             if isinstance(res, dict) and isinstance(res.get("합계"), dict) and not any(isinstance(v, (int, float, str)) and not isinstance(v, bool) for v in res.values()):
@@ -76,7 +77,7 @@ def _summary_sheet(wb, title, company, period, calls, 결과들, review_notes, b
                     if isinstance(v, (int, float, str)) and not isinstance(v, bool) and v not in ("", None)][:4]
             ws.cell(r, 3, " / ".join(str(x) for x in vals)[:300]).alignment = wrap
             ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=6)
-        ws.cell(r, 7, f"계산 {i + 1}"); r += 1
+        ws.cell(r, 7, f"계산 {i + 1}"); r += height
     r += 1
     ws.cell(r, 1, "검토·확인 필요 사항").font = bold; r += 1
     notes = [n for n in (review_notes or []) if n]
@@ -123,7 +124,7 @@ def write_steps_summary(book: WorkbookState, title):
         ws_sum.cell(r, 2, cd["tool"])
         c = 3
         if cd["error"]:
-            ws_sum.cell(r, c, cd["error"]); c += 1
+            write_call_error(ws_sum, r, c, cd["error"])
         else:
             for k, v in _numeric_items(cd["result"] or {}):
                 kc = ws_sum.cell(r, c, k); kc.font = book.bold

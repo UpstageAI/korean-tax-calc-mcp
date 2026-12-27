@@ -243,7 +243,8 @@ def test_notice_path_and_error_call_do_not_break(tmp_path):
              {"label": "오류", "tool": "corporate_tax", "args": dict(base=1, year=1990)}]
     r = c("export_workbook", {"title": "예외", "calls": calls, "output_dir": str(tmp_path),
                               "scenarios": [{"sheet": "예외", "columns": ["고지 후"]}, {"sheet": "예외", "heading": "오류 call", "columns": ["오류"]}]})
-    assert r["결과"]["오류_call"] == ["오류"] and r["결과"]["통합_시트"] == ["요약", "입력·출처", "예외"]
+    assert r["결과"]["오류_call_정보"] == [{"순번": 2, "tool": "corporate_tax", "label": "오류"}]
+    assert r["결과"]["통합_시트"] == ["요약", "입력·출처", "예외"]
     ws = openpyxl.load_workbook(r["결과"]["파일"])["예외"]
     assert any(isinstance(ws.cell(k, 2).value, str) and ws.cell(k, 2).value.startswith("=") for k in range(1, ws.max_row + 1))
 

@@ -5,6 +5,24 @@ import re as _re
 from typing import Any
 
 
+def write_call_error(ws, row, column, text, *, vertical=False):
+    """오류 JSON을 글자로 쓴다. 한 칸의 글자 수를 넘으면 이웃 칸에 이어 쓴다."""
+    from ..workbook_blend import as_text
+
+    if not hasattr(ws, "_ktc_error_cells"):
+        ws._ktc_error_cells = set()
+    cell_limit = 32767
+    offsets = range(0, len(text), cell_limit)
+    for part, offset in enumerate(offsets):
+        cell = ws.cell(row + (part if vertical else 0), column + (0 if vertical else part))
+        cell.value = text[offset:offset + cell_limit]
+        cell.data_type = "s"
+        as_text(cell)
+        # 시트 이름을 바꿀 때 오류 원문에 들어 있는 같은 이름까지 치환하지 않는다.
+        ws._ktc_error_cells.add(cell)
+    return len(offsets)
+
+
 def _numeric_items(d: dict) -> list[tuple[str, Any]]:
     """결과 dict에서 숫자·문자 값을 (키, 값) 튜플로 추출."""
     out: list[tuple[str, Any]] = []

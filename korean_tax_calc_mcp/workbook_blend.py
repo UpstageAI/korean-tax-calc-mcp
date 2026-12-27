@@ -23,6 +23,7 @@ from typing import Any
 from openpyxl.utils import get_column_letter as _L
 
 from .engine.inputs import is_number as _is_num
+from .workbook_export.cells import write_call_error
 
 NAVY, BAND, BLUE, GREEN, GREY, YELLOW = "1F3864", "D9E1F2", "0000FF", "008000", "555555", "FFFF00"
 NUM = '#,##0;(#,##0);"-"'
@@ -754,10 +755,11 @@ def rename_sheets(wb, ren: dict[str, str]) -> None:
         if dn.attr_text:
             dn.attr_text = fix(dn.attr_text)
     for ws in wb.worksheets:
+        error_cells = getattr(ws, "_ktc_error_cells", ())
         for row in ws.iter_rows():
             for c in row:
                 v = c.value
-                if not isinstance(v, str):
+                if not isinstance(v, str) or c in error_cells:
                     continue
                 nv = fix(v) if c.data_type == "f" else (ren[v] if v in ren else quoted.sub(lambda m: _q(ren[m.group(0)[1:-1]]), v))
                 if nv != v:
@@ -1025,10 +1027,19 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
         ws.row_dimensions[r].height = 15 * max(lines(c["heading"], 16) for c in b["columns"])     # 굵은 글씨라 한 줄에 덜 들어감
         r += 1
         specs = [c["spec"] for c in b["columns"]]
-        if not any(specs):
-            for j, c in enumerate(b["columns"], 2):
-                as_text(ws.cell(r, j, c["error"])).font = F(color="C00000")
-            rows_at[name] = r + 2
+        has_specs = any(specs)
+        error_end = r
+        for j, c in enumerate(b["columns"], 2):
+            if results[c["idx"]].get("error"):
+                height = write_call_error(ws, r, j, c["error"], vertical=True)
+                error_end = max(error_end, r + height)
+            elif not has_specs:
+                as_text(ws.cell(r, j, c["error"]))
+            else:
+                continue
+            ws.cell(r, j).font = F(color="C00000")
+        if not has_specs:
+            rows_at[name] = max(r + 1, error_end) + 1
             continue
         # 줄 순서: 입력(링크) 먼저, 이어서 계산 줄 — 열마다 있는 줄을 차례로 합친다.
         # 같은 id라도 줄 이름이 다르면(예: 종전·개정 규정이 섞인 블록) 다른 줄 — 열마다 제 줄 이름 아래에 놓인다
@@ -1111,7 +1122,7 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
         elif all((c["spec"] or {}).get("plain") for c in b["columns"]):
             ws.cell(r, 1, _t("no_formula", en)).font = f_sub
             r += 1
-        rows_at[name] = r + 1
+        rows_at[name] = max(r, error_end) + 1
         summary_rows.append((b, [(c["heading"], c) for c in b["columns"]]))
         b["_rows"] = [x for x in in_rows if x.get("summary")] + ([x for x in calc_rows if x["summary"]] or calc_rows[-1:])
     for name in set(sheet_of.values()):

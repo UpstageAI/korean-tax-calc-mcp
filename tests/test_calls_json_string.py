@@ -46,7 +46,7 @@ def test_bad_args_string_only_that_call_fails(tmp_path):
     calls = [dict(CALLS[0], label="깨진 args", args="{not json")] + CALLS[1:]
     r = S.export_workbook(title="일부", calls=calls, output_dir=str(tmp_path))
     assert "error" not in r, r
-    assert r["결과"]["오류_call"] == ["깨진 args"]
+    assert r["결과"]["오류_call_정보"] == [{"순번": 1, "tool": CALLS[0]["tool"], "label": "깨진 args"}]
 
 
 def test_schema_accepts_string():

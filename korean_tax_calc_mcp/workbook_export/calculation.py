@@ -5,7 +5,7 @@ from typing import Any
 from openpyxl.styles import Alignment
 
 from . import asset_tax, step_links
-from .cells import MONEY_FORMAT, _cell_value, _numeric_items, _set_money, write_input_value, write_header
+from .cells import MONEY_FORMAT, _cell_value, _numeric_items, _set_money, write_call_error, write_input_value, write_header
 from .depreciation import link_depreciation_results
 from .details import _write_detail_blocks
 from .formulas import define_row_name, _sanitize_dname, _이름_치환
@@ -17,7 +17,10 @@ def _write_error(ws, cd, bold):
                                   ("오류", cd.get("error") or "결과 없음"),
                                   ("안내", _cell_value(cd.get("basis")) if cd.get("basis") else "")), 1):
         ws.cell(rr, 1, k).font = bold
-        ws.cell(rr, 2, v)
+        if k == "오류" and cd.get("error"):
+            write_call_error(ws, rr, 2, v)
+        else:
+            ws.cell(rr, 2, v)
     ws.column_dimensions["A"].width = 16
     ws.column_dimensions["B"].width = 60
 
