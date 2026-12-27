@@ -358,3 +358,42 @@ def test_old_foreign_credit_zero_denominator_leaves_only_dependent_amounts_open(
     r = run(dict(sold, sale_price=90*M), [other])
     assert r["종전 양도분"][0]["외국납부세액공제"] == M
     assert r["낮은_세율"]["공제 뒤 세액(미신고 가산 포함)"] == 16_500_000
+
+
+@pytest.mark.parametrize("name,phrase", [("nts_법규재산2013-187", "제47조 제2항 이 적용되는 것"),
+                                         ("nts_사전-2014-법령해석재산-20870", "제47조 제2항은 적용되지 않는 것"),
+                                         ("nts_재삼46014-820", "비거주자인 때에는 배우자 증여재산공제를 받을 수 없")])
+def test_aggregation_interpretation_records(name, phrase):
+    text = (RECORDS / (name + ".txt")).read_text(encoding="utf-8")
+    assert phrase in text and "[사실관계]" not in text  # 첨부 사실관계(개인 정보)는 싣지 않음
+
+
+@pytest.mark.parametrize("day", ["2015-06-10", "2022-06-10"])
+@pytest.mark.parametrize("kw,word", [({}, "국내 재산 증여 뒤 국외 재산을 증여하면 합산"),
+                                     (dict(exempt=True, foreign_tax_assessed=True), "합산하지 않음"),
+                                     (dict(exempt=True), "(외국 증여세 부과가 면제 사유인 경우)")])
+def test_aggregation_note_follows_exemption(day, kw, word):
+    r = server.foreign_gift_tax(gift_date=day, gift_value=100*M, **kw)
+    note = r["판단"]["다른 증여와 합산"]
+    assert word in note["결론"]
+    assert ("제35조 판에 대한 해석은 받지 않음" in note["결론"]) is (day >= "2021-01-01")
+
+
+def test_domestic_tax_exemption_has_no_foreign_reading():
+    r = server.foreign_gift_tax(gift_date="2014-06-10", gift_value=100*M, domestic_gift_tax=True)
+    assert r["결과"]["납세의무"] == "면제"
+    assert r["판단"]["다른 증여와 합산"]["결론"] == "상증법에 따른 증여세 부과로 면제된 경우의 합산은 받은 해석 없음"
+
+
+def test_no_note_when_not_special_case_or_error():
+    from korean_tax_calc_mcp.engine import calc_foreign_gift as FG
+    assert "error" in FG.foreign_gift_tax("2013-12-31", 100*M)
+    r = FG.foreign_gift_tax("2015-06-10", 100*M, "기타", False, False, False, 20*M)
+    assert any("앞선 국외 증여를 넣을지는 받은 해석 없음" in s for s in r["한계"])
+
+
+def test_prior_gift_guidance_only_with_prior_gifts():
+    with_prior = server.foreign_gift_tax(gift_date="2015-06-10", gift_value=100*M, prior_gifts_same_donor=20*M)
+    without = server.foreign_gift_tax(gift_date="2015-06-10", gift_value=100*M)
+    assert any("국내 재산 증여를 넣음" in s for s in with_prior["한계"])
+    assert not any("국내 재산 증여를 넣음" in s for s in without["한계"])
