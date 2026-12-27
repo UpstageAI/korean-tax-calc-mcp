@@ -14199,6 +14199,36 @@
       }
      ]
     },
+    "exit_departure_date": {
+     "type": "string",
+     "default": ""
+    },
+    "exit_reentry_date": {
+     "type": "string",
+     "default": ""
+    },
+    "exit_tax_paid": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "exit_transfer_price": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "expenses": {
      "type": "integer",
      "default": 0

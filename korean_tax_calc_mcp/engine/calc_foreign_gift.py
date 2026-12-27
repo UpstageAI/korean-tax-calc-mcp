@@ -88,7 +88,6 @@ def _old_gift(d, row, gift_value, relation, exempt, domestic_gift_tax, kw, paid,
     domestic = select_rate("intl_transfer.old_gift_domestic", d)
     credit_rule = select_rate("intl_transfer.old_gift_credit", d)
     credit_pending = None
-    fee_pending = domestic is not None and kw["appraisal_fee"] > 0
     if domestic:
         kw = dict(kw, _offshore_rules=domestic.value)
         edition = select_rate("intl_transfer.old_gift_edition", d)
@@ -96,9 +95,15 @@ def _old_gift(d, row, gift_value, relation, exempt, domestic_gift_tax, kw, paid,
         # 종전 단일 납부세액 칸은 유지하고, 계산한 금액은 제53조 적용·미적용 칸에 각각 싣는다.
         result["납부할세액"] = None
         limits.append("상증법 제53조를 적용한 경우와 미적용한 경우의 납부할세액은 각 갈래에 표시")
-        if fee_pending:
-            kw["appraisal_fee"] = 0
-            issues.append("상증법 제55조①의 감정평가수수료 공제 대상·한도는 당시 시행령 확인 필요. 수수료 차감 전 과세표준을 표시")
+        # 감정평가수수료: 2014~2015 시행령 제46조의2가 제20조의3을 준용하고, 한도(1호·3호 500만원, 2호 1천만원)는 2016 이후와 같다.
+        if kw["appraisal_fee"] > 0:
+            basis.append(["상속세 및 증여세법 시행령", "제46조의2, 제20조의3①·③", "",
+                          "증여재산 감정평가수수료 — 감정평가(1호·3호) 500만원, 비상장주식 신용평가(2호) 기관·법인별 1천만원 한도"])
+            limits.append("감정평가법인 평가 수수료(1호)는 그 평가가액으로 신고·납부한 경우에만 공제(시행령 제20조의3②, 제46조의2 준용) — "
+                          "appraisal_fee에는 그 경우의 수수료만 입력")
+            if select_rate("intl_transfer.old_gift_fee_item3", d) is None:
+                limits.append("증여일이 2014.2.21. 전 — 당시 시행령 제20조의3①에는 유형재산 감정수수료(3호)가 없음. "
+                              "appraisal_fee에는 감정평가법인 평가 수수료(1호)만 넣음")
         if kw["generation_skip"]:
             limits.append("제57조 단서의 최근친 사망 예외에 해당하면 세대생략 할증을 적용하지 않음(generation_skip=false)")
         if kw["assumed_debt"]:
@@ -130,21 +135,14 @@ def _old_gift(d, row, gift_value, relation, exempt, domestic_gift_tax, kw, paid,
         issues.append(credit_pending)
     amounts = []
     for resident in (True, False):
-        r, amounts_for_case = _one(d, gift_value, relation, resident, kw, 0 if credit_pending or fee_pending else paid, foreign_base)
+        r, amounts_for_case = _one(d, gift_value, relation, resident, kw, 0 if credit_pending else paid, foreign_base)
         if amounts_for_case is None:
             return r
         if resident:
             for key, value in r["판단"].items():
                 if key not in ("증여재산공제_한도", "남은_공제한도"):
                     judgment.setdefault(key, value)
-        if fee_pending:
-            amounts_for_case["수수료 차감 전 과세표준"] = amounts_for_case["과세표준"]
-            for key in ("감정평가수수료", "과세표준", "산출세액", "할증세액", "기납부세액공제", "신고세액공제", "납부할세액"):
-                if amounts_for_case[key] or key in ("감정평가수수료", "과세표준"):
-                    amounts_for_case[key] = None
-            judgment.pop("과세최저한", None)
-            judgment.pop("납부세액공제", None)
-        if (credit_pending or fee_pending) and paid and amounts_for_case["산출세액"] != 0:
+        if credit_pending and paid and amounts_for_case["산출세액"] != 0:
             amounts_for_case["외국납부세액공제_한도"] = amounts_for_case["외국납부세액공제"] = None
             if amounts_for_case["납부할세액"]:
                 amounts_for_case["납부할세액"] = None
