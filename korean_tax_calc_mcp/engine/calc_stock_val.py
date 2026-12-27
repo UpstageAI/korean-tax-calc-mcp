@@ -7,7 +7,7 @@ from typing import Any
 
 from .rate_table import rate_applies, rate_bounds, rate_row_from_first, select_rate
 from .calc_capgains import add_years
-from .inputs import numeric_bool_issue, parse_ymd as _d
+from .inputs import numeric_bool_issue, parse_named_date, parse_ymd as _d
 
 
 def _won(v) -> str:
@@ -436,7 +436,7 @@ def unlisted_valuation(valuation_date: str, shares: int, incomes: list | None = 
     if status in ("청산", "휴폐업", "존속3년"):
         사유 = status
     if business_start:
-        bs = _d(business_start)
+        bs = parse_named_date("business_start", business_start, _d)
         if vd < add_years(bs, 3) and "개시3년미만" in reasons:
             사유 = 사유 or "개시3년미만"
             판단.append({"항목": "사업 개시", "결론": f"개시일 {business_start} → 평가기준일 {vd.isoformat()}까지 3년 미만", "근거": "상증법 시행령 제54조④2호"})

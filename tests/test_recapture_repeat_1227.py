@@ -148,3 +148,18 @@ def test_omitted_prior_keeps_first_recapture_output():
     assert first["과세가액 산입액"] == 11_250_000_000
     assert (first["산입 전 산출세액"], first["산입 후 산출세액"]) == (9_500_000, 5_212_500_000)
     assert "종전 추징 처분비율" not in first and "제10항 후단" not in first["근거"]
+
+
+@pytest.mark.parametrize("event,cumulative,amount", [
+    ("2021-03-20", 0.12, 500_000_000),  # 누적 12%, 이번 2%, 추징률 100%
+    ("2025-03-20", 0.20, 2_000_000_000),  # 누적 20%, 이번 10%, 추징률 80%
+])
+def test_old_repeat_discloses_cumulative_threshold(event, cumulative, amount):
+    inputs = dict(death="2020-03-02", event=event, confirmed_rules=2020, disposal_ratio=cumulative)
+    r = recaptured(**inputs, prior_recaptured_ratio=0.10, prior_included_amount=2_500_000_000)
+    assert r["판정"] == "추징 대상" and r["과세가액 산입액"] == amount
+    note, = (s for s in r["확인 필요"] if "누적 처분비율" in s)
+    for text in ("5년 이내 10%", "5년 초과 7년 이내 20%", "제18조제6항제1호가목", "제15조제15항 단서", "이번 처분분만"):
+        assert text in note
+    first = recaptured(**inputs)
+    assert not any("누적 처분비율" in s for s in first["확인 필요"])

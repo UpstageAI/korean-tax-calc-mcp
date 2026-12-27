@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from typing import Literal
 
 from .exact import floor_won, round_won
-from .inputs import is_number
+from .inputs import is_number, parse_named_date
 from .rate_table import rate_row_from_first
 from .periods import same_day_months_later as _add_months, same_day_years_later as _add_years
 
@@ -44,8 +44,8 @@ def pension_account_withdrawal(
         return {"error": "입력 확인 필요 — 계산하지 않음",
                 "문제": ["금액 항목에 음수가 있음"]}
 
-    bd = _parse_date(birth_date)
-    jd = _parse_date(join_date)
+    bd = parse_named_date("birth_date", birth_date, _parse_date)
+    jd = parse_named_date("join_date", join_date, _parse_date)
     srd = _parse_date(start_request_date)
 
     # 날짜 순서 검증 (다른 검사보다 먼저)

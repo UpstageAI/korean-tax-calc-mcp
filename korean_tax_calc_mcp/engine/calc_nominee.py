@@ -14,6 +14,7 @@ from .. import vocab
 from .calc_deadline import due_with_notes
 from .calc_inhgift import _감정평가수수료, 증여세_산출세액
 from .exact import floor_won as _floor
+from .inputs import ImpossibleDateError, parse_named_date
 from .rate_table import rate_applies, rate_bounds, select_rate
 from . import verified2027 as V27
 
@@ -59,8 +60,10 @@ def nominee_gift_tax(asset_value, trust_type="타인명의", deemed_gift_date=No
             문제.append(f"{n} — 0 이상의 정수(원)")
     dd = acq = None
     try:
-        dd = date.fromisoformat(deemed_gift_date) if deemed_gift_date else None
-        acq = date.fromisoformat(acquisition_date) if acquisition_date else None
+        dd = parse_named_date("deemed_gift_date", deemed_gift_date) if deemed_gift_date else None
+        acq = parse_named_date("acquisition_date", acquisition_date) if acquisition_date else None
+    except ImpossibleDateError as exc:
+        문제.append(str(exc))
     except (TypeError, ValueError):
         문제.append("날짜 — YYYY-MM-DD")
     if not 문제:

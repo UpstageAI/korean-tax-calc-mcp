@@ -6,6 +6,7 @@ from typing import Literal
 
 from .. import vocab
 from .exact import floor_won as _floor, tier
+from .inputs import parse_named_date
 from .rate_table import rate_applies, rate_bounds, rate_row_from_first
 from . import verified2027 as V27
 
@@ -600,7 +601,7 @@ def gift_tax(
     세대생략 40% 할증(미성년·20억원 초과)에서 합산한 사전증여 중 2016.1.1. 전 조부모 등 증여분(prior_gifts_before_2016)은
     상증령 부칙(제26960호, 2016.2.5.) 제9조 계산식 — {산출세액 × (그 재산가액 ÷ 총 증여재산가액) × 30/100} − 종전에 납부한 할증과세액
     (prior_surcharge_before_2016). 나머지 재산분은 산출세액 × 나머지 비율 × 40%."""
-    gift_date_dt = date.fromisoformat(gift_date)
+    gift_date_dt = parse_named_date("gift_date", gift_date)
     연도 = gift_date_dt.year
     연도_int = 연도 * 10000 + gift_date_dt.month * 100 + gift_date_dt.day
 
