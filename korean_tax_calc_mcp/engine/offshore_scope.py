@@ -11,10 +11,11 @@
 - 국제거래: 국제조세조정에 관한 법률 제2조제1항제1호(2019.1.1. 시행본) — 거래 당사자의 어느 한 쪽이나 양쪽이 비거주자 또는 외국법인
   (그 국내사업장은 제외)인 거래.
 """
-from datetime import date
+from .rate_table import rate_bounds, select_rate
 
-PENALTY_ALL_OFFSHORE_FROM = date(2020, 1, 1)     # 가산세 60%: 이 날 이후 거래분부터 역외거래 전체(법률 제16841호 부칙 제7조)
-LIMIT_ALL_OFFSHORE_FROM = date(2019, 1, 1)       # 제척기간 15년: 이 날 이후 성립분부터 역외거래 전체(법률 제16097호 부칙 제10조)
+
+PENALTY_ALL_OFFSHORE_FROM = rate_bounds("intl_filings.offshore_penalty")[0]     # 가산세 60%: 이 날 이후 거래분부터 역외거래 전체(법률 제16841호 부칙 제7조)
+LIMIT_ALL_OFFSHORE_FROM = rate_bounds("intl_filings.offshore_limitation")[0]       # 제척기간 15년: 이 날 이후 성립분부터 역외거래 전체(법률 제16097호 부칙 제10조)
 # 법정신고기한으로 거래일을 미루어 보는 것은 '2020.1.1. 전 기한 → 그 전 거래'만 한다. 그 뒤 기한은 2019년 이전 거래가 섞일 수 있어
 # (부칙 제7조는 '거래하는 분' — 과세기간이 아니라 거래일, 예: 이월된 거래·앞선 해에 거래하고 뒤에 귀속된 소득·상속재산) 두 경우를 함께 낸다.
 
@@ -45,10 +46,11 @@ def penalty_offshore(kind, traded_on, due):
     if kind == "국제거래":
         return 60, {"항목": "역외거래 가산세율", "결론": "국제거래에서 발생한 부정행위 — 거래일과 상관없이 100분의 60(2019.12.31. 개정 전 문언 '국제거래', 그 뒤 '역외거래'에 포함)",
                     "근거": "국세기본법 제47조의2제1항제1호·제47조의3제1항제1호가목, " + PENALTY_BASIS_OLD}
-    if traded_on is not None and traded_on >= PENALTY_ALL_OFFSHORE_FROM:
-        return 60, {"항목": "역외거래 가산세율", "결론": f"거래일 {traded_on.isoformat()} — 2020.1.1. 이후 거래분이라 역외거래 전체가 100분의 60",
+    rate = select_rate("intl_filings.offshore_penalty", traded_on) if traded_on is not None else None
+    if rate:
+        return rate.value, {"항목": "역외거래 가산세율", "결론": f"거래일 {traded_on.isoformat()} — 2020.1.1. 이후 거래분이라 역외거래 전체가 100분의 60",
                     "근거": "국세기본법 제47조의2제1항제1호·제47조의3제1항제1호가목, 법률 제16841호 부칙 제7조"}
-    old = (traded_on is not None) or (due is not None and due < PENALTY_ALL_OFFSHORE_FROM)
+    old = (traded_on is not None) or (due is not None and select_rate("intl_filings.offshore_due", due) is None)
     if old and kind == "국외자산·용역":
         when = f"거래일 {traded_on.isoformat()}" if traded_on is not None else f"법정신고기한 {due.isoformat()}(기한이 2020.1.1. 전이라 신고 대상 거래도 그 전으로 봄)"
         return 40, {"항목": "역외거래 가산세율", "결론": f"{when} — 2019.12.31.까지 거래분은 국제거래에서 발생한 부정행위만 100분의 60이라, "

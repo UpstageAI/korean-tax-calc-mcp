@@ -15,15 +15,15 @@ from datetime import date
 from fractions import Fraction
 import math
 
+from .rate_table import rate_bounds, select_rate
 from . import calc_inhgift as IG
 from . import calc_deadline as DL
 from . import rounding as RD
 from . import verified2027 as V27
 from .errors import input_error as _err
 
-_START = date(2021, 1, 1)          # 법률 제17651호(2020.12.22. 전부개정) 부칙 제1조: 2021.1.1. 시행 — 그 전 증여는 구 제21조(대조 전)
-_RYEONG72 = date(2021, 2, 17)      # 대조한 시행령 제72조 시행본 중 가장 이른 것 — 그 전 증여분의 외국납부세액공제는 확인 필요
-_LAST = date(2027, 12, 31)
+_START, _LAST = rate_bounds("intl_transfer.foreign_gift")          # 법률 제17651호(2020.12.22. 전부개정) 부칙 제1조: 2021.1.1. 시행 — 그 전 증여는 구 제21조(대조 전)
+_RYEONG72 = rate_bounds("intl_transfer.gift_credit")[0]      # 대조한 시행령 제72조 시행본 중 가장 이른 것 — 그 전 증여분의 외국납부세액공제는 확인 필요
 
 
 def _floor(x) -> int:
@@ -102,7 +102,7 @@ def foreign_gift_tax(gift_date, gift_value, relation="기타", exempt=False, rec
                             "공제가 들어가는지 문언으로 갈리지 않음. 해석(서면질의)으로 확인 — 공제 적용·미적용 두 결과를 함께 적음"),
                     "근거": "국제조세조정에 관한 법률 제35조제6항, 상속세 및 증여세법 제53조"},
         "혼인출산공제": {"결론": ("혼인·출산 증여재산공제(상증법 제53조의2)는 준용하지 않음(제35조⑥ <개정 2023.12.31> 시행본의 '제53조, 제54조부터 제58조까지')"
-                             if d.year >= 2024 else
+                             if select_rate("intl_transfer.gift_marriage", d.year) is not None else
                              "혼인·출산 증여재산공제 없음 — 그때 제35조⑥은 '제53조부터 제58조까지'를 준용했고, 상증법 제53조의2는 2024.1.1. 이후 증여분부터 있음"),
                      "근거": "국제조세조정에 관한 법률 제35조제6항"},
         "신고기한": {"결론": f"증여일이 속하는 달의 말일부터 3개월 — {last.isoformat()}" + (f"(공휴일·토요일·일요일이라 {due.isoformat()})" if due != last else "")

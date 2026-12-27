@@ -16,6 +16,7 @@ from datetime import date
 from fractions import Fraction
 import math
 
+from .rate_table import select_rate
 from . import calc_inhgift as IG
 from . import calc_deadline as DL
 from . import verified2027 as V27
@@ -27,11 +28,11 @@ _LISTED_THRESHOLD = Fraction(25, 100)   # 소득령 제179조⑪1호 단서·법
 def _ho(seller_type: str, asset_kind: str, year: int):
     """원천징수 근거 조·호와 국내원천소득 근거. 2018.12.31./2018.12.24. 개정(2019.1.1. 시행)으로 호 번호가 바뀜(세율·산식 문언은 같음)."""
     부동산 = asset_kind == "부동산등"
+    numbers = select_rate("intl_transfer.withholding", year).value
+    ho = numbers["property" if 부동산 else "securities"]
     if seller_type == "개인":
-        ho = (4 if 부동산 else 5) if year <= 2018 else (5 if 부동산 else 7)
         return (f"소득세법 제156조제1항제{ho}호", "소득세법 제119조제9호" if 부동산 else "소득세법 제119조제11호",
                 "소득세법 제156조의2")
-    ho = (4 if 부동산 else 5) if year <= 2018 else (5 if 부동산 else 7)
     return (f"법인세법 제98조제1항제{ho}호", "법인세법 제93조제7호" if 부동산 else "법인세법 제93조제9호", "법인세법 제98조의4")
 
 
@@ -44,7 +45,7 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
         return _err(f"asset_kind={asset_kind!r} — 부동산등·주식·기타유가증권")
     # 2027 지급분: 소득세법 제119·126·156조, 법인세법 제93·98조의4, 소득령 제179조⑪, 법인령 제132조⑧이 2027.1.1. 시행본에서 그대로(engine/verified2027.py).
     # 법인세법 제92조②1호는 가목(유가증권)·나목(가상자산)으로 나뉘고 제98조①7호의 인용만 '제1호 단서' → '제1호가목'으로 바뀜(세율·산식 같음)
-    if not isinstance(year, int) or isinstance(year, bool) or not 2016 <= year <= 2027:
+    if not isinstance(year, int) or isinstance(year, bool) or select_rate("intl_transfer.withholding", year) is None:
         return _err(f"year={year!r} — 지급 연도 2016~2027")
     for n, v in (("gross_price", gross_price), ("transfer_expenses", transfer_expenses)):
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
@@ -139,7 +140,7 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
             신고안내.append({"내용": "국내원천 부동산등양도소득은 거주자와 같은 방법으로 분류과세 — 원천징수와 별개로 양도소득 과세표준 신고가 필요한지 거주자 신고 규정으로 확인(원천징수세액의 기납부 공제 포함). "
                                      "대통령령으로 정하는 비거주자에게는 1세대1주택 비과세(제89조제1항제3호)·장기보유특별공제 표 외 부분 단서를 적용하지 않음",
                          "근거": "소득세법 제121조제2항(2026 시행본은 제89조제1항제3호·제4호, 2016 시행본은 제3호만"
-                                 + (" — 2027.1.1. 시행본은 제103조제1항 단서(양도소득 기본공제 단서)도 적용하지 않는 것으로 추가, 법률 제22151호)" if year >= 2027 else ")")})
+                                 + (" — 2027.1.1. 시행본은 제103조제1항 단서(양도소득 기본공제 단서)도 적용하지 않는 것으로 추가, 법률 제22151호)" if select_rate("intl_transfer.nonresident_deduction_note", year) is not None else ")")})
         else:
             신고안내.append({"내용": "국내사업장이 없는 비거주자는 소득별 분리과세(제121조제3항), 국내사업장이 있어도 귀속되지 않는 원천징수 소득은 분리과세(제121조제4항) — 원천징수로 과세가 끝나는 구조. "
                                      "국내사업장에 귀속되면 종합과세(제121조제2항)",
@@ -148,7 +149,7 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
         if asset_kind == "부동산등":
             신고안내.append({"내용": "국내원천 부동산등양도소득이 있는 외국법인은 각 사업연도 소득에 대한 법인세 신고 규정을 준용해 신고 — "
                                      + ("제98조제1항제5호로 원천징수된 세액은 제64조제1항제4호의 기납부세액으로 공제(제97조제1항 후단, 2020.12.22. 개정 — 2021.12.30. 시행본부터 대조)"
-                                        if year >= 2021 else
+                                        if select_rate("intl_transfer.corporate_prepaid", year) is not None else
                                         f"{year}년 시행본 제97조제1항 후단은 제98조제8항 원천징수세액만 기납부세액으로 들고 부동산등양도소득 원천징수세액은 들지 않음(2016.1.25.·2019.1.1. 시행본) — "
                                         "이 원천징수세액이 준용되는 제64조제1항제4호의 공제 세액에 드는지는 문언으로 정해지지 않음(근거 없음 — 법제처 시행본 대조 2026-11-15), 서면질의 필요"),
                          "근거": "법인세법 제97조제1항, 제92조제3항(양도가액 − 취득가액 − 직접 지출 비용)"})
@@ -158,10 +159,10 @@ def capital_gains_withholding(seller_type, asset_kind, year, gross_price, acquis
     신고안내.append({"내용": "조세조약상 양도소득 면제·과세 여부는 거주지국 조약의 양도소득 조항으로 확인 — korean-tax-mcp(조문 MCP)의 tax_treaty·treaty_withholding_rates 도구",
                  "근거": treaty_art})
 
-    if year >= 2027 and seller_type == "법인" and asset_kind != "부동산등":
+    if select_rate("intl_transfer.corporate_disposal_note", year) is not None and seller_type == "법인" and asset_kind != "부동산등":
         한계.append("2027년 지급분: 취득가액·양도비용 공제 근거가 법인세법 제92조제2항제1호 단서에서 제1호가목으로 옮겨짐(문언 같음, 법률 제17652호 2027.1.1. 시행) — "
                   "같은 호 나목 가상자산소득(제98조제1항제8호나목)은 이 도구로 계산하지 않음")
-    if year <= 2018:
+    if select_rate("intl_transfer.withholding", year).value["old_numbers"]:
         한계.append(f"{year}년 지급분: 원천징수 호는 2019.1.1. 시행 개정 전 번호({wh_art}) — 세율·산식 문언은 2019년 이후와 같음")
     if acquisition_cost is not None:   # 취득가액을 넣었을 때만 — 넣지 않았으면 지급금액 × 10%라 양도차익을 쓰지 않음
         한계.append("양도차익은 지급금액 − 취득가액 − 양도비용으로 계산(입력 기준) — 확인할 것: 입력한 취득가액·양도비용이 확인되는 금액인지"
@@ -192,7 +193,7 @@ def inheritance_gift(kind, event_date, value, **kw):
         d = date.fromisoformat(str(event_date)[:10])
     except ValueError:
         return _err(f"event_date={event_date!r} — 상속개시일·증여일 YYYY-MM-DD")
-    if not 2016 <= d.year <= 2027:
+    if select_rate("intl_transfer.estate_supported", d.year) is None:
         return _err(f"event_date={event_date} — 2016~2027 상속개시·증여분만(2028.1.1. 이후는 상속세 및 증여세법 제67조~제69조 개정 규정 적용 — "
                     "법률 제22150호 부칙 제10조~제12조, 이 도구는 대조 전)")
     if kind == "상속":
@@ -226,13 +227,13 @@ def inheritance_gift(kind, event_date, value, **kw):
         판단 = r["판단"]
         판단["비거주자_수증자"] = {"결론": "비거주자 수증자 — 증여재산공제(제53조)·혼인·출산 증여재산공제(제53조의2) 없음: 두 조문 모두 '거주자가' 증여받는 경우(2016~2026 같음)",
                               "근거": "상속세 및 증여세법 제53조·제53조의2"}
-        if d.year == 2016:
+        if select_rate("intl_transfer.gift_foreign_deposits", d.year):
             판단["과세대상"] = {"결론": "2016년 증여: 국내에 있는 모든 증여재산 + 거주자로부터 받은 국외 예금·적금 등 대통령령으로 정하는 재산(2017.1.1. 이후 증여분부터 국내재산만 — 법률 제14388호 부칙 제2조)",
                              "근거": "구 상속세 및 증여세법 제4조의2제1항제2호(2016.9.1. 시행본)"}
-            연대 = "제4조의2제5항제3호"
         else:
             판단["과세대상"] = {"결론": "국내에 있는 모든 증여재산", "근거": "상속세 및 증여세법 제4조의2제1항제2호"}
-            연대 = "제4조의2제5항제3호" if d.year <= 2018 else "제4조의2제6항제3호"
+        joint = select_rate("intl_transfer.gift_joint", d.year).value
+        연대 = joint["article"]
         판단["연대납부"] = {"결론": "수증자가 비거주자면 증여자가 증여세를 연대하여 납부할 의무 — 같은 항 단서에 열거된 증여 예시·의제 조문(제4조제1항제2호·제3호, 제35조~제42조의3 일부, 제45조의3~제45조의5 등)에 해당하면 제외",
                          "근거": f"상속세 및 증여세법 {연대}(2019.1.1. 시행 법률 제16102호로 제5항 → 제6항)"}
         판단["신고기한"] = {"결론": f"증여받은 날이 속하는 달의 말일부터 3개월 — {last.isoformat()}" + (f"(공휴일·토요일·일요일이라 {due.isoformat()})" if due != last else "")
@@ -240,7 +241,7 @@ def inheritance_gift(kind, event_date, value, **kw):
                          "근거": "상속세 및 증여세법 제68조제1항, 국세기본법 제5조"}
         r["결과"]["신고기한"] = due.isoformat()
         r["근거"] = [["상속세 및 증여세법", "제4조의2", "①2호", "비거주자 수증자 과세대상"],
-                   ["상속세 및 증여세법", "제4조의2", "⑥3호" if d.year >= 2019 else "⑤3호", "증여자 연대납부"]] + \
+                   ["상속세 및 증여세법", "제4조의2", joint["paragraph"], "증여자 연대납부"]] + \
                   [x for x in r["근거"] if x[1] not in ("제53조", "제53조의2")] + [["상속세 및 증여세법", "제68조", "①", "신고기한"]]
         if d.year == 2027:
             판단["2027년_적용_규정"]["결론"] = (

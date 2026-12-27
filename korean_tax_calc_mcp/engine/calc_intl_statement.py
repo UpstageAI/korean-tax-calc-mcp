@@ -25,6 +25,7 @@
 """
 from datetime import date
 
+from .rate_table import rate_rows, select_rate
 from . import calc_cit as C
 from . import calc_deadline as _DL
 from .periods import month_end_months_later as _month_end_plus
@@ -51,10 +52,9 @@ PARTY_TEXT = ("name", "country", "local_id", "tax_id", "fiscal_year", "industry_
 
 
 # 국제거래명세서 서식 판 — (그 날부터 시행, 판 번호 = 시행일 YYYYMMDD)
-STATEMENT_EDITIONS = ((date(2023, 3, 20), 20230320), (date(2022, 3, 18), 20220318), (date(2021, 3, 16), 20210316),
-                      (date(2018, 3, 19), 20180319), (date(2017, 3, 17), 20170317), (date(2016, 4, 6), 20160406))
+STATEMENT_EDITIONS = tuple((r.start, r.value) for r in reversed(rate_rows("intl_filings.statement_form")))
 # 정상가격 산출방법 신고서(무형자산·용역 외) 서식 판 — 구 별지 제1호의3서식 → 2021.3.16. 별지 제20호서식
-TP_FORM_EDITIONS = ((date(2023, 3, 20), 20230320), (date(2021, 3, 16), 20210316), (date(2020, 3, 13), 20200313), (date(2015, 3, 13), 20150313))
+TP_FORM_EDITIONS = tuple((r.start, r.value) for r in reversed(rate_rows("intl_filings.tp_form")))
 OLD_FORM_MAX = 5          # 구 서식(국외특수관계인별 한 장) 틀을 만드는 최대 장수
 
 
@@ -122,7 +122,8 @@ def _form_row(p, s):
 def statement(args: dict) -> dict:
     문제: list[str] = []
     year = args.get("year")
-    if isinstance(year, bool) or not isinstance(year, int) or not 2016 <= year <= 2027:
+    layout = select_rate("intl_filings.statement_layout", year) if isinstance(year, int) and not isinstance(year, bool) else None
+    if layout is None:
         return {"error": "입력 확인 필요 — 계산하지 않음", "문제": ["year — 사업연도(개시일이 속하는 해) 2016~2027"]}
     try:
         fy_start = date.fromisoformat(args.get("fy_start") or f"{year}-01-01")
@@ -187,15 +188,16 @@ def statement(args: dict) -> dict:
     # 제출기한: 2021.1.1. 이후 개시 사업연도는 6개월(법 제16조②). 그 전 개시 사업연도는 종전 기한(법인세 신고기한 = 종료일이 속하는 달의 말일부터 3개월)이
     #   2021.1.1. 현재 지나지 않았으면 6개월(법률 제17651호 부칙 제5조①), 이미 지났으면 종전 기한(부칙 제23조①).
     종전기한 = _month_end_plus(fy_end, 3)
-    six = fy_start >= date(2021, 1, 1) or 종전기한 >= date(2021, 1, 1)
-    deadline = (_month_end_plus(fy_end, 6) if six else 종전기한) if anyobl else None
+    current = select_rate("intl_filings.statement_months", fy_start)
+    six = current or select_rate("intl_filings.statement_transition", 종전기한)
+    deadline = (_month_end_plus(fy_end, six.value) if six else 종전기한) if anyobl else None
     # 제출기한이 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항 — 국제조세조정에 관한 법률은 같은 법 제2조제2호의 세법). 서식 판·경과규정 판정은 이월 전 날짜로 한다
     기한_적용, 기한_알림, 기한_표밖 = _DL.due_with_notes(deadline) if deadline else (None, None, None)
     if deadline:
         판단.append({"항목": "제출기한", "결론": f"{deadline.isoformat()} — " + ("사업연도 종료일이 속하는 달의 말일부터 6개월" if six
                                                                        else "법인세 신고기한(사업연도 종료일이 속하는 달의 말일부터 3개월)")
                    + (f". {기한_알림}" if 기한_알림 else ""),
-                   "근거": "국제조세조정에 관한 법률 제16조②" if fy_start >= date(2021, 1, 1) else
+                   "근거": "국제조세조정에 관한 법률 제16조②" if current else
                    (f"법률 제17651호 부칙 제5조①(종전 기한 {종전기한.isoformat()}이 2021.1.1. 현재 지나지 않아 6개월 — corporate_filing_obligations와 같음)" if six
                     else f"구 국제조세조정에 관한 법률 제11조①, 법률 제17651호 부칙 제23조①(종전 기한 {종전기한.isoformat()}이 2021.1.1. 전에 지남)")})
 
@@ -232,7 +234,7 @@ def statement(args: dict) -> dict:
 
     # 서식 판 — 제출기한 날 시행 중인 판(머리 주석). 2021.3.16. 전부개정 전이면 구 서식 번호로 바꿔 적는다
     판_명세서, 판_신고서 = _edition(STATEMENT_EDITIONS, deadline), _edition(TP_FORM_EDITIONS, deadline)
-    구번호 = deadline is not None and deadline < date(2021, 3, 16)
+    구번호 = deadline is not None and select_rate("intl_filings.current_form_numbers", deadline) is None
     if 구번호:
         _old = (("별지 제16호서식(을)", "구 별지 제8호서식(을)"), ("별지 제16호서식(갑)", "구 별지 제8호서식(갑)"), ("별지 제17호서식", "구 별지 제8호의2서식"),
                 ("별지 제18호서식", "구 별지 제1호의2서식"), ("별지 제19호서식", "구 별지 제1호서식"), ("별지 제20호서식", "구 별지 제1호의3서식"),
@@ -306,7 +308,7 @@ def statement(args: dict) -> dict:
               "16갑_매입": [_form_row(r["p"], r[2]) for r in rows if r[2]["계"] or r[2]["적수"]]}
     # 구 서식(2022.3.17.까지 제출분 — 국외특수관계인별 한 장): 가. 재화(재고·유형·무형자산 매매), 나. 용역(일반용역·지급보증·사용료), 다. 대여 및 차입, 라. 그 밖의 거래
     #   사용료 칸은 유형·무형자산 사용료(2017판 작성방법 11), 무형자산 칸은 매매·원가분담금액(작성방법 9)
-    구서식, 구장 = {}, ([r for r in rows if r[1]["계"] or r[1]["적수"] or r[2]["계"] or r[2]["적수"]] if year <= 2020 else [])
+    구서식, 구장 = {}, ([r for r in rows if r[1]["계"] or r[1]["적수"] or r[2]["계"] or r[2]["적수"]] if layout.value == "구 제8호" else [])
     for i, r in enumerate(구장, 1):
         pp, s1, s2 = r["p"], r[1], r[2]
         재화 = s1["inventory"] + s1["other_tangible"] + s1["intangible_sale"] + s2["inventory"] + s2["other_tangible"] + s2["intangible_sale"]
@@ -329,7 +331,7 @@ def statement(args: dict) -> dict:
     판_이름 = {20160406: "구 시행규칙 별지 제8호서식(갑) <개정 2016.4.6.>", 20170317: "구 시행규칙 별지 제8호서식(갑) <개정 2017. 3. 17.>",
             20180319: "구 시행규칙 별지 제8호서식(갑) <개정 2018. 3. 19.>", 20210316: "시행규칙 별지 제16호서식(갑)(2021.3.16. 전부개정본)",
             20220318: "시행규칙 별지 제16호서식(갑) <개정 2022. 3. 18.>"}.get(판_명세서)
-    if year <= 2020:
+    if layout.value == "구 제8호":
         결과["구서식"] = {**구서식, "장수": len(구장), "거래금액_총계": sum(v["합계"] for v in 구서식.values()), "서식": 판_이름}
     계산식_입력 = [{"이름": "사업연도", "값": year, "설명": "사업연도(개시일이 속하는 해)"},
                {"이름": "사업연도일수", "값": fy_days, "설명": "⑱·㊴ 분모 — 해당 사업연도의 일수[365(366)일]"},
@@ -344,14 +346,14 @@ def statement(args: dict) -> dict:
             계산식_입력.append({"이름": k, "값": v, "설명": "별지 제20호서식 칸(서식 칸용)"})
         for k, nm in (("representative", "신고인_대표자"), ("industry", "신고인_업종"), ("phone", "신고인_전화"), ("address", "신고인_소재지")):
             계산식_입력.append({"이름": nm, "값": filer.get(k) or "", "설명": "별지 제20호서식 신고인 칸(서식 칸용)"})
-    elif year <= 2020:        # 구 국제거래명세서 1. 제출인 인적사항 ③~⑤ 칸
+    elif layout.value == "구 제8호":        # 구 국제거래명세서 1. 제출인 인적사항 ③~⑤ 칸
         for k, nm in (("representative", "신고인_대표자"), ("industry", "신고인_업종"), ("address", "신고인_소재지")):
             계산식_입력.append({"이름": nm, "값": filer.get(k) or "", "설명": "국제거래명세서 제출인 칸(서식 칸용)"})
 
     주의 = [기한_표밖] if 기한_표밖 else []
     if year == 2019 and not args.get("fy_start") and not args.get("fy_end"):
         주의.append("사업연도를 역년으로 보고 제출기한을 정함 — 2019 개시 사업연도가 2020.10.1. 이후 끝나면(종전 기한이 2021.1.1. 이후) 6개월 기한이라 fy_start·fy_end를 넣는다(법률 제17651호 부칙 제5조①)")
-    if year <= 2020:
+    if layout.value == "구 제8호":
         if 판_이름:
             주의.append(f"2016~2020 사업연도 서식: 제출기한 {deadline.isoformat()}에 시행 중인 판은 {판_이름} — 국외특수관계인별로 한 장('국제거래 현황' 가. 재화거래, 나. 용역거래, 다. 대여 및 차입거래, 라. 그 밖의 거래). "
                       + ("이 판의 엑셀 틀은 만들지 않음(무형자산거래를 따로 떼어 칸 번호가 다름)" if 판_명세서 >= 20220318 else
@@ -363,7 +365,7 @@ def statement(args: dict) -> dict:
             주의.append(f"거래가 있는 국외특수관계인이 {len(구장)}명 — 구 서식 엑셀 틀은 앞의 {OLD_FORM_MAX}명만 만듦(나머지는 결과의 '구서식' 값을 같은 서식에 옮겨 적음)")
         if any(r[1]["virtual_assets"] or r[2]["virtual_assets"] for r in rows):
             주의.append("가상자산 거래 금액이 있음 — 2022년까지의 서식에는 가상자산 칸이 없어 구 서식 엑셀 틀을 만들지 않음")
-    elif year <= 2022:
+    elif layout.value == "종전 제16호":
         주의.append("2021·2022 사업연도: 시행규칙 부칙(2023.3.20.) 서식에 관한 적용례 ②에 따라 별지 제16호서식(갑)·제17호~제20호서식 개정규정은 2023.1.1. 이후 개시 과세연도분부터 — "
                   "이 사업연도분은 국외특수관계인별로 한 장씩 쓰는 종전 서식(2021.3.16.·2022.3.18. 시행규칙 별지 제16호서식(갑) — 구 제8호서식(갑)과 같은 구성, 가상자산 칸 없음). "
                   "2023.3.20. 이후에 제출하면 같은 부칙 ③의 별지 제16호서식(갑-2)(2024.3.22. 삭제). 칸 번호와 엑셀 틀은 현행 서식 기준이라 금액을 옮겨 적는 용도")
@@ -376,11 +378,11 @@ def statement(args: dict) -> dict:
           "지급보증만 있는 용역거래의 별지 제18호서식 작성 여부: 서식 작성방법 8은 기타 용역·유형자산 사용료만 들고, 시행규칙 제27조③1호는 '용역거래' 전체 — 작성방법을 따름. 둘 중 어느 쪽인지 다룬 해석은 근거 없음(국세법령정보시스템 검색, 2026-11-15), 서면질의 필요 — 시행규칙 문언대로면 지급보증만 있어도 별지 제18호서식 작성",
           "별지 제16호서식(갑) 가상자산 칸(⑳·㊶, 4. 가상자산 거래)은 2023.3.20. 개정(기획재정부령 제983호)에서 생김 — 부칙 제2조②: 2023.1.1. 이후 개시하는 과세연도 자료부터(2021.3.16.·2022.3.18. 본에는 없음, 시행규칙 대조)",
           "3. 주식 등 취득·양도, 4. 가상자산 거래 명세(제2쪽)와 ②~⑦ 인적사항 중 입력하지 않은 칸은 채우지 않음"]
-    if year >= 2021:
+    if layout.value != "구 제8호":
         근거 = "국제조세조정에 관한 법률 제16조②, 시행령 제36조, 시행규칙 제27조·별지 제16호서식(갑)(작성방법 5·9·10)"
     else:
         근거 = "구 국제조세조정에 관한 법률 제11조①, 구 시행령 제7조①·제21조의2(2020년은 제21조의3), 구 시행규칙 제6조·별지 제8호서식(갑) — 적수·평균 산식은 구 서식 작성방법(금액 × 일수의 합계, ÷365(366)일)과 현행 별지 제16호서식(갑) 작성방법이 같음"
-    if year >= 2027:
+    if select_rate("intl_filings.false_submission", year) is not None:
         주의.append("제출하지 않거나 거짓으로 제출한 경우의 과태료(1억원 이하, 국제조세조정에 관한 법률 제87조①)는 2027.1.1.부터 '주요내용을 누락하거나 주요내용에 오류가 있는 경우로서 "
                    "대통령령으로 정하는 경우'도 거짓 제출에 포함(2026.12.22. 개정, 법률 제22146호) — 그 범위를 정하는 대통령령은 대조일(2026-12-24) 현재 공포 전. 이 도구는 과태료를 계산하지 않음")
     return {"결과": 결과, "근거": 근거, "계산": 계산, "판단": 판단, "서식_표": 서식_표, "계산식_입력": 계산식_입력, "주의": 주의, "한계": 한계}

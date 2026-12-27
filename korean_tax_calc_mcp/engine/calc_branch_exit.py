@@ -14,7 +14,9 @@ from __future__ import annotations
 from datetime import date
 from fractions import Fraction
 from itertools import permutations
+from math import ceil
 
+from .rate_table import rate_bounds, rate_rows, select_rate
 from .calc_deadline import month_end_plus, outside_note_for, roll
 from .inputs import numeric_bool_issue
 
@@ -23,15 +25,11 @@ from .rounding import ROUNDING_BASIS, ROUNDING_NOTE, pay_amount  # noqa: E402,F4
 
 # ── 지점세 ────────────────────────────────────────────────────────────────────
 
-STAT_RATE = 0.20   # 법인세법 제96조③ → 제98조①3호(2016~2018 시행본)·①2호(2019~2026 시행본) — 모두 100분의 20
+STAT_RATE = rate_rows("intl_transfer.branch_rate")[0].value   # 법인세법 제96조③ → 제98조①3호(2016~2018 시행본)·①2호(2019~2026 시행본) — 모두 100분의 20
 
 
 def _bp_labels(year: int) -> dict:
-    return {
-        "세율 인용": "법인세법 제98조제1항제3호(100분의 20)" if year <= 2018 else "법인세법 제98조제1항제2호(100분의 20)",
-        "과소자본 손금불산입": "「국제조세조정에 관한 법률」 제14조" if year <= 2020 else "「국제조세조정에 관한 법률」 제22조",
-        "자본금상당액": "대차대조표" if year <= 2020 else "재무상태표",
-    }
+    return select_rate("intl_transfer.branch_labels", ceil(year)).value
 
 
 def branch_profits_tax(year: int, pe_income: int, corporate_tax: int, credits_reductions: int = 0, penalties_additional: int = 0,
@@ -39,7 +37,8 @@ def branch_profits_tax(year: int, pe_income: int, corporate_tax: int, credits_re
                        untaxed_retained_prior: int = 0, treaty_allows_branch_tax: bool = False, treaty_branch_rate: float | None = None,
                        residence_country_taxes_korean_branches: bool = True, treaty_basis: str = "소득금액",
                        remitted_profit: int | None = None, prior_year_taxable: int | None = None, pe_closed: bool = False) -> dict:
-    if not 2016 <= year <= 2027:   # 2027: 제96조·제98조제1항제2호·영 제134조가 2027.1.1. 시행본에서 그대로
+    first, last = rate_bounds("intl_transfer.branch_labels")
+    if not first <= year <= last:   # 2027: 제96조·제98조제1항제2호·영 제134조가 2027.1.1. 시행본에서 그대로
         raise ValueError("year는 2016~2027")
     for k, v in (("corporate_tax", corporate_tax), ("credits_reductions", credits_reductions), ("penalties_additional", penalties_additional),
                  ("local_income_tax", local_income_tax), ("thin_cap_disallowed", thin_cap_disallowed)):
@@ -61,7 +60,7 @@ def branch_profits_tax(year: int, pe_income: int, corporate_tax: int, credits_re
     if not residence_country_taxes_korean_branches:
         return {"결과": {"지점세": 0, "과세 여부": "과세 안 함", "사유": "제96조제1항 단서 — 거주지국이 그 나라에 있는 우리나라 법인의 국외사업장에 추가 과세하지 않는다고 입력됨"},
                 "근거": "법인세법 제96조제1항 단서", "연도별": lab, "한계": limits}
-    rate = STAT_RATE if treaty_branch_rate is None else treaty_branch_rate
+    rate = select_rate("intl_transfer.branch_rate", ceil(year)).value if treaty_branch_rate is None else treaty_branch_rate
     rate_src = lab["세율 인용"] if treaty_branch_rate is None else "조세조약 세율(입력값, 제96조제3항 후단)"
     if pe_closed:
         capital_end = 0   # 시행령 제134조⑥ 의제사업연도 종료일 자본금상당액 0
@@ -117,8 +116,9 @@ def branch_profits_tax(year: int, pe_income: int, corporate_tax: int, credits_re
 # ── 국외전출세 ─────────────────────────────────────────────────────────────────
 
 BASIC_DED = 2_500_000          # 제118조의10④ 연 250만원 (2018~2026 시행본 같음)
-_PROG_START = date(2019, 1, 1)  # 2018.12.31. 제16104호 부칙 제1조·제13조① — 이후 출국분부터 누진(3억 이하 20%, 초과 25%)
-_SME_PROG_START = date(2020, 1, 1)  # 같은 부칙 제1조 단서 — 중소기업 주식등 부분은 2020.1.1. 시행
+_PROGRESSIVE = rate_rows("intl_transfer.exit_progressive")[0]
+_PROG_START = _PROGRESSIVE.start  # 2018.12.31. 제16104호 부칙 제1조·제13조① — 이후 출국분부터 누진(3억 이하 20%, 초과 25%)
+_SME_PROG_START = rate_bounds("intl_transfer.exit_sme_progressive")[0]  # 같은 부칙 제1조 단서 — 중소기업 주식등 부분은 2020.1.1. 시행
 # 2025.12.23. 법률 제21221호 부칙 제1조제2호(제118조의9~제118조의18: 2027.1.1. 시행)·제8조("2027년 1월 1일 이후 거주자가 출국하는 경우부터 적용").
 # 2027.1.1. 시행 예정본(법제처 2026-11-15 조회, 원자료 raw_wp2) 대조:
 #   · 제118조의9제1항: 대상에 제94조제1항제3호다목 주식등(국외주식등)을 더함. 대주주 판정(제2호)에서는 다목 주식등을 뺌.
@@ -128,16 +128,17 @@ _SME_PROG_START = date(2020, 1, 1)  # 같은 부칙 제1조 단서 — 중소기
 #   · 시행령 제178조의8제2항(대통령령 제36129호, 2026.2.27., 2027.1.1. 시행): 국외주식등 중 ① 출국 당시 양도가액 합계 5억원 이하인 것,
 #     ② 외국인근로자가 소유한 것, ③ 그 배우자·20세 이하 직계비속이 외국인근로자의 국내 근로 시작 전에 취득한 것은 대상에서 뺌.
 #     제178조의9제2항제3호: 국외주식등 시가는 제178조의3에 따라 산정.
-_NEW_START = date(2027, 1, 1)
-_LAST = date(2027, 12, 31)      # 2027.1.1. 시행 예정본까지 대조 — 그 뒤 출국분은 계산하지 않음
-_FOREIGN_FLOOR = 500_000_000    # 시행령 제178조의8제2항제1호
+_FOREIGN = rate_rows("intl_transfer.exit_foreign")[0]
+_NEW_START = _FOREIGN.start
+_FIRST, _LAST = rate_bounds("intl_transfer.exit_supported")      # 2027.1.1. 시행 예정본까지 대조 — 그 뒤 출국분은 계산하지 않음
+_FOREIGN_FLOOR = _FOREIGN.value["floor"]    # 시행령 제178조의8제2항제1호
 
 
-def _prog(base: int) -> int:
+def _prog(base: int, rule=_PROGRESSIVE.value) -> int:
     """제118조의11(2019.1.1. 이후 출국분): 3억원 이하 20%, 초과 6천만원 + 초과액×25%."""
-    if base <= 300_000_000:
-        return base * 20 // 100
-    return 60_000_000 + (base - 300_000_000) * 25 // 100
+    if base <= rule["threshold"]:
+        return base * rule["lower_pct"] // 100
+    return rule["base_tax"] + (base - rule["threshold"]) * rule["upper_pct"] // 100
 
 
 def _d(s, name):
@@ -179,10 +180,10 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
                         holdings_reported: bool = True, unreported_face_value: int = 0, manager_reported: bool = False,
                         foreign_worker_exempt: bool = False) -> dict:
     d = _d(departure_date, "departure_date")
-    if d < date(2018, 1, 1):
+    if d < _FIRST:
         return {"결과": {"납세의무": "없음", "사유": "국외전출세(소득세법 제118조의9~제118조의18)는 2018.1.1. 이후 출국하는 경우부터 적용(2016.12.20. 법률 제14389호 부칙 제1조·제9조)"},
                 "근거": "소득세법 부칙(2016.12.20. 제14389호) 제1조·제9조"}
-    if d > _LAST:
+    if select_rate("intl_transfer.exit_supported", d) is None:
         raise ValueError("2028.1.1. 이후 출국분은 계산하지 않음 — 2027.1.1. 시행 예정본(법률 제21221호·대통령령 제36129호)까지만 대조")
     if not holdings:
         raise ValueError("holdings에 출국 당시 소유한 국내주식등을 1건 이상 넣어야 함")
@@ -193,7 +194,8 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
         reasons.append("출국일이 속하는 연도의 직전 연도 종료일 현재 대주주가 아님(제118조의9제1항제2호, 시행령 제178조의8 → 제167조의8제1항)")
     if reasons:
         return {"결과": {"납세의무": "없음", "사유": reasons}, "근거": "소득세법 제118조의9제1항"}
-    new = d >= _NEW_START
+    foreign_rule = select_rate("intl_transfer.exit_foreign", d)
+    new = foreign_rule is not None
     notes, limits = [], []
     foreign_mv = 0
     for i, h in enumerate(holdings):
@@ -205,7 +207,7 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
                 foreign_mv += int(h["market_value"])
             except (KeyError, TypeError, ValueError):
                 raise ValueError(f"holdings[{i}]에 market_value(출국일 시가)와 acquisition_cost(필요경비)를 원 단위로")
-    foreign_in = new and foreign_mv > _FOREIGN_FLOOR and not foreign_worker_exempt
+    foreign_in = new and foreign_mv > foreign_rule.value["floor"] and not foreign_worker_exempt
     if foreign_mv and not new:
         notes.append("국외주식등(제94조제1항제3호다목)은 2027.1.1. 이후 출국분부터 대상(법률 제21221호 부칙 제8조) — 이 출국일에는 계산에서 뺌")
     elif foreign_mv and not foreign_in:
@@ -236,28 +238,35 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
     if not any(r.get("대상") != "제외" for r in rows):
         return {"결과": {"납세의무": "없음", "사유": notes}, "종목": rows, "근거": "소득세법 제118조의9제1항, 시행령 제178조의8제2항"}
     gain = price - cost
-    if d < _PROG_START:
-        sp = _split_tax([("주식등", gain, lambda b: b * 20 // 100)])
+    progressive = select_rate("intl_transfer.exit_progressive", d)
+    sme_progressive = select_rate("intl_transfer.exit_sme_progressive", d)
+    flat = select_rate("intl_transfer.exit_flat", d)
+
+    def progressive_tax(base):
+        return _prog(base, progressive.value)
+
+    if progressive is None:
+        sp = _split_tax([("주식등", gain, lambda b: b * flat.value // 100)])
         regime = "2018.1.1.~2018.12.31. 출국분 — 과세표준의 100분의 20(2018 시행본 제118조의11)"
-        single_rate = 0.20
-    elif d < _SME_PROG_START and gains["중소"] != 0:
+        single_rate = flat.value / 100
+    elif sme_progressive is None and gains["중소"] != 0:
         # 2019년 출국분: 중소기업 주식등은 종전 20%, 그 밖의 주식등은 누진(부칙 제1조 단서)
-        sp = _split_tax([("그 밖의 주식등(3억원 이하 20%·초과 25%)", gains["일반"], _prog), ("중소기업 주식등(20%)", gains["중소"], lambda b: b * 20 // 100)])
+        sp = _split_tax([("그 밖의 주식등(3억원 이하 20%·초과 25%)", gains["일반"], progressive_tax), ("중소기업 주식등(20%)", gains["중소"], lambda b: b * flat.value // 100)])
         regime = "2019.1.1.~2019.12.31. 출국분 — 중소기업 주식등은 100분의 20, 그 밖의 주식등은 3억원 이하 20%·초과 25%(2018.12.31. 제16104호 부칙 제1조 단서)"
         gen_base = next((r["과세표준"] for r in sp["묶음"] if r["구분"].startswith("그 밖")), 0)
-        single_rate = 0.20 if gen_base <= 300_000_000 else None
+        single_rate = progressive.value["lower_pct"] / 100 if gen_base <= progressive.value["threshold"] else None
     elif new and (gains["국외중소"] != 0 or gains["국외일반"] != 0):
-        sp = _split_tax([("제118조의11제1호 주식등(3억원 이하 20%·초과 25%)", gains["일반"] + gains["중소"], _prog),
-                         ("제2호나목 국외 그 밖의 주식등(20%)", gains["국외일반"], lambda b: b * 20 // 100),
-                         ("제2호가목 국외 중소기업 주식등(10%)", gains["국외중소"], lambda b: b * 10 // 100)])
+        sp = _split_tax([("제118조의11제1호 주식등(3억원 이하 20%·초과 25%)", gains["일반"] + gains["중소"], progressive_tax),
+                         ("제2호나목 국외 그 밖의 주식등(20%)", gains["국외일반"], lambda b: b * foreign_rule.value["other_pct"] // 100),
+                         ("제2호가목 국외 중소기업 주식등(10%)", gains["국외중소"], lambda b: b * foreign_rule.value["sme_pct"] // 100)])
         regime = ("2027.1.1. 이후 출국분 — 제94조제1항제3호가목·나목, 제4호다목·라목 주식등은 3억원 이하 20%·초과 25%, "
                   "같은 항 제3호다목 주식등은 중소기업 10%·그 밖 20%(법률 제21221호 제118조의11, 부칙 제8조)")
         single_rate = None
     else:
-        sp = _split_tax([("주식등", gain, _prog)])
-        regime = (("2019.1.1. 이후 출국분" if d < _SME_PROG_START else "2020.1.1. 이후 출국분" if not new else "2027.1.1. 이후 출국분(법률 제21221호)")
+        sp = _split_tax([("주식등", gain, progressive_tax)])
+        regime = (("2019.1.1. 이후 출국분" if sme_progressive is None else "2020.1.1. 이후 출국분" if not new else "2027.1.1. 이후 출국분(법률 제21221호)")
                   + " — 3억원 이하 20%, 초과 6천만원 + 초과액×25%(제118조의11)")
-        single_rate = 0.20 if sp["과세표준"] <= 300_000_000 else None
+        single_rate = progressive.value["lower_pct"] / 100 if sp["과세표준"] <= progressive.value["threshold"] else None
     base, tax = sp["과세표준"], sp["산출세액"]
     if len(sp["묶음"]) > 1 or (sp["차손"] and len([g for g in gains.values() if g]) > 1):
         notes.append("세율이 다른 주식등의 양도차손은 다른 세율 주식등의 양도소득금액 비율로 나눠 공제(제118조의18제1항이 준용하는 제102조제2항, 시행령 제167조의2제1항제2호)")
@@ -268,20 +277,22 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
     if new:
         limits.append("2027.1.1. 이후 출국분은 2026.11.15. 조회한 시행 예정본(법률 제21221호, 대통령령 제36129호) 기준 — 시행 전에 다시 개정되면 달라짐")
     penalty = 0
-    if d >= _PROG_START and not holdings_reported:
+    penalty_rate = select_rate("intl_transfer.exit_penalty", d)
+    if penalty_rate and not holdings_reported:
         if unreported_face_value < 0:
             raise ValueError("unreported_face_value는 0 이상")
-        penalty = unreported_face_value * 2 // 100
+        penalty = unreported_face_value * penalty_rate.value // 100
         notes.append(f"보유현황 미신고·누락 — 액면금액(출자가액) {unreported_face_value:,}원 × 100분의 2 = {penalty:,}원을 산출세액에 더함(제118조의15제4항, 2019.1.1. 이후 출국분)")
     elif not holdings_reported:
         notes.append("2018년 출국분에는 보유현황 미신고 가산(제118조의15제4항)이 없음 — 2018.12.31. 제16104호 부칙 제13조①")
     due = month_end_plus(d, 3)
     filing = {"납세관리인·보유현황 신고": f"출국일 전날({(date.fromordinal(d.toordinal() - 1)).isoformat()})까지(제118조의15제1항)",
               "과세표준 신고·납부": f"출국일이 속하는 달의 말일부터 3개월 이내 — {due.isoformat()}(제118조의15제2항·제3항)"}
-    if d >= _PROG_START and manager_reported:
+    manager_extension = manager_reported and select_rate("intl_transfer.exit_manager", d) is not None
+    if manager_extension:
         filing["과세표준 신고·납부"] += (f" / 납세관리인을 신고했으면 제110조제1항의 양도소득과세표준 확정신고 기간 내 — {d.year + 1}.5.1.~5.31."
                                     f"(말일이 공휴일·토요일·일요일이면 {roll(date(d.year + 1, 5, 31))['날짜'].isoformat()}, 2019.1.1. 이후 출국분)")
-    _out = outside_note_for(due, date(d.year + 1, 5, 31) if (d >= _PROG_START and manager_reported) else due)
+    _out = outside_note_for(due, date(d.year + 1, 5, 31) if manager_extension else due)
     if _out:
         filing["확인"] = _out
     result = {"납세의무": "있음", "양도가액 합계": price, "필요경비 합계": cost, "양도소득금액": gain, "기본공제": min(BASIC_DED, max(0, gain)),
@@ -330,14 +341,16 @@ def emigration_exit_tax(departure_date: str, residence_years_in_10: float, major
 def _rate_candidates(d: date, h: dict, r: dict) -> tuple[int, ...]:
     """조정공제(제118조의12제1항 '제118조의11에 따른 세율')에 쓸 수 있는 세율(%) — 문언으로 하나로 갈리지 않으면 둘."""
     sme, foreign = bool(h.get("sme")), bool(h.get("foreign"))
-    if d >= _NEW_START and foreign:
-        return (10,) if sme else (20,)
-    if d < _SME_PROG_START and sme:
-        return (20,)
+    foreign_rule = select_rate("intl_transfer.exit_foreign", d)
+    if foreign_rule and foreign:
+        return (foreign_rule.value["sme_pct" if sme else "other_pct"],)
+    if sme and select_rate("intl_transfer.exit_sme_progressive", d) is None:
+        return (select_rate("intl_transfer.exit_flat", d).value,)
     묶음 = r["결과"].get("세율 묶음")
     # 누진 묶음은 emigration_exit_tax가 늘 첫 묶음으로 둔다(2019 혼합: 그 밖의 주식등, 2027 혼합: 제118조의11제1호 주식등)
     base = 묶음[0]["과세표준"] if 묶음 else r["결과"]["과세표준"]
-    return (20,) if base <= 300_000_000 else (20, 25)
+    rule = select_rate("intl_transfer.exit_progressive", d).value
+    return (rule["lower_pct"],) if base <= rule["threshold"] else (rule["lower_pct"], rule["upper_pct"])
 
 
 def _interest(amount: int, due: date, applied_on: date, paid_on: date) -> dict:
@@ -358,7 +371,7 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
                                    foreign_worker_exempt: bool = False, deferred: bool = False, deferral_applied_on: str | None = None,
                                    paid_on: str | None = None) -> dict:
     d = _d(departure_date, "departure_date")
-    if d < _PROG_START:
+    if select_rate("intl_transfer.exit_progressive", d) is None:
         raise ValueError("2018년 출국분은 계산하지 않음 — 2018 시행본은 국외전출세를 내면 출국일 시가로 다시 취득한 것으로 보고(제118조의15제4항), "
                          "실제 양도 후 경정청구(제118조의15제5항)는 2019.1.1. 이후 양도분부터라 적용 관계 대조 전(확인 필요)")
     r = emigration_exit_tax(departure_date, residence_years_in_10, major_shareholder, holdings, holdings_reported, unreported_face_value,

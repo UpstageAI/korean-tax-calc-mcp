@@ -16,15 +16,18 @@ year는 사업연도(과세연도) 개시연도. 세 구간으로 나눈다(원�
 시행규칙 제43조②의 당좌대출이자율, 차입은 통화별 12개월 LIBOR + 1.5%. 2017.2.7. 전 자금거래분은 채무액·만기·보증·신용을 고려한 이자율만
 (대통령령 제31448호 부칙 제17조도 같은 취지).
 """
+from .rate_table import rate_bounds, rate_rows
 
-ERA_OLD, ERA_2020, ERA_NEW = "2016~2019", "2020", "2021~"
+
+_OLD, _AMENDED, _CURRENT = rate_rows("intl_tp.era")
+ERA_OLD, ERA_2020, ERA_NEW = _OLD.value, _AMENDED.value, _CURRENT.value
 
 
 def era(year):
     """개시연도 → 구간. None이면 현행."""
-    if year is None or year >= 2021:
+    if year is None or year >= _CURRENT.start:
         return ERA_NEW
-    return ERA_2020 if year == 2020 else ERA_OLD
+    return ERA_2020 if year == _AMENDED.start else ERA_OLD
 
 
 # 정상가격 범위(arm_length_range)에 쓰는 조문 이름
@@ -76,8 +79,8 @@ def disposition(year):
 
 
 # 자금거래 정상이자율(deemed_interest foreign_related)
-DEEMED_RATE_FROM = (2017, 2, 7)       # 구 시행령 제6조⑦2호 — 대통령령 제27837호 부칙 제2조: 시행 이후 자금거래하는 분부터
-DEEMED_RULE_FROM = (2017, 3, 17)      # 구 시행규칙 제2조의2② — 기획재정부령 제613호, 공포한 날 시행(이 항의 적용례 없음)
+DEEMED_RATE_FROM = rate_bounds("intl_tp.loan_rate")[0].timetuple()[:3]       # 구 시행령 제6조⑦2호 — 대통령령 제27837호 부칙 제2조: 시행 이후 자금거래하는 분부터
+DEEMED_RULE_FROM = rate_bounds("intl_tp.loan_rule")[0].timetuple()[:3]      # 구 시행규칙 제2조의2② — 기획재정부령 제613호, 공포한 날 시행(이 항의 적용례 없음)
 
 
 def loan_basis(year):
