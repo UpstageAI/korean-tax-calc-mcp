@@ -59,3 +59,38 @@ def test_listed_doc_records_failure_and_corp_list_stops():
     assert TEXT in s and R2.read_failed == []
     with pytest.raises(DartStop, match="회사 목록"):
         C._corp_list(_DC(_zip("CORPCODE.xml", '<?xml version="1.0" encoding="utf-8"?><r>'.encode() + TEXT.encode("cp949") + b"</r>")))
+
+
+@pytest.mark.parametrize("decl", ["euckr", "korean", "windows-949", "KS_C_5601-1987"])
+def test_korean_aliases_read_cp949_only_chars(decl):
+    raw = _zip("1.xml", f'<?xml version="1.0" encoding="{decl}"?><D>똠방각하 {TEXT}</D>'.encode("cp949"))
+    assert "똠방각하" in C._zip_main(raw, "1")
+
+
+class _AuditDC:
+    def __init__(self, raw):
+        self.raw, self.docs = raw, 0
+
+    def get(self, endpoint, params, binary=False, **k):
+        if endpoint == "list.json":
+            return {"status": "000", "list": [{"report_nm": "감사보고서 (2024.12)", "rcept_no": "20250401000009"}]}
+        self.docs += 1
+        return self.raw
+
+
+def test_unlisted_failure_is_reported_not_no_data():
+    bad = _zip("20250401000009.xml", '<?xml version="1.0" encoding="utf-8"?>'.encode() + TEXT.encode("cp949"))
+    dc = _AuditDC(bad)
+    R = C._Run(dc, None, None)
+    rows, parsed, docs = R.unlisted("00000009", [2023, 2024])     # 2023은 2024 보고서의 전기 열 — 같은 보고서
+    assert rows == [] and R.read_failed == ["20250401000009"] and dc.docs == 1
+    assert R.read_failed_years["00000009"] == [(2023, "20250401000009"), (2024, "20250401000009")]
+    out = C._one(R, "비상장", "00000009", {"corp_name": "가", "induty_code": "204"}, [2023, 2024], "OFS", None, None)
+    assert out.startswith("공시 원문 읽기 실패(20250401000009) —") and "읽지 못함" in out
+
+
+def test_unreadable_business_desc_is_not_a_keyword_miss():
+    from korean_tax_calc_mcp.engine.kr_comparables.schema import value
+    p = {"business_desc": value(note="사업보고서 원문 읽기 실패(선언된 인코딩으로 풀 수 없음) — 없음이 아니라 읽지 못함")}
+    assert C._unreadable(p) and C._kw_hits(p, ["화장품"]) == []
+    assert not C._unreadable({"business_desc": value(note="사업의 개요 못 찾음")})
