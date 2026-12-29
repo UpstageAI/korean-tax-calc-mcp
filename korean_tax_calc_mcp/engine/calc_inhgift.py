@@ -2,7 +2,7 @@
 # 2027년 상속개시·증여분도 계산한다 — 2026.12.22. 공포 개정(법률 제22150호)과 조 단위로 대조한 기록(verified2027)을 판단에 붙인다.
 import math
 from datetime import date
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from . import errors
 from .. import vocab
@@ -666,7 +666,8 @@ def gift_tax(
         상한 = {"혈족": voc["기타친족_혈족_촌수"], "인척": voc["기타친족_인척_촌수"]}
         기준 = "법률 제20777호 부칙 제4조 — 2025.3.14. 이후 증여분" if 개정후 else "2025.3.14. 전 증여분(법률 제20777호 부칙 제4조로 종전)"
         if kin_degree is not None:
-            assert kin_type is not None  # kin_degree를 주면 위(625행)에서 kin_type(혈족|인척)도 확인됨
+            if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                assert kin_type is not None  # kin_degree를 주면 위(625행)에서 kin_type(혈족|인척)도 확인됨
             if kin_degree > 상한[kin_type]:
                 한도 = 0
                 촌수_판단 = {"결론": f"{kin_type} {kin_degree}촌 — 기타친족 범위({상한['혈족']}촌 이내 혈족·{상한['인척']}촌 이내 인척) 밖이라 증여재산공제 없음",
@@ -836,7 +837,8 @@ def gift_tax(
     if 할증_판단:
         판단_상세["세대생략할증_2016년전_증여"] = 할증_판단
     if prior_gift_tax_paid > 0:
-        assert 납부세액공제_한도 is not None  # 같은 조건(prior_gift_tax_paid > 0)의 위 블록에서 값이 정해짐
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert 납부세액공제_한도 is not None  # 같은 조건(prior_gift_tax_paid > 0)의 위 블록에서 값이 정해짐
         출처 = ("prior_tax_base_same_donor" if prior_tax_base_same_donor is not None else
                f"prior_gifts_same_donor {prior_gifts_same_donor:,} − prior_deduction_same_donor {같은증여자_기공제:,}"
                + ("(같은 증여자분 공제 미입력 — 0으로 봄, 그때 공제를 받았으면 prior_deduction_same_donor 또는 prior_tax_base_same_donor)"

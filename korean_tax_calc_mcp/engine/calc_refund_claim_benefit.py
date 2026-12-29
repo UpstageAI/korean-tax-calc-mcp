@@ -9,7 +9,7 @@
 기한 계산은 경정청구 기한 도구와 같은 함수(calc_deadline, calc_local_procedure)를 쓴다.
 """
 from datetime import date
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from . import errors
 from . import calc_deadline as DL
@@ -34,7 +34,8 @@ def national_deadline(kind: str, due_date: date, event_date: date | None) -> dic
     errors.require_range(rule is not None,
          f"due_date={due_date.isoformat()} — 종전 3년 청구기간이 2015.1.1. 전에 끝나 5년 규정을 적용하지 않음"
          "(국세기본법 부칙 법률 제12848호 제7조제2항)")
-    assert rule is not None  # 위 require_range에서 None이면 이미 예외
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     five_raw = DL.after_months(due["날짜"], rule.value)
     five = DL.roll(five_raw)
     outside = list(due["표_밖_연도"]) + list(five["표_밖_연도"])
@@ -98,7 +99,8 @@ def refund_claim_benefit(
     for amount, paid, label in ((refund_amount, payments, "refund_amount"), (local_refund_amount, local_payments, "local_refund_amount")):
         if amount is None:
             continue
-        assert paid is not None  # amount가 있으면 같은 짝의 납부내역도 있음(국세는 필수 인자, 지방은 위 need)
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert paid is not None  # amount가 있으면 같은 짝의 납부내역도 있음(국세는 필수 인자, 지방은 위 need)
         need(amount > 0, f"{label}는 양의 정수 원이어야 합니다.")
         need(all(x > 0 for _, x in paid), "납부액은 양의 정수 원이어야 합니다.")
         need(sum(x for _, x in paid) >= amount, f"납부액 합계가 {label}보다 적습니다.")
@@ -153,7 +155,8 @@ def refund_claim_benefit(
                 지방["청구 가능"] = loc_ok
                 근거.append(loc["근거"])
                 if loc_ok:
-                    assert local_refund_amount is not None and local_payments is not None  # has_local이면 위 need로 보장
+                    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                        assert local_refund_amount is not None and local_payments is not None  # has_local이면 위 need로 보장
                     li = RI.local_tax_refund_interest(local_refund_amount, local_payments, local_end)
                     가산금 = li["지방세환급가산금(10원 미만 버림)"]
                     지방.update({"환급 본세": local_refund_amount, "지방세환급가산금": 가산금,

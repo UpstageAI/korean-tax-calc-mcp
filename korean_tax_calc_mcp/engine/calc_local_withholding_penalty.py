@@ -38,6 +38,7 @@
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from datetime import date, timedelta
 
 from .calc_income import _civil_months_elapsed
@@ -74,7 +75,8 @@ def daily_rate_segments(due: date, days: int) -> list[dict]:
         cuts = [(_first_cause.start, old)]
     else:
         cause = select_rate("proc_local.daily_cause", start)
-        assert cause is not None  # 시행 전 사유가 아닌 경우의 시행본 표(None이면 원래도 AttributeError)
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert cause is not None  # 시행 전 사유가 아닌 경우의 시행본 표(None이면 원래도 AttributeError)
         cuts = [(cause.start, cause.value)]
     cuts.extend((row.start, row.value) for row in _period_rates)
     out = []

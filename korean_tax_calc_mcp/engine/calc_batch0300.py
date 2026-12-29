@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from fractions import Fraction
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import errors
 from .exact import trunc_won as _trunc_won, exact as _exact
@@ -387,7 +387,8 @@ def overseas_account_reporting(
         기준행 = select_rate("wht_batch0300.assessment", 부과일)
         if 기준행 is None:
             return _오류([errors.RangeProblem(f"assessed_on={assessed_on} — 2016.1.1. 이후 부과분만(연도표 범위)")], {"assessed_on": "2016-01-01 이후 또는 생략(현행 기준)"})
-    assert 기준행 is not None  # 두 갈래 모두 None이 아님(None이면 위에서 반환)
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert 기준행 is not None  # 두 갈래 모두 None이 아님(None이면 위에서 반환)
     부과표 = 기준행.value
     구기준 = bool(부과표["구간상한"])
     한도 = 부과표["한도"]

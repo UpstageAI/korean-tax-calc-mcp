@@ -4,7 +4,7 @@
 국외특수관계인 해당 여부·정상가격은 조문 MCP(korean-tax-mcp)와 이전가격 도구에서 확인한 값을 받는다.
 """
 from datetime import date, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from fractions import Fraction
 
 from . import errors
@@ -45,7 +45,8 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
     need(exclusion in EXCLUSIONS, f"exclusion은 {' | '.join(e or '(없음)' for e in EXCLUSIONS)}")
     rule = select_rate("intl_tp.adjustment", start_date)
     errors.require_range(rule is not None, f"start_date={start_date.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원")
-    assert rule is not None  # 바로 위 require_range에서 None이면 이미 예외
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 바로 위 require_range에서 None이면 이미 예외
     need(type(returned) is int and 0 <= returned <= adjustment, "returned(반환받는 금액, 원)는 0 이상 익금산입액 이하의 정수")
     need(exclusion != "신고 때 바로 처분 선택" or basis == "신고", "exclusion='신고 때 바로 처분 선택'은 basis='신고'일 때만(시행령 제25조제1항제4호)")
     errors.require_range(exclusion != "신고 때 바로 처분 선택" or rule.value["immediate"],
@@ -175,7 +176,8 @@ def correlative_adjustment_due(notice_date: date) -> dict:
     first, last = rate_bounds("intl_tp.notice")
     months = select_rate("intl_tp.notice", notice_date)
     need(months is not None, f"notice_date는 {first.isoformat()}~{last.isoformat()}")
-    assert months is not None  # 바로 위 need에서 확인
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert months is not None  # 바로 위 need에서 확인
     주의: list[str] = []
     r = _due(DL.after_months(notice_date, months.value), "대응조정 수정신고·경정청구 기한", 주의)
     r["계산"] = "상호합의 종결 통보를 받은 날부터 3개월"

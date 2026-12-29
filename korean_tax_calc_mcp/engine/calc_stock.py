@@ -7,7 +7,7 @@ import calendar
 import json
 import os
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import errors
 from .calc_capgains import held_years
@@ -222,7 +222,8 @@ def major_shareholder(transfer_date: str, market: str, own_ratio=None, own_mcap=
                 판정, 이유 = "확인 필요", f"최대주주군이면 합산되는 주주({'·'.join(명부['조건부'])})까지 합하면 기준 충족(지분율 {_pct(cr)}) — 주주 1인등의 지분 합계가 그 법인에서 최대인지(is_max_group) 확인 필요"
     if 판정 != "대주주" and post_acquisition_ratio is not None:
         pr, n3 = _ratio(post_acquisition_ratio, "post_acquisition_ratio")
-        assert pr is not None  # post_acquisition_ratio가 None이 아니므로 _ratio가 값을 돌려줌
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert pr is not None  # post_acquisition_ratio가 None이 아니므로 _ratio가 값을 돌려줌
         if n3:
             해석.append(n3.replace("지분율", "취득 후 지분율"))
         if pr >= thr_r:

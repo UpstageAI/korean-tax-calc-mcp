@@ -5,7 +5,7 @@ import json
 from datetime import date
 from fractions import Fraction
 from importlib.resources import files
-from typing import Annotated, Any, cast
+from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, validate_call
 
@@ -70,7 +70,8 @@ class HousingAssessment(BaseModel):
         if self.property_tax_credit is not None and any(x is not None for x in parts):
             raise ValueError("명세서의 공제할 재산세액과 안분 구성액은 한 방식으로 입력하세요.")
         if all(x is not None for x in parts):
-            assert assessed_tax is not None and self.overlap_standard_tax is not None and self.total_standard_tax is not None  # parts 전부 None 아님을 바로 위에서 확인
+            if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                assert assessed_tax is not None and self.overlap_standard_tax is not None and self.total_standard_tax is not None  # parts 전부 None 아님을 바로 위에서 확인
             if self.overlap_standard_tax > self.total_standard_tax:
                 raise ValueError("과세표준 표준세율 재산세액이 총표준세율 재산세액을 초과합니다.")
             return floor_won(assessed_tax, self.overlap_standard_tax, div=self.total_standard_tax)

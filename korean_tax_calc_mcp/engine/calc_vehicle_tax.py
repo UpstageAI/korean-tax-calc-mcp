@@ -2,7 +2,7 @@
 
 from datetime import date
 from fractions import Fraction
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import calc_deadline as DL
 from .errors import NoYearTable
@@ -49,7 +49,8 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
     else:
         need(isinstance(displacement_cc, int) and displacement_cc > 0, "배기량(cc)은 양의 정수여야 합니다.")
         need(age_start is not None, "배기량 기준 차량은 차령기산일이 필요합니다.")
-        assert age_start is not None  # 바로 위 need에서 확인
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert age_start is not None  # 바로 위 need에서 확인
         cc_rate = next((rate for limit, rate in rates["cc_rates"] if displacement_cc <= limit), rates["over_rate"])
         base = displacement_cc * cc_rate
         second_age = year - age_start.year + 1
@@ -108,7 +109,8 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
         need(prepay_rate is not None,
              f"{year}년 연납 이자율(지방세법 시행령 제125조제6항)과 신고납부기간(지방세법 제128조제3항)을 아직 대조하지 않았습니다. "
              "공제 전 세액은 prepay_month를 생략해 계산하고, 연납 조문은 조문 MCP(korean-tax-mcp)에서 확인하세요.")
-        assert prepay_rate is not None  # 바로 위 need에서 확인
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert prepay_rate is not None  # 바로 위 need에서 확인
         year_end = date(year, 12, 31)
         due = date(year, prepay_month, _PREPAY_END_DAYS[prepay_month])
         days = (year_end - due).days

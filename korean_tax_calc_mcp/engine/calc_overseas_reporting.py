@@ -5,7 +5,7 @@
 계좌 과태료의 구간별 금액은 overseas_account_reporting, 현지법인 명세서 종류는 overseas_subsidiary_statement가 계산한다.
 """
 from datetime import date, timedelta
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from . import errors
 from .rate_table import rate_bounds, rate_rows, select_rate, known_rate
@@ -71,7 +71,8 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
     out: dict[str, Any] = {}
     y = fiscal_end.year if fiscal_end else None
     for f in filings:
-        assert fiscal_end is not None and y is not None  # filings가 있으면 위 need()로 fiscal_end가 보장됨
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert fiscal_end is not None and y is not None  # filings가 있으면 위 need()로 fiscal_end가 보장됨
         불이행, 근거 = _PENALTY[f]
         row: dict[str, Any]
         if f == "해외금융계좌 신고":
@@ -103,7 +104,8 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
                 elif 기한 == _TRUST_CAP_NEW - timedelta(days=1):
                     까닭 = "제출기한이 2026.12.31.이라 기한이 지나는 때가 시행일과 맞닿음"
                 else:
-                    assert 요구기한 is not None  # 위 elif 조건에서 기한이 시행 전이면 요구기한 쪽이 참이었음
+                    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                        assert 요구기한 is not None  # 위 elif 조건에서 기한이 시행 전이면 요구기한 쪽이 참이었음
                     까닭 = (f"제출기한({기한.isoformat()})은 시행 전에 지났지만, 자료 제출·보완 요구에 따른 기한({요구기한.isoformat()})이 2026.12.31. 이후라 "
                           "그 요구가 해외신탁명세에 대한 것이면 그 기한을 넘기는 위반(제91조제4항제2호)은 시행 뒤일 수 있음")
                 불이행 += (f"(2027.1.1. 이후의 위반행위는 개정 한도 10억원({제외}), 그 전의 위반행위는 종전 한도 1억원 — 법률 제22146호 부칙 제4조. "

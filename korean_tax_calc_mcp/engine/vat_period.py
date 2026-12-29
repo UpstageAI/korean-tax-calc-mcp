@@ -3,6 +3,7 @@
 근거: 부가가치세법 제5조(과세기간 — 신규 ②, 폐업 ③), 제48조(예정신고·예정고지), 제49조(확정신고), 제66조(간이과세자 예정부과),
 제67조(간이과세자 신고), 국세기본법 제5조제1항(기한 특례), 제21조(성립). 과세유형 전환·간이과세 포기 해의 과세기간은 제5조④⑤.
 """
+from typing import TYPE_CHECKING
 import calendar
 from datetime import date, timedelta
 
@@ -56,7 +57,8 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
                      + ("7.1.~12.31." if change == "일반→간이" else "1.1.~6.30.") + f". {DL.fmt(on)}은 {business}과세자 기간"),
                      "근거": "부가가치세법 제5조제4항" + ("제1호" if change == "일반→간이" else "제2호")})
     elif change == "간이포기":
-        assert waiver_filed_on is not None  # 위 need: change='간이포기'면 waiver_filed_on 필수
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert waiver_filed_on is not None  # 위 need: change='간이포기'면 waiver_filed_on 필수
         need(waiver_filed_on.year == y, f"waiver_filed_on={waiver_filed_on} — 간이과세 포기 신고일이 on({on.isoformat()})과 같은 해여야 함")
         last = date(y, waiver_filed_on.month, calendar.monthrange(y, waiver_filed_on.month)[1])     # 신고일이 속하는 달의 마지막 날
         nxt = last + timedelta(days=1)
@@ -92,7 +94,8 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
                      "(사업 개시일 전에 사업자등록을 신청했으면 그 신청일을 opened_on으로)", "근거": "부가가치세법 제5조제2항"})
     closing = closed_on is not None and closed_on <= pe
     if closing:
-        assert closed_on is not None  # closing은 closed_on이 있을 때만 참
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert closed_on is not None  # closing은 closed_on이 있을 때만 참
         end = closed_on
         판단.append({"항목": "폐업 과세기간", "결론": f"폐업일이 속하는 과세기간의 개시일부터 폐업일 {DL.fmt(closed_on)}까지", "근거": "부가가치세법 제5조제3항"})
     out = {"사업자": business, "과세기간": {"이름": 이름, "기간": _span(start, end)}}

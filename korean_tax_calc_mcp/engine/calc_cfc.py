@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from fractions import Fraction
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from . import errors
 from .rate_table import rate_bounds, select_rate, known_rate
@@ -302,7 +302,8 @@ def cfc_deemed_dividend(
         주의.append(f"fy_end {fy_end}가 개시연도 year={year}의 다음 해보다 뒤 — 사업연도가 1년을 넘는지 확인. 익금 귀속은 fy_end로, 세율·조문은 year로 계산함")
     # 비역년: 사업연도가 이듬해로 걸치고 두 해의 저세율 기준이 다르면, 종료연도 기준도 함께 판정(2026-11-14 원문·해석 재검색 — 시점 규정 없음)
     if 기준일 is not None and 소득합 > 0 and not 개정:
-        assert fy_end is not None  # 기준일은 fy_end가 있을 때만 정해짐
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert fy_end is not None  # 기준일은 fy_end가 있을 때만 정해짐
         종료연도 = date.fromisoformat(fy_end).year
         closing = select_rate("intl_cfc.alternative_close", 종료연도)
         대체 = _저세율(closing.value) if closing is not None else None
@@ -382,7 +383,8 @@ def cfc_deemed_dividend(
         결과["배당간주금액"] = _trunc_won(유보 * 보유비율)
         단계.append(f"배당간주금액 = {유보:,} × {보유비율.numerator}/{보유비율.denominator} = {결과['배당간주금액']:,} ({조['배당간주']})")
     else:
-        assert passive_income is not None and total_revenue is not None  # 수동소득 방식은 위에서 둘 다 있을 때만 정해짐
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert passive_income is not None and total_revenue is not None  # 수동소득 방식은 위에서 둘 다 있을 때만 정해짐
         결과["배당간주금액"] = _trunc_won(유보 * 보유비율 * 수동순액 / int(total_revenue))
         단계.append(f"배당간주금액 = {유보:,} × {보유비율.numerator}/{보유비율.denominator} × (수동소득 {int(passive_income):,} − 제외 배당금 "
                     f"{int(passive_excluded_dividends or 0):,}) ÷ 총 수입금액 {int(total_revenue):,} = {결과['배당간주금액']:,} ({조['수동소득']})")

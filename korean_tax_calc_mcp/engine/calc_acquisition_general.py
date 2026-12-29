@@ -7,7 +7,7 @@
 """
 from datetime import date, timedelta
 from fractions import Fraction
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import errors
 from . import calc_deadline as DL
@@ -115,7 +115,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     need(disappearance_declared_on is None or cause == "상속", "disappearance_declared_on(실종선고일)은 cause='상속'일 때만")
     need(disappearance_declared_on is None or acquired_on <= disappearance_declared_on <= _LAST, "disappearance_declared_on(실종선고일)은 상속개시일 이후 2027-12-31 이전")
     need(total_price is None or (type(total_price) is int and total_price >= tax_base), "total_price(연부로 취득하는 물건의 총 취득가액, 원)는 tax_base(이번 연부금액) 이상의 정수")
-    assert rule is not None  # 위 require_range에서 None이면 이미 예외
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     R = rule.value
     농지 = asset == "농지"
     판단: list[dict[str, Any]] = []
@@ -254,7 +255,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
         "근거": "지방세법 제11조·제15조·제17조·제20조·제151조제1항제1호, 농어촌특별세법 제4조·제5조제1항제6호, 지방세기본법 제24조·제34조제1항제1호",
     }
     if metro_judgment is not None:
-        assert metro is not None  # metro_judgment는 metro가 있을 때만 정해짐
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert metro is not None  # metro_judgment는 metro가 있을 때만 정해짐
         out["결과"]["대도시 중과"] = metro_judgment
         원문 = "인수일·취득일별 대조 원문" if metro["event"] == metro_dormant.EVENT else "2024-11-01 원문"
         주의[0] = f"{원문}의 제13조제2항 단독 적용 기준. 제외 업종 직접 사용은 입력값이며, 제13조제3항의 사후 사용·매각과 중복 중과·조례 세율·감면은 별도 확인"
@@ -285,7 +287,8 @@ def deemed_acquisition(case: str, ratio_after: float, property_total: int, acqui
     need(case != "지분 증가" or ratio_before_max > 0.5, "case='지분 증가'는 이미 과점주주였던 경우 — ratio_before_max(이전 최고비율)가 50%를 넘어야 함")
     need(case != "다시 과점주주" or ratio_before_max > 0.5, "case='다시 과점주주'의 ratio_before_max는 그 이전에 과점주주가 된 당시의 비율(50% 초과) — 지금 비율 직전의 비율이 아님")
     need(not at_incorporation or case == "최초", "at_incorporation(법인설립 때 취득)은 case='최초'일 때만")
-    assert rule is not None  # 위 require_range에서 None이면 이미 예외
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     R = rule.value
     after, before = Fraction(str(ratio_after)), Fraction(str(ratio_before_max))
     판단: list[dict[str, Any]] = []

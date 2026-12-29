@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import errors
 from . import verified2027 as V27
@@ -442,7 +442,8 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
                 장기보유특별공제_적용표 = "표1"
 
             if 고가주택_안분비율 is not None:
-                assert 고가주택_기준 is not None  # 고가주택_안분비율은 고가주택_기준과 함께 정해짐
+                if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                    assert 고가주택_기준 is not None  # 고가주택_안분비율은 고가주택_기준과 함께 정해짐
                 # 고가주택: 표1·표2 모두 양도차익 × 공제율 × (양도가액 − 기준)/양도가액 (시행령 제160조①)
                 장기보유특별공제액 = _floor(양도차익, round(공제율, 6), 양도가액 - 고가주택_기준, div=양도가액)
                 산식목록.append(f"장기보유특별공제({장기보유특별공제_적용표}) = {양도차익:,} × {공제율} × ({양도가액:,} − {고가주택_기준:,}) / {양도가액:,} = {장기보유특별공제액:,}원 (소득세법 제95조②, 시행령 제160조①)")
@@ -576,7 +577,8 @@ def calc_cg(args: dict[str, Any], vocab_on) -> dict:
     if 장기보유특별공제액 > 0:
         근거목록.append(["소득세법", "제95조", "②", "장기보유특별공제 표1·표2, 보유 3년 이상 등기자산"])
     if 중과_적용:
-        assert 중과 is not None  # 중과_적용은 중과가 있을 때만 참
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert 중과 is not None  # 중과_적용은 중과가 있을 때만 참
         근거목록.append(["소득세법", "제104조", "⑦", 중과["근거"]])
         근거목록.append(["소득세법", "제95조", "②", "제104조⑦ 각 호에 따른 자산은 장기보유특별공제 제외"])
 
@@ -668,7 +670,8 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
     else:
         if held < 1:
             if 주택:
-                assert 주택단기 is not None  # 주택이면 위에서 값이 정해짐
+                if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                    assert 주택단기 is not None  # 주택이면 위에서 값이 정해짐
                 r = 주택단기["1년미만"]
                 후보.append((f"주택 1년 미만 {int(r*100)}%", _floor(base, r), "소득세법 제104조①3호",
                            "1-46" if r == 0.70 else "1-40", r, 0, 0.0, f"ROUNDDOWN(과세표준*{r},0)"))
@@ -677,7 +680,8 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
                            "1-38" if 지정 else ("1-36" if 비사업용 else "1-20"), 0.50, 0, 0.0, "ROUNDDOWN(과세표준*0.5,0)"))
         elif held < 2:
             if 주택:
-                assert 주택단기 is not None  # 주택이면 위에서 값이 정해짐
+                if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                    assert 주택단기 is not None  # 주택이면 위에서 값이 정해짐
                 if 주택단기["2년미만"] is not None:
                     후보.append(("주택 1년 이상 2년 미만 60%", _floor(base, 주택단기["2년미만"]), "소득세법 제104조①2호", "1-39", 주택단기["2년미만"], 0, 0.0, "ROUNDDOWN(과세표준*0.6,0)"))
                 else:
@@ -690,7 +694,8 @@ def capital_gains_tax_amount(base: int, asset_type: str, acquisition_date: str, 
         if 비사업용:
             후보.append(("비사업용 토지 — 기본세율 + 10%p", 기본 + _floor(base, 0.10), "소득세법 제104조①8호", "1-11", 한계, 누진, 0.10, "기본세율세액+ROUNDDOWN(과세표준*0.1,0)"))
             if 지정:
-                assert 지정세율 is not None  # 지정은 지정세율이 있을 때만 참
+                if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                    assert 지정세율 is not None  # 지정은 지정세율이 있을 때만 참
                 후보.append(("지정지역 비사업용 토지 — 기본세율 + 20%p(제1항제8호 세율 + 10%p)", 기본 + _floor(base, 지정세율.value), "소득세법 제104조④3호",
                            "1-31", 한계, 누진, 지정세율.value, "기본세율세액+ROUNDDOWN(과세표준*0.2,0)"))
     if heavy_surcharge and 주택:
@@ -837,7 +842,8 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
     배제행 = select_rate("wht_capgains.exemption_two_year", tr)
     보유배제 = 배제행 is not None and 보유년 >= 배제행.value["보유년"]
     if 보유배제:
-        assert 배제행 is not None  # 보유배제는 배제행이 있을 때만 참
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert 배제행 is not None  # 보유배제는 배제행이 있을 때만 참
         부터, 까지, 비고 = 배제행.start, _한시배제_종료일[배제행.start], 배제행.value["비고"]
 
     if not 사실:
@@ -870,7 +876,8 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
         return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": 문제,
                 "필요 입력": {**필요, "exclusion_reason": f"None|{list(중과_배제사유)}"}})
 
-    assert houses_count is not None  # 위 문제 검사: None이면 문제에 담겨 이미 반환됨
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert houses_count is not None  # 위 문제 검사: None이면 문제에 담겨 이미 반환됨
     판단: list[dict[str, str]] = []
     구분 = "3주택 이상" if houses_count >= 3 else ("2주택" if houses_count == 2 else None)
 
@@ -918,7 +925,8 @@ def 다주택_중과_판정(acquisition_date: str, transfer_date: str, *, houses
         if 근거 is None:
             return errors.input_error(f"exclusion_reason='{exclusion_reason}'는 1세대 2주택(영 제167조의10①)에만 있는 배제 사유 — houses_count={houses_count}")
         if exclusion_reason == "기타":
-            assert exclusion_basis is not None  # 기타는 exclusion_basis 필수(위 문제 검사)
+            if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                assert exclusion_basis is not None  # 기타는 exclusion_basis 필수(위 문제 검사)
             근거 = f"{근거}: {exclusion_basis.strip()}"
         배제근거 = 근거
         배제결론 = f"배제 사유 '{exclusion_reason}' — 사용자 주장(요건 충족은 사용자 확인), 중과 배제"

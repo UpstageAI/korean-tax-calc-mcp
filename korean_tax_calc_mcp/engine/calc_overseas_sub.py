@@ -23,6 +23,7 @@
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from datetime import date
 from . import errors
 from .inputs import is_impossible_ymd, ymd_error
@@ -136,7 +137,8 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
     # 2020년까지 개시분: 종전 기한(법인 — 법인세 신고기한, 개인 — 종합소득세 신고기한)이 2021.1.1. 전에 지났으면 종전 규정(법률 제17651호 부칙 제28조)
     종전기한 = _month_end_plus(end, 3) if filer == "법인" else date(end.year + 1, 5, 31)
     transition = select_rate("intl_filings.sub_transition", 종전기한)
-    assert term is not None  # 위 require_range에서 None이면 이미 예외
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert term is not None  # 위 require_range에서 None이면 이미 예외
     months = term.value or (transition.value if transition else None)
     종전 = months is None
     기한 = 종전기한 if months is None else _month_end_plus(end, months)

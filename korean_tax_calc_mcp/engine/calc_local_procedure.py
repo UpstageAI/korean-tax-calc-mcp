@@ -5,7 +5,7 @@
 바뀌지 않았다. 그 전 기간과 대조하지 않은 뒤 시행본은 계산하지 않는다.
 """
 from datetime import date, timedelta
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from . import errors
 from . import calc_deadline as DL
@@ -32,7 +32,8 @@ def assessment_limitation(base_date: date, start: str = "신고납부", case: st
     need(not inherited_gift_or_nominee or case == "무신고",
          "상속·증여·명의신탁·과점주주 간주취득 10년은 무신고(제38조제1항제2호 단서)일 때만 해당합니다.")
 
-    assert rule is not None  # 위 require_range에서 None이면 이미 예외
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     years = 10 if inherited_gift_or_nominee else rule.value[case]
     판단: list[dict[str, str]] = []
     근거 = ["지방세기본법 제38조제1항제" + {"일반": "3", "무신고": "2", "부정행위": "1"}[case] + "호"
@@ -124,15 +125,18 @@ def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, kn
             if "제24조제1항" not in 근거:
                 근거.append("제24조제1항")
         결과[f"{기한명}(적용)"] = DL.fmt(due["날짜"])
-        assert due_rule is not None  # due_date가 있으면 위 require_range로 due_rule 보장
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert due_rule is not None  # due_date가 있으면 위 require_range로 due_rule 보장
         five_year = limit(due["날짜"], "5년 기한", months=due_rule.value)
         결과["5년 기한"] = five_year.isoformat()
 
     if kind == "통상":
-        assert five_year is not None  # 통상은 due_date 필수(위 need)
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert five_year is not None  # 통상은 due_date 필수(위 need)
         결과["경정청구_기한"] = five_year.isoformat()
     else:
-        assert known_on is not None and known_rule is not None  # 통상이 아니면 known_on 필수(위 need), known_rule은 require_range로 보장
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert known_on is not None and known_rule is not None  # 통상이 아니면 known_on 필수(위 need), known_rule은 require_range로 보장
         five_nn = cast(date, five_year)  # 결정경정은 due_date 필수(위 need) — 후발적은 five_year를 아래에서 쓰지 않음
         ninety = limit(known_on, "90일 기한", days=known_rule.value)       # 안 날의 다음 날부터 90일(제23조, 민법 제157조)
         결과["안 날"] = DL.fmt(known_on)

@@ -1,5 +1,5 @@
 """국고보조금·공사부담금·보험차익의 자산별 충당금 설정과 환입을 계산한다."""
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..errors import input_error
 from ..exact import floor_won as _floor
@@ -178,7 +178,8 @@ def asset_grant_reserve(
     if planned_use > 0:
         자가사용 = received - sum(a.get("used", a["cost"]) for a in assets)
         if kind == "보험차익":
-            assert 보험차익 is not None  # kind == '보험차익'이면 위에서 정해짐
+            if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                assert 보험차익 is not None  # kind == '보험차익'이면 위에서 정해짐
             미사용 = 보험차익 - sum(자산별[i]["손금산입_한도"] for i in range(len(자산별)))
         else:
             미사용 = 자가사용

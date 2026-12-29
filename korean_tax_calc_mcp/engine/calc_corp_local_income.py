@@ -6,7 +6,7 @@
 """
 from datetime import date
 from fractions import Fraction
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from . import errors
 from . import calc_deadline as DL
@@ -94,7 +94,8 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
          "(역에 따라 계산하되 1월 미만의 일수는 1월 — 지방세법 시행령 제100조의11). months를 빼면 사업연도 기간으로 계산")
     months = 월수
     need(all(type(v) is int and v >= 0 for v in (foreign_tax, credits, withheld, occasional, preliminary)), "foreign_tax·credits·withheld·occasional·preliminary는 0 이상의 정수(원)")
-    assert rule is not None  # 위 require_range에서 None이면 이미 예외
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     start, table = rule.start, rule.value
     errors.require_range(not small_sincere or "소규모" in table, "small_sincere(법인세법 제60조의2제1항제1호 법인의 세율표)는 2025.1.1. 이후 개시하는 사업연도부터")
     판단: list[dict[str, Any]] = []
@@ -208,7 +209,8 @@ def resident_tax_employee(pay_month: str, payroll: int, avg_monthly_payroll: int
     공제 = Fraction(deduction)
     공제설명 = None
     if prior_avg_employees is not None:
-        assert employees is not None  # 위 need: prior_avg_employees가 있으면 employees도 필요
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert employees is not None  # 위 need: prior_avg_employees가 있으면 employees도 필요
         if employees > 50:                        # 제84조의5①: 50명 초과인 달만, 직전 연도 월평균이 50명 이하면 50명으로 간주. ③: 월 적용급여액 = 급여총액 ÷ 종업원 수
             기준인원 = max(Fraction(str(prior_avg_employees)), Fraction(50))
             늘어난 = max(Fraction(employees) - 기준인원, Fraction(0))
@@ -217,7 +219,8 @@ def resident_tax_employee(pay_month: str, payroll: int, avg_monthly_payroll: int
                     + ("(50명 이하라 50명으로 간주)" if Fraction(str(prior_avg_employees)) <= 50 else "") + f") × 월 적용급여액 {float(Fraction(payroll, employees)):,.0f}원(급여총액 ÷ 종업원 수) = {float(공제):,.0f}원")
         else:
             공제설명 = f"해당 월의 종업원 수 {employees}명이 50명을 초과하지 않아 공제 없음"
-    assert exemption is not None  # 위 require_range에서 None이면 이미 예외
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert exemption is not None  # 위 require_range에서 None이면 이미 예외
     기준 = exemption.value * 50
     면세 = avg_monthly_payroll <= 기준
     세 = 0 if 면세 else _won((payroll - 공제) * 5 / 1000)

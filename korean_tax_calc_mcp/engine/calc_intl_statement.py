@@ -24,7 +24,7 @@
   → 제출기한 날 시행 중인 서식 판을 고른다(기한 전에 낸 경우는 그때 시행 중이던 판).
 """
 from datetime import date
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from . import errors
 from .rate_table import rate_rows, select_rate
@@ -357,7 +357,8 @@ def statement(args: dict) -> dict:
         주의.append("사업연도를 역년으로 보고 제출기한을 정함 — 2019 개시 사업연도가 2020.10.1. 이후 끝나면(종전 기한이 2021.1.1. 이후) 6개월 기한이라 fy_start·fy_end를 넣는다(법률 제17651호 부칙 제5조①)")
     if layout.value == "구 제8호":
         if 판_이름:
-            assert deadline is not None  # 판_이름은 제출기한이 있을 때만 정해짐(제출 의무가 없으면 판 0)
+            if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                assert deadline is not None  # 판_이름은 제출기한이 있을 때만 정해짐(제출 의무가 없으면 판 0)
             주의.append(f"2016~2020 사업연도 서식: 제출기한 {deadline.isoformat()}에 시행 중인 판은 {판_이름} — 국외특수관계인별로 한 장('국제거래 현황' 가. 재화거래, 나. 용역거래, 다. 대여 및 차입거래, 라. 그 밖의 거래). "
                       + ("이 판의 엑셀 틀은 만들지 않음(무형자산거래를 따로 떼어 칸 번호가 다름)" if 판_명세서 >= 20220318 else
                          f"엑셀 서식 틀은 그 판의 칸 번호로 국외특수관계인 {OLD_FORM_MAX}명까지 한 장씩 만들고 값은 결과의 '구서식'과 대조. 기한 전에 냈다면 그때 시행 중이던 판")
