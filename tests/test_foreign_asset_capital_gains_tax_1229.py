@@ -303,3 +303,22 @@ def test_deadlines():
     due = run([asset()])["결과"]["신고기한"]
     CHECK.assertEqual((due["예정신고"][0]["기한(이월 전)"], due["예정신고"][0]["기한"]), ("2026-05-31", "2026-06-01"))
     CHECK.assertEqual(due["확정신고"]["기간"], "2027-05-01 ~ 2027-05-31")
+
+
+def test_review_followups_handoff_sme_and_bad_fx():
+    # 2020 이후 국외 주식을 sme 없이 넘기면 그 도구가 sme를 요구하므로 확인할 것에 적는다
+    out = run([asset(transfer_date="2020-03-02", **STOCK)])
+    CHECK.assertNotIn("sme", out["넘길 도구"]["stock_capital_gains_tax"][0])
+    CHECK.assertIn("sme", dumps(out.get("확인할 것", out)))
+    # 외화 금액·환율에 무한대·지나치게 큰 값은 스키마에서 막는다
+    for bad in ({"amount": float("inf"), "rate": 1300.0, "date": "2021-03-02"},
+                {"amount": 1e300, "rate": 1300.0, "date": "2021-03-02"},
+                {"amount": 1000.0, "rate": float("nan"), "date": "2021-03-02"}):
+        with pytest.raises(ToolError):
+            run([asset(transfer_date="2021-03-02", transfer_price=bad)])
+
+
+def test_rights_before_2019_check_names_both_editions():
+    out = run([asset(asset_type="부동산권리", transfer_date="2017-06-30", acquisition_date="2015-01-05")])
+    text = dumps(out)
+    CHECK.assertIn("2016.1.1. 판이 '대통령령으로 정하는 부동산에 관한 권리', 2019.1.1. 판이 가·나·다목", text)

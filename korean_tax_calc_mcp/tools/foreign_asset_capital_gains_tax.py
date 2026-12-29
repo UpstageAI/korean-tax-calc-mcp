@@ -14,8 +14,8 @@ from ._common import _READ_ONLY, CalendarDate, Won
 
 class ForeignAmount(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    amount: Annotated[StrictInt | StrictFloat, Field(ge=0, description="외화 금액")]
-    rate: Annotated[StrictInt | StrictFloat, Field(gt=0, description="그날 현재 외국환거래법에 따른 기준환율 또는 재정환율(외화 1단위당 원)")]
+    amount: Annotated[StrictInt | StrictFloat, Field(ge=0, le=10**15, allow_inf_nan=False, description="외화 금액")]
+    rate: Annotated[StrictInt | StrictFloat, Field(gt=0, le=10**7, allow_inf_nan=False, description="그날 현재 외국환거래법에 따른 기준환율 또는 재정환율(외화 1단위당 원)")]
     date: Annotated[CalendarDate, Field(description="받거나 지출한 날(YYYY-MM-DD)")]
 
 
@@ -147,6 +147,8 @@ def foreign_asset_capital_gains_tax(
                                     "expenses": won["capital_expenditure"] + won["transfer_expenses"], "acquisition_date": _iso(a.acquisition_date)}
             if a.sme is not None:
                 args["sme"] = a.sme
+            else:
+                checks.append(f"{name}: stock_capital_gains_tax에 넘길 때 sme(발행법인이 중소기업인지)를 인자에 넣어야 합니다 — 이 도구 입력에 없어 넘길 인자에서 뺐습니다.")
             handoff.append({"이름": name, "인자": args})
             continue
         rate = None
@@ -193,8 +195,9 @@ def foreign_asset_capital_gains_tax(
         checks.append("넘긴 국외 주식: 자본적지출액과 양도비는 expenses 한 칸으로 합쳤습니다. 같은 해 다른 주식등 양도로 이미 쓴 기본공제는 stock_capital_gains_tax의 prior_basic_deduction에 넣고, "
                       "외국에 낸 세액과 원화 환산 방법은 그 도구 인자에 없으니 따로 확인하세요.")
         if not items and not excluded:
+            no_sme = "" if all("sme" in h["인자"] for h in handoff) else " sme(발행법인이 중소기업인지)를 넣지 않은 자산은 넘길 인자에 sme를 더해 부르세요."
             return errors.input_error(errors.RangeProblem("2020.1.1. 이후 양도한 국외 주식은 이 도구의 범위 밖입니다 — 국내 주식과 같은 칸(제94조제1항제3호다목). "
-                                                          "넘길 도구의 stock_capital_gains_tax(market='국외') 인자로 계산하세요."),
+                                                          "넘길 도구의 stock_capital_gains_tax(market='국외') 인자로 계산하세요." + no_sme),
                                       kind=errors.OUT_OF_RANGE, **{"넘길 도구": calls})
 
     if resident_5y is None and domicile_start is None:
@@ -282,7 +285,7 @@ def foreign_asset_capital_gains_tax(
         if it.number == 2:
             listed = cg.rule("rights_listed", it.transfer)
             if listed is not None and not listed.value:
-                checks.append(f"{it.name}: 이 양도일의 판은 제118조의2제2호가 '대통령령으로 정하는 부동산에 관한 권리'라 그때 시행령으로 범위를 확인하세요(받아 둔 원문 없음).")
+                checks.append(f"{it.name}: 제118조의2제2호는 2016.1.1. 판이 '대통령령으로 정하는 부동산에 관한 권리', 2019.1.1. 판이 가·나·다목입니다. 그 사이 개정 시행일은 받아 둔 원문으로 확정하지 못했으니 그해 법문과 시행령으로 범위를 확인하세요.")
         if it.number == 5:
             checks.append(f"{it.name}: 기타자산의 범위는 시행령 제178조의2제4항(제94조제1항제4호 기타자산, 미등기 부동산에 관한 권리)으로 확인하세요(2026.12.29. 기준 문언).")
         if it.fx_gain:
