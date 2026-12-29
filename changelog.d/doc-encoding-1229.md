@@ -1,0 +1,1 @@
+- kr_comparable_candidates: 공시 원문을 선언된 인코딩대로 풀고, 못 풀면 원문 읽기 실패로 알림.

@@ -8,6 +8,7 @@
 5. 프로필 지표(마지막 연도)와 독립성(특수관계 매출, 상장은 최대주주 지분)
 호출은 순차·캐시 우선·상한 안에서만. 상한·한도에 닿으면 그때까지 만든 결과와 멈춘 이유를 돌려준다(다시 실행하면 캐시로 이어짐).
 """
+import codecs
 from datetime import date
 import io
 import os
@@ -37,18 +38,53 @@ CANDIDATE_COLS = ["company_id", "company_name", "country", "industry_code", "yea
                   "share_product", "share_merchandise", "share_service", "function_major", "function_basis", "rcept_no", "fs_div", "changed_cells"]
 
 
+class DocReadError(Exception):
+    """공시 원문을 선언된 인코딩으로 풀 수 없음 — 글자를 바꿔 넣고 넘어가지 않는다(깨진 글자로 낱말·표를 찾으면 '없음'으로 보이기 때문)."""
+
+
+_XML_ENC = re.compile(rb'^\s*<\?xml[^>]*?encoding\s*=\s*["\']([A-Za-z0-9._-]+)["\']')
+_KO_ENC = {"x-windows-949": "cp949", "windows-949": "cp949", "ms949": "cp949"}   # 파이썬이 모르는 이름. EUC-KR 계열(euc_kr로 풀리는 이름)은 아래에서 cp949로
+
+
+def _decode_xml(b, label):
+    """XML 선언(또는 BOM)의 인코딩으로 엄격하게 푼다. 선언이 없으면 UTF-8(XML 기본값). EUC-KR 선언은 그 상위 집합 cp949로.
+    옛 공시(2002~2013년 접수분 실조회 확인)는 utf-8로 선언했지만 실제 글은 EUC-KR(cp949)이다 — 선언이 utf-8인데 utf-8로 풀리지 않으면 cp949로 엄격하게 다시 푼다."""
+    if b.startswith(codecs.BOM_UTF8):
+        enc = "utf-8-sig"
+    elif b[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+        enc = "utf-16"
+    else:
+        m = _XML_ENC.match(b[:400])
+        enc = m.group(1).decode("ascii").lower() if m else "utf-8"
+    try:
+        codec = _KO_ENC.get(enc, enc)
+        if codecs.lookup(codec).name == "euc_kr":
+            codec = "cp949"              # EUC-KR로 선언한 원문에 cp949에만 있는 글자(예: 똠)가 섞여도 읽게
+        try:
+            return b.decode(codec)
+        except UnicodeDecodeError:
+            if codecs.lookup(codec).name != "utf-8":
+                raise
+            return b.decode("cp949")
+    except (LookupError, UnicodeDecodeError) as e:
+        raise DocReadError(f"공시 원문 읽기 실패({label}) — 선언된 인코딩 {enc}로 풀 수 없음({type(e).__name__})") from e
+
+
 def _zip_main(raw, rcept_no=None):
     z = zipfile.ZipFile(io.BytesIO(raw))
     names = z.namelist()
     main = [n for n in names if rcept_no and n == rcept_no + ".xml"] or names[:1]
-    return z.read(main[0]).decode("utf-8", "replace")
+    return _decode_xml(z.read(main[0]), main[0])
 
 
 def _corp_list(dc):
     raw = dc.get("corpCode.xml", {}, binary=True)
     if not isinstance(raw, bytes):
         raise DartStop("회사 목록(corpCode.xml)을 받지 못했습니다: " + raw.get("message", ""))
-    root = ET.fromstring(_zip_main(raw))
+    try:
+        root = ET.fromstring(_zip_main(raw))
+    except DocReadError as e:
+        raise DartStop(f"회사 목록(corpCode.xml)을 읽지 못했습니다: {e}") from e
     return [{k: (e.findtext(k) or "").strip() for k in ("corp_code", "corp_name", "stock_code")} for e in root.iter("list")]
 
 
@@ -63,6 +99,10 @@ def _match_industry(code, prefixes):
     if len(code) >= 2 and any(len(code) < len(p) and p.startswith(code) for p in prefixes):
         return "short"
     return None
+
+
+def _unreadable(prof):
+    return "원문 읽기 실패" in str((prof.get("business_desc") or {}).get("note") or "")
 
 
 def _kw_hits(prof, kws):
@@ -103,6 +143,12 @@ class _Run:
         self.methods = set()
         self.ai_used = False      # Solar가 낸 값(매출 행 분류·세분류 판정)이 결과에 들어갔는지 — 맨 위 AI 생성 표시
         self.notes = []
+        self.read_failed = []     # 원문 읽기 실패한 접수번호(중복 없이) — 결과 주의에 알린다
+        self.read_failed_years = {}   # 비상장 회사별 읽기 실패 [(연도, 접수번호)] — 행이 빠진 것을 그 회사 결과에 알린다
+
+    def _failed(self, rc):
+        if rc not in self.read_failed:
+            self.read_failed.append(rc)
 
     # ---------- 상장 ----------
     def listed(self, corp, info, years, fs_pref):
@@ -132,7 +178,13 @@ class _Run:
             return None, None
         rc = reps[0]["rcept_no"]
         raw = self.dc.get("document.xml", {"rcept_no": rc}, binary=True)
-        return (_zip_main(raw, rc), rc) if isinstance(raw, bytes) else (None, rc)
+        if not isinstance(raw, bytes):
+            return None, rc
+        try:
+            return _zip_main(raw, rc), rc
+        except DocReadError:
+            self._failed(rc)
+            return None, rc
 
     # ---------- 비상장 ----------
     def unlisted_docs(self, corp, years):
@@ -170,7 +222,7 @@ class _Run:
 
     def unlisted(self, corp, years):
         docs = self.unlisted_docs(corp, years)
-        parsed, rows = {}, []
+        parsed, rows, bad = {}, [], []
         for y in sorted(years):
             src = docs.get(y)
             col, use = "cur", y
@@ -178,11 +230,19 @@ class _Run:
                 src, col, use = docs[y + 1], "prior", y + 1
             if not src:
                 continue
+            if src in self.read_failed:
+                bad.append((y, src))
+                continue
             if src not in parsed:
                 raw = self.dc.get("document.xml", {"rcept_no": src}, binary=True)
                 if not isinstance(raw, bytes):
                     continue
-                s = _zip_main(raw, src)
+                try:
+                    s = _zip_main(raw, src)
+                except DocReadError:
+                    self._failed(src)
+                    bad.append((y, src))
+                    continue
                 parsed[src] = (s, ST.audit_financials(s))
             s, af = parsed[src]
             v = af[col]
@@ -191,6 +251,12 @@ class _Run:
                 ch.append(f"{y}년 값은 {use}년 보고서의 전기 열")
             rows.append({"year": y, "fs_div": "연결" if af["info"].get("consolidated") else "별도", "rcept_no": src,
                          **{f: v.get(f) for f in ST.FIELDS}, "changed_cells": ";".join(ch)})
+        if bad:
+            self.read_failed_years[corp] = bad
+            if rows:                       # 빠진 해를 알린다 — 남은 해가 가장 최근 해로 쓰일 수 있음
+                last = max(rows, key=lambda r: r["year"])
+                miss = "; ".join(f"{y}년 행(보고서 {rc}) 원문 읽기 실패로 빠짐" for y, rc in bad)
+                last["changed_cells"] = ";".join(x for x in (last["changed_cells"], miss) if x)
         return rows, parsed, docs
 
 
@@ -253,8 +319,11 @@ def _profile_listed(R, corp, name, code, rows, fin_items, last, cls_ctx):
         p["related_note"] = _related_note_cell(s, True, extra, brc)
         p["related_amounts"] = _related_amounts_cell(extra, rev, brc)
     else:
-        p["mix_coverage"] = value(note="사업보고서 원문 없음")
-        p["related_note"] = value(note="사업보고서 원문 없음")
+        why = "사업보고서 원문 읽기 실패(선언된 인코딩으로 풀 수 없음) — 없음이 아니라 읽지 못함" if brc in R.read_failed else "사업보고서 원문 없음"
+        p["mix_coverage"] = value(note=why)
+        p["related_note"] = value(note=why)
+        if brc in R.read_failed:
+            p["business_desc"] = value(note=why)
     h = R.dc.get("hyslrSttus.json", {"corp_code": corp, "bsns_year": str(last["year"]), "reprt_code": "11011"})
     pct = _max_shareholder(h)
     p["max_shareholder_pct"] = value(pct[0], rcept_no=pct[1], account="최대주주 현황", sentence=pct[2]) if pct[0] is not None else value(note="최대주주 현황 못 읽음")
@@ -780,7 +849,9 @@ def run(industry_codes=None, years=None, listed="둘 다", revenue_min=None, rev
                            "등록코드_이름": reg_["name"] if reg_ else None}
                     if kws:
                         ent["설명_일치어"] = _kw_hits(prof, kws)
-                        if not ent["설명_일치어"]:
+                        if not ent["설명_일치어"] and _unreadable(prof):
+                            ent["설명_확인"] = "원문 읽기 실패 — 낱말을 확인하지 못해 빼지 않음"
+                        elif not ent["설명_일치어"]:
                             short_drop.append({**ent, "사유": "등록 업종 코드가 입력보다 짧고 사업 설명에 short_code_keywords 낱말이 없음",
                                                "rcept_no": prof.get("rcept_no")})
                             continue
@@ -885,6 +956,10 @@ def run(industry_codes=None, years=None, listed="둘 다", revenue_min=None, rev
         notes.append(f"제외_목록은 {len(skipped)}건 중 앞 50건만 실었습니다(제외_목록_전체_수).")
     if short_drop:
         notes.append(f"짧은 코드 후보 {len(short_drop)}개를 사업 설명 낱말 불일치로 뺌(업종_짧은코드_설명불일치) — 글자 일치만 본 것이라 사람이 목록을 훑어 되살릴 수 있음.")
+    if R.read_failed:
+        notes.append(f"원문 읽기 실패: 공시 {len(R.read_failed)}건({', '.join(R.read_failed[:10])}{' 외' if len(R.read_failed) > 10 else ''})을 선언된 인코딩으로 풀 수 없어 "
+                     "상장사는 그 보고서의 사업 설명·매출 구성·특수관계 표를, 비상장사는 그 감사보고서의 재무 행을 읽지 못했습니다(빠진 해는 그 회사 행의 changed_cells, 다 빠진 회사는 제외_목록 사유에 적음). "
+                     "그 칸의 '못 찾음'은 원문에 없다는 뜻이 아닙니다 — 전자공시 원문을 직접 확인하세요.")
     if stop:
         left = "알 수 없음(후보 목록을 만드는 중 멈춤)" if prog["left"] is None else f"{prog['left']}개"
         notes.append(f"멈춤: {stop} — 아직 확인하지 않은 회사 {left}. 같은 입력으로 다시 부르면 이어서 계속합니다.")
@@ -902,6 +977,9 @@ def _one(R, kind, corp, info, years, fs_pref, rmin, rmax):
     else:
         rows, parsed, docs = R.unlisted(corp, years)
     if not rows:
+        bad = R.read_failed_years.get(corp)
+        if bad:
+            return f"공시 원문 읽기 실패({', '.join(dict.fromkeys(rc for _, rc in bad))}) — 재무 자료가 없는 것이 아니라 읽지 못함"
         return "재무 자료 없음"
     last = max(rows, key=lambda r: r["year"])
     rev = last.get("revenue")
