@@ -5924,6 +5924,265 @@
    ]
   }
  },
+ "foreign_asset_capital_gains_tax": {
+  "입력": {
+   "properties": {
+    "assets": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ForeignAsset"
+     }
+    },
+    "domicile_start": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "foreign_tax_method": {
+     "type": "string",
+     "enum": [
+      "세액공제",
+      "필요경비",
+      ""
+     ],
+     "default": ""
+    },
+    "resident_5y": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "assets"
+   ],
+   "$defs": {
+    "ForeignAmount": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "amount": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "number"
+        }
+       ]
+      },
+      "date": {
+       "type": "string"
+      },
+      "rate": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "number"
+        }
+       ]
+      }
+     },
+     "required": [
+      "amount",
+      "date",
+      "rate"
+     ]
+    },
+    "ForeignAsset": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "acquisition_date": {
+       "type": "string"
+      },
+      "acquisition_price": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "$ref": "#/$defs/ForeignAmount"
+        },
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/ForeignAmount"
+         }
+        }
+       ]
+      },
+      "actual_price_confirmed": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "asset_type": {
+       "type": "string"
+      },
+      "capital_expenditure": {
+       "default": 0,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "$ref": "#/$defs/ForeignAmount"
+        },
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/ForeignAmount"
+         }
+        }
+       ]
+      },
+      "foreign_tax_paid": {
+       "default": 0,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "$ref": "#/$defs/ForeignAmount"
+        },
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/ForeignAmount"
+         }
+        }
+       ]
+      },
+      "foreign_tax_qualifies": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "fx_gain_on_foreign_loan": {
+       "type": "integer",
+       "default": 0
+      },
+      "name": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "reduction_claimed": {
+       "type": "boolean",
+       "default": false
+      },
+      "sme": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "transfer_date": {
+       "type": "string"
+      },
+      "transfer_expenses": {
+       "default": 0,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "$ref": "#/$defs/ForeignAmount"
+        },
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/ForeignAmount"
+         }
+        }
+       ]
+      },
+      "transfer_price": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "$ref": "#/$defs/ForeignAmount"
+        },
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/ForeignAmount"
+         }
+        }
+       ]
+      }
+     },
+     "required": [
+      "acquisition_date",
+      "acquisition_price",
+      "asset_type",
+      "transfer_date",
+      "transfer_price"
+     ]
+    }
+   }
+  },
+  "출력": {
+   "맨위": [
+    "가정",
+    "결과",
+    "근거",
+    "넘길 도구",
+    "판단",
+    "필요한 입력",
+    "확인할 것"
+   ],
+   "결과": [
+    "경우별",
+    "과세기간",
+    "세액이 적은 방법",
+    "신고기한",
+    "외국납부세액 방법",
+    "자산별",
+    "적용 판"
+   ]
+  }
+ },
  "foreign_exchange_reporting": {
   "입력": {
    "properties": {

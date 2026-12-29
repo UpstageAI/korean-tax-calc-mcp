@@ -147,6 +147,7 @@
  "deemed_acquisition_majority_shareholder": {"case": "최초", "ratio_after": 0.6, "property_total": 5000000000, "acquired_on": "2026-03-10"},
  "excess_interest_limits": {"year": 2026, "interest_paid": 5000000000, "interest_received": 500000000, "income": 6000000000, "depreciation": 2000000000},
  "fire_facility_resource_tax": {"year": 2026, "building_kind": "주택 외 건축물", "standard_value": 300000000, "fire_risk": "화재위험"},
+ "foreign_asset_capital_gains_tax": {"assets": [{"asset_type": "부동산", "transfer_date": "2026-03-15", "acquisition_date": "2018-06-01", "transfer_price": {"amount": 800000, "rate": 1400, "date": "2026-03-15"}, "acquisition_price": {"amount": 500000, "rate": 1100, "date": "2018-06-01"}, "transfer_expenses": 20000000, "foreign_tax_paid": 30000000, "foreign_tax_qualifies": true, "actual_price_confirmed": true, "name": "미국 주택"}], "resident_5y": true},
  "housing_holding_tax": {"year": 2025, "homes": [{"year": 2025, "home_id": "주택 A", "official_price": 1700000000}], "one_household_one_home": true, "age": 68, "holding_years": 10, "assessment": {"year": 2025, "source": "주택분 계산명세서", "property_tax_credit": 100000, "cap_deduction": 0}},
  "hybrid_instrument_interest": {"paid_on": "2022-06-30", "fiscal_start": "2022-01-01", "fiscal_end": "2022-12-31", "interest_paid": 1000000000, "dividend_untaxed": 1000000000, "period_end": "2023-12-31", "inclusion_fy_end": "2023-12-31", "tax_difference": 200000000},
  "license_registration_tax": {"year": 2026, "license_class": "제3종", "area": "인구 50만 이상 시"},
