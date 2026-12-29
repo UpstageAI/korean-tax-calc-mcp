@@ -70,3 +70,10 @@ def test_allow_file_parsing(tmp_path: Path):
     p = tmp_path / "allow.txt"
     p.write_text("# 주석\nGHSA-crit 고친 판 없음, 쓰지 않는 기능  # 12/29\n\n", "utf-8")
     assert L.load_allow(p) == {"GHSA-crit"}
+
+
+def test_short_osv_answer_fails_instead_of_passing():
+    import pytest
+    for body in ({}, {"results": []}, {"results": [{}]}):
+        with pytest.raises(RuntimeError):
+            L.audit([("a", "1"), ("b", "2")], get=lambda url: {}, post=lambda url, b, body=body: body)
