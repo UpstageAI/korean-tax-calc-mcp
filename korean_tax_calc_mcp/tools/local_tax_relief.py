@@ -91,6 +91,8 @@ def local_tax_relief(
             problems.append("clawback_on(추징 사유 발생일)이 취득일보다 이릅니다.")
         if relief_granted_on is not None and relief_granted_on < acquired_on:
             problems.append("relief_granted_on이 취득일보다 이릅니다.")
+        if relief_granted_on is not None and relief_granted_on > clawback_on:
+            problems.append("relief_granted_on(감면받은 날)이 clawback_on(추징 사유 발생일)보다 늦습니다.")
     if problems:
         return errors.input_error(*problems)
 

@@ -406,6 +406,7 @@ def test_general_rate_below_two_percent_has_no_education_base():
     ({"ordinance_minimum_tax": True}, "relief_basis='감면조례'일 때만"),
     ({"rate_percent": 1.23456}, "소수 넷째 자리"),
     ({"clawback_on": "2026-01-01", "payment_due": "2026-05-10"}, "취득일보다 이릅니다"),
+    ({"clawback_on": "2026-06-01", "payment_due": "2026-05-10", "relief_granted_on": "2026-07-01"}, "보다 늦습니다"),
 ])
 def test_input_errors(kw, text):
     out = run(**kw)
@@ -433,3 +434,34 @@ def test_scope_out_and_handoff_always_present():
     assert any("환급·충당" in x for x in out["범위 밖"]) and any("가산세" in x for x in out["범위 밖"])
     assert [h["도구"] for h in out["감면_요건_확인"]] == ["local_tax_relief_guide", "law_article", "law_article"]
     assert out["감면_요건_확인"][2]["article"] == "57의2"
+
+
+@pytest.mark.parametrize("day,article,expected", [
+    # 2018~2024년 판 목록의 '제20조제1호'는 항이 없는 제20조의 제1호만 — 제2호·제3호는 목록 밖이라 85%
+    ("2023-05-01", "제20조제1호", False), ("2023-05-01", "제20조제2호", True), ("2023-05-01", "제20조제3호", True),
+    ("2018-06-01", "제20조제2호", True), ("2024-06-01", "제20조제1호", False),
+])
+def test_article_without_paragraph_item(day, article, expected):
+    assert applied(acquired_on=day, relief_article=article) is expected
+
+
+def test_article_without_paragraph_needs_item():
+    r = res(acquired_on="2023-05-01", relief_article="제20조")
+    assert r["상태"] == "판정 필요" and "제20조제1호" in dumps(r["판정 필요"])
+    cur = rate_rows("local_relief.exclusions")[4].value["text"]   # 2024.1.1. 판
+    assert LR.lookup(cur, LR.parse_ref("제20조제2호"), date(2024, 6, 1))[0] == "no"
+
+
+def test_rural_6_threshold_reading_by_actual_tax():
+    # 80,000,000 × 4% = 3,200,000(200만원 초과) → 85% 2,720,000 감면, 1호 544,000
+    # 기본: 2% 세액 1,600,000 ≤ 200만원 → 2% 세액 전액 감면 → 6호 0 → 농특세 544,000
+    # 다른 읽기(200만원을 산출세액 3,200,000으로 판단): 2% 세액에도 85% → 240,000 × 10% = 24,000 → 568,000
+    out = run(tax_base=80_000_000)
+    rural = out["결과"]["농어촌특별세"]
+    assert (rural["금액"], rural["본세분(제6호)"]) == (544_000, 0)
+    alt = rural["다른_읽기"]["2% 세액에 다시 적용하되 200만원은 산출세액으로 판단하는 경우"]
+    assert (alt["본세분(제6호)"], alt["금액"]) == (24_000, 568_000)
+    assert "산출세액 3,200,000원으로 판단하면" in dumps(out["확인할 것"])
+    # 2% 세액도 200만원 초과(과세표준 2억, 2% 세액 4,000,000)면 두 판단이 같아 이 다른 읽기는 없음
+    alts = res(tax_base=200_000_000)["농어촌특별세"].get("다른_읽기", {})
+    assert "2% 세액에 다시 적용하되 200만원은 산출세액으로 판단하는 경우" not in alts

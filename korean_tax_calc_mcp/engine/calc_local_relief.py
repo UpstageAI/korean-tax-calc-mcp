@@ -112,6 +112,12 @@ def covers(entry: Entry, ref: Ref) -> str:
     x = _levels(ref)
     if entry.last is not None:
         lo, hi = _levels(entry.first), _levels(entry.last)
+        if lo[1] is None and lo[2] is not None:   # 항이 없는 조의 호 범위
+            if x[0] != lo[0]:
+                return "no"
+            if x[2] is None:
+                return "partial"
+            return "yes" if lo[2] <= x[2] <= hi[2] else "no"
         if lo[1] is None:   # 조 범위 — 사이의 가지조문(제8조의2 등)도 포함
             return "yes" if lo[0] <= x[0] <= hi[0] else "no"
         if x[0] != lo[0]:
@@ -120,6 +126,13 @@ def covers(entry: Entry, ref: Ref) -> str:
             return "partial"
         return "yes" if lo[1] <= x[1] <= hi[1] else "no"
     e = _levels(entry.first)
+    if e[1] is None and e[2] is not None:
+        # 항이 없는 조의 호(예: 2018~2024년 판 '제20조제1호') — 조가 같으면 호로만 견줌
+        if x[0] != e[0]:
+            return "no"
+        if x[2] is None:
+            return "partial"
+        return "yes" if x[2] == e[2] else "no"
     for i in range(3):
         if e[i] is None:
             return "yes"
@@ -431,14 +444,21 @@ def compute_case(inp: Inputs, cover: bool, cover_reason: str, rep: Report, *, no
                                    "근거": rr.source + (" · 제4조 비과세(입력)" if (inp.rural_exempt_base or relief_exempt) else "")}
     if base_exempt and inp.rural_exempt_base is None:
         rural_block["근거"] += " · 본세분은 제4조제10호의2(지방세법 제124조 자동차 취득세) 비과세"
-    alt6: Fraction | None = None
+    alts6: dict[str, Fraction] = {}
     if not base_exempt and main.relief:
-        alt6 = Fraction(max(v - main.relief, 0) * rr.value["base_rate_percent"], 100)
-        if alt6 == r6:
-            alt6 = None
-        elif notes:
-            rep.checks.append("농어촌특별세 제6호: '표준세율을 100분의 2로 적용하여 지방세법·지방세특례제한법에 따라 산출한 취득세액'을 2% 세액에 감면 규정(제177조의2 포함)을 다시 적용한 금액으로 계산했습니다. "
-                              "2% 세액에서 실제 감면액을 빼는 방식(기존 주택 취득세 도구)이면 '다른_읽기' 금액입니다 — 행정해석·신고서 계산 방식은 원문으로 확인하지 못했습니다.")
+        sub = Fraction(max(v - main.relief, 0) * rr.value["base_rate_percent"], 100)
+        if sub != r6:
+            alts6["2% 세액에서 실제 감면액을 빼는 경우"] = sub
+            if notes:
+                rep.checks.append("농어촌특별세 제6호: '표준세율을 100분의 2로 적용하여 지방세법·지방세특례제한법에 따라 산출한 취득세액'을 2% 세액에 감면 규정(제177조의2 포함)을 다시 적용한 금액으로 계산했습니다. "
+                                  "2% 세액에서 실제 감면액을 빼는 방식(기존 주택 취득세 도구)이면 '다른_읽기' 금액입니다 — 행정해석·신고서 계산 방식은 원문으로 확인하지 못했습니다.")
+        t_case = apply_relief(inp, v, cover, cover_reason, test)
+        by_tax = Fraction((v - t_case.relief) * rr.value["base_rate_percent"], 100)
+        if by_tax != r6:
+            alts6["2% 세액에 다시 적용하되 200만원은 산출세액으로 판단하는 경우"] = by_tax
+            if notes:
+                rep.checks.append(f"농어촌특별세 제6호: 2% 세액에 제177조의2를 다시 적용할 때 200만원 이하 여부(제1항제1호가목)를 2% 세액 {v:,}원으로 판단했습니다. "
+                                  f"실제 산출세액 {test:,}원으로 판단하면 '다른_읽기' 금액입니다 — 어느 세액으로 판단하는지는 원문으로 확인하지 못했습니다.")
     steps.append({"이름": "농어촌특별세", "식": ("감면분 비과세(입력) 0" if relief_exempt else f"감면액 {main.relief:,} × 20%") + " + "
                   + ("본세분 비과세 0" if base_exempt else f"(2% 세액 {v:,} − 그 감면액 {v_case.relief:,}) × 10%"), "값": rural_block["금액"]})
 
@@ -446,10 +466,11 @@ def compute_case(inp: Inputs, cover: bool, cover_reason: str, rep: Report, *, no
     pay["합계"] = sum(pay.values())
     if alt_edu:
         edu_block["다른_읽기"] = {k: {"금액": x, "납부_합계": pay["합계"] - pay["지방교육세"] + x} for k, x in alt_edu.items()}
-    if alt6 is not None:
-        total6 = _floor10(r1 + alt6)
-        rural_block["다른_읽기"] = {"2% 세액에서 실제 감면액을 빼는 경우": {"본세분(제6호)": _won(alt6), "금액": total6,
-                                                                "납부_합계": pay["합계"] - pay["농어촌특별세"] + total6}}
+    if alts6:
+        rural_block["다른_읽기"] = {}
+        for k, x in alts6.items():
+            total6 = _floor10(r1 + x)
+            rural_block["다른_읽기"][k] = {"본세분(제6호)": _won(x), "금액": total6, "납부_합계": pay["합계"] - pay["농어촌특별세"] + total6}
 
     out: dict[str, Any] = {
         "감면_전_취득세": tax, "감면액": main.relief, "감면_후_취득세": after,

@@ -562,7 +562,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 For cases out of scope, the exact conditions and reasons are in the result and in each tool's description.
 
-- **Local tax relief amounts** (`local_tax_relief`): acquisition-tax relief for acquisitions dated 2018-01-01 to 2028-12-31 only (eligibility is an input, not judged). Not handled: acquisitions in 2015–2017 (three overlapping layers of transitional rules), property tax and registration and licence tax relief, clawback after a refund or offset, and filing deadlines and penalties. The minimum-payment rule (Art. 177-2) exclusion list and per-article start dates follow the edition in force on the acquisition date (2018, 2019, 2022, 2023, 2024, 2025).
+- **Local tax relief amounts** (`local_tax_relief`): acquisition-tax relief for acquisitions dated 2018-01-01 to 2028-12-31 only (eligibility is an input, not judged). Not handled: acquisitions in 2015–2017 (three overlapping layers of transitional rules), property tax and registration and licence tax relief, clawback after a refund or offset, and filing deadlines and penalties. The minimum-payment rule (Art. 177-2) exclusion list and per-article start dates follow the edition in force on the acquisition date (editions from 2018-01-01, 2019-01-01, 2022-01-01, 2023-01-01, 2024-01-01, 2025-01-01 and 2025-12-31).
 - There is no tool for the corporate local income tax return. For mergers and splits there is only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`).
 
 </details>
