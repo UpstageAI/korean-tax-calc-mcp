@@ -321,12 +321,13 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Tax crimes and nominee property</b> (2)</summary>
+<summary><b>Tax crimes and nominee property</b> (3)</summary>
 
 | Tool | What it does |
 |---|---|
 | `tax_crime_settlement_amount` | Tax-crime settlement (notice disposition) amount — per the Tax Crime Procedure Decree schedule (2014/2019/2026 versions): 1st/2nd/3rd+ amounts, habitual increase, voluntary-amendment reductions, aiding/impairment, concurrence rules, 10-won truncation and statutory fine caps |
 | `nominee_gift_tax` | Gift tax on deemed gifts of nominee-held property (IGTA art. 45-2) — tax base (value less appraisal fee, no gift deduction), computed tax, filing credit, taxpayer by period, filing deadline and assessment-period expiry |
+| `offshore_consequences` | Assessment period, filing and late-payment penalties, total and criminal thresholds for one offshore case |
 
 </details>
 <details>
