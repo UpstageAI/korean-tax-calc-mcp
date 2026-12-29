@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from fractions import Fraction
 
 from . import errors
+from .verified2027 import YEAR_2027_START
 from .rate_table import rate_bounds, rate_rows, select_rate
 from . import calc_deadline as DL
 from .inputs import need
@@ -166,7 +167,7 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
                   + (" 다만 구 시행령에는 제25조제1항제4호(신고 때 바로 처분 선택)와 제25조제4항의 처분한 쪽별 배당 지급시기 구분(2023.2.28. 신설)이 없음 — "
                      "구 시행령이면 4호는 고를 수 없고 배당은 이전소득금액통지서를 받은 날에 지급한 것으로 봄(구 제16조제2항)" if rule.value["immediate"] else ""))
     쓴날 = [start_date, map_notice_date, map_start_date, return_date, transfer_notice_date, assessment_period_end] + [date.fromisoformat(v["기한"]) for v in out.values() if isinstance(v, dict) and v.get("기한")]
-    if max(d for d in 쓴날 if d is not None).year > 2026:
+    if max(d for d in 쓴날 if d is not None) >= YEAR_2027_START:
         주의.append(_NOTE_2027)
     return {"결과": out, "판단": 판단, "주의": 주의,
             "근거": "국제조세조정에 관한 법률 제6조·제12조·제13조, 시행령 제21조~제25조, 국세기본법 제5조"}

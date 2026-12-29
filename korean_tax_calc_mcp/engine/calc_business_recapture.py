@@ -5,6 +5,7 @@ from fractions import Fraction
 from . import errors
 from . import calc_inhgift, calc_refund_interest
 from .inputs import need
+from .verified2027 import YEAR_2027_START
 from .rate_table import rate_applies, rate_rows, select_rate
 from .periods import period_end_excluding_first_day
 
@@ -173,7 +174,7 @@ def business_recapture(original_args, before, death, due, facts, due_before_roll
             notes.append(f"부과일이 이자율표 범위({calc_refund_interest.RATE_RANGE}) 밖입니다")
     elif days is not None:
         interest = assessed * annual * days // (365 * 1000)
-        if assessment.year == 2027:
+        if assessment.year == YEAR_2027_START.year:
             notes.append("2027년 부과분은 국세기본법 시행규칙 제19조의3 이율의 개정 여부를 확인하세요")
     if interest is not None:
         total = assessed + interest

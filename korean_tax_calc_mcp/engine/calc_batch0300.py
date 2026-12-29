@@ -123,6 +123,7 @@ def individual_foreign_tax_credit(
     for 국가 in 이월지도:
         이월지도[국가] = sorted(이월지도[국가], key=lambda x: x[0])
 
+    종전_만료_마지막_발생연도 = rate_bounds("wht_batch0300.expired_balance")[1]
     공제기간 = rate_row_from_first("wht_batch0300.foreign_credit_years", year).value
     for c in countries:
         국가 = c["country"]
@@ -170,10 +171,10 @@ def individual_foreign_tax_credit(
             if 공제기간 == 5:
                 경과 = year - cf_year > 공제기간
                 경과_설명 = f"{year}−{cf_year}={year-cf_year}년 > 5(2020년 과세기간까지 5년) → 이월기간 경과"
-            elif cf_year <= rate_bounds("wht_batch0300.expired_balance")[1]:
+            elif cf_year <= 종전_만료_마지막_발생연도:
                 경과 = True
                 경과_설명 = f"{cf_year}년 발생분은 2020년에 5년이 끝남(2020.12.29. 개정 부칙 제11조: 남아 있는 금액만 10년) → 이월기간 경과, 필요경비 산입 가능"
-                if cf_year == 2015 and not any("2015년 발생" in x for x in 해석_주의):
+                if cf_year == 종전_만료_마지막_발생연도 and not any("2015년 발생" in x for x in 해석_주의):
                     해석_주의.append("해석 공백 — 2015년 발생분: 부칙 제11조 '이 법 시행 이후 개시하는 과세기간 직전까지 공제되지 아니하고 남아있는 금액'에 "
                                   "2020년 과세기간까지 5년이 이어진 2015년 발생분이 드는지 문언만으로 갈리지 않고 직접 답한 해석·판례를 찾지 못함. "
                                   "이 도구는 2020년에 끝난 것으로 봄(드는 것으로 보면 2025년까지 10년). 금액이 크면 서면질의로 확인")

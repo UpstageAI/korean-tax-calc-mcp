@@ -192,7 +192,7 @@ def local_comprehensive_income_tax(
             "법령 확인 기준일": _RULES["checked_on"],
         },
     }
-    if year == 2027:
+    if year == verified2027.YEAR_2027_START.year:
         response["대조"] = _RECORDS_2027
     if request in ("분납", "분할납부"):
         installments = _installments(year, payable, filing_date)

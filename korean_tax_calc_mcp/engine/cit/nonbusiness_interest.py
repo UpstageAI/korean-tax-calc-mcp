@@ -3,7 +3,7 @@
 import re
 from datetime import date, timedelta
 
-from ..rate_table import rate_bounds, rate_years
+from ..rate_table import known_rate, rate_bounds, rate_years
 from ..errors import NoYearTable
 from ..exact import trunc_won
 
@@ -426,7 +426,7 @@ def nonbusiness_interest_judge(loans, advances=None, deposits=None, nonbusiness_
     nb = interest * used // borrow if borrow else 0   # 원 미만 절사
     if asset > borrow:
         judge.append(f"업무무관자산·가지급금 적수 {asset:,}가 총차입금 적수 {borrow:,}보다 커서 총차입금을 한도로 함(영 제53조② 산식 괄호, 법 제28조①4호 괄호) — 지급이자 전액 {interest:,}원")
-    law_order = "법인세법 제28조⑤" if fs.year <= 2018 else "법인세법 제28조③"
+    law_order = known_rate("cit_expense.interest_order_citation", fs.year).value
     steps = []
     for order, name, basis in ((1, "채권자불분명 사채이자", "법 제28조①1호, 영 제51조①"),
                                (2, "지급받은 자 불분명 채권·증권 이자(비실명)", "법 제28조①2호, 영 제51조②")):

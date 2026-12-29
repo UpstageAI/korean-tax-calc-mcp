@@ -204,7 +204,7 @@ def _tunnel_fy(fiscal_year_end, fiscal_year_start):
         st = _chk.to_date("fiscal_year_start", fiscal_year_start) if fiscal_year_start else None
     except ValueError as ex:
         return None, None, [], errors.input_error(str(ex), kind=errors.exception_kind(ex))
-    if not (date(2016, 1, 1) <= e <= date(_chk.year_limit(), 12, 31)):
+    if not (date(_chk.YEAR_MIN, 1, 1) <= e <= date(_chk.year_limit(), 12, 31)):
         return None, None, [], errors.input_error(f"fiscal_year_end={fiscal_year_end} — 2016.1.1.~{_chk.year_limit()}.12.31. 종료 사업연도만 지원(그 밖은 시행본을 대조하지 않음)", kind=errors.OUT_OF_RANGE)
     if st is not None and st > e:
         return None, None, [], errors.input_error(f"fiscal_year_start={fiscal_year_start}가 fiscal_year_end={fiscal_year_end}보다 뒤")

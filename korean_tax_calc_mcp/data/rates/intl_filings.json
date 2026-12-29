@@ -331,5 +331,20 @@
     "rows": [
       {"start": 2027, "value": true, "source": "국제조세조정에 관한 법률 제87조제1항, 법률 제22146호"}
     ]
+  },
+  "statement_transition_note": {
+    "basis": "사업연도 날짜를 생략한 국제거래명세서의 개시연도(year)",
+    "kind": "year",
+    "through": 2019,
+    "rows": [
+      {"start": 2019, "value": true, "source": "법률 제17651호 부칙 제5조제1항(2019년 개시 사업연도의 종료일에 따른 6개월 기한 안내)"}
+    ]
+  },
+  "renumbered_penalty_articles": {
+    "basis": "소명·자료 제출 요구일 또는 휴일 이월 전 신고·제출 기한",
+    "kind": "date",
+    "rows": [
+      {"start": "2023-01-01", "value": true, "source": "국제조세조정에 관한 법률 제90조·제91조(2023.1.1. 시행본, 2022.1.1. 시행본 제62조·제63조)"}
+    ]
   }
 }

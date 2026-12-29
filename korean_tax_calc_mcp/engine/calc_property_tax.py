@@ -6,6 +6,7 @@ from typing import Any
 
 from . import errors
 from . import calc_deadline as DL
+from .verified2027 import YEAR_2027_START
 from .rate_table import select_rate, year_values
 from .exact import exact, floor_won
 
@@ -130,7 +131,7 @@ def residential_property_tax(
                      "다만 올해 1세대 1주택 특례세율·조례 가감세율·비과세·감면이 적용되는지가 직전 연도와 다르면 직전 연도에도 올해와 같게 보고 계산합니다(제3호). "
                      "직전 연도에 특례세율을 적용받은 주택이 올해 시가표준액 9억원 초과로 일반 세율이 되면(납세의무자 동일) 제3호에도 불구하고 직전 연도에 과세된 세액입니다(제4호). "
                      "실제 과세된 세액이 없어 계산한 세액(제2호가목 본문·나목·다목)이 주택가격이 비슷한 인근 주택에 실제 과세된 세액과 현저히 다르면 그 세액을 고려합니다(제2호라목). 이 도구는 넣은 값을 그대로 씁니다." + _CURRENT_TEXT * historical)
-    if year > 2026:
+    if year >= YEAR_2027_START.year:
         notes.append("2027~2029년분은 확인 기준일까지 공포된 규정 기준입니다. 이후 개정에 따라 결과가 달라질 수 있습니다.")
 
     # 재산세액 상당액은 시행령 제118조에 따라 산정한 값을 구분해서 받는다.

@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from . import errors
 from . import calc_deadline as DL
 from . import tax_accrual as ACC
+from .verified2027 import YEAR_2027_START
 from .rate_table import select_rate
 from .inputs import need
 
@@ -170,7 +171,7 @@ def vat_period(on: date, business: str = "일반", opened_on: date | None = None
     if closing:
         주의.append("폐업일의 기준은 부가가치세법 시행령 제7조(사업장별로 사업을 실질적으로 폐업하는 날 등) — 판정은 조문 MCP(korean-tax-mcp)에서 확인하고 그 날을 closed_on으로 넣음")
     주의.append("조기환급 신고(제59조제2항)와 대리납부·수입재화의 기한은 따로임")
-    if on.year > 2026:
+    if on >= YEAR_2027_START:
         주의.append("2027년 날짜 — 신고·납부기한 조문(부가가치세법 제48조·제49조·제66조·제67조)은 2027.1.1. 시행본이 2026 시행본과 같음(법률 제22149호 대조). "
                   "과세기간 조문(제5조)도 2027.1.1.·2027.7.1. 시행예정본에서 바뀌지 않음(2026.12.26. 조문 이력 대조)")
     return {"결과": out, "판단": 판단, "주의": 주의 + 확인,

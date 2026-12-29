@@ -73,7 +73,7 @@ NOTE_2027 = [
 def income_year(year: int) -> int:
     """소득세 엔진(calc_income)에 넘길 연도. 2027 귀속은 누진세율 비교에 쓰는 조문이 2026과 같아(NOTE_2027) 2026 표를 쓴다 —
     calc_income의 연도표 자체는 다른 공제·세액공제 조문(제50조제1항제2호·제3호, 제52조, 제59조의2~제59조의4 등)이 2027 귀속부터 바뀌어 아직 2026까지다."""
-    return 2026 if year == 2027 else year
+    return 2026 if year == V27.YEAR_2027_START.year else year
 
 PRE2014 = rate_bounds("intl_worker.post_2013_work")[0]
 

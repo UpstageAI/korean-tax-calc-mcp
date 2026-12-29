@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from .. import errors
-from ..rate_table import rate_bounds, rate_rows
+from ..rate_table import known_rate, rate_bounds, rate_rows
 from ..calc import won
 from ..exact import exact as _x
 from ..exact import floor_won as _floor
@@ -723,6 +723,5 @@ def reverse_deemed_repair(year, method, acquisition_cost, booked_depreciation,
         result.update(즉시상각의제액=check["계산"]["즉시상각의제액"],
                       상각범위액=check["결과"]["상각범위액"],
                       상각부인액=check["결과"]["상각부인액"])
-    citation = ("법인세법 제23조①, 시행령 제26조②·⑥·⑦·⑨·제31조①~③" if year < 2019
-                else "법인세법 제23조①·④2호, 시행령 제26조②·⑥·⑦·⑨·제31조②·③")
+    citation = known_rate("cit_expense.deemed_repair_citation", year).value
     return {"결과": result, "근거": f"{citation} ({year}년 사업연도)"}

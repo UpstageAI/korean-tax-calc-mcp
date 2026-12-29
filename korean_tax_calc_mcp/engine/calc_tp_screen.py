@@ -33,7 +33,7 @@ import math
 import re
 import csv
 from fractions import Fraction
-from . import errors
+from . import errors, tp_era
 from .rate_table import select_rate, known_rate
 from .. import kst
 
@@ -1218,7 +1218,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
            "tested_value": float(tv), "quartile_method": quartile_method, "tested_is_resident": tested_party["is_resident"],
            "base_amount_안내": "다년 평균 지표를 썼으면 어느 해 매출(지표 분모)을 곱할지 정해서 base_amount로 넣음 — 연도별 배분은 따로"}
     from .calc_tp import YEAR_MAX as _ALR_YEAR_MAX
-    if 2021 <= tested_year <= _ALR_YEAR_MAX:
+    if tp_era.era(tested_year) == tp_era.ERA_NEW and tested_year <= _ALR_YEAR_MAX:
         alr["year"] = tested_year
     elif tested_year > _ALR_YEAR_MAX:                    # 다음 도구가 아직 받지 않는 해 — 넘기면 오류가 나므로 뺌
         alr["year_안내"] = f"arm_length_range는 {_ALR_YEAR_MAX}년까지의 조문 번호만 대조함 — year를 넣지 않았고, {tested_year} 사업연도의 조문 개정은 따로 확인"

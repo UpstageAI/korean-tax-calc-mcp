@@ -523,7 +523,7 @@ def register(mcp, _guard):
                    **({"가산율_안내": "Gross-up 가산율은 지급일 기준(2023.12.31.까지 지급 11%, 2024.1.1.~2026.12.31. 지급 10%, 2027.1.1. 이후 지급 11%) — "
                        "귀속연도와 다른 해에 지급받은 배당(예: 잉여금처분결의는 12월, 지급은 다음 해 1월)은 항목에 paid_date를 넣으면 그 날짜로 계산"}
                       if (income_value("income.gross_up_note", year) and div_g and not 지급일_주의) else {}),
-                   **({"대조": _fin_2027()} if year == 2027 else {}))
+                   **({"대조": _fin_2027()} if year == _V27.YEAR_2027_START.year else {}))
 
     @mcp.tool(annotations=CALC)
     @_guard
