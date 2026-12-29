@@ -60,7 +60,7 @@ def test_hand_2_real_estate_rental_without_pe_is_global():
 def test_hand_3_pe_business_with_withholding_credit_and_single_parent_reading():
     # 국내사업장 귀속 사업소득금액 80,000,000(2024), 본인 1,500,000 → 78,500,000
     #   840,000 + 36,000,000 × 15% + 28,500,000 × 24% = 840,000 + 5,400,000 + 6,840,000 = 13,080,000
-    # 기납부: 원천징수 4,000,000(제156조⑦ — 제124조① 단서) + 중간예납 1,000,000 → 납부할 세액 8,080,000
+    # 기납부: 원천징수 4,000,000(제124조① → 제76조 준용) + 중간예납 1,000,000 → 납부할 세액 8,080,000
     # 귀속되지 않는 사용료는 분리(제121조④), 귀속 이자 5,000,000 ≤ 2천만 → 제14조③6호 준용 분리(서이46017-10750)
     # 한부모 100만을 넣는 다른 읽기: 77,500,000 → 13,080,000 − 240,000 = 12,840,000
     out = ok(year=2024, has_pe=True, prepaid_tax=1_000_000, self_extra_claim="한부모", incomes=[
@@ -168,6 +168,11 @@ def test_housing_rental_treatments():
                       {"kind": "부동산", "amount": 30_000_000, "name": "상가"}])
     g = out["결과"]["종합과세"]
     assert g["결정세액 합계(제64조의2)"] == g["결정세액"] + 1_000_000 and g["결정세액"] == 3_015_000
+    # 결론 금액은 분리과세 세액까지 더한 4,015,000. 합산하면 60,000,000 − 1,500,000 = 58,500,000 → 840,000 + 36,000,000 × 15% + 8,500,000 × 24% = 8,280,000
+    assert "납부할 세액 4,015,000원(종합과세분 3,015,000원 + 분리과세 주택임대 세액 1,000,000원)" in out["결과"]["결론"]
+    assert out["결과"]["다른_읽기"]["주택임대소득을 종합과세로 합하는 경우(제64조의2①)"]["결정세액"] == 8_280_000
+    out = ok(incomes=[{"kind": "부동산", "amount": 15_000_000, "housing_rental_treatment": "분리과세"}, {"kind": "부동산", "amount": 30_000_000}])
+    assert "separate_tax)을 넣어야" in out["결과"]["결론"] and "원" not in out["결과"]["결론"].split("—")[1].split("separate_tax")[0]
     out = ok(incomes=[{"kind": "부동산", "amount": 15_000_000}])
     assert "housing_rental_treatment" in dumps(out["확인할 것"]) and "서면-2020-법령해석국조-3106" in dumps(out["확인할 것"])
 
@@ -231,3 +236,83 @@ def test_local_relief_rural_6_message_marks_aggregation():
     out = call("local_tax_relief", {"acquired_on": "2026-03-10", "tax_base": 30_000_000, "rate_percent": 4, "object_class": "부동산",
                                     "relief_type": "면제", "relief_article": "제57조의2제1항", "aggregated_tax": 3_000_000})
     assert "실제 산출세액(합산 포함) 3,000,000원으로 판단하면" in dumps(out["확인할 것"])
+
+
+# ================================================================================================================
+# 검토 1차 지적 고침
+# ================================================================================================================
+
+@pytest.mark.parametrize("has_pe", [False, True])
+def test_classified_only_conclusion_is_not_withholding(has_pe):
+    out = ok(has_pe=has_pe, incomes=[{"kind": "퇴직", "amount": 50_000_000}, {"kind": "부동산등양도", "amount": 300_000_000}])
+    c = out["결과"]["결론"]
+    assert "원천징수로 끝남" not in c and "분류과세" in c and "제121조제2항" in c
+    assert "확정신고 없음" not in out["결과"]["신고·납부"] or "분류과세 소득은 따로" in out["결과"]["신고·납부"]
+    if not has_pe:
+        assert out["결과"]["갈래"]["판정"] == "분류과세만(제121조②)"
+
+
+def test_classified_mixed_with_withholding():
+    out = ok(incomes=[{"kind": "퇴직", "amount": 50_000_000}, {"kind": "사용료", "amount": 1_000_000}])
+    c = out["결과"]["결론"]
+    assert c.startswith("종합과세 신고 대상 아님 — 지급할 때 원천징수로 끝남(제156조제1항)") and "퇴직소득은 거주자와 같은 방법으로 분류과세" in c
+    assert "분류과세 소득: 따로 신고·납부" in out["결과"]["신고·납부"]
+
+
+def test_no_global_income_reasons_are_specific():
+    out = ok(incomes=[{"kind": "부동산", "amount": 15_000_000, "housing_rental_treatment": "비과세"}])
+    assert out["결과"]["결론"] == "종합과세할 소득 없음 — 주택임대소득은 비과세(제12조제2호나목)"
+    out = ok(has_pe=True, incomes=[{"kind": "이자", "amount": 5_000_000, "pe_attributable": True, "withheld_tax": 700_000}])
+    assert "제14조제3항제6호 준용" in out["결과"]["결론"] and "제156조제1항" not in out["결과"]["결론"]
+    assert "계산에 쓰지 않았습니다" in dumps(out["확인할 것"])
+
+
+def test_other_income_alone_still_shows_combined_reading():
+    # 국내사업장 귀속 기타소득금액 2,500,000만: 합산하면 2,500,000 − 1,500,000 = 1,000,000 × 6% = 60,000
+    out = ok(has_pe=True, incomes=[{"kind": "기타", "amount": 2_500_000, "pe_attributable": True}])
+    assert out["결과"]["결론"].startswith("종합과세할 소득 없음 — 국내사업장 귀속 기타소득은 제14조제3항제8호가목 준용")
+    assert out["결과"]["다른_읽기"]["기타소득(300만원 이하)을 합산하는 경우"]["결정세액"] == 60_000
+
+
+def test_personal_services_election_also_in_global_branch():
+    # 국내사업장 있음: 귀속 사업소득금액 30,000,000(종합 3,015,000) + 귀속되지 않는 인적용역 20,000,000(원천징수 4,000,000, 제121조④)
+    # 원천징수로 끝내면 3,015,000 + 4,000,000 = 7,015,000
+    # 종합을 고르면 50,000,000 − 1,500,000 = 48,500,000(15% 구간) → 840,000 + (48,500,000 − 14,000,000) × 15% = 6,015,000
+    out = ok(has_pe=True, incomes=[{"kind": "사업", "amount": 30_000_000, "pe_attributable": True},
+                                   {"kind": "인적용역", "amount": 20_000_000, "pe_attributable": False, "withheld_tax": 4_000_000}])
+    e = out["결과"]["인적용역_종합과세_선택"]
+    assert list(e["원천징수로 끝내는 경우"].values()) == [7_015_000]
+    assert e["종합과세를 고르는 경우"]["결정세액"] == 6_015_000 and e["차이(종합과세 − 원천징수로 끝냄)"] == -1_000_000
+    assert "제121조제5항" in out["결과"]["결론"]
+
+
+def test_input_checks_added_after_review():
+    assert "귀속연도(2016)보다 늦습니다" in dumps(run(year=2016, birth_year=2020, incomes=[{"kind": "사용료", "amount": 1}]))
+    assert "보다 큽니다" in dumps(run(incomes=[{"kind": "사용료", "amount": 10, "withheld_tax": 11}]))
+    for year in (2016, 2018):
+        out = run(year=year, incomes=[{"kind": "부동산", "amount": 10, "housing_rental_treatment": "분리과세", "separate_tax": 1}])
+        assert out.get("오류 종류") == "입력" and "2019년 귀속부터" in dumps(out), year
+    assert "결론" in ok(year=2019, incomes=[{"kind": "부동산", "amount": 10, "housing_rental_treatment": "분리과세", "separate_tax": 1}])["결과"]
+
+
+def test_wage_only_final_note_conditioned_on_156_5():
+    out = ok(incomes=[{"kind": "근로", "amount": 30_000_000}])
+    assert "제156조의5에 따른 원천징수로 납부했으면" in dumps(out["확인할 것"])
+
+
+def test_handoff_argument_names_match_target_tools():
+    import asyncio
+    from korean_tax_calc_mcp.server import mcp
+    tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    out = ok(has_pe=False, residence_country="US", incomes=[
+        {"kind": "이자", "amount": 1}, {"kind": "배당", "amount": 1}, {"kind": "사용료", "amount": 1}, {"kind": "인적용역", "amount": 1},
+        {"kind": "기타", "amount": 1}, {"kind": "유가증권양도", "amount": 1}, {"kind": "퇴직", "amount": 1}, {"kind": "부동산등양도", "amount": 1},
+        {"kind": "근로", "amount": 1}])
+    seen = set()
+    for h in out["넘김"]:
+        if not h["도구"]:
+            continue
+        props = tools[h["도구"]].input_schema["properties"]
+        assert set(h["인자"]) <= set(props), (h["도구"], set(h["인자"]) - set(props))
+        seen.add(h["도구"])
+    assert {"nonresident_withholding", "nonresident_capital_gains_withholding", "retirement_income_tax", "capital_gains_tax", "foreign_worker_flat_tax"} <= seen
