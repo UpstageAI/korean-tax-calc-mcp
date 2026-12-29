@@ -101,3 +101,27 @@ def test_unreadable_business_desc_is_not_a_keyword_miss():
     p = {"business_desc": value(note="사업보고서 원문 읽기 실패(선언된 인코딩으로 풀 수 없음) — 없음이 아니라 읽지 못함")}
     assert C._unreadable(p) and C._kw_hits(p, ["화장품"]) == []
     assert not C._unreadable({"business_desc": value(note="사업의 개요 못 찾음")})
+
+
+class _AuditListDC:
+    def __init__(self, lst, docs):
+        self.lst, self.docs = lst, docs
+
+    def get(self, endpoint, params, binary=False, **k):
+        if endpoint == "list.json":
+            return {"status": "000", "list": self.lst}
+        return self.docs[params["rcept_no"]]
+
+
+def test_unlisted_partial_failure_names_row_year_and_report():
+    good = _zip("20230301000001.xml", f'<?xml version="1.0" encoding="utf-8"?><D>{TEXT}</D>'.encode())
+    bad = _zip("20250301000002.xml", b'<?xml version="1.0" encoding="utf-8"?><D>\xff\xfe\xff</D>')
+    lst = [{"report_nm": "감사보고서 (2022.12)", "rcept_no": "20230301000001"},
+           {"report_nm": "감사보고서 (2024.12)", "rcept_no": "20250301000002"}]
+    R = C._Run(_AuditListDC(lst, {"20230301000001": good, "20250301000002": bad}), None, None)
+    rows, _, _ = R.unlisted("00000010", [2022, 2023, 2024])
+    assert [r["year"] for r in rows] == [2022]
+    cc = rows[-1]["changed_cells"]
+    assert "2023년 행(보고서 20250301000002) 원문 읽기 실패로 빠짐" in cc
+    assert "2024년 행(보고서 20250301000002) 원문 읽기 실패로 빠짐" in cc
+    assert "2023년 보고서" not in cc

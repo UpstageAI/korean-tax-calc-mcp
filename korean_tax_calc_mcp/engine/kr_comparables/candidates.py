@@ -255,7 +255,7 @@ class _Run:
             self.read_failed_years[corp] = bad
             if rows:                       # 빠진 해를 알린다 — 남은 해가 가장 최근 해로 쓰일 수 있음
                 last = max(rows, key=lambda r: r["year"])
-                miss = "; ".join(f"{y}년 보고서({rc}) 원문 읽기 실패로 그해 행 빠짐" for y, rc in bad)
+                miss = "; ".join(f"{y}년 행(보고서 {rc}) 원문 읽기 실패로 빠짐" for y, rc in bad)
                 last["changed_cells"] = ";".join(x for x in (last["changed_cells"], miss) if x)
         return rows, parsed, docs
 
