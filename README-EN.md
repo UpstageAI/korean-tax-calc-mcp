@@ -468,7 +468,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>Local taxes</b> (20)</summary>
+<summary><b>Local taxes</b> (21)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -488,6 +488,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `local_refund_claim_deadline` | Local tax refund claim deadline: 5 years, 90 days after assessment notice, 90-day subsequent claim |
 | `local_tax_penalty` | Local tax penalties for nonfiling, underreporting and late payment, including filing relief |
 | `local_tax_refund_interest` | Local tax refund interest by rate period from the day after payment, with 1.5x rate for late refunds after appeal |
+| `local_tax_relief` | Acquisition-tax relief under the Special Local Taxation Act — relief, 85% minimum-tax limit by edition, education and rural special tax effects, clawback interest |
 | `nonresidential_property_tax` | Property tax on commercial buildings and land (2026–2027), using assessed values, land classifications and the tax burden cap |
 | `resident_tax_business` | Resident tax for businesses: annual site levy and monthly payroll levy with due dates |
 | `vehicle_tax_prepaid_refund` | Refund of prepaid annual vehicle tax after transfer or deregistration with local tax refund interest |
@@ -561,6 +562,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 For cases out of scope, the exact conditions and reasons are in the result and in each tool's description.
 
+- **Local tax relief amounts** (`local_tax_relief`): acquisition-tax relief for acquisitions dated 2018-01-01 to 2028-12-31 only (eligibility is an input, not judged). Not handled: acquisitions in 2015–2017 (three overlapping layers of transitional rules), property tax and registration and licence tax relief, clawback after a refund or offset, and filing deadlines and penalties. The minimum-payment rule (Art. 177-2) exclusion list and per-article start dates follow the edition in force on the acquisition date (editions from 2018-01-01, 2019-01-01, 2022-01-01, 2023-01-01, 2024-01-01, 2025-01-01 and 2025-12-31).
 - There is no tool for the corporate local income tax return. For mergers and splits there is only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`).
 
 </details>

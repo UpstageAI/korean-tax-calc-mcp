@@ -9919,6 +9919,234 @@
    ]
   }
  },
+ "local_tax_relief": {
+  "입력": {
+   "properties": {
+    "acquired_on": {
+     "type": "string"
+    },
+    "aggregated_tax": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "clawback_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "clawback_ratio": {
+     "type": "number",
+     "default": 1
+    },
+    "minimum_tax_applies": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "object_class": {
+     "type": "string",
+     "enum": [
+      "부동산",
+      "주택 유상거래",
+      "부동산 외",
+      "자동차"
+     ]
+    },
+    "ordinance_minimum_tax": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "payment_due": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rate_percent": {
+     "type": "number"
+    },
+    "refunded_before_clawback": {
+     "type": "boolean",
+     "default": false
+    },
+    "relief_amount": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "relief_article": {
+     "type": "string"
+    },
+    "relief_basis": {
+     "type": "string",
+     "enum": [
+      "지방세특례제한법",
+      "감면조례",
+      "감면조례(조세특례제한법 위임)",
+      "조세특례제한법"
+     ],
+     "default": "지방세특례제한법"
+    },
+    "relief_cap": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "relief_granted_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "relief_percent": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "relief_type": {
+     "type": "string",
+     "enum": [
+      "면제",
+      "감면율",
+      "공제",
+      "한도"
+     ]
+    },
+    "rural_exempt_base": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rural_exempt_relief": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "surcharge_rate_percent": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax_base": {
+     "type": "integer"
+    },
+    "unavoidable": {
+     "type": "boolean",
+     "default": false
+    }
+   },
+   "required": [
+    "acquired_on",
+    "object_class",
+    "rate_percent",
+    "relief_article",
+    "relief_type",
+    "tax_base"
+   ],
+   "$defs": {}
+  },
+  "출력": {
+   "맨위": [
+    "가정",
+    "감면_요건_확인",
+    "결과",
+    "근거",
+    "범위 밖",
+    "판단",
+    "필요한 입력",
+    "확인할 것"
+   ],
+   "결과": [
+    "감면_계산",
+    "감면_근거",
+    "감면_방식",
+    "감면_전_취득세",
+    "감면_조문",
+    "감면_후_취득세",
+    "감면액",
+    "납부",
+    "농어촌특별세",
+    "단계",
+    "상태",
+    "지방교육세",
+    "최소납부세제",
+    "추징",
+    "취득일"
+   ]
+  }
+ },
  "loss_carryback_reassessment": {
   "입력": {
    "properties": {
