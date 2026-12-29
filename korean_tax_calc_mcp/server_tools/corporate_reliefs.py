@@ -229,7 +229,7 @@ def register(mcp, _guard):
         r = INC.startup_tax_reduction(founded_on, region, year, first_income_year, tax, taxable_base, eligible_income, youth, industry, oem, venture_confirmed_on, business_started_on)
         if "error" in r:
             return r
-        if year >= 2027:
+        if year >= _V27.YEAR_2027_START.year:
             return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"], 대조=list(INC._STARTUP_2027_NOTE))
         return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
 
@@ -279,7 +279,7 @@ def register(mcp, _guard):
         if "error" in r:
             return r
         out = _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r["판단"], 주의=r["주의"])
-        if year == 2027:
+        if year == _V27.YEAR_2027_START.year:
             out["대조"] = _cit_2027("제72조(결손금 소급공제)", "제110조")
         return out
 

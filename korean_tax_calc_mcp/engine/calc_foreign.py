@@ -5,7 +5,7 @@
 from datetime import date
 from typing import Any, cast
 
-from . import errors
+from . import errors, tp_era
 from .rate_table import rate_bounds, select_rate
 from .calc_deadline import after_months, due_with_notes, month_end_plus
 from . import verified2027 as V27
@@ -336,11 +336,12 @@ def related_party_law(foreign_related: bool, transaction_type: str = "일반", y
     if not foreign_related:
         return {"적용": "법인세법", "결론": "국내 특수관계인 거래 — 법인세법 제52조 부당행위계산 부인(시가와 차액 3억원 이상 또는 시가의 5% 이상)",
                 "근거": "법인세법 제52조, 시행령 제88조"}
-    old = year is not None and year <= 2020
+    era = tp_era.era(year)
+    old = era != tp_era.ERA_NEW
     법 = "구 국제조세조정에 관한 법률 제3조②" if old else "국제조세조정에 관한 법률 제4조②"
     정상 = "구 국제조세조정에 관한 법률 제4조" if old else "국제조세조정에 관한 법률 제7조"
     # 구 시행령: 2020.2.10.까지 제3조의2, 대통령령 제30405호(2020.2.11.)로 제3조의3으로 이동 — 부칙 제2조: 2020.1.1. 이후 개시 과세연도분부터(2026-11-15 2016~2020 시행본 대조)
-    영 = (("구 시행령 제3조의3" if year == 2020 else "구 시행령 제3조의2") if old else "시행령 제4조")
+    영 = (("구 시행령 제3조의3" if era == tp_era.ERA_2020 else "구 시행령 제3조의2") if old else "시행령 제4조")
     out = {}
     if transaction_type in INTL_EXCEPTION_TYPES:
         out = {"적용": "법인세법",

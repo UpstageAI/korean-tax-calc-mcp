@@ -10,6 +10,7 @@ from ..engine import (
     calc_foreign as F,
     calc_multiyear as MY,
     calc_provision as PV,
+    tp_era,
     verified2027 as _V27,
 )
 
@@ -88,7 +89,7 @@ wholly_owned_capital_increase=True(시가가 액면 미만인 법인의 신주�
         law = F.related_party_law(foreign_related, transaction_type, year)
         gap = abs(market_price - actual_price) * quantity; base = market_price * quantity
         if law["적용"] == "국조법":
-            종전국조법 = year is not None and year <= 2020
+            종전국조법 = tp_era.era(year) != tp_era.ERA_NEW
             판단 = [law["결론"],
                    "차액은 입력한 시가를 정상가격으로 본 금액 — 이 도구는 입력한 시가가 정상가격인지 판정하지 않음. 정상가격은 국조법 " + ("제5조" if 종전국조법 else "제8조") + "의 산출방법(비교가능 제3자 가격·재판매가격·원가가산·거래순이익률·이익분할, 그 밖의 방법은 앞의 방법으로 산출할 수 없을 때만)으로 따로 산출",
                    "익금산입액이 국외특수관계인에게서 반환된 것으로 확인되지 않으면 배당으로 처분하거나 출자로 조정(국조법 제13조①)" if not 종전국조법 else "익금산입액 미반환분의 처분은 당시 국조법 소득처분 규정 확인",
@@ -121,7 +122,7 @@ wholly_owned_capital_increase=True(시가가 액면 미만인 법인의 신주�
                            "대통령령 제34266호 부칙 제2조)이면 한도 100% — sme=True로 다시 계산"]
         elif not sme:
             extra["주의"] = ["시행령 제10조제1항 각 호 법인(회생계획·경영정상화계획 이행 등)이면 한도 100% — sme=True로 다시 계산. 제7호(고유목적사업준비금 비영리법인)는 2024.1.1. 이후 개시 사업연도부터라 이 사업연도엔 해당 없음"]
-        if year == 2027:
+        if year == _V27.YEAR_2027_START.year:
             extra["대조"] = _cit_2027("제13조제1항(이월결손금 공제 한도)", "제10조제1항")
         return _ok({"한도율": C.loss_limit_ratio(year, sme)}, "법인세법 제13조① 단서", **extra)
 

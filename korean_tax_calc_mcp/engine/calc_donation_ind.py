@@ -7,21 +7,25 @@ from typing import Any
 
 from . import errors
 from .inputs import to_date
+from .rate_table import rate_rows
 from .exact import exact as _x, floor_won as _floor
 
-PER_DAY = 80_000
+_VOLUNTEER_OLD, _VOLUNTEER_REVISED = rate_rows("income_business.volunteer_per_day")
+PER_DAY = _VOLUNTEER_REVISED.value
 SMALL = 100_000
 
 
 def volunteer_per_day(year: int, served_on: str | None = None) -> int:
     """자원봉사용역 1일 가액(소득세법 시행령 제81조⑤1호): 5만원 → 8만원(2024.2.29. 개정, 대통령령 제34265호 부칙 제18조 — 시행 전 제공분은 종전).
     2024년은 제공일(served_on)로 나눔."""
-    if served_on:
-        served_on = to_date("volunteer.served_on", served_on).isoformat()
-    if year <= 2023: return 50_000
-    if year >= 2025: return PER_DAY
-    if not served_on: raise ValueError("2024년 자원봉사용역은 제공일에 따라 1일 5만원(2024.2.28.까지)·8만원(2.29.부터)으로 갈림 — volunteer.served_on(YYYY-MM-DD) 필요")
-    return 50_000 if served_on < "2024-02-29" else PER_DAY
+    day = to_date("volunteer.served_on", served_on) if served_on else None
+    if year < _VOLUNTEER_REVISED.start.year:
+        return _VOLUNTEER_OLD.value
+    if year > _VOLUNTEER_REVISED.start.year:
+        return PER_DAY
+    if day is None:
+        raise ValueError("2024년 자원봉사용역은 제공일에 따라 1일 5만원(2024.2.28.까지)·8만원(2.29.부터)으로 갈림 — volunteer.served_on(YYYY-MM-DD) 필요")
+    return _VOLUNTEER_OLD.value if day < _VOLUNTEER_REVISED.start else PER_DAY
 
 
 def volunteer_value(hours: float, fuel: int = 0, transport_fuel: int = 0, materials: int = 0, per_day: int = PER_DAY) -> dict:
@@ -31,7 +35,7 @@ def volunteer_value(hours: float, fuel: int = 0, transport_fuel: int = 0, materi
     return {"봉사일수": days, "용역가액_일수분": labor, "직접비용": direct, "가액": labor + direct,
             "1일_가액": per_day,
             "근거": f"소득세법 시행령 제81조⑤ — 봉사일수(총 봉사시간÷8시간, 소수점은 1일)×{per_day // 10_000}만원 + 부수 유류비(이동 유류비 제외)·재료비; 개인사업자는 본인 봉사분만"
-                    + ("(2024.2.28.까지 제공분 5만원)" if per_day == 50_000 else "")}
+                    + ("(2024.2.28.까지 제공분 5만원)" if per_day == _VOLUNTEER_OLD.value else "")}
 
 
 def in_kind_value(book: int, market: int | None) -> int:
@@ -67,7 +71,7 @@ def individual_donation(year: int, base_income: int, carried_loss: int = 0, poli
         vol = volunteer_value(float(volunteer.get("hours", 0) or 0), int(volunteer.get("fuel", 0) or 0), int(volunteer.get("transport_fuel", 0) or 0), int(volunteer.get("materials", 0) or 0), per_day=per_day)
         sp += vol["가액"]
         판단.append({"항목": "특별재난지역 자원봉사용역", "결론": f"{vol['가액']:,}원 = {vol['봉사일수']}일×{per_day:,} + 직접비용 {vol['직접비용']:,} → 특례기부금"
-                     + (" (1일 5만원 — 2024.2.28.까지 제공분)" if per_day == 50_000 else ""), "근거": "소득세법 제34조②1호나목, 시행령 제81조⑤"})
+                     + (" (1일 5만원 — 2024.2.28.까지 제공분)" if per_day == _VOLUNTEER_OLD.value else ""), "근거": "소득세법 제34조②1호나목, 시행령 제81조⑤"})
     # 2) 정치자금·고향사랑: 10만원까지 세액공제(100/110), 초과분은 사업자 필요경비(이월결손금 뺀 소득금액 한도)
     pol_credit = min(political, SMALL); pol_exp = max(0, political - SMALL)
     home_credit = min(hometown, SMALL); home_exp = max(0, hometown - SMALL)

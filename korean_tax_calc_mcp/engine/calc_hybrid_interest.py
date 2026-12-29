@@ -18,6 +18,7 @@ from fractions import Fraction
 from . import errors
 from .rate_table import rate_bounds, rate_rows, select_rate
 from .inputs import need
+from .verified2027 import YEAR_2027_START
 
 NEW_FROM = rate_rows("intl_tp.hybrid_payment")[-1].start          # 법률 제17651호 시행
 _DAILY_30, _DAILY_25, _DAILY_22 = rate_rows("intl_tp.daily_rate")
@@ -172,7 +173,7 @@ def hybrid_instrument_interest(paid_on: date, fiscal_start: date, fiscal_end: da
         확인.insert(0, "2021.1.1. 전 개시 사업연도 안의 2021년 지급분에 종전 제15조의3과 제25조 중 어느 것을 적용하는지")
     if "신" in regimes:
         주의.append("제25조제3항(2022.12.31. 신설)의 혼성금융상품 거래 자료 제출, 과태료는 이 도구가 다루지 않음")
-    if paid_on.year >= 2027 or (inclusion_fy_end is not None and inclusion_fy_end.year >= 2027):
+    if paid_on >= YEAR_2027_START or (inclusion_fy_end is not None and inclusion_fy_end >= YEAR_2027_START):
         주의.append("국제조세조정에 관한 법률 제25조는 2027.1.1. 시행본(2026.12.22. 개정)에서 바뀌지 않음(2026.12.26. 조문 이력 대조) — 시행령 제58조·제59조도 2026.12.26. 현재 시행예정 개정이 없음(조문 이력 대조). 2027년에 시행령 개정이 공포되면 그 적용례를 조문 MCP에서 확인")
     out = {"결과": 결과, "판단": 판단, "주의": 주의,
            "근거": "국제조세조정에 관한 법률 제25조, 시행령 제58조·제59조, 법률 제17651호 부칙 제2조·제24조, 대통령령 제32423호 부칙 제8조"
