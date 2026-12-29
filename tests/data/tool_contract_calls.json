@@ -1473,6 +1473,27 @@
   "acquisition_cost": 700000000,
   "transfer_expenses": 10000000
  },
+ "nonresident_income_tax_return": {
+  "year": 2024,
+  "has_pe": true,
+  "incomes": [
+   {
+    "kind": "사업",
+    "amount": 200000000,
+    "income_amount": 80000000,
+    "pe_attributable": true,
+    "withheld_tax": 4000000
+   },
+   {
+    "kind": "사용료",
+    "amount": 10000000,
+    "pe_attributable": false,
+    "withheld_tax": 2000000
+   }
+  ],
+  "prepaid_tax": 1000000,
+  "self_extra_claim": "한부모"
+ },
  "nonresident_inheritance_gift": {
   "kind": "상속",
   "event_date": "2025-03-10",

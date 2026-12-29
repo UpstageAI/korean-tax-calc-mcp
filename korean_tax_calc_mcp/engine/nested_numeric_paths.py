@@ -229,6 +229,7 @@ GUARDED_PATHS = {
         "advances[].종합소득금액", "advances[].총결정세액", "deposits[].movements[].amount",
         "deposits[].movements[].증감", "relations.livelihood_shared[].촌수", "relations.stakes[][2]",
     ),
+    "nonresident_income_tax_return": ("incomes[].amount", "incomes[].income_amount", "incomes[].separate_tax", "incomes[].withheld_tax"),
     "other_income_aggregate": (
         "items[].actual_cost", "items[].actual_expense", "items[].amount", "items[].deposit_substituted",
         "items[].employment_exempt_used", "items[].forfeited", "items[].held_years",

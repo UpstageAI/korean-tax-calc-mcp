@@ -118,7 +118,8 @@ def register(mcp, _guard):
 입력: 총급여(원, 비과세 제외) → gross_pay, 귀속연도(2016~2027) → year, 종합소득 과세표준(원, 모르면 생략) → tax_base.
 2027 귀속은 근로소득공제·세율·근로소득세액공제·표준세액공제 조문이 2026.12.22. 개정(법률 제22151호)에서 그대로라 2026 표로 계산하고 대조 기록을 붙인다.
 인적공제·신용카드 소득공제 등이 있으면 personal_deduction과 credit_card_deduction 등으로 계산해 근로소득금액에서 차감한 과세표준을 넣으세요.
-결과: 근로소득공제·근로소득금액·과세표준·산출세액·근로소득세액공제·결정세액(참고: 표준세액공제 13만 원만 적용)·지방소득세, 근거(소득세법 제47조제1항·제55조·제59조·제59조의4제9항). Wage income: employment income deduction, computed tax and wage tax credit."""
+결과: 근로소득공제·근로소득금액·과세표준·산출세액·근로소득세액공제·결정세액(참고: 표준세액공제 13만 원만 적용)·지방소득세, 근거(소득세법 제47조제1항·제55조·제59조·제59조의4제9항). Wage income: employment income deduction, computed tax and wage tax credit.
+비거주자(소득세법 제1조의2)이면 nonresident_income_tax_return — 본인 외 인적공제·특별소득공제·특별세액공제(표준세액공제 포함)를 하지 않음(제122조제1항·제126조제5항)."""
         table_year = _rate_year(year)   # 2027 귀속: 제47조①·제55조①·제59조가 그대로 — 2026 표(세율표는 늘리지 않음)
         ded = I.earned_deduction(gross_pay, table_year)
         income_amt = max(0, gross_pay - ded)
