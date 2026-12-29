@@ -16,7 +16,7 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 _DATA = Path(__file__).parent / "data" / "glossary_ko_en.json"
 _HANGUL = re.compile(r"[가-힣]")
@@ -209,7 +209,7 @@ class Translator:
             ens = [self.terms.get(_norm(p)) for p in parts]
             if all(ens):
                 self._hit(s)
-                return f"{_cap(' / '.join(ens))} ({s})"
+                return f"{_cap(' / '.join(cast(list[str], ens)))} ({s})"
         self._miss(s)
         return s
 
@@ -274,7 +274,7 @@ def _wide(ws, r: int, first_col: int = 1, last_col: int = 7, chars: int = 150) -
 def _calc_sheet(ws, T: Translator) -> None:
     """'계산 N' 시트: 머리글·A열 라벨을 옮기고, 항목-값 표의 한국어 문장 값은 C열 'Notes (Korean original)'로."""
     from openpyxl.styles import Alignment
-    value_rows = getattr(ws, "_ktc_value_rows", set())   # 세부 표의 자료 행(A열이 값) — _write_detail_blocks가 표시
+    value_rows: set = getattr(ws, "_ktc_value_rows", set())   # 세부 표의 자료 행(A열이 값) — _write_detail_blocks가 표시
     state, hdr_row, moved = None, None, False
     for r in range(1, ws.max_row + 1):
         if r in value_rows:
@@ -311,7 +311,7 @@ def apply_labels_ko(wb, labels: Labels) -> None:
     for ws in wb.worksheets:
         if not _CALC_RE.match(ws.title):
             continue
-        value_rows = getattr(ws, "_ktc_value_rows", set())
+        value_rows: set = getattr(ws, "_ktc_value_rows", set())
         for r in range(1, ws.max_row + 1):
             if r in value_rows:
                 continue

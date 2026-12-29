@@ -1,6 +1,6 @@
 """종합소득 공제와 연금소득금액을 계산한다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -66,7 +66,7 @@ def register(mcp, _guard):
 연도별: 의료비 특정(2호) 중증질환자 등 2018~, 과세기간 개시일 현재 6세 이하 2024~, 미숙아·선천성이상아 20% 2022~. 교육비 체험학습 2017~, 대입전형료 2023~."""
         return I.special_tax_credit(
             year=year, earner_type=earner_type, total_salary=total_salary,
-            persons=persons, expenses=expenses, wage_computed_tax=wage_computed_tax,
+            persons=persons, expenses=expenses, wage_computed_tax=cast(int, wage_computed_tax),
             monthly_rent_credit=monthly_rent_credit, donation_credit=donation_credit,
             special_income_deduction=special_income_deduction,
         )

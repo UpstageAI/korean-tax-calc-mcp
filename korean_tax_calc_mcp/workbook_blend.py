@@ -18,7 +18,7 @@ from __future__ import annotations
 import json as _json
 import re as _re
 from datetime import date as _date, timedelta as _timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any, Sequence, cast
 
 from openpyxl.utils import get_column_letter as _L
 
@@ -151,7 +151,7 @@ def normalize(scenarios: Any, sources: Any, issues: Any, calls: list, actions: l
         cols_in = b.get("columns") or ([b["call"]] if b.get("call") is not None else [])
         if not isinstance(cols_in, list) or not cols_in:
             return err(f"scenarios[{n}].columns가 비어 있음 — [{{call, heading}}]")
-        cols = []
+        cols: list[dict[str, Any]] = []
         for c in cols_in:
             ref, heading = (c.get("call"), c.get("heading")) if isinstance(c, dict) else (c, None)
             rec = isinstance(c, dict) and bool(c.get("recommended"))
@@ -301,7 +301,7 @@ def _shown_basis(text: Any, cite) -> Any:
 
 
 def _spec_nonresident(args: dict, data: dict) -> dict:
-    res = data.get("결과") or {}
+    res: Any = data.get("결과") or {}
     kind = str(args.get("income_kind", ""))
     corp = args.get("recipient_type") == "법인"
     treaty = args.get("treaty_rate")
@@ -311,7 +311,7 @@ def _spec_nonresident(args: dict, data: dict) -> dict:
     basis = str(data.get("근거") or res.get("근거") or "")
     law = basis.split(" · ")[0]
     local_basis = str(res.get("지방소득세_근거") or "")
-    gross = res.get("역산") if isinstance(res.get("역산"), dict) else {}
+    gross: Any = res.get("역산") if isinstance(res.get("역산"), dict) else {}
     tax_ko, tax_en = ("법인세", "Corporate tax") if corp else ("소득세", "Income tax")
     inputs = [
         _inp("amount", "지급액(순액 약정이면 약정 순액)", "Payment amount (agreed net amount under a net-of-tax clause)", args.get("amount", 0), arg="amount"),
@@ -455,8 +455,8 @@ def _spec_wh_penalty_notice(args: dict, data: dict) -> dict | None:
     숫자·근거는 도구(engine.calc_income.withholding_late_penalty_full, server.withholding_late_payment_penalty)가 쓰는 것 그대로.
     이 틀에 맞지 않는 경우(2019년 이전 성립분, 제5항 소액 기준 경과조치로 기간을 나눈 경우, 제4항 5년 한도에 걸린 경우)는 None(일반 틀)."""
     from .engine.calc_vat import late_payment_rate_segments
-    res = data.get("결과") or {}
-    rule = res.get("적용_규정") if isinstance(res.get("적용_규정"), dict) else {}
+    res: Any = data.get("결과") or {}
+    rule: Any = res.get("적용_규정") if isinstance(res.get("적용_규정"), dict) else {}
     judges = {str(j.get("항목")): j for j in data.get("판단") or [] if isinstance(j, dict)}
     if "일수" not in res or not args.get("notice_due") or not args.get("paid_on") or rule.get("고지 전") not in ("종전", "개정"):
         return None
@@ -592,14 +592,14 @@ def _spec_wh_penalty_notice(args: dict, data: dict) -> dict | None:
 def _spec_generic(args: dict, data: dict, label, *, steps_ok: bool = True, plain_note: str = "tool_value") -> dict:
     """`계산식`이 있으면 그 단계를 수식으로(수식으로 쓸 수 없는 단계는 도구 값), 없으면 결과의 숫자 값을 그대로(수식 아님).
     steps_ok=False면 `계산식`을 쓰지 않고 결과 값만 옮긴다."""
-    res = data.get("결과") if isinstance(data.get("결과"), dict) else {}
+    res: Any = data.get("결과") if isinstance(data.get("결과"), dict) else {}
     steps = [s for s in data.get("계산식") or [] if isinstance(s, dict) and s.get("이름") and s.get("식") is not None] if steps_ok else []
     if steps:
         inputs, links = [], {}
         for i in data.get("계산식_입력") or []:
             if not isinstance(i, dict) or not i.get("이름"):
                 continue
-            v = i.get("값")
+            v: Any = i.get("값")
             if isinstance(v, float) and v in (float("inf"), float("-inf")):
                 continue
             num = _is_num(v)
@@ -608,9 +608,10 @@ def _spec_generic(args: dict, data: dict, label, *, steps_ok: bool = True, plain
             if num:
                 links[i["이름"]] = i["이름"]
         num_names = {x["id"] for x in inputs if _is_num(x["value"])}
-        rows, n_formula = [], 0
+        rows: list[dict[str, Any]] = []
+        n_formula = 0
         for n, s in enumerate(steps):
-            v = s.get("값")
+            v = cast(Any, s.get("값"))
             num = _is_num(v)
             last = n == len(steps) - 1
             fmt = NUM if not num or isinstance(v, int) or abs(v) >= 10 else "0.0#####"
@@ -641,7 +642,7 @@ def _spec(tool: str, args: dict, data: dict, label) -> dict:
     if tool == "nonresident_withholding":
         return _spec_nonresident(args, data)
     if tool == "withholding_late_payment_penalty":
-        res = data.get("결과") if isinstance(data.get("결과"), dict) else {}
+        res: Any = data.get("결과") if isinstance(data.get("결과"), dict) else {}
         if args.get("tax") == "local":   # 지방소득세 특별징수분(지방세기본법 제56조): 국세용 수식 틀(국세 이율·근거)을 쓰지 않고 도구 값을 옮긴다
             return _spec_generic(args, data, label, steps_ok=False, plain_note="tool_value_no_layout")
         sp = _spec_wh_penalty(args, data) or _spec_wh_penalty_notice(args, data)
@@ -905,7 +906,7 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
     n_forms = len((roles or {}).get("forms") or [])
     n_det = _sheet_name(wb, _t("detail", en), taken) if detail != "full" else None
 
-    def page(ws, widths: list[float], freeze: str = "A4") -> None:
+    def page(ws, widths: Sequence[float], freeze: str = "A4") -> None:
         for j, w in enumerate(widths, 1):
             ws.column_dimensions[L(j)].width = w
         ws.freeze_panes = freeze
@@ -998,7 +999,7 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
                     pending.append((ri - 1, s, less_ref, c["idx"], inp["value"], inp["arg"]))
         ri += 1
     for (idx, arg), s in cfg["sources"].items():
-        cd = next((c for _, c in cols_all if c["idx"] == idx), None)
+        cd = cast(Any, next((c for _, c in cols_all if c["idx"] == idx), None))
         if cd is None or not any(i["arg"] == arg for i in cd["spec"]["inputs"]):
             warnings.append(f"sources: call {idx + 1}의 입력 '{arg}'는 '{n_inp}' 시트에 실린 입력이 아니라 출처를 싣지 못함")
     page(ws_i, [52, 20, 80], "A5")
@@ -1180,10 +1181,10 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
                 if ex is None:
                     raise ValueError(f"key_figures[{n}].sheet '{k['sheet']}'는 extra_sheets에 없는 시트 — 쓸 수 있는 이름: "
                                      + (", ".join(x["sheet"] for x in extra or []) or "(extra_sheets 없음)"))
-                why, fmt = _extra_cell(extra[ex], k["cell"])
+                why, fmt = _extra_cell(cast(list, extra)[ex], k["cell"])  # ex는 extra 안에서 찾은 위치
                 if why:
                     raise ValueError(f"key_figures[{n}] — {why}")
-                col, row = _re.fullmatch(r"([A-Z]+)(\d+)", k["cell"]).groups()
+                col, row = cast(_re.Match[str], _re.fullmatch(r"([A-Z]+)(\d+)", k["cell"])).groups()
                 figs.append({"label": k["label"] or f"{n_extra[ex]} {k['cell']}", "ref": f"{_q(n_extra[ex])}!${col}${row}", "fmt": fmt, "hl": k["highlight"], "note": k["note"]})
             else:
                 try:
@@ -1225,7 +1226,7 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
             a.font, a.alignment = F(bold=bool(f["hl"])), wrap
             v = ws_s.cell(r, 2, "=" + f["ref"])
             v.font, v.number_format, v.alignment = F(color=GREEN, bold=bool(f["hl"])), f["fmt"], Alignment(vertical="top")
-            m = _re.fullmatch(r"'((?:[^']|'')+)'!\$?([A-Z]+)\$?(\d+)", f["ref"])
+            m = cast(_re.Match[str], _re.fullmatch(r"'((?:[^']|'')+)'!\$?([A-Z]+)\$?(\d+)", f["ref"]))
             w = as_text(ws_s.cell(r, 3, m.group(1).replace("''", "'")))
             w.font, w.alignment = F(size=9, color=GREY, underline="single"), Alignment(vertical="top")
             w.hyperlink = Hyperlink(ref=w.coordinate, location=f"{_q(m.group(1).replace(chr(39) * 2, chr(39)))}!{m.group(2)}{m.group(3)}")
@@ -1289,26 +1290,26 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
         ws_x.cell(2, 1, _t("issues_sub", en)).font = f_sub
         with_amount = any(x.get("amount") not in (None, "") for x in cfg["issues"])      # 금액 열 — 준 쟁점이 있을 때만(없으면 기존 표 그대로)
         heads(ws_x, 4, list(_t("issues_hdr", en)) + ([_t("issues_amount", en)] if with_amount else []))
-        for k, x in enumerate(cfg["issues"], 5):
+        for ik, x in enumerate(cfg["issues"], 5):
             amt = x.get("amount")
             if isinstance(amt, dict):
                 try:
                     got = resolve(amt)
                 except ValueError as e:
-                    raise ValueError(f"issues[{k - 4}].amount — {e}") from None
-                c = ws_x.cell(k, 6, "=" + got["ref"] if got["ref"] else got["value"])
+                    raise ValueError(f"issues[{ik - 4}].amount — {e}") from None
+                c = ws_x.cell(ik, 6, "=" + got["ref"] if got["ref"] else got["value"])
                 c.font, c.number_format, c.alignment = F(color=GREEN if got["ref"] else GREY), got["fmt"], Alignment(vertical="top")
             elif amt not in (None, ""):
-                c = as_text(ws_x.cell(k, 6, amt if _is_num(amt) else str(amt)))
+                c = as_text(ws_x.cell(ik, 6, amt if _is_num(amt) else str(amt)))
                 c.font, c.number_format, c.alignment = F(), NUM if _is_num(amt) else "General", Alignment(vertical="top", horizontal="right")
             for j, key in enumerate(("no", "issue", "finding", "risk", "action"), 1):
                 v = x[key]
-                c = as_text(ws_x.cell(k, j, v if _is_num(v) else str(v)))      # '='로 시작하는 글이 수식으로 저장되지 않게
+                c = as_text(ws_x.cell(ik, j, v if _is_num(v) else str(v)))      # '='로 시작하는 글이 수식으로 저장되지 않게
                 c.font, c.alignment = F(), wrap
-            rk = str(x["risk"]).strip().lower()
-            if rk in _RISK_FILL:
-                ws_x.cell(k, 4).fill = fill(_RISK_FILL[rk])
-            ws_x.row_dimensions[k].height = 14 * max(lines(x["issue"], 34), lines(x["finding"], 66), lines(x["action"], 60))
+            risk_key = str(x["risk"]).strip().lower()
+            if risk_key in _RISK_FILL:
+                ws_x.cell(ik, 4).fill = fill(_RISK_FILL[risk_key])
+            ws_x.row_dimensions[ik].height = 14 * max(lines(x["issue"], 34), lines(x["finding"], 66), lines(x["action"], 60))
         page(ws_x, [5, 34, 66, 12, 60] + ([20] if with_amount else []), "A5")
 
     # ── 순서: 요약 → 입력·출처 → 시나리오 시트 → 쟁점 목록 → 기존 시트 ──
@@ -1325,13 +1326,16 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
         ws_d.cell(1, 1, _t("detail_title", en)).font = f_title
         ws_d.cell(2, 1, _t("detail_sub", en)).font = f_sub
         scen_of = {c["idx"]: sheet_of[b["sheet"]] for b in blocks for c in b["columns"]}
-        ws_j = roles.get("jud")
-        counts = judgement_counts or {}
-        j_ok = ws_j is not None and sum(counts.values()) == ws_j.max_row - 1
-        j_at, j_rows = 2, {}
-        for i in sorted(counts):
-            j_rows[i] = (j_at, j_at + counts[i])
-            j_at += counts[i]
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert roles is not None   # roles가 None이면 위에서 detail="full"로 바뀌어 n_det가 None이라 이 블록에 오지 않음
+        ws_j: Any = roles.get("jud")
+        jcounts = judgement_counts or {}
+        j_ok = ws_j is not None and sum(jcounts.values()) == ws_j.max_row - 1
+        j_at = 2
+        j_rows: dict[int, tuple[int, int]] = {}
+        for ji in sorted(jcounts):
+            j_rows[ji] = (j_at, j_at + jcounts[ji])
+            j_at += jcounts[ji]
         j_map = ((2, 1), (4, 2), (3, 3), (5, 5), (6, 6))          # 판단·근거 시트의 (항목, 금액, 결론, 근거, 이유) 열 → 계산 상세의 열
         moved: dict[str, tuple[str, int]] = {}
         r = 4
@@ -1349,9 +1353,9 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
                     h = ws_d.cell(r, dst_col, ws_j.cell(1, src_col).value)
                     h.font, h.fill = F(bold=True), fill(BAND)
                 r += 1
-                for k in range(*j_rows[i]):
+                for jk in range(*j_rows[i]):
                     for src_col, dst_col in j_map:
-                        v = ws_j.cell(k, src_col)
+                        v = ws_j.cell(jk, src_col)
                         d = ws_d.cell(r, dst_col, v.value)
                         d.font, d.number_format = F(), v.number_format
                         d.alignment = wrap if dst_col != 2 else Alignment(vertical="top")

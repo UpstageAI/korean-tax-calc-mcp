@@ -1,5 +1,5 @@
 """법인 재해손실·자산평가·압축기장과 간주임대료를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from pydantic import Field
 
@@ -98,7 +98,7 @@ def register(mcp, _guard):
             return _e
         return C.asset_grant_reserve(
             kind=kind, received=received, assets=assets,
-            lost_book_value=lost_book_value, receipt_year=receipt_year,
+            lost_book_value=cast(int, lost_book_value), receipt_year=receipt_year,
             planned_use=planned_use, expired_unused=expired_unused, claim_by_return=claim_by_return,
         )
 
@@ -130,7 +130,7 @@ def register(mcp, _guard):
 결과: 세무조정사항 목록, 구분별 판정·세법 방법·평가액·조정액, 익금산입·손금산입 합계, 순조정액, 계산(기한 등), 근거.
 근거: 법인세법 제42조제1항제2호·제2항, 시행령 제73조1호·제74조제1항~제6항."""
         from ..engine.calc_cit import inventory_valuation_adjustment as _calc
-        r = _calc(year=year, items=items, fy_start=fy_start, fy_end=fy_end, new_corp=new_corp)
+        r = _calc(year=year, items=items, fy_start=cast(str, fy_start), fy_end=cast(str, fy_end), new_corp=new_corp)
         if "error" in r:
             return r
         return _ok(r["결과"], r["근거"], 계산=r["계산"], 판단=r.get("판단", []))

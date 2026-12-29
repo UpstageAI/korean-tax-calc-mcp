@@ -1,6 +1,6 @@
 """업무무관비용, 기부금, 준비금과 과소자본세제를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -158,7 +158,7 @@ def register(mcp, _guard):
         simple = not (advances or deposits or year or fiscal_start or fiscal_end) and all(
             l.jeoksu is not None and l.kind is None and l.rate is None and l.principal is None and l.withholding is None for l in loans)
         if simple:
-            r = C.nonbusiness_interest([(int(l.interest), int(l.jeoksu)) for l in loans])(nonbusiness_jeoksu)
+            r = C.nonbusiness_interest([(int(cast(int, l.interest)), int(cast(int, l.jeoksu))) for l in loans])(nonbusiness_jeoksu)
             return _ok(r, "법인세법 제28조①4호, 시행령 제53조", 산식="지급이자 × min(1, 업무무관 적수 ÷ 차입금 적수)")
         try:
             case = None

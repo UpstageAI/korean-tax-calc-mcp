@@ -1,5 +1,7 @@
 """판정·쟁점·근거를 행으로 펼쳐 판단·근거 시트에 쓰고 호출별 행 수를 돌려준다."""
 
+from typing import Any
+
 from openpyxl.styles import Alignment
 
 from .cells import _cell_value, _format_basis_short, _is_basis_list, _is_wrapped_basis_list, _set_money, write_header
@@ -21,8 +23,8 @@ def _judgement_rows(data: dict, calc_sheet: str) -> list[dict]:
         return out
     판정 = data.get("판정")
     if isinstance(판정, dict):          # related_judge — 법별 판정
-        조문 = data.get("적용조문") if isinstance(data.get("적용조문"), dict) else {}
-        근거 = data.get("근거") if isinstance(data.get("근거"), dict) else {}
+        조문: Any = data.get("적용조문") if isinstance(data.get("적용조문"), dict) else {}
+        근거: Any = data.get("근거") if isinstance(data.get("근거"), dict) else {}
         for k, v in 판정.items():
             g = 근거.get(k) or []
             c = 조문.get(k) or []

@@ -21,6 +21,10 @@ jobs:
       - run: python -m pip install -e . pytest pytest-xdist
       - name: Lint (syntax errors, undefined names)
         run: python -m pip install ruff && ruff check . --select E9,F821
+      # 타입 검사(세법 MCP와 같은 꼴, 3.10·3.12에서). 설정은 pyproject [tool.mypy].
+      - name: Type check
+        if: matrix.python-version != '3.11'
+        run: python -m pip install mypy==2.5.0 && python -m mypy korean_tax_calc_mcp
       - name: Check generated tool catalog
         run: |
           python -m scripts.generate_tool_catalog

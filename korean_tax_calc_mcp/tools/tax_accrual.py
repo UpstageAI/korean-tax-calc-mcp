@@ -1,6 +1,6 @@
 """납세의무 성립일·확정 방식과 국세징수권 소멸시효의 MCP 입력."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -16,7 +16,7 @@ TaxKind = Literal[
     "무신고·과소신고가산세", "납부지연가산세(일수분)", "납부지연가산세(지정납부기한 후 월분)", "납부지연가산세(지정납부기한 후 3%분)",
     "원천징수 등 납부지연가산세(3%분)", "그 밖의 가산세",
     "원천징수", "납세조합 징수 소득세", "예정신고납부 소득세", "중간예납", "부가가치세 예정신고", "수시부과"]
-assert set(TaxKind.__args__) == set(_acc.ACCRUAL)
+assert set(cast(Any, TaxKind).__args__) == set(_acc.ACCRUAL)
 
 
 class Interruption(BaseModel):

@@ -1,7 +1,7 @@
 """사업소득의 지급이자·주택임대소득과 결손금 공제를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 import calendar
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 from pydantic import Field
 
@@ -79,7 +79,8 @@ def _주택간주임대료(year: int, houses: list, financial_income: int = 0, e
     if r is None and not income_value("income_business.pending_rate", year):
         return errors.input_error(f"{year}년 정기예금이자율 연도표 없음 — rate 입력")
     소형 = _소형주택_제외기준(year)
-    판단, 대상 = [], []
+    판단: list[dict[str, Any]] = []
+    대상: list[dict[str, Any]] = []
     for i, h in enumerate(houses):
         nm = h.get("이름") or f"주택{i + 1}"
         price, area, dep = int(h.get("기준시가", 0)), float(h.get("면적", 0) or 0), int(h.get("보증금", 0) or 0)
@@ -166,7 +167,7 @@ def _등록임대_판정(year: int, h: dict, nm: str) -> tuple[bool | None, str]
     제한대상 = 유형 == "단기" or (유형 == "장기일반" and h.get("아파트"))
     if 제한대상 and not 신청일:
         return None, f"{nm}: {'단기' if 유형 == '단기' else '아파트 장기일반(매입)'} 임대 — 등록신청일(YYYY-MM-DD) 입력(2020.7.10. 이전 신청분만 등록임대주택)"
-    늦은신청 = bool(제한대상 and income_value("income_business.late_application", date.fromisoformat(신청일)))
+    늦은신청 = bool(제한대상 and income_value("income_business.late_application", date.fromisoformat(cast(str, 신청일))))  # 제한대상이면 위에서 신청일 없는 경우를 이미 돌려보냄
     늦은변경 = bool(변경일 and income_value("income_business.late_conversion", date.fromisoformat(변경일)))
     꼬리 = (" 2020 귀속: 대통령령 제31083호 부칙에 이 조 적용례·경과조치가 없어 과세기간 종료일(2020.12.31.) 시행본 적용"
             if income_value("income_business.registration_transition", year) else "")

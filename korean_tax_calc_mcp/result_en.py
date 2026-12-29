@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any, cast
 
 from .workbook_i18n import _HANGUL
 
@@ -114,7 +115,7 @@ def english_result(obj, _parent: str = ""):
             elif ks == "시트":
                 nk = "sheets" if isinstance(v, list) else "sheet"
             else:
-                nk = KEY_EN.get(ks, k)
+                nk = cast(Any, KEY_EN.get(ks, k))
             out[nk] = v if ks in _KEEP_CHILD_KEYS else english_result(v, ks)
         return out
     if isinstance(obj, list):

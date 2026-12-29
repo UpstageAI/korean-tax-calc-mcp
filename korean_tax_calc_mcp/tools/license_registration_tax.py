@@ -8,7 +8,7 @@
 면허의 종(제1종~제5종)은 시행령 제39조 별표 1로 정하는데 이 도구는 종을 입력으로 받는다(분류는 판정 일).
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from mcp.types import ToolAnnotations
 from pydantic import Field, StrictInt
@@ -39,14 +39,14 @@ def license_registration_tax(
     언제: 사업자가 매년 1월 내는 면허분 등록면허세나, 새 면허를 받을 때 낼 등록면허세를 구할 때.
     입력: 면허의 종(제1종~제5종, 시행령 별표 1로 호출자가 판정), 납세지 구분(인구 50만 이상 시·그 밖의 시·군), 정기분/신규·변경, 유효기간, 건수.
     결과: 건당 세액·합계, 정기분 여부와 신고납부 시점, 지방교육세 없음."""
-    first, last = rate_bounds("vat_local.license")
+    first, last = cast(tuple[int, int], rate_bounds("vat_local.license"))   # 이 표는 연도(int) 기준
     if not first <= year <= last:
         return errors.input_error(f"year={year} — 2016~2027년분만 대조함", kind=errors.year_kind(year))
     once = validity == "1년 이하" or one_time
     if occasion == "정기분" and once:
         why = "유효기간 1년 이하 면허(제35조제2항 끝)" if validity == "1년 이하" else "제35조제3항 면허"
         return errors.input_error(f"{why}는 면허할 때 한 번만 과세하고 정기분이 없음 — occasion='신규·변경'으로 부름")
-    per = select_rate("vat_local.license", int(year)).value[license_class][_AREAS.index(area)]
+    per = cast(Any, select_rate("vat_local.license", int(year))).value[license_class][_AREAS.index(area)]
     tax = per * count
     if occasion == "정기분":
         시점 = ("매년 1월 1일에 면허가 갱신된 것으로 보아, 납세지 지방자치단체 조례로 정하는 납기에 보통징수(고지)로 부과(제35조제2항)")
@@ -62,7 +62,7 @@ def license_registration_tax(
           "둘 이상 지방자치단체가 통합해 인구 50만 이상 시가 되면 조례로 5년 범위에서 통합 전 세율을 쓸 수 있음(제34조제5항) — area로 고름",
           "신규·변경 면허를 신고·납부하지 않으면 산출세액에 가산세(지방세기본법 제53조~제55조)를 더해 보통징수. 신고하지 않았어도 기한까지 내면 "
           "무신고·과소신고 가산세는 없음(제35조제4항, 2026.7.1. 시행본 — 단서는 <신설 2013.1.1, 2016.12.27>이라 2016년분 문언은 대조하지 않음) — 가산세는 local_tax_penalty"]
-    out = {
+    out: dict[str, Any] = {
         "결과": {"과세연도": year, "면허의 종": license_class, "납세지 구분": area, "구분": occasion, "건당 세액": per, "건수": count,
                "등록면허세": tax, "지방교육세": 0, PAY_KEY: pay_amount(tax), "신고납부·부과": 시점},
         "근거": ["지방세법 제34조제1항~제5항(세율·납세지 구분)", "지방세법 제35조(신고납부·정기분 갱신 간주·한 번만 과세)",

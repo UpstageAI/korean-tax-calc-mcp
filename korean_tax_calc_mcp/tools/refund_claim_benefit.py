@@ -1,7 +1,7 @@
 """경정청구 실익 한 장 — 기한, 환급 본세, 환급가산금, 뒤따르는 지방소득세 환급의 MCP 입력."""
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
@@ -42,7 +42,7 @@ def refund_claim_benefit(
     기한이 지났으면 청구 불가와 까닭을 낸다. 이율표 범위는 2015-03-06~2027-12-31이며(2027년 구간은 한계 표시) 그 밖의 구간은 ○○○로 둔다. 청구 요건은 판정하지 않는다."""
     try:
         return _benefit.refund_claim_benefit(
-            tax, refund_amount, _pairs(payments), due_date, claim_date, end_date, kind, event_date,
+            tax, refund_amount, cast(Any, _pairs(payments)), due_date, claim_date, end_date, kind, event_date,
             local_refund_amount, _pairs(local_payments), local_due_date, local_end_date)
     except ValueError as exc:
         return errors.error(str(exc), kind=errors.exception_kind(exc))

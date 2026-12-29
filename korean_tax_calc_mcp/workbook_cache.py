@@ -535,7 +535,7 @@ class _Evaluator:
             return v
         raise _Unsupported("글을 참·거짓으로 쓰는 수식")
 
-    def compare(self, a, b) -> int:
+    def compare(self, a, b) -> int | None:
         """-1·0·1. 숫자 < 글 < 논리값."""
         if a is BLANK and b is BLANK:
             return 0

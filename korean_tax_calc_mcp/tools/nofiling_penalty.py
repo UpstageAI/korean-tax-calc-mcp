@@ -22,7 +22,7 @@ def nofiling_penalty(
     foreknown: Annotated[StrictBool, Field(description="결정할 것을 미리 알고 낸 기한 후 신고인지")] = False,
     traded_on: Annotated[CalendarDate | None, Field(description="kind='역외_부정행위'일 때: 부정행위가 생긴 거래의 거래일(YYYY-MM-DD, 선택) — 2020.1.1. 이후 거래분부터 역외거래 전체가 60%, 그 전 거래분은 국제거래만 60%(법률 제16841호 부칙 제7조)")] = None,
     offshore_kind: Annotated[Literal["국제거래", "국외자산·용역"] | None, Field(description=KIND_DESC)] = None,
-    tax_type: Annotated[Literal[tuple(TAX_TYPES)] | None, Field(description="법정신고기한 2015-01-01~2016-12-31일 때만: 세목 — 법률 제12848호 부칙 제10조로 신·구 규정을 가름(교육세·농어촌특별세·종합부동산세 신고는 대상 아님)")] = None,
+    tax_type: Annotated[Literal[tuple(TAX_TYPES)] | None, Field(description="법정신고기한 2015-01-01~2016-12-31일 때만: 세목 — 법률 제12848호 부칙 제10조로 신·구 규정을 가름(교육세·농어촌특별세·종합부동산세 신고는 대상 아님)")] = None,  # type: ignore[valid-type]  # TAX_TYPES를 실행 때 Literal로 펼침 — 주석을 바꾸면 도구 스키마가 달라짐
     event_on: Annotated[CalendarDate | None, Field(description="tax_type과 함께: 세목별 기준일(YYYY-MM-DD) — 종합소득세·부가가치세는 과세기간 개시일, 법인세는 사업연도 개시일(이 셋은 2015-01-01부터 개정규정), "
                                                          "양도소득세 양도일, 퇴직소득세 퇴직일, 청산소득_법인세 해산·합병·분할일, 상속세 상속개시일, 증여세 증여일, 개별소비세등 반출·판매 등을 한 날, 증권거래세 양도일, 수입_부가가치세등 수입신고일(이들은 2015-07-01부터)")] = None,
     old_computed_tax: Annotated[StrictInt | None, Field(description="구 제47조의2가 적용될 때(기준일이 개정규정 적용 전): 산출세액등(원, 구 제1항 각 호 — 소득세·법인세·상속세·증여세는 산출세액, 부가가치세는 납부세액 등). 이때 unfiled_tax는 쓰지 않음")] = None,

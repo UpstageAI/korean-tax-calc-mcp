@@ -18,7 +18,7 @@ import datetime as _dt
 import json as _json
 import os
 import re as _re
-from typing import Any
+from typing import Any, cast
 
 from openpyxl.formula import Tokenizer
 from openpyxl.formula.tokenizer import Token
@@ -76,7 +76,7 @@ LIMITS = [
 
 
 def _t(key: str, en: bool, **kw):
-    v = _TXT[key][1 if en else 0]
+    v: Any = _TXT[key][1 if en else 0]
     return v.format(**kw) if kw else v
 
 
@@ -123,7 +123,7 @@ class _Book:
     def label(self, sheet: str, coord: str) -> str:
         """그 칸의 왼쪽에서 가장 가까운 글(없으면 빈 글)."""
         ws = self.wb[sheet]
-        m = _A1.match(coord)
+        m = cast(_re.Match[str], _A1.match(coord))
         col, row = column_index_from_string(m.group(1).upper()), int(m.group(2))
         for j in range(col - 1, 0, -1):
             v = ws.cell(row, j).value
@@ -344,7 +344,7 @@ AUTO, EXPLICIT = "자동(값 일치)", "명시"
 MAX_AUTO_ROWS = 200
 
 
-def verify_workbook_impl(path: str, checks=None, annotate: bool = True, output_dir: str | None = None, filename: str | None = None, lang: str = "ko",
+def verify_workbook_impl(path: Any, checks=None, annotate: bool = True, output_dir: str | None = None, filename: str | None = None, lang: str = "ko",
                          labels=None, auto: bool = False, log=None) -> dict:
     from .server import mcp
     if log is None:                   # 호출 기록 읽는 함수 — 도구 래퍼가 자기 모듈의 것을 넘긴다
@@ -494,7 +494,7 @@ def verify_workbook_impl(path: str, checks=None, annotate: bool = True, output_d
             mk = tool + "\n" + _json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
             if mk not in memo:
                 try:
-                    r = asyncio.run(mcp.call_tool(tool, args))
+                    r: Any = asyncio.run(mcp.call_tool(tool, args))
                     got = _json.loads(r.content[0].text if hasattr(r, "content") else r[0][0].text)
                     if not isinstance(got, dict):
                         got = {"error": "도구 결과가 객체가 아님"}
@@ -585,7 +585,7 @@ def verify_workbook_impl(path: str, checks=None, annotate: bool = True, output_d
     formula_cols: set[tuple[str, int]] = set()
     for k in book.formulas:
         referenced.update(book.refs(*k)[0])
-        formula_cols.add((k[0], column_index_from_string(_A1.match(k[1]).group(1))))
+        formula_cols.add((k[0], column_index_from_string(cast(_re.Match[str], _A1.match(k[1])).group(1))))
     for ws in book.wb.worksheets:
         for (r_, c_), c in sorted(ws._cells.items()):
             k = (ws.title, f"{get_column_letter(c_)}{r_}")

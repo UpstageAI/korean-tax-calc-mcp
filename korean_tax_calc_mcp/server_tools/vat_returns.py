@@ -1,6 +1,6 @@
 """간이·일반 부가가치세 신고와 공통매입세액·공급가액 안분을 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 import functools
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field
 
@@ -140,7 +140,7 @@ def register(mcp, _guard):
                              prepaid_assessed: Annotated[int, Field(description="예정부과 고지세액")] = 0,
                              business_start: Annotated[str | None, Field(description="사업 개시일 YYYY-MM-DD — 해당 과세기간 신규 개시면 개시일~12.31 공급대가를 12개월 환산해 면제 판정(제69조제3항제1호)")] = None,
                              closed_on: Annotated[str | None, Field(description="휴업·폐업·유형전환일 YYYY-MM-DD — 1.1~그날 공급대가를 12개월 환산해 면제 판정(제69조제3항제2호)")] = None,
-                             ledger: Annotated[dict, Field(description="원장형 입력 {공급: [{항목, 금액}], 매입: [{항목, 금액}]} — 금액은 공급대가(부가세 포함). 공급 항목이 없으면 error. 항목명은 어휘 간이과세자_원장항목의 키워드로 역할을 정함. year=2021이면 항목마다 기간('상반기'·'하반기') 또는 공급일(YYYY-MM-DD) 필요")] = ...,
+                             ledger: Annotated[dict, Field(description="원장형 입력 {공급: [{항목, 금액}], 매입: [{항목, 금액}]} — 금액은 공급대가(부가세 포함). 공급 항목이 없으면 error. 항목명은 어휘 간이과세자_원장항목의 키워드로 역할을 정함. year=2021이면 항목마다 기간('상반기'·'하반기') 또는 공급일(YYYY-MM-DD) 필요")] = cast(Any, ...),
                              entertainment_venue: Annotated[bool, Field(description="음식점업 중 개별소비세법상 과세유흥장소 여부 — 2021.6.30.까지 공급받은 면세농산물등의 의제매입세액 공제율(시행령 제113조제2항제1호)에만 씀")] = False,
                              business_type_before_202107: Annotated[str | None, Field(description="year=2021일 때만: 2021.6.30.까지 공급분에 쓰는 종전 표(5·10·20·30%)의 업종명 — business_type과 이름이 같으면 생략")] = None,
                              e_filing: Annotated[bool | None | MISSING, Field(description="납세자가 직접 전자 확정신고했으면 true, 아니면 false. 미확인은 null로 전달하며, 생략하면 기존처럼 전자신고 공제 없이 계산")] = MISSING,
@@ -245,7 +245,7 @@ def register(mcp, _guard):
         - 대리납부 맥락: 지급일(YYYY-MM-DD, 필수), 지급방식('원화매입'|'보유외화', 필수), 지급일_환율(숫자, 필수 — 원화매입이면 매도율, 보유외화면 기준환율).
     결과: 과세표준_합계·항목별[{이름, 통화, 외화금액, 환가분{외화,원화}, 미환가분{외화,환율,원화}, 과세표준, 적용}]·판단·근거.
     근거: 부가가치세법 제29조제3항, 시행령 제59조(공급) 또는 시행령 제95조제3항(대리납부)."""
-        _e = _range_err(*[(f"items[{_i}].{_k}", _it.get(_k)) for _i, _it in enumerate(items or []) if isinstance(_it, dict) for _k in ("공급시기", "지급일") if isinstance(_it.get(_k), str) and len(_it.get(_k)) == 10])
+        _e = _range_err(*[(f"items[{_i}].{_k}", _it.get(_k)) for _i, _it in enumerate(items or []) if isinstance(_it, dict) for _k in ("공급시기", "지급일") if isinstance(_it.get(_k), str) and len(cast(str, _it.get(_k))) == 10])
         if _e:
             return _e
         from ..engine.calc_vat import vat_foreign_currency_base as _fn
@@ -302,7 +302,7 @@ def register(mcp, _guard):
                 허용값 = re.search(r"허용값: (.+?)(?:$| —)", msg)
                 if 허용값:
                     값목록 = [v.strip().strip("'") for v in 허용값.group(1).split(",")]
-                    허용값_딕트 = {v: {} for v in 값목록}
+                    허용값_딕트: dict[str, dict] = {v: {} for v in 값목록}
                     return errors.with_kind({"error": "입력 확인 필요 — 계산하지 않음", "문제": [msg], "허용값": 허용값_딕트}, errors.exception_kind(e))
             return errors.error(f"입력 오류: {e}", kind=errors.exception_kind(e))
         if "error" in r:
@@ -322,7 +322,7 @@ def register(mcp, _guard):
                          prior_nondeductible: Annotated[int | None, Field(description="예정신고 때 불공제한 공통매입세액. 없으면(null) 예정 기간 비율로 계산")] = None,
                          prior_period_supplies: Annotated[dict | None, Field(description="직전 과세기간 {taxable, exempt} — 공통사용재화 공급 과세표준용")] = None,
                          common_asset_sales: Annotated[list | None, Field(description="공통사용재화 공급 목록 [{sale_price(공급가액), input_tax(그 재화의 매입세액 — ledger에 넣지 말고 여기만 입력, 신규 사업 아니면 직전 과세기간 비율로 안분 공제), acquired_period?('YYYY-1'|'YYYY-2' — 그 재화를 공급받은 과세기간)}]")] = None,
-                         ledger: Annotated[list, Field(description="원장형 입력 당기 매입 항목 [{항목, 매입세액 | 매입가액(×10%, 둘 중 하나), 사용처:'과세'|'면세'|'공통'|'실지귀속'|'불공제', 과세비율(0~1) | 횟수:{과세,면세} | 면적:{과세,면세} | 신축건물(bool, 기본 False) — 둘 중 하나: 매입세액 또는 매입가액. 공통+신축건물+면적 있으면 예정사용면적비율 우선 적용")] = ...,
+                         ledger: Annotated[list, Field(description="원장형 입력 당기 매입 항목 [{항목, 매입세액 | 매입가액(×10%, 둘 중 하나), 사용처:'과세'|'면세'|'공통'|'실지귀속'|'불공제', 과세비율(0~1) | 횟수:{과세,면세} | 면적:{과세,면세} | 신축건물(bool, 기본 False) — 둘 중 하나: 매입세액 또는 매입가액. 공통+신축건물+면적 있으면 예정사용면적비율 우선 적용")] = cast(Any, ...),
                          prior_common_input_tax: Annotated[int | None, Field(description="ledger로 확정신고할 때 예정신고 기간의 공통매입세액")] = None,
                          settlements: Annotated[list | None, Field(description="영 제82조 정산(제81조제4항로 안분한 뒤 공급가액·사용면적이 확정된 과세기간, 확정신고만) [{항목?, 총공통매입세액, 면적:{과세,면세} | 공급가액:{과세,면세} | 면세비율(0~1), 기불공제 | 이미공제세액}]. 예: 신축 건물. 이 매입세액은 ledger에 다시 넣지 않음. 있으면 ledger는 빈 목록 가능")] = None) -> dict:
         """VAT common input tax settlement and allocation for mixed taxable and exempt business (공통매입세액 정산).

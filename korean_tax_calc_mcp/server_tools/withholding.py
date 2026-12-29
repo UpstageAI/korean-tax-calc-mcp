@@ -1,6 +1,6 @@
 """소득세 산출세액과 소득 종류별 원천징수세액을 계산한다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
 from datetime import date
-from typing import Annotated
+from typing import Annotated, cast
 
 from pydantic import Field
 
@@ -49,7 +49,7 @@ def _withholding_tax_calc(kind, amount, year, contract_over_3_years, paid_date, 
 def _wh_2027(out: dict, kind: str, year: int) -> None:
     """2027.1.1. 이후 지급분 — 소득세법 제129조①3호 개정(법률 제22151호) 대조 기록을 결과에 붙인다."""
     three = I.WITHHOLDING_BUSINESS_3PCT
-    if year < I.WITHHOLDING_BUSINESS_2PCT_FROM:
+    if year < cast(int, I.WITHHOLDING_BUSINESS_2PCT_FROM):
         if kind in three:
             out.setdefault("판단", []).append({"항목": "사업소득 세율", "결론": f"{year}년 지급분 — 사업소득 3%(의료보건·보험모집·방문판매·음료배달 구분은 2027.1.1. 이후 지급분부터)",
                          "근거": "소득세법 제129조①3호(2026.12.22. 개정 전)"})

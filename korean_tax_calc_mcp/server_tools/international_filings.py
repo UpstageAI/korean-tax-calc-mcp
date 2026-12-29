@@ -1,5 +1,5 @@
 """외국납부세액·해외 자회사와 국내외 지급·신고 의무를 다룬다. 공용 호출 장치와 등록 순서는 server.py에 있다."""
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from pydantic import Field
 
@@ -257,7 +257,7 @@ def register(mcp, _guard):
             main_bank_type=main_bank_type,
             financial_business=financial_business,
             event_date=event_date,
-            fiscal_year_end=fiscal_year_end,
+            fiscal_year_end=cast(str, fiscal_year_end),
             counterparty_resident=counterparty_resident,
             paid_in=paid_in,
             recovered_usd=recovered_usd,
