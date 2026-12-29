@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "korean-tax-calc-mcp"
-version = "1.6.2"
+version = "1.7.0"
 description = "Korea (South Korea) tax calculator MCP server — corporate, income and VAT tax, non-resident withholding, foreign worker flat tax, branch and exit tax, transfer pricing, tax adjustments and statutory-form Excel, with statute citations. 한국 세금 계산·세무조정 MCP"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,7 +15,7 @@ dependencies = ["mcp>=2.3.0,<3", "pypdf>=7.0.1,<8", "uvicorn>=0.40,<1", "openpyx
 keywords = ["mcp", "mcp-server", "korea", "south-korea", "tax", "tax-calculator", "세금", "세법", "가산세", "expat", "withholding-tax", "nonresident", "transfer-pricing", "korean-subsidiary", "foreign-tax-credit", "korean", "corporate-tax", "vat", "international-tax", "vat-reverse-charge", "foreign-worker-flat-tax", "branch-profits-tax", "exit-tax"]
 
 [project.optional-dependencies]
-stock = ["pykrx>=1.0.45; python_version >= '3.11'"]
+stock = []   # 예전 설치 명령(pip install 'korean-tax-calc-mcp[stock]')이 깨지지 않게 이름만 남김 — 시세는 기본 설치로 조회
 
 [project.urls]
 Homepage = "https://upstageai.github.io/korean-tax-mcp/"
@@ -42,5 +42,5 @@ files = ["korean_tax_calc_mcp"]
 implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["openpyxl", "openpyxl.*", "requests", "requests.*", "pykrx", "pykrx.*", "korean_tax_calc_mcp.audit.agents.vat_common"]
+module = ["openpyxl", "openpyxl.*", "requests", "requests.*", "korean_tax_calc_mcp.audit.agents.vat_common"]
 ignore_missing_imports = true
