@@ -14,6 +14,7 @@ from . import errors
 from .. import kst
 from .inputs import parse_ymd as _d
 from .periods import same_day_months_later as _add_months
+from .rate_table import select_rate
 
 Fetcher = Callable[[str, str, str], list[tuple[str, int]]]   # (ticker, start YYYYMMDD, end YYYYMMDD) -> [(YYYY-MM-DD, close)]
 
@@ -187,6 +188,23 @@ def average_window(base: date) -> tuple[date, date]:
     return _add_months(base, -2) + timedelta(days=1), end
 
 
+def valuation_base_day(d: date, last_trade: date) -> dict[str, Any]:
+    """상증법 평가기준일 — 2017.2.7. 이후는 매매가 없는 날(영 제52조의2④: 공휴일·대체공휴일·토요일)이면 그 전일(전일도 그런 날이면 거슬러 올라감).
+    거래소 휴장일이라도 그 목록에 없는 날(예: 연말 휴장일)은 옮기지 않는다. 그 전은 직전 매매일(국세청 회신 서일46014-10598)."""
+    from .calc_deadline import fmt, in_table, nonbusiness
+    if select_rate("inh_stock_price.base_day_shift", d) is None:
+        return {"기준일": last_trade, "건너뜀": [], "시행령": False, "표_밖": False}
+    cur, skipped, outside = d, [], False
+    while True:
+        outside = outside or not in_table(cur)
+        why = nonbusiness(cur, labor_day=False)
+        if not why:
+            break
+        skipped.append({"날짜": fmt(cur), "사유": why})
+        cur -= timedelta(days=1)
+    return {"기준일": cur, "건너뜀": skipped, "시행령": True, "표_밖": outside}
+
+
 def two_month_average(ticker: str, base_day: str, fetch: Fetcher,
                       daily: Callable[[str, str, str], list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     """평가기준일 이전·이후 각 2개월 동안 공표된 매일의 최종시세가액 평균(상증법 제63조①1호가목) — 소수점은 원 단위 올림 없이 반올림하지 않고 그대로."""
@@ -195,7 +213,8 @@ def two_month_average(ticker: str, base_day: str, fetch: Fetcher,
         near = [r for r in fetch(ticker, (d - timedelta(days=31)).strftime("%Y%m%d"), d.strftime("%Y%m%d")) if r[0] <= base_day]
     if not near:
         return errors.error(f"{base_day} 이전 31일 안에 거래 자료 없음 — 종목코드·날짜 확인(상장 전이거나 거래정지일 수 있음)", kind=errors.LOOKUP_FAILED)
-    used = _d(near[-1][0])                 # 평가기준일에 매매가 없으면 그 전일(직전 거래일)을 기준으로
+    base = valuation_base_day(d, _d(near[-1][0]))   # 평가기준일이 매매가 없는 날이면 그 전일(법 제63조①1호가목 괄호, 영 제52조의2④)
+    used = base["기준일"]
     start, end = average_window(used)
     with errors.external_lookup():
         rows = fetch(ticker, start.strftime("%Y%m%d"), end.strftime("%Y%m%d"))
@@ -206,6 +225,7 @@ def two_month_average(ticker: str, base_day: str, fetch: Fetcher,
     avg = sum(closes) / len(closes)
     out = {"평가기준일": base_day, "기간_기준일": used.isoformat(), "기간": f"{start.isoformat()} ~ {end.isoformat()}", "거래일수": len(rows), "종가합계": sum(closes), "평균": avg, "1주당_평가액": sum(closes) // len(closes),
            "첫거래일": rows[0][0], "끝거래일": rows[-1][0]}
+    out["_기준일"] = {"건너뜀": base["건너뜀"], "시행령": base["시행령"], "표_밖": base["표_밖"], "그날_거래": near[-1][0] == base_day}
     if daily is not None:
         with errors.external_lookup():
             raw = [r for r in daily(ticker, start.strftime("%Y%m%d"), end.strftime("%Y%m%d")) if start.isoformat() <= r["날짜"] <= end.isoformat()]
@@ -221,6 +241,20 @@ def two_month_average(ticker: str, base_day: str, fetch: Fetcher,
                     sc = [c for _, c in sub]
                     out["_참고구간"] = {"기간": f"{sub[0][0]} ~ {sub[-1][0]}", "거래일수": len(sub), "평균": sum(sc) / len(sc), "1주당_평가액": sum(sc) // len(sc)}
     return out
+
+
+def _base_day_text(day: str, used: str, bd: dict[str, Any]) -> str:
+    if not bd["시행령"]:
+        return "" if used == day else f". {day}은 매매가 없는 날이라 직전 거래일 {used}을 기준으로 셈"
+    if bd["건너뜀"]:
+        why = ", ".join(f"{x['날짜']} {x['사유']}" for x in bd["건너뜀"])
+        t = f". {day}은 매매가 없는 날({why})이라 그 전일 {used}을 기준으로 셈"
+        if bd["표_밖"]:
+            t += " — 공휴일 표(2016~2027) 밖의 해라 토·일·고정 공휴일만 보았으니 확인할 것"
+        return t
+    if not bd["그날_거래"]:
+        return f". {day}은 거래소 휴장일이지만 시행령 제52조의2④의 매매가 없는 날(공휴일·대체공휴일·토요일)이 아니라 기준일을 옮기지 않음"
+    return ""
 
 
 def stock_price(ticker: str, day: str, mode: str = "close", fetch: Fetcher | None = None, name_lookup=None,
@@ -258,13 +292,13 @@ def stock_price(ticker: str, day: str, mode: str = "close", fetch: Fetcher | Non
             r = two_month_average(ticker, day, fetch, daily)
             if "error" in r:
                 return r
-            ev, ref = r.pop("_변동", None), r.pop("_참고구간", None)
+            ev, ref, bd = r.pop("_변동", None), r.pop("_참고구간", None), r.pop("_기준일")
             res = {"종목": ticker, "종목명": name(), **r}
             if ev:
                 res["기간_중_변동"] = ev
             판단 = [{"항목": "용도", "결론": f"상속·증여 평가 시가 = 평가기준일 전후 각 2개월 종가 평균 {r['평균']:,.2f}원(거래일 {r['거래일수']}일) → 1주당 {r['1주당_평가액']:,}원(원 미만 버림)", "근거": "상속세 및 증여세법 제63조①1호가목, 상속세 및 증여세법 기본통칙 60-0…1"},
-                  {"항목": "평가기간", "결론": f"{r['기간']} — 평가기준일을 넣어 앞뒤로 2개월씩 셈" + ("" if r["기간_기준일"] == day else f". {day}은 매매가 없는 날이라 직전 거래일 {r['기간_기준일']}을 기준으로 셈"),
-                   "근거": "상속세 및 증여세법 제63조①1호가목, 서면인터넷방문상담4팀-1646(2004.10.18.)·서일46014-10598(2002.5.6.)"},
+                  {"항목": "평가기간", "결론": f"{r['기간']} — 평가기준일을 넣어 앞뒤로 2개월씩 셈" + _base_day_text(day, r["기간_기준일"], bd),
+                   "근거": "상속세 및 증여세법 제63조①1호가목(괄호: 매매가 없는 날이면 그 전일), 시행령 제52조의2④, 서면인터넷방문상담4팀-1646(2004.10.18.)·서일46014-10598(2002.5.6.)"},
                   {"항목": "확인 필요", "결론": "기간 중 증자·합병 등으로 주가가 바뀐 사유가 있으면 평균 기간을 조정(영 제52조의2) — 이 도구는 조정하지 않음. 평가기준일 전후 2개월 안의 거래정지·관리종목 기간도 그대로 포함됨", "근거": "상속세 및 증여세법 시행령 제52조의2"}]
             if ev and (ev["기준가 조정"] or ev["상장주식수 변동"]):
                 seen = ", ".join(f"{x['날짜']} 기준가 {x['기준가']:,}원(전날 종가 {x['전날 종가']:,}원)" for x in ev["기준가 조정"]) or "기준가 조정 없음"

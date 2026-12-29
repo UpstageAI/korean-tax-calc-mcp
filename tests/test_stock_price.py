@@ -40,10 +40,36 @@ def test_window_matches_nts_reply():
     assert average_window(date(2026, 4, 30)) == (date(2026, 3, 1), date(2026, 6, 29))
 
 
-def test_window_uses_previous_trading_day_when_market_is_closed():
+def test_closed_weekday_is_not_shifted_after_decree():
+    # 영 제52조의2④(2017.2.7. 신설): 매매가 없는 날 = 공휴일·대체공휴일·토요일. 연말 휴장일(평일)은 옮기지 않음
     r = stock_price("005930", "2025-12-31", mode="avg_2m", fetch=fake, name_lookup=lambda t: None)
-    assert r["결과"]["기간_기준일"] == "2025-12-30" and r["결과"]["기간"] == "2025-10-31 ~ 2026-02-28"
-    assert any("직전 거래일 2025-12-30" in x["결론"] for x in r["판단"])
+    assert r["결과"]["기간_기준일"] == "2025-12-31" and r["결과"]["기간"] == "2025-11-01 ~ 2026-02-28"
+    assert any("기준일을 옮기지 않음" in x["결론"] for x in r["판단"])
+    h = stock_price("005930", "2026-01-01", mode="avg_2m", fetch=fake, name_lookup=lambda t: None)   # 공휴일 → 그 전일 12/31(휴장이지만 목록 밖)
+    assert h["결과"]["기간_기준일"] == "2025-12-31" and any("그 전일 2025-12-31" in x["결론"] for x in h["판단"])
+    w = stock_price("005930", "2026-01-04", mode="avg_2m", fetch=fake, name_lookup=lambda t: None)   # 일·토 → 금요일
+    assert w["결과"]["기간_기준일"] == "2026-01-02"
+
+
+def _weekdays(closed=()):
+    def f(ticker, start, end):
+        a, b = date.fromisoformat(f"{start[:4]}-{start[4:6]}-{start[6:]}"), date.fromisoformat(f"{end[:4]}-{end[4:6]}-{end[6:]}")
+        out, d = [], a
+        while d <= b:
+            if d.weekday() < 5 and d.isoformat() not in closed:
+                out.append((d.isoformat(), 1000 + d.toordinal() % 97))
+            d = d.fromordinal(d.toordinal() + 1)
+        return out
+    return f
+
+
+def test_before_decree_uses_previous_trading_day():
+    # 2017.2.6. 이전 평가기준일: 직전 매매일(서일46014-10598 — 납회일 2001.12.31. → 2001.12.28.)
+    r = stock_price("005930", "2001-12-31", mode="avg_2m", fetch=_weekdays({"2001-12-31"}), name_lookup=lambda t: None)
+    assert r["결과"]["기간_기준일"] == "2001-12-28" and r["결과"]["기간"] == "2001-10-29 ~ 2002-02-27"
+    assert any("직전 거래일 2001-12-28" in x["결론"] for x in r["판단"])
+    on = stock_price("005930", "2017-02-07", mode="avg_2m", fetch=_weekdays(), name_lookup=lambda t: None)   # 시행령 신설일(평일)
+    assert on["결과"]["기간_기준일"] == "2017-02-07"
 
 
 def test_bad_inputs_and_missing_pykrx_message():
