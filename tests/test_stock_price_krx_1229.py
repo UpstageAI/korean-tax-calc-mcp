@@ -234,3 +234,21 @@ def test_days_without_close_are_reported(monkeypatch):
     assert any("종가가 없는 날 1일(2024-12-03)" in j["결론"] for j in r["판단"])
     assert SP._days(["a", "b", "c", "d", "e", "f"]) == "a, b, c 외 3일"
     SP._ISIN.clear(); SP._RAW.clear()
+
+
+def test_share_change_across_blank_suspended_row(monkeypatch):
+    def post(form, timeout=20):
+        if "finder" in form["bld"]:
+            return {"block1": [{"short_code": "005930", "full_code": None, "codeName": "?"},
+                               {"short_code": "005930", "full_code": "KR7005930003", "codeName": "삼성전자"}]}
+        rows = [{"TRD_DD": "2024/12/02", "TDD_CLSPRC": "1,000", "CMPPREVDD_PRC": "0", "ACC_TRDVOL": "5", "LIST_SHRS": "10"},
+                {"TRD_DD": "2024/12/03", "TDD_CLSPRC": "-", "CMPPREVDD_PRC": "-", "ACC_TRDVOL": "0", "LIST_SHRS": "-"},
+                {"TRD_DD": "2024/12/04", "TDD_CLSPRC": "1,000", "CMPPREVDD_PRC": "0", "ACC_TRDVOL": "5", "LIST_SHRS": "20"}]
+        return {"output": [r for r in rows if form["strtDd"] <= r["TRD_DD"].replace("/", "") <= form["endDd"]]}
+    monkeypatch.setattr(SP, "_krx_post", post)
+    SP._ISIN.clear(); SP._RAW.clear()
+    r = SP.stock_price("005930", "2024-12-04", mode="avg_2m")
+    assert r["결과"]["종목명"] == "삼성전자"
+    assert r["결과"]["기간_중_변동"]["상장주식수 변동"] == [{"날짜": "2024-12-04", "전": 10, "후": 20}]
+    assert any("기업행위로 보이는 변동" in j["결론"] for j in r["판단"])
+    SP._ISIN.clear(); SP._RAW.clear()

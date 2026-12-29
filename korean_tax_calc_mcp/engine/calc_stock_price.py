@@ -73,7 +73,7 @@ def krx_isin(ticker: str) -> tuple[str | None, str | None]:
     found: tuple[str | None, str | None] = (None, None)
     for bld in ("dbms/comm/finder/finder_stkisu", "dbms/comm/finder/finder_listdelisu"):
         rows = _rows(_krx_post({"bld": bld, "locale": "ko_KR", "mktsel": "ALL", "searchText": ticker, "typeNo": "0"}), "block1")
-        hits = sorted((r for r in rows if r.get("short_code") == ticker), key=lambda r: str(r.get("full_code") or ""))
+        hits = sorted((r for r in rows if r.get("short_code") == ticker and r.get("full_code")), key=lambda r: str(r["full_code"]))
         if hits:
             found = (hits[0].get("full_code"), hits[0].get("codeName"))
             break
@@ -142,9 +142,14 @@ def corporate_actions(rows: list[dict[str, Any]]) -> dict[str, list]:
     종가가 공표되지 않은 날(평균에서 빠짐). 무엇 때문인지(증자·합병·분할…)는 이 자료로 가를 수 없다."""
     adjusted, shares = [], []
     no_close = [r["날짜"] for r in rows if r.get("종가") is None]
-    for prev, cur in zip(rows, rows[1:]):          # 상장주식수는 종가 없는 날도 포함해 그날로 적는다
-        if cur.get("상장주식수") and prev.get("상장주식수") and cur["상장주식수"] != prev["상장주식수"]:
-            shares.append({"날짜": cur["날짜"], "전": prev["상장주식수"], "후": cur["상장주식수"]})
+    last: int | None = None                       # 상장주식수가 있는 마지막 줄과 비교 — 종가 없는 날도 주식수가 있으면 그날로, 비었으면 다음 날로
+    for r in rows:
+        n = r.get("상장주식수")
+        if not n:
+            continue
+        if last is not None and n != last:
+            shares.append({"날짜": r["날짜"], "전": last, "후": n})
+        last = n
     rows = [r for r in rows if r.get("종가") is not None]
     for prev, cur in zip(rows, rows[1:]):
         if cur.get("기준가") is not None and cur["기준가"] != prev["종가"]:
