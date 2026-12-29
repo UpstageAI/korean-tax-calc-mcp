@@ -211,6 +211,8 @@ def two_month_average(ticker: str, base_day: str, fetch: Fetcher,
     d = _d(base_day)
     with errors.external_lookup():
         near = [r for r in fetch(ticker, (d - timedelta(days=31)).strftime("%Y%m%d"), d.strftime("%Y%m%d")) if r[0] <= base_day]
+    if not near and d > kst.today():
+        return errors.error(f"{base_day}은 아직 오지 않은 날이라 그 앞 31일 안에 공표된 시세가 없음 — 평가기준일을 확인하거나 날이 지난 뒤 다시 계산", kind=errors.LOOKUP_FAILED)
     if not near:
         return errors.error(f"{base_day} 이전 31일 안에 거래 자료 없음 — 종목코드·날짜 확인(상장 전이거나 거래정지일 수 있음)", kind=errors.LOOKUP_FAILED)
     base = valuation_base_day(d, _d(near[-1][0]))   # 평가기준일이 매매가 없는 날이면 그 전일(법 제63조①1호가목 괄호, 영 제52조의2④)
@@ -249,7 +251,7 @@ def _base_day_text(day: str, used: str, bd: dict[str, Any]) -> str:
         return "" if used == day else f". {day}은 매매가 없는 날이라 직전 거래일 {used}을 기준으로 셈"
     from .calc_deadline import table_range
     lo, hi = table_range()
-    outside = f" — 공휴일 표({lo}~{hi}) 밖의 해라 토·일·고정 공휴일만 보았으니, 그날이나 그 앞날이 설·추석·선거일 같은 공휴일인지 확인할 것" if bd["표_밖"] else ""
+    outside = f" — 공휴일 표({lo}~{hi}) 밖의 해라 토·일, 날짜가 고정된 공휴일과 그 대체공휴일만 보았으니, 그날이나 그 앞날이 설·추석·선거일 같은 공휴일인지 확인할 것" if bd["표_밖"] else ""
     if bd["건너뜀"]:
         why = ", ".join(f"{x['날짜']} {x['사유']}" for x in bd["건너뜀"])
         back = "(전일도 매매가 없는 날이라 거슬러 올라가) " if len(bd["건너뜀"]) > 1 else " "

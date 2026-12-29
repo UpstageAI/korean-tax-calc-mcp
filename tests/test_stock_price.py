@@ -40,7 +40,9 @@ def test_window_matches_nts_reply():
     assert average_window(date(2026, 4, 30)) == (date(2026, 3, 1), date(2026, 6, 29))
 
 
-def test_closed_weekday_is_not_shifted_after_decree():
+def test_closed_weekday_is_not_shifted_after_decree(monkeypatch):
+    from korean_tax_calc_mcp import kst
+    monkeypatch.setattr(kst, "today", lambda: date(2026, 12, 29))
     # 영 제52조의2④(2017.2.7. 신설): 매매가 없는 날 = 공휴일·대체공휴일·토요일. 연말 휴장일(평일)은 옮기지 않음
     r = stock_price("005930", "2025-12-31", mode="avg_2m", fetch=fake, name_lookup=lambda t: None)
     assert r["결과"]["기간_기준일"] == "2025-12-31" and r["결과"]["기간"] == "2025-11-01 ~ 2026-02-28"
@@ -85,7 +87,8 @@ def test_base_day_holidays_after_decree():
     cases = {"2025-10-09": "2025-10-02",   # 한글날 — 개천절·추석 연휴·대체공휴일을 거슬러 오름
              "2025-05-01": "2025-05-01",   # 근로자의 날(2025년까지 공휴일 아님) — 옮기지 않음
              "2026-05-01": "2026-04-30",   # 노동절(2026년 공휴일)
-             "2025-06-03": "2025-06-02"}   # 임시공휴일(선거일)
+             "2025-06-03": "2025-06-02",   # 임시공휴일(선거일)
+             "2024-04-10": "2024-04-09"}   # 임기만료 선거일
     for day, want in cases.items():
         assert _base(day, {day})["결과"]["기간_기준일"] == want, day
     long = _base("2025-10-09", {"2025-10-09"})
@@ -101,6 +104,13 @@ def test_no_trade_weekday_is_not_called_exchange_holiday(monkeypatch):
     today = _base("2026-12-29", {"2026-12-29"})     # 오늘 — 아직 공표 전일 수 있음
     t = next(x["결론"] for x in today["판단"] if x["항목"] == "평가기간")
     assert "거래 자료가 없지만" not in t and "옮기지 않음" not in t
+
+
+def test_future_day_without_quotes_says_not_yet(monkeypatch):
+    from korean_tax_calc_mcp import kst
+    monkeypatch.setattr(kst, "today", lambda: date(2026, 12, 29))
+    r = stock_price("005930", "2027-03-10", mode="avg_2m", fetch=lambda t, a, b: [], name_lookup=lambda t: None)
+    assert "아직 오지 않은 날" in r["error"]
 
 
 def test_outside_holiday_table_note_even_when_not_shifted(monkeypatch):
