@@ -42,7 +42,9 @@ class TTLCache:
 
     # ── 읽기 ──
     def _live(self, key: Hashable) -> Any:
-        """잠금 안에서 부른다. 수명이 지난 것은 지운다."""
+        """잠금 안에서 부른다. 수명이 지난 것은 지운다. 캐시를 끄면(KTC_CACHE_TTL 0 이하) 이미 든 것도 쓰지 않는다."""
+        if ttl_seconds() <= 0:
+            return _MISS
         hit = self._data.get(key)
         if hit is None:
             return _MISS
@@ -62,12 +64,16 @@ class TTLCache:
             return self._live(key) is not _MISS     # type: ignore[arg-type]
 
     def __len__(self) -> int:
+        if ttl_seconds() <= 0:
+            return 0
         with self._lock:
             now = _clock()
             return sum(1 for _, exp in self._data.values() if now < exp)
 
     def items(self) -> Iterator[tuple[Hashable, Any]]:
         """살아 있는 (키, 값)의 사본 — 잠금 밖에서 훑어도 된다."""
+        if ttl_seconds() <= 0:
+            return iter([])
         with self._lock:
             now = _clock()
             snap = [(k, v) for k, (v, exp) in self._data.items() if now < exp]

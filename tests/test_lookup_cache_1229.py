@@ -147,14 +147,18 @@ def test_ttl_expiry_and_switch_off(krx, fresh, monkeypatch):
     assert len(krx.daily_calls()) == 6, "수명을 60초로 두면 61초 뒤 다시 받음"
 
 
-def test_narrower_period_is_cut_from_wider_and_matches_direct(krx):
+def test_narrower_period_is_fetched_not_cut_and_copies_returned(krx, monkeypatch):
     SP.stock_price("005930", "2024-12-30", mode="avg_2m")
     n = len(krx.daily_calls())
-    cut = SP.stock_price("005930", "2024-12-20", mode="close")
-    assert len(krx.daily_calls()) == n, "평가기간 안의 다른 날 종가는 받은 기간에서 잘라 씀"
-    _clear_all()
-    direct = SP.stock_price("005930", "2024-12-20", mode="close")
-    assert json.dumps(cut, ensure_ascii=False) == json.dumps(direct, ensure_ascii=False), "잘라 쓴 결과와 따로 받은 결과의 바이트가 같아야 함"
+    SP.stock_price("005930", "2024-12-20", mode="close")
+    assert len(krx.daily_calls()) == n + 1, "수정주가가 조회 끝날에 따라 다를 수 있어 넓은 기간에서 잘라 쓰지 않고 다시 받음"
+    rows = SP.krx_daily("005930", "20240401", "20240430")
+    rows[0]["종가"] = -1
+    assert SP.krx_daily("005930", "20240401", "20240430")[0]["종가"] != -1, "돌려준 줄을 고쳐도 기억한 값은 그대로"
+    monkeypatch.setenv("KTC_CACHE_TTL", "0")
+    m = len(krx.daily_calls())
+    SP.krx_daily("005930", "20240401", "20240430")
+    assert len(krx.daily_calls()) == m + 1, "도중에 캐시를 끄면 이미 든 것도 쓰지 않음"
 
 
 def test_two_threads_same_period_send_once(krx):

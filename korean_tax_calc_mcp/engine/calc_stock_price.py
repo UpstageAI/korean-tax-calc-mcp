@@ -9,7 +9,7 @@ import ssl
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
-from typing import Any, Callable, cast
+from typing import Any, Callable
 from . import errors
 from .. import kst
 from .lookup_cache import TTLCache
@@ -98,19 +98,6 @@ def _iso(ymd: str) -> str:
     return f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}"
 
 
-def _from_wider(ticker: str, start: str, end: str) -> list[dict[str, Any]] | None:
-    """이미 받아 기억한 더 넓은 끝난 기간에서 잘라 쓴다 — 거래소는 날마다 같은 줄을 주므로 좁은 기간을 따로 받은 것과 같다.
-    잘라 낸 줄이 없으면 쓰지 않고 거래소에 다시 묻는다(빈 결과는 기억으로 답하지 않음)."""
-    lo, hi = _iso(start), _iso(end)
-    for key, rows in _RAW.items():
-        t, a, b = cast(tuple[str, str, str], key)
-        if t == ticker and a <= start and end <= b:
-            part = [r for r in rows if lo <= r["날짜"] <= hi]
-            if part:
-                return part
-    return None
-
-
 def _krx_daily_fetch(ticker: str, start: str, end: str) -> list[dict[str, Any]]:
     isin, _ = krx_isin(ticker)
     out: list[dict[str, Any]] = []
@@ -134,22 +121,16 @@ def _krx_daily_fetch(ticker: str, start: str, end: str) -> list[dict[str, Any]]:
 
 def krx_daily(ticker: str, start: str, end: str) -> list[dict[str, Any]]:
     """개별종목 시세 추이(단순종가) — [{날짜, 종가, 기준가, 거래량, 상장주식수}] 오래된 날부터. 종가가 없는(0·'-') 줄은 종가 None으로 남긴다.
-    끝날이 오늘 이후(오늘 포함)인 기간(아직 종가가 다 나오지 않음)과 빈 결과·실패는 기억하지 않는다. 끝난 기간은 (종목, 시작, 끝)으로 기억하고,
-    기억한 더 넓은 끝난 기간 안이면 잘라 쓴다."""
+    끝날이 오늘 이후(오늘 포함)인 기간(아직 종가가 다 나오지 않음)과 빈 결과·실패는 기억하지 않는다. 끝난 기간은 (종목, 시작, 끝)이 같을 때만 기억으로 답한다
+    — 수정주가(adjStkPrc=1)가 조회 끝날에 따라 달라지지 않는지 실제 응답으로 확인하지 않아, 더 넓은 기간에서 잘라 쓰지 않는다. 돌려주는 줄은 사본이다."""
     if end >= kst.today().strftime("%Y%m%d"):
         return _krx_daily_fetch(ticker, start, end)
     key = (ticker, start, end)
-    hit = _RAW.get(key)
-    if hit is not None:
-        return hit
-    part = _from_wider(ticker, start, end)
-    if part is not None:
-        return part
 
     def load() -> tuple[list[dict[str, Any]], bool]:
         out = _krx_daily_fetch(ticker, start, end)
         return out, bool(out)
-    return _RAW.get_or_load(key, load)
+    return [dict(r) for r in _RAW.get_or_load(key, load)]     # 호출자가 고쳐도 기억한 값은 그대로
 
 
 def krx_fetcher(ticker: str, start: str, end: str) -> list[tuple[str, int]]:
