@@ -28,8 +28,15 @@ def test_bom_utf8():
     assert TEXT in C._zip_main(_zip("1.xml", b"\xef\xbb\xbf" + f"<D>{TEXT}</D>".encode()), "1")
 
 
+def test_old_filing_declared_utf8_but_cp949():
+    # 2002~2013년 접수 사업보고서(실조회 확인): 선언은 utf-8, 실제 글은 EUC-KR — 전에는 글자가 바뀌어 '사업의 개요'를 못 찾았음
+    raw = _zip("1.xml", '<?xml version="1.0" encoding="utf-8"?><D>'.encode() + ("똠 " + TEXT).encode("cp949") + b"</D>")
+    assert TEXT in C._zip_main(raw, "1")
+
+
 @pytest.mark.parametrize("data", [
-    '<?xml version="1.0" encoding="utf-8"?><D>'.encode() + TEXT.encode("cp949") + b"</D>",   # 선언은 utf-8, 실제는 EUC-KR
+    '<?xml version="1.0" encoding="utf-8"?><D>'.encode() + b"\xff\xfe\xff" + b"</D>",   # utf-8도 cp949도 아님
+    '<?xml version="1.0" encoding="euc-kr"?><D>'.encode() + b"\xff\xff" + b"</D>",
     b'<?xml version="1.0" encoding="no-such-codec"?><D>x</D>',
 ])
 def test_undecodable_raises_read_error_not_replacement(data):
@@ -49,7 +56,7 @@ class _DC:
 
 
 def test_listed_doc_records_failure_and_corp_list_stops():
-    bad = _zip("20250301000001.xml", '<?xml version="1.0" encoding="utf-8"?>'.encode() + TEXT.encode("cp949"))
+    bad = _zip("20250301000001.xml", '<?xml version="1.0" encoding="utf-8"?>'.encode() + b"\xff\xfe\xff")
     R = C._Run(_DC(bad), None, None)
     assert R.listed_doc("00000001", 2024) == (None, "20250301000001")
     assert R.read_failed == ["20250301000001"]
@@ -58,7 +65,7 @@ def test_listed_doc_records_failure_and_corp_list_stops():
     s, rc = R2.listed_doc("00000001", 2024)
     assert TEXT in s and R2.read_failed == []
     with pytest.raises(DartStop, match="회사 목록"):
-        C._corp_list(_DC(_zip("CORPCODE.xml", '<?xml version="1.0" encoding="utf-8"?><r>'.encode() + TEXT.encode("cp949") + b"</r>")))
+        C._corp_list(_DC(_zip("CORPCODE.xml", '<?xml version="1.0" encoding="utf-8"?><r>'.encode() + b"\xff\xfe\xff" + b"</r>")))
 
 
 @pytest.mark.parametrize("decl", ["euckr", "korean", "windows-949", "KS_C_5601-1987"])
@@ -79,7 +86,7 @@ class _AuditDC:
 
 
 def test_unlisted_failure_is_reported_not_no_data():
-    bad = _zip("20250401000009.xml", '<?xml version="1.0" encoding="utf-8"?>'.encode() + TEXT.encode("cp949"))
+    bad = _zip("20250401000009.xml", '<?xml version="1.0" encoding="utf-8"?>'.encode() + b"\xff\xfe\xff")
     dc = _AuditDC(bad)
     R = C._Run(dc, None, None)
     rows, parsed, docs = R.unlisted("00000009", [2023, 2024])     # 2023은 2024 보고서의 전기 열 — 같은 보고서

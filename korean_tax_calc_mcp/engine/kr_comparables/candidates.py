@@ -47,7 +47,8 @@ _KO_ENC = {"x-windows-949": "cp949", "windows-949": "cp949", "ms949": "cp949"}  
 
 
 def _decode_xml(b, label):
-    """XML 선언(또는 BOM)의 인코딩으로 엄격하게 푼다. 선언이 없으면 UTF-8(XML 기본값). EUC-KR 선언은 그 상위 집합 cp949로."""
+    """XML 선언(또는 BOM)의 인코딩으로 엄격하게 푼다. 선언이 없으면 UTF-8(XML 기본값). EUC-KR 선언은 그 상위 집합 cp949로.
+    옛 공시(2002~2013년 접수분 실조회 확인)는 utf-8로 선언했지만 실제 글은 EUC-KR(cp949)이다 — 선언이 utf-8인데 utf-8로 풀리지 않으면 cp949로 엄격하게 다시 푼다."""
     if b.startswith(codecs.BOM_UTF8):
         enc = "utf-8-sig"
     elif b[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
@@ -59,7 +60,12 @@ def _decode_xml(b, label):
         codec = _KO_ENC.get(enc, enc)
         if codecs.lookup(codec).name == "euc_kr":
             codec = "cp949"              # EUC-KR로 선언한 원문에 cp949에만 있는 글자(예: 똠)가 섞여도 읽게
-        return b.decode(codec)
+        try:
+            return b.decode(codec)
+        except UnicodeDecodeError:
+            if codecs.lookup(codec).name != "utf-8":
+                raise
+            return b.decode("cp949")
     except (LookupError, UnicodeDecodeError) as e:
         raise DocReadError(f"공시 원문 읽기 실패({label}) — 선언된 인코딩 {enc}로 풀 수 없음({type(e).__name__})") from e
 
