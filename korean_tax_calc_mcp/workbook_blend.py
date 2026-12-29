@@ -18,7 +18,7 @@ from __future__ import annotations
 import json as _json
 import re as _re
 from datetime import date as _date, timedelta as _timedelta
-from typing import Any, Sequence, cast
+from typing import TYPE_CHECKING, Any, Sequence, cast
 
 from openpyxl.utils import get_column_letter as _L
 
@@ -1326,7 +1326,8 @@ def add_sheets(wb, cfg: dict, *, lang: str, title: str, company: str, period: st
         ws_d.cell(1, 1, _t("detail_title", en)).font = f_title
         ws_d.cell(2, 1, _t("detail_sub", en)).font = f_sub
         scen_of = {c["idx"]: sheet_of[b["sheet"]] for b in blocks for c in b["columns"]}
-        assert roles is not None   # roles가 None이면 위에서 detail="full"로 바뀌어 n_det가 None이라 이 블록에 오지 않음
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert roles is not None   # roles가 None이면 위에서 detail="full"로 바뀌어 n_det가 None이라 이 블록에 오지 않음
         ws_j: Any = roles.get("jud")
         jcounts = judgement_counts or {}
         j_ok = ws_j is not None and sum(jcounts.values()) == ws_j.max_row - 1
