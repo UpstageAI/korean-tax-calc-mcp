@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from typing import Any, Callable
 from . import errors
 from .. import kst
+from .lookup_cache import TTLCache
 from .inputs import parse_ymd as _d
 from .periods import same_day_months_later as _add_months
 from .rate_table import select_rate
@@ -64,25 +65,22 @@ def _rows(res: dict[str, Any], key: str) -> list[dict[str, Any]]:
     return v
 
 
-_ISIN: dict[str, tuple[str | None, str | None]] = {}
+# 프로세스 안 메모리만(디스크 없음), 수명 KTC_CACHE_TTL(기본 24시간) — lookup_cache 참고
+_ISIN = TTLCache("시세.종목코드", maxsize=256)
 
 
 def krx_isin(ticker: str) -> tuple[str | None, str | None]:
     """6자리 종목코드 → (ISIN, 종목명). 상장 종목에서 찾고 없으면 상장폐지 종목에서(같은 코드가 여럿이면 ISIN 순 첫째)."""
-    if ticker in _ISIN:
-        return _ISIN[ticker]
-    found: tuple[str | None, str | None] = (None, None)
-    for bld in ("dbms/comm/finder/finder_stkisu", "dbms/comm/finder/finder_listdelisu"):
-        rows = _rows(_krx_post({"bld": bld, "locale": "ko_KR", "mktsel": "ALL", "searchText": ticker, "typeNo": "0"}), "block1")
-        hits = sorted((r for r in rows if r.get("short_code") == ticker and r.get("full_code")), key=lambda r: str(r["full_code"]))
-        if hits:
-            found = (hits[0].get("full_code"), hits[0].get("codeName"))
-            break
-    if found[0]:                       # 찾은 것만 기억 — 한 번 빈 응답이 와도 다음 조회는 다시 찾는다
-        if len(_ISIN) > 256:
-            _ISIN.clear()
-        _ISIN[ticker] = found
-    return found
+    def load() -> tuple[tuple[str | None, str | None], bool]:
+        found: tuple[str | None, str | None] = (None, None)
+        for bld in ("dbms/comm/finder/finder_stkisu", "dbms/comm/finder/finder_listdelisu"):
+            rows = _rows(_krx_post({"bld": bld, "locale": "ko_KR", "mktsel": "ALL", "searchText": ticker, "typeNo": "0"}), "block1")
+            hits = sorted((r for r in rows if r.get("short_code") == ticker and r.get("full_code")), key=lambda r: str(r["full_code"]))
+            if hits:
+                found = (hits[0].get("full_code"), hits[0].get("codeName"))
+                break
+        return found, bool(found[0])   # 찾은 것만 기억 — 한 번 빈 응답이 와도 다음 조회는 다시 찾는다
+    return _ISIN.get_or_load(ticker, load)
 
 
 def _num(text: Any) -> int | None:
@@ -93,19 +91,18 @@ def _num(text: Any) -> int | None:
         return None
 
 
-_RAW: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+_RAW = TTLCache("시세.기간", maxsize=128)
 
 
-def krx_daily(ticker: str, start: str, end: str) -> list[dict[str, Any]]:
-    """개별종목 시세 추이(단순종가) — [{날짜, 종가, 기준가, 거래량, 상장주식수}] 오래된 날부터. 종가가 없는(0·'-') 줄은 종가 None으로 남긴다.
-    끝날이 오늘 이후인 기간(아직 종가가 다 나오지 않음)과 빈 결과는 기억하지 않는다."""
-    key = (ticker, start, end)
-    if key in _RAW:
-        return _RAW[key]
+def _iso(ymd: str) -> str:
+    return f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}"
+
+
+def _krx_daily_fetch(ticker: str, start: str, end: str) -> list[dict[str, Any]]:
     isin, _ = krx_isin(ticker)
     out: list[dict[str, Any]] = []
     if isin:
-        s, e = _d(f"{start[:4]}-{start[4:6]}-{start[6:]}"), _d(f"{end[:4]}-{end[4:6]}-{end[6:]}")
+        s, e = _d(_iso(start)), _d(_iso(end))
         while s <= e:
             t = min(e, s + timedelta(days=_MAX_SPAN_DAYS))
             res = _krx_post({"bld": "dbms/MDC/STAT/standard/MDCSTAT01701", "isuCd": isin,
@@ -119,11 +116,21 @@ def krx_daily(ticker: str, start: str, end: str) -> list[dict[str, Any]]:
                             "거래량": _num(r.get("ACC_TRDVOL")), "상장주식수": _num(r.get("LIST_SHRS"))})
             s = t + timedelta(days=1)
     out.sort(key=lambda x: x["날짜"])
-    if out and end < kst.today().strftime("%Y%m%d"):
-        if len(_RAW) > 64:
-            _RAW.clear()
-        _RAW[key] = out
     return out
+
+
+def krx_daily(ticker: str, start: str, end: str) -> list[dict[str, Any]]:
+    """개별종목 시세 추이(단순종가) — [{날짜, 종가, 기준가, 거래량, 상장주식수}] 오래된 날부터. 종가가 없는(0·'-') 줄은 종가 None으로 남긴다.
+    끝날이 오늘 이후(오늘 포함)인 기간(아직 종가가 다 나오지 않음)과 빈 결과·실패는 기억하지 않는다. 끝난 기간은 (종목, 시작, 끝)이 같을 때만 기억으로 답한다
+    — 수정주가(adjStkPrc=1)가 조회 끝날에 따라 달라지지 않는지 실제 응답으로 확인하지 않아, 더 넓은 기간에서 잘라 쓰지 않는다. 돌려주는 줄은 사본이다."""
+    if end >= kst.today().strftime("%Y%m%d"):
+        return _krx_daily_fetch(ticker, start, end)
+    key = (ticker, start, end)
+
+    def load() -> tuple[list[dict[str, Any]], bool]:
+        out = _krx_daily_fetch(ticker, start, end)
+        return out, bool(out)
+    return [dict(r) for r in _RAW.get_or_load(key, load)]     # 호출자가 고쳐도 기억한 값은 그대로
 
 
 def krx_fetcher(ticker: str, start: str, end: str) -> list[tuple[str, int]]:

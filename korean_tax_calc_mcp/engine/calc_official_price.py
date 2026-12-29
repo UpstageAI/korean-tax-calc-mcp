@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 from . import errors
+from .lookup_cache import TTLCache
+import copy
 import json
 import os
 import urllib.parse
@@ -32,6 +34,37 @@ def vworld_fetch(path: str, params: dict) -> dict:
             return json.loads(bounded_read(r).decode("utf-8"))
     except (OSError, ValueError) as e:
         raise errors.LookupFailure(mask_secrets(str(e)), errors.lookup_kind(e)) from None
+
+
+_DEFAULT_FETCH = vworld_fetch
+# 프로세스 안 메모리만(디스크 없음), 수명 KTC_CACHE_TTL(기본 24시간). 키 = (경로, 조회 인자) — 인자에 인증키는 없다(vworld_fetch 안에서 붙임).
+# 공시가격은 PNU·연도(공동주택은 쪽 번호까지) 단위, 주소 검색은 주소·구분 단위. 값이 든 응답만 기억한다.
+_PRICE = TTLCache("공시가격", maxsize=256)
+_PRICE_FIELD = {"/ned/data/getIndvdLandPriceAttr": "pblntfpclnd", "/ned/data/getApartHousingPriceAttr": "pblntfpc",
+                "/ned/data/getIndvdHousingPriceAttr": "housepc"}
+
+
+def _worth_keeping(path: str, d: Any) -> bool:
+    """찾은 것이 있는 응답만 — 빈 결과·오류 안내·모양이 다른 응답, 인증키가 되돌아온 응답은 기억하지 않는다(다음 호출에서 다시 묻는다)."""
+    if not isinstance(d, dict):
+        return False
+    key = _key()
+    if key and key in json.dumps(d, ensure_ascii=False):
+        return False
+    if path == "/req/search":
+        return any(len(str(it.get("id") or "")) == 19 and str(it.get("id")).isdigit()
+                   for it in _walk(d, lambda x: "id" in x and ("address" in x or "jibun" in str(x).lower())))
+    field = _PRICE_FIELD.get(path)
+    return field is not None and any(True for _ in _walk(d, lambda x: any(k.lower() == field for k in x)))
+
+
+def _cached_fetch(path: str, params: dict) -> dict:
+    """도구가 부르는 기본 길 — 같은 (경로, 인자)는 수명 안에서 다시 받지 않는다. 전송은 그때의 vworld_fetch(시험은 이것을 바꿔 끼운다)."""
+    def load() -> tuple[dict, bool]:
+        d = vworld_fetch(path, params)
+        return d, _worth_keeping(path, d)
+    hit = _PRICE.get_or_load((path, tuple(sorted((str(k), str(v)) for k, v in params.items()))), load)
+    return copy.deepcopy(hit)
 
 
 def _walk(o, pred):
@@ -162,6 +195,8 @@ def house_price(pnu: str, year: int | None, fetch: Fetcher = vworld_fetch) -> di
 def official_price(address: str = "", pnu: str = "", kind: str = "토지", year: int | None = None, area_m2: float | None = None,
                    dong: str = "", ho: str = "", fetch: Fetcher = vworld_fetch) -> dict[str, Any]:
     판단: list[dict] = []
+    if fetch is _DEFAULT_FETCH:
+        fetch = _cached_fetch
     try:
         if not pnu:
             if not address:

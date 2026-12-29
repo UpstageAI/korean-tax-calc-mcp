@@ -11,6 +11,7 @@ import math
 from collections import defaultdict
 
 from ...engine.exact import exact
+from ...engine.lookup_cache import TTLCache
 from ...engine.date_basis import year_start_from_end
 from ...lawcore.calls import CallBudgetExceeded
 
@@ -533,7 +534,9 @@ def judge_all(case, a, b, on="2099-12-31"):
 
 
 # ── 사실관계 시점의 법: 기준일에 시행 중이던 특수관계인 조문 위치 ──
-_CITE_CACHE: dict = {}
+# (법, 기준일) → 법제처 원문으로 확인한 인용. 프로세스 안 메모리, 수명 KTC_CACHE_TTL(기본 24시간).
+# 고정 이동표로 답한 경우(키 없음·조회 실패·원문에서 못 찾음)는 기억하지 않아 다음 호출에서 다시 확인한다.
+_CITE_CACHE = TTLCache("조문.적용조문", maxsize=256)
 
 
 def _clean_quote(text, limit=200):
@@ -559,7 +562,8 @@ def cite_at(law, on):
     import re
     from . import law as law_api
     key = (law, on)
-    if key in _CITE_CACHE: return _CITE_CACHE[key]
+    hit = _CITE_CACHE.get(key)
+    if hit is not None: return hit
     d = on.replace("-", "")
     if law == "국기":
         name, cands = "국세기본법 시행령", ["제1조의2"]
@@ -610,9 +614,8 @@ def cite_at(law, on):
         pass  # LAW_OC 없음 → 아래 고정 이동표로 fallback
     except Exception:
         pass  # 법제처 API 오류 등 → 아래 고정 이동표로 fallback
-    # LAW_OC 없이 법제처 API 호출 실패 → 코드에 고정된 이동표로 답
-    _CITE_CACHE[key] = _cite_fixed(law, on)
-    return _CITE_CACHE[key]
+    # LAW_OC 없이 법제처 API 호출 실패 → 코드에 고정된 이동표로 답(기억하지 않음)
+    return _cite_fixed(law, on)
 
 
 # 법제처 조회 없이 고정 이동표로 답할 때 붙이는 안내 — 사용자가 할 일만 적는다(내부 설정 이름은 보이지 않게)
