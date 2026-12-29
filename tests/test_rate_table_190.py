@@ -1,4 +1,4 @@
-"""e44e7f7의 연도·날짜 경계와 조문 문구를 표 및 계산 결과와 대조한다."""
+"""c8786b5에 남아 있던 연도·날짜 경계(27곳)와 조문 문구를 표 및 계산 결과와 대조한다."""
 import json
 from datetime import date, timedelta
 from importlib.resources import files
@@ -181,3 +181,18 @@ def test_followup_includes_calculated_deadlines(call, day, verified):
     out = call("tp_adjustment_followup", {"adjustment": 100_000_000, "basis": "결정·경정",
                                          "start_date": day, "counterparty": "주주"})
     assert any(s.startswith("국제조세조정에 관한 법률 제6조·제12조·제13조는") for s in out["주의"]) is verified
+
+
+@pytest.mark.parametrize("end,verified", [("2026-12-31", False), ("2027-01-01", True)])
+def test_followup_latest_date_boundary(call, end, verified):
+    """가장 늦은 날이 딱 2026-12-31 / 2027-01-01 — '>='를 '>'로 바꾸면 잡힌다."""
+    out = call("tp_adjustment_followup", {"adjustment": 100_000_000, "basis": "결정·경정", "start_date": "2026-09-01",
+                                         "counterparty": "주주", "exclusion": "부과제척기간 4개월 내 만료",
+                                         "assessment_period_end": end})
+    assert any(s.startswith("국제조세조정에 관한 법률 제6조·제12조·제13조는") for s in out["주의"]) is verified
+
+
+def test_income_2027_uses_2026_table_year():
+    """2027 귀속은 2026년 연도표 — income_precheck.support의 through를 늘리면 이 시험이 깨져 _Y27을 함께 보게 한다."""
+    from korean_tax_calc_mcp.audit.agents.precheck import income
+    assert income._Y27({"귀속연도": 2027}) == (2027, 2026)

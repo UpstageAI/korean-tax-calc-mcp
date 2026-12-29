@@ -121,7 +121,7 @@ def _Y27(d):
     """(귀속연도, 기준을 꺼낼 연도) — 2027 귀속은 2026년 연도표를 쓴다."""
     y = int(d["귀속연도"])
     if y == verified2027.YEAR_2027_START.year:
-        return y, rate_years("income_precheck.support")[-1]
+        return y, rate_years("income_precheck.support")[-1]   # 지금은 2026. 표를 2027로 늘리면 2027 귀속 기준도 바뀜(tests/test_rate_table_190.py가 잡음)
     return _Y(d), y
 
 
