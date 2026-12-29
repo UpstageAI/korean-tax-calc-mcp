@@ -30,7 +30,7 @@ def loss_carryback_vs_carryforward(
     r = _calc(kind=kind, year=year, loss=loss, prior_base=prior_base, future_bases=future_bases,
               prior_credits=prior_credits, prior_decided_tax=prior_decided_tax,
               carryback_options=carryback_options, discount_rate_pct=discount_rate_pct, stays_sme=stays_sme)
-    if year == 2027 and isinstance(r, dict) and "error" not in r:   # 2027 결손 연도 — 소급공제·이월공제 조문이 그대로인 대조 기록
+    if year == _V27.YEAR_2027_START.year and isinstance(r, dict) and "error" not in r:   # 2027 결손 연도 — 소급공제·이월공제 조문이 그대로인 대조 기록
         rec = _verified_2027(kind)
         carry = (_V27.same("법인세법", "제13조제1항(이월결손금 공제 기간·한도)") if kind == "법인"
                  else _V27.same("소득세법", "제45조제3항 각 호 외의 부분·제1호(이월결손금 공제 기간 15년·사업소득 결손금 공제 순서) — "

@@ -73,7 +73,7 @@ def commercial_rental_income(
             "revenues=[{'구분': '매출', '금액': 총수입금액_합계}]로 전달하세요. 임대수입 구성액은 이미 합계에 포함됩니다.",
         ],
     }
-    if year == 2027:
+    if year == verified2027.YEAR_2027_START.year:
         out["대조"] = [
             verified2027.same("소득세법", "제24조"),
             "소득세법 제25조제1항 — 주택 소형주택 기한(2029.12.31.) 연장만 개정, 비주택 간주임대료 부분은 같음"

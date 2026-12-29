@@ -7,6 +7,14 @@
       {"start": 2016, "value": true, "source": "법인세법 제13조·제55조(계산기가 대조한 기본 사업연도 범위)"}
     ]
   },
+  "legacy_loss_years": {
+    "basis": "결손 발생 사업연도 개시연도(2009년 전 개시분)",
+    "kind": "year",
+    "through": 2008,
+    "rows": [
+      {"start": 1, "value": 5, "source": "구 법인세법 제13조제1호(2008.12.26. 시행본), 법률 제9267호 부칙 제3조"}
+    ]
+  },
   "loss_years": {
     "basis": "결손 발생 사업연도(loss_year)",
     "kind": "year",

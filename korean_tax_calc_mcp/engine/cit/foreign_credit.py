@@ -1,7 +1,7 @@
 """법인세 외국납부세액공제의 자회사 간접세액과 국가별 공제한도·이월액을 계산한다."""
 
 from .. import errors
-from ..rate_table import rate_bounds
+from ..rate_table import rate_applies, rate_bounds
 from ... import vocab
 from ..inputs import is_ymd
 from .dividends import _date_key
@@ -451,11 +451,12 @@ def foreign_tax_credit(year, base, base_includes_grossup, method, countries, mon
             "이월기간경과분": "",
             "산식": 산식목록,
             "세무조정": 세무조정목록,
-            "이월공제기간_참고": "발생 당시 5년 — 법률 제17652호 부칙으로 10년" if year <= 2020 else "10년 (법 제57조②, 법률 제17652호)",
+            "이월공제기간_참고": ("발생 당시 5년 — 법률 제17652호 부칙으로 10년" if fta_rule.get("이월공제기간", 5) == 5
+                              else "10년 (법 제57조②, 법률 제17652호)"),
             "손금산입_대상(직접)": 0,
             "확인 필요": (f"2023.1.1. 이후 발생한 국외원천소득분이면 이월배제액 {총이월배제액:,}원은 공제받지 못한 사업연도의 다음 사업연도 소득금액 계산 때 손금 산입 가능"
                          "(법인세법 시행령 제94조제15항 후단, 대통령령 제33265호 부칙 제10조). 2023.1.1. 전 발생분은 종전 규정에 따름(같은 부칙 제10조제2항)"
-                         if 총이월배제액 > 0 and year >= 2022 else ""),
+                         if 총이월배제액 > 0 and rate_applies("cit.foreign_excluded_cost_note", year) else ""),
         }
 
     if not 결과.get("확인 필요"):     # 해당 사항이 없으면 빈 '확인 필요' 칸을 내지 않음

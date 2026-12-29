@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, StrictInt
 
-from ..engine import errors
+from ..engine import errors, verified2027
 from ..engine import calc_loss_carryback as _calc
 from . import Tool
 from ._common import CalendarDate, Won, _READ_ONLY
@@ -12,7 +12,7 @@ from ._common import CalendarDate, Won, _READ_ONLY
 
 def _with_2027(r: dict, kind: str, year: int) -> dict:
     """2027 결손 연도의 정상 결과에 대조 기록을 붙인다."""
-    if year == 2027 and isinstance(r, dict) and "error" not in r:
+    if year == verified2027.YEAR_2027_START.year and isinstance(r, dict) and "error" not in r:
         r = {**r, "대조": _calc.verified_2027(kind)}
     return r
 
