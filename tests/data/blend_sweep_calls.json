@@ -156,6 +156,7 @@
  "local_refund_claim_deadline": {"kind": "통상", "due_date": "2022-05-31"},
  "local_tax_penalty": {"tax": "취득세", "principal": 1000000, "reported_tax": 1000000, "paid_tax": 1000000, "filing_due": "2026-04-30", "filed_on": "2026-04-30", "payment_due": "2026-04-30", "paid_on": "2026-05-05"},
  "local_tax_refund_interest": {"refund_amount": 3650000, "end_date": "2025-03-21", "payments": [{"paid_on": "2024-03-21", "amount": 3650000}]},
+ "local_tax_relief": {"acquired_on": "2026-03-10", "tax_base": 50000000, "rate_percent": 7, "object_class": "자동차", "relief_type": "면제", "relief_article": "제22조의2제1항", "rural_exempt_relief": true},
  "loss_carryback_reassessment": {"kind": "법인", "year": 2025, "original_refund": 4500000, "carryback": 50000000, "new_prior_base": 400000000, "new_prior_limit": 56000000},
  "loss_carryback_vs_carryforward": {"kind": "법인", "year": 2023, "loss": 300000000, "prior_base": 500000000, "future_bases": [100000000, 150000000, 400000000]},
  "nofiling_penalty": {"unfiled_tax": 10000000, "due": "2026-05-31", "kind": "일반"},

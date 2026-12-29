@@ -1928,6 +1928,20 @@
   },
   "필수빠짐": {}
  },
+ "local_tax_relief": {
+  "기본": {
+   "acquired_on": "2025-06-01",
+   "tax_base": 300000000,
+   "rate_percent": 1,
+   "object_class": "주택 유상거래",
+   "relief_type": "공제",
+   "relief_amount": 2000000,
+   "relief_article": "제36조의3제1항제2호",
+   "clawback_on": "2026-05-01",
+   "payment_due": "2025-07-31"
+  },
+  "필수빠짐": {}
+ },
  "loss_carryback_reassessment": {
   "기본": {
    "kind": "법인",

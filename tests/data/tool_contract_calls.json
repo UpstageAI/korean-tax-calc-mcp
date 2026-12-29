@@ -1307,6 +1307,17 @@
    }
   ]
  },
+ "local_tax_relief": {
+  "acquired_on": "2025-06-01",
+  "tax_base": 300000000,
+  "rate_percent": 1,
+  "object_class": "주택 유상거래",
+  "relief_type": "공제",
+  "relief_amount": 2000000,
+  "relief_article": "제36조의3제1항제2호",
+  "clawback_on": "2026-05-01",
+  "payment_due": "2025-07-31"
+ },
  "loss_carryback_reassessment": {
   "kind": "법인",
   "year": 2025,
