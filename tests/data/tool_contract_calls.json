@@ -727,6 +727,31 @@
   "fire_risk_value": 100000000,
   "large_fire_risk_value": 50000000
  },
+ "foreign_asset_capital_gains_tax": {
+  "assets": [
+   {
+    "asset_type": "부동산",
+    "transfer_date": "2026-03-15",
+    "acquisition_date": "2018-06-01",
+    "transfer_price": {
+     "amount": 800000,
+     "rate": 1400,
+     "date": "2026-03-15"
+    },
+    "acquisition_price": {
+     "amount": 500000,
+     "rate": 1100,
+     "date": "2018-06-01"
+    },
+    "transfer_expenses": 20000000,
+    "foreign_tax_paid": 30000000,
+    "foreign_tax_qualifies": true,
+    "actual_price_confirmed": true,
+    "name": "미국 주택"
+   }
+  ],
+  "resident_5y": true
+ },
  "foreign_exchange_reporting": {
   "event": "신설출자",
   "ownership_ratio_after": 1.0,

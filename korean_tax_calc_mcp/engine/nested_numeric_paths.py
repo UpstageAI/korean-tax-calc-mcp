@@ -122,6 +122,11 @@ GUARDED_PATHS = {
         "items[].amount", "items[].components[].gain", "items[].contract_year", "items[].contribution_years",
         "items[].payout", "items[].premium",
     ),
+    "foreign_asset_capital_gains_tax": tuple(
+        f"assets[].{field}{leaf}"
+        for field in ("acquisition_price", "capital_expenditure", "foreign_tax_paid", "transfer_expenses", "transfer_price")
+        for leaf in ("", ".amount", ".rate", "[].amount", "[].rate")
+    ) + ("assets[].fx_gain_on_foreign_loan",),
     "foreign_tax_credit": (
         "countries[].foreign_income", "countries[].direct_tax", "countries[].deemed_tax",
         "countries[].reduction_excluded", "countries[].related_costs", "countries[].subsidiaries[].dividend",
