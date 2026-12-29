@@ -9,6 +9,7 @@
 개인은 직전 과세기간 종합소득이 전부 그 중소기업 사업소득인 경우만 계산한다(다른 소득이 섞인 때의 산출세액 안분은 대조하지 않음).
 """
 from datetime import date
+from typing import TYPE_CHECKING, Any
 
 from . import errors
 from . import calc_cit as CC
@@ -126,8 +127,11 @@ def reassessment(kind: str, year: int, original_refund: int, carryback: int, *, 
     법 = "법인세법 제72조" if kind == "법인" else "소득세법 제85조의2"
     령 = "법인세법 시행령 제110조" if kind == "법인" else "소득세법 시행령 제149조의2"
     주의: list[str] = []
+    결과: dict[str, Any]
     if reduced_loss is not None:
         need(loss is not None and loss >= carryback, "결손금 감소를 계산하려면 loss(당초 결손금)가 필요하고 carryback 이상이어야 합니다.")
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert loss is not None  # 바로 위 need에서 확인
         need(0 < reduced_loss <= loss, "reduced_loss(감소된 결손금액)는 0보다 크고 당초 결손금 이하여야 합니다.")
         not_carried = loss - carryback
         excess = max(0, reduced_loss - not_carried)
@@ -139,9 +143,13 @@ def reassessment(kind: str, year: int, original_refund: int, carryback: int, *, 
         결과.update(_interest(kind, collect, notified_on, billed_on, 주의))
         근거 = f"{법}제5항제1호, {령}제{'3' if kind == '법인' else '4'}항"
     else:
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert new_prior_base is not None  # reduced_loss가 None이면 위 need(둘 중 하나만)로 new_prior_base가 있음
         need(new_prior_base >= 0, "new_prior_base는 0 이상이어야 합니다.")
         need(new_prior_limit is not None and new_prior_limit >= 0,
              "new_prior_limit(경정 후 한도 — 법인: 직전 산출세액 − 공제·감면세액, 개인: 직전 그 중소기업 사업소득에 부과된 결정세액)이 필요합니다.")
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert new_prior_limit is not None  # 바로 위 need에서 확인
         x = min(carryback, new_prior_base)        # 과세표준을 넘는 결손금은 소급공제 결손금으로 보지 않음
         new_refund, before, after = _refund(kind, year - 1, new_prior_base, x, new_prior_limit)
         diff = new_refund - original_refund

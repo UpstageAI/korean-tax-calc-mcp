@@ -3,7 +3,7 @@
 
 from fractions import Fraction
 from datetime import date, timedelta
-from typing import Literal
+from typing import Any, Literal, cast
 
 from . import errors
 from .exact import floor_won, round_won
@@ -266,7 +266,7 @@ def inheritance_gift_valuation(
                 if not is_number(v) or v < 0:
                     문제.append("lease 임대료가 0 이상의 숫자가 아님")
                 else:
-                    lease_연임대료 = int(연) if 연 is not None else int(월) * 12
+                    lease_연임대료 = int(연) if 연 is not None else int(cast(Any, 월)) * 12  # 둘 다 None이면 위에서 문제로 담김
             b = lease.get("임대보증금", 0)
             if isinstance(b, bool) or (b and (not is_number(b) or b < 0)):
                 문제.append("lease.임대보증금이 0 이상의 숫자가 아님")
@@ -338,7 +338,7 @@ def inheritance_gift_valuation(
     시가 = None
     적용근거 = ""
 
-    def _최선의가액(가액들: list) -> int | None:
+    def _최선의가액(가액들: list) -> tuple[int, Any, str] | None:
         """가액 목록에서 최선 가액 결정: 감정이 둘 이상이면 평균, 종류가 여럿이면 평가기준일 가장 가까운 날짜 값(감정 여럿이면 그 평균)."""
         if not 가액들:
             return None

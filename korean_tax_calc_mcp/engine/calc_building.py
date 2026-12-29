@@ -7,10 +7,10 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Any
+from typing import Any, cast
 
 from . import errors
-from .rate_table import rate_bounds, rate_rows, select_rate
+from .rate_table import rate_bounds, rate_rows, select_rate, known_rate
 
 _RULES: dict | None = None
 
@@ -135,7 +135,7 @@ def structure_index(sname: str, year: int) -> int:
 def use_index(ulabel: str, year: int) -> tuple[int | None, str | None]:
     """(지수, 안내). 지수가 None이면 그 해 표로 정할 수 없음."""
     Y = _rules()["index_by_year"]["use"]
-    no = re.match(r"(\d+)", ulabel).group(1)
+    no = cast("re.Match[str]", re.match(r"(\d+)", ulabel)).group(1)
     ty = str(year)
     tbl = Y.get(ty) or Y["2016"]
     v = tbl.get(no)
@@ -244,14 +244,14 @@ def building_standard_price(year: int, area_m2: float, structure: str, use: str,
     total = per_m2 * float(area_m2)
     판단.insert(0, {"항목": "산식", "결론": f"{base['amount']:,} × 구조 {sidx}/100 × 용도 {uidx}/100 × 위치 {lidx}/100 × 잔가율 {rr:.4f}" + (f" × 조정률 {adj:.4f}" if adj != 1.0 else "") + f" = {per_m2_raw:,.0f} → 1,000원 미만 버림 {per_m2:,}원/㎡ × {float(area_m2):,.2f}㎡ = {total:,.0f}원", "근거": "고시 제5조·제6조"})
     판단.append({"항목": "구조·용도·위치", "결론": f"구조 '{structure}' → {sname}({sidx}), 용도 '{use}' → {ulabel}({uidx}), 부속토지 공시지가 {float(land_price_per_m2):,.0f}원/㎡ → 위치지수 {lidx}", "근거": "고시 제7조·제8조·제9조"})
-    _fl = select_rate("vat_local.building_floor", year).value if grp in ("I", "II") else 0.1
+    _fl = known_rate("vat_local.building_floor", year).value if grp in ("I", "II") else 0.1
     판단.append({"항목": "잔가율", "결론": f"{sname}는 {grp}그룹(내용연수 {R['durability_group'][grp]['years']}년, 연 {R['durability_group'][grp]['annual_rate']}) — 경과 {n}년 → max(1 − {R['durability_group'][grp]['annual_rate']}×{n}, {_fl:.2f}) = {rr:.4f}. 신축연도는 사용승인일 기준(가사용·사실상 사용이 앞서면 그 해), 증축은 증축연도", "근거": "고시 제10조"})
     if approx:
         판단.append({"항목": "확인 필요", "결론": f"{year}년 적용 신축가격기준액 {base['amount']:,}원({base.get('notice', base.get('source'))})은 그 해 고시값이지만, 구조·용도·위치지수는 그 해 표를 넣지 않아 2016년 적용 표(제2015-66호)로 계산한 근사치(2015년 이전은 구조 그룹·용도 번호 체계도 달라 그 해 고시로 확인)"
                    + ". 잔가율도 2015년 이전 고시의 그룹 구성(2012년 판은 Ⅰ그룹이 다름)을 대조하지 못함" + f" — {year}년 고시 지수표로 다시 확인", "근거": "고시는 매년 개정"})
     else:
         _src = R["index_by_year"]["notices"].get(str(year), "")
-        판단.append({"항목": "지수표 연도", "결론": f"{year}년 적용 고시({_src}) 지수표로 계산" + select_rate("vat_local.building_index_note", year).value, "근거": "고시 제7조·제8조·제9조(연도별)"})
+        판단.append({"항목": "지수표 연도", "결론": f"{year}년 적용 고시({_src}) 지수표로 계산" + known_rate("vat_local.building_index_note", year).value, "근거": "고시 제7조·제8조·제9조(연도별)"})
     if unote:
         판단.append({"항목": "용도지수 주의", "결론": unote, "근거": "고시 제8조"})
     판단.append({"항목": "시가 우선·감정", "결론": "상속·증여는 평가기간 내 매매·감정·수용·경매 가액(시가)이 있으면 그것이 우선(상증법 제60조). 비주거용 건물은 국세청이 평가심의위원회를 거쳐 감정평가로 과세할 수 있어(영 제49조① 단서·제49조의2) 기준시가 신고가 뒤집힐 수 있음. 양도세는 실지거래가액이 원칙이고 이 기준시가는 환산·안분용", "근거": "상속세 및 증여세법 제60조·제61조, 소득세법 제99조·제100조"})

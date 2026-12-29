@@ -6,7 +6,7 @@ from datetime import date
 from ..errors import NoYearTable
 from ..exact import exact as _x
 from ..exact import tier
-from ..rate_table import rate_names, rate_years, select_rate, year_values
+from ..rate_table import rate_names, rate_years, select_rate, year_values, known_rate
 
 
 def _tiers(raw):
@@ -37,7 +37,7 @@ def _year(y):
 
 YEAR = {y: _year(y) for y in rate_years("cit.annual_years")}
 # 2027 시행본 대조를 마친 항목은 그때 확인한 사업연도 표를 고정해서 쓴다.
-VERIFIED_2027_TABLE_YEAR = select_rate("cit.linked_tax_year", 2027).value
+VERIFIED_2027_TABLE_YEAR = known_rate("cit.linked_tax_year", 2027).value
 _T_OLD, _T_25, _T_24, _T_26 = (YEAR[y]["세율"] for y in (2016, 2018, 2023, 2026))
 _REV_OLD, _REV_NEW, _REV_2020 = (YEAR[y]["접대비_수입"] for y in (2016, 2021, 2020))
 _MIN_TAX = YEAR[2016]["최저한세"]

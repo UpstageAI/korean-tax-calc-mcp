@@ -1,7 +1,7 @@
 """차량 유상승계취득의 표준세율 계산. 원문은 tests/fixtures/vehicle_acquisition."""
 
 from datetime import date
-from typing import NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .rate_table import rate_bounds, select_rate, year_values
 from .exact import trunc_won
@@ -90,7 +90,7 @@ def calculate(
     confirmed_family_relief: str | None = None,
     relief_vehicle_class: str | None = None,
 ) -> dict:
-    result = {
+    result: dict[str, Any] = {
         "상태": "입력 확인 필요",
         "과세표준": None,
         "채택_가액_종류": None,
@@ -104,7 +104,7 @@ def calculate(
         "확인할_조": [],
         "적용_규칙_시행구간": None,
     }
-    out = {"결과": result, "근거": [], "as_of": acquired_on.isoformat()}
+    out: dict[str, Any] = {"결과": result, "근거": [], "as_of": acquired_on.isoformat()}
 
     out["감면_요건_확인"] = {
         "서버": "korean-tax-mcp", "도구": "law_article", "law_name": "지방세특례제한법",
@@ -112,7 +112,7 @@ def calculate(
         "안내": "취득일 기준 자녀 수·양육 목적·등록 명의·기존 감면 차량·차종 및 추징 요건을 확인하세요.",
     }
 
-    review = []
+    review: list[str] = []
     if select_rate("vat_acquisition.vehicle_scope", acquired_on) is None:
         review.extend([_VALUE, _STANDARD, f"{_LOCAL} 제12조제1항제2호", _EDUCATION, _RURAL_EXEMPT])
     if cause.strip() != "매매":
@@ -130,6 +130,8 @@ def calculate(
 
     result["적용_규칙_시행구간"] = {"시작일": date(acquired_on.year, 1, 1).isoformat(),
                              "종료일": date(acquired_on.year, 12, 31).isoformat()}
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rate_rule is not None  # None이면 위 review에 담겨 이미 반환됨
     rate, subparagraph, decree_paragraph = rate_rule
     rate_basis = f"{_LOCAL} 제12조제1항제2호{subparagraph}, {_DECREE} 제23조{decree_paragraph}"
     out["근거"] = [_VALUE, _STANDARD, _EXCEPTION, rate_basis, _MINIMUM, _EDUCATION, _RURAL_EXEMPT]
@@ -165,6 +167,10 @@ def calculate(
         result["필요한_추가_입력"] = list(dict.fromkeys(required))
         return out
 
+    # standard_value·standard_value_basis는 위에서 None/공백이면 필요한_추가_입력에 담겨 이미 반환됨
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert standard_value is not None and standard_value_basis is not None
+    evidence: str | None
     if acquisition_price is None or acquisition_price < standard_value:
         tax_base, adopted, evidence = standard_value, "시가표준액", standard_value_basis
     else:
@@ -173,6 +179,9 @@ def calculate(
     rural_basis = _RURAL_EXEMPT
     if confirmed_family_relief:
         before_relief = tax
+        # confirmed_family_relief가 참이면 relief_vehicle_class가 허용 목록에 없을 때 위에서 이미 반환됨
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert relief_vehicle_class is not None
         reduction, method = _family_reduction(
             tax, confirmed_family_relief, relief_vehicle_class, _FAMILY_RULES[acquired_on.year],
         )
@@ -184,6 +193,8 @@ def calculate(
         })
         rural_basis = f"{_RURAL_EXEMPT}, {_FAMILY_RURAL}"
         out["근거"].extend([_FAMILY_BASIS, _FAMILY_RURAL])
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert evidence is not None  # 사실상취득가격 쪽은 price_basis가 공백 아님이 위에서 확인됨
     result.update({
         "상태": "계산 완료",
         "과세표준": tax_base,

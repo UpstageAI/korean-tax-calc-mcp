@@ -6,6 +6,7 @@
 """
 from datetime import date
 from fractions import Fraction
+from typing import TYPE_CHECKING, Any, cast
 
 from . import errors
 from . import calc_deadline as DL
@@ -93,10 +94,13 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
          "(역에 따라 계산하되 1월 미만의 일수는 1월 — 지방세법 시행령 제100조의11). months를 빼면 사업연도 기간으로 계산")
     months = 월수
     need(all(type(v) is int and v >= 0 for v in (foreign_tax, credits, withheld, occasional, preliminary)), "foreign_tax·credits·withheld·occasional·preliminary는 0 이상의 정수(원)")
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     start, table = rule.start, rule.value
     errors.require_range(not small_sincere or "소규모" in table, "small_sincere(법인세법 제60조의2제1항제1호 법인의 세율표)는 2025.1.1. 이후 개시하는 사업연도부터")
-    판단, 주의 = [], []
-    base = max(Fraction(tax_base - foreign_tax), 0)
+    판단: list[dict[str, Any]] = []
+    주의: list[str] = []
+    base = cast(Fraction, max(Fraction(tax_base - foreign_tax), 0))  # 음수면 int 0이 되나 Fraction처럼만 쓰임
     if foreign_tax:
         판단.append({"항목": "과세표준", "결론": f"법인세 과세표준 {tax_base:,} − 외국법인세액 {foreign_tax:,} = {int(base):,}"
                      + (f" (넘는 {foreign_tax - tax_base:,}원은 다음 사업연도 개시일부터 15년 안에 끝나는 사업연도로 이월해 차감)" if foreign_tax > tax_base else ""),
@@ -118,7 +122,7 @@ def corporate_local_income_tax(tax_base: int, fiscal_start: date, fiscal_end: da
         판단.append({"항목": "공제 초과", "결론": f"공제할 세액 합계 {credits + occasional + 특징 + preliminary:,}원이 산출세액 {산출:,}원보다 큼 — 납부할 세액은 0원으로 표시(넘는 금액의 환급·충당은 이 도구가 계산하지 않음)", "근거": "지방세법 제103조의23제3항"})
     판단.insert(0, {"항목": "세율표", "결론": f"{fiscal_start.isoformat()} 개시 사업연도 — {start.isoformat()} 이후 개시분 세율표({'법인세법 제60조의2제1항제1호 법인' if small_sincere else '내국법인'})",
                     "근거": rule.source})
-    주의2 = []
+    주의2: list[str] = []
     기한 = _due(DL.month_end_plus(fiscal_end, 5 if sincere_filing else 4), 주의2)
     기한["계산"] = f"사업연도 종료일이 속하는 달의 말일부터 {'5개월(성실신고확인서 제출)' if sincere_filing else '4개월'}"
     out = {"과세표준": int(base), "산출세액": 산출, "공제·감면세액": credits, "수시부과세액": occasional, "특별징수세액": 특징, "예정신고납부세액": preliminary, "납부할 세액": 납부, "신고·납부": 기한}
@@ -165,7 +169,7 @@ def resident_tax_site(year: int, owner: str, area: float, capital: int | None = 
     단가 = 500 if polluter else 250
     면적분 = 0 if area <= 330 else _won(Fraction(str(area)) * 단가)
     교육 = _won(Fraction(기본) * (25 if big_city else 10) / 100)
-    주의 = []
+    주의: list[str] = []
     기한 = _due(date(year, 8, 31), 주의)
     판단 = [{"항목": "기본세율", "결론": ("개인 사업소 5만원" if owner == "개인" else f"법인 — 자본금액·출자금액 {capital:,}원 → {기본:,}원(30억원 이하 5만원, 30억원 초과 50억원 이하 10만원, 50억원 초과 20만원, 그 밖의 법인 5만원)"),
              "근거": "지방세법 제81조제1항제1호"},
@@ -199,12 +203,14 @@ def resident_tax_employee(pay_month: str, payroll: int, avg_monthly_payroll: int
     need(prior_avg_employees is None or employees is not None, "prior_avg_employees를 넣으면 employees(해당 월의 종업원 수)도 필요")
     need(not (deduction and prior_avg_employees is not None), "deduction(직접 넣는 공제액)과 prior_avg_employees(공제액 계산)는 함께 쓸 수 없음")
     need(not deduction or employees is not None, "deduction을 넣으면 employees(해당 월의 종업원 수)도 필요 — 중소기업 고용지원 공제는 해당 월의 종업원 수가 50명을 초과하는 달만(지방세법 제84조의5제1항·제2항)")
-    need(not deduction or employees <= 50 or Fraction(deduction) <= Fraction(payroll) * max(50, employees - 50) / employees,
+    need(not deduction or cast(int, employees) <= 50 or Fraction(deduction) <= Fraction(payroll) * max(50, cast(int, employees) - 50) / cast(int, employees),   # deduction이 있으면 바로 위 need로 employees 보장
          "deduction이 제84조의5로 나올 수 있는 가장 큰 공제액(월 적용급여액 × 50명분과 늘어난 인원분 중 큰 쪽)보다 큼 — 월 적용급여액은 급여총액 ÷ 종업원 수(제84조의5제3항)")
-    need(not deduction or employees > 50, f"employees={employees} — 해당 월의 종업원 수가 50명을 초과하지 않아 중소기업 고용지원 공제 대상이 아님(지방세법 제84조의5제1항·제2항)")
+    need(not deduction or cast(int, employees) > 50, f"employees={employees} — 해당 월의 종업원 수가 50명을 초과하지 않아 중소기업 고용지원 공제 대상이 아님(지방세법 제84조의5제1항·제2항)")
     공제 = Fraction(deduction)
     공제설명 = None
     if prior_avg_employees is not None:
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert employees is not None  # 위 need: prior_avg_employees가 있으면 employees도 필요
         if employees > 50:                        # 제84조의5①: 50명 초과인 달만, 직전 연도 월평균이 50명 이하면 50명으로 간주. ③: 월 적용급여액 = 급여총액 ÷ 종업원 수
             기준인원 = max(Fraction(str(prior_avg_employees)), Fraction(50))
             늘어난 = max(Fraction(employees) - 기준인원, Fraction(0))
@@ -213,10 +219,12 @@ def resident_tax_employee(pay_month: str, payroll: int, avg_monthly_payroll: int
                     + ("(50명 이하라 50명으로 간주)" if Fraction(str(prior_avg_employees)) <= 50 else "") + f") × 월 적용급여액 {float(Fraction(payroll, employees)):,.0f}원(급여총액 ÷ 종업원 수) = {float(공제):,.0f}원")
         else:
             공제설명 = f"해당 월의 종업원 수 {employees}명이 50명을 초과하지 않아 공제 없음"
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert exemption is not None  # 위 require_range에서 None이면 이미 예외
     기준 = exemption.value * 50
     면세 = avg_monthly_payroll <= 기준
     세 = 0 if 면세 else _won((payroll - 공제) * 5 / 1000)
-    주의 = []
+    주의: list[str] = []
     기한 = _due(date(y + (m == 12), m % 12 + 1, 10), 주의)
     판단 = [{"항목": "면세점", "결론": f"최근 1년간 급여총액의 월평균 {avg_monthly_payroll:,}원이 {기준:,}원(360만원 × 50) " + ("이하 — 종업원분을 부과하지 않음" if 면세 else "초과 — 과세"),
              "근거": "지방세법 제84조의4제1항, 시행령 제85조의2"}]

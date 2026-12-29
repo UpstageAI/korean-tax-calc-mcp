@@ -1,5 +1,7 @@
 """특별세액공제 도구에서 지출을 검증하고 보험료·의료비·교육비를 계산해 표준세액공제와 비교한다."""
 
+from typing import Any
+
 from .. import errors
 from ... import vocab
 from ..errors import input_error
@@ -553,7 +555,7 @@ def special_tax_credit(
     total_salary: int,
     persons: list,
     expenses: list,
-    wage_computed_tax: int = None,
+    wage_computed_tax: int | None = None,
     monthly_rent_credit: int = 0,
     donation_credit: int = 0,
     special_income_deduction: int = 0,
@@ -575,11 +577,11 @@ def special_tax_credit(
     persons_dict = {p["name"]: p for p in persons}
 
     # ── 기본공제대상자 판정 (보험료용) ──────────────────────────────────────
-    기본공제대상자 = {}
+    기본공제대상자: dict[str, Any] = {}
     for p in persons:
         기본공제대상자[p["name"]] = _is_basic_dependent(p, 기본공제대상자)
 
-    problems = []
+    problems: list[str] = []
     일반대상, 장애인전용대상 = _insurance_amounts(expenses, persons_dict, 기본공제대상자, problems)
     if problems:
         return input_error(*problems)

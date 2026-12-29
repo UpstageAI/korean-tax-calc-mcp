@@ -9,6 +9,7 @@
 기한 계산은 경정청구 기한 도구와 같은 함수(calc_deadline, calc_local_procedure)를 쓴다.
 """
 from datetime import date
+from typing import TYPE_CHECKING, Any, cast
 
 from . import errors
 from . import calc_deadline as DL
@@ -33,6 +34,8 @@ def national_deadline(kind: str, due_date: date, event_date: date | None) -> dic
     errors.require_range(rule is not None,
          f"due_date={due_date.isoformat()} — 종전 3년 청구기간이 2015.1.1. 전에 끝나 5년 규정을 적용하지 않음"
          "(국세기본법 부칙 법률 제12848호 제7조제2항)")
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     five_raw = DL.after_months(due["날짜"], rule.value)
     five = DL.roll(five_raw)
     outside = list(due["표_밖_연도"]) + list(five["표_밖_연도"])
@@ -45,7 +48,7 @@ def national_deadline(kind: str, due_date: date, event_date: date | None) -> dic
     if kind == "통상":
         end, basis = five["날짜"], "국세기본법 제45조의2제1항 본문"
     else:
-        raw = DL.after_months(event_date, 3)
+        raw = DL.after_months(cast(date, event_date), 3)  # 통상이 아니면 event_date 필수(호출한 쪽 need)
         three = DL.roll(raw)
         outside += three["표_밖_연도"]
         if three["건너뜀"]:
@@ -96,6 +99,8 @@ def refund_claim_benefit(
     for amount, paid, label in ((refund_amount, payments, "refund_amount"), (local_refund_amount, local_payments, "local_refund_amount")):
         if amount is None:
             continue
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert paid is not None  # amount가 있으면 같은 짝의 납부내역도 있음(국세는 필수 인자, 지방은 위 need)
         need(amount > 0, f"{label}는 양의 정수 원이어야 합니다.")
         need(all(x > 0 for _, x in paid), "납부액은 양의 정수 원이어야 합니다.")
         need(sum(x for _, x in paid) >= amount, f"납부액 합계가 {label}보다 적습니다.")
@@ -132,7 +137,7 @@ def refund_claim_benefit(
                              "까닭": "지방소득세 감소액 입력이 없음 — 지방소득세는 따로 계산하는 세목이라 국세 감소액의 비율로 추정하지 않음. "
                                    "줄어드는 세액을 지방소득세 도구로 다시 계산해 local_refund_amount·local_payments·local_due_date로 넣으세요"}
         else:
-            지방 = {"세목": name, "경정청구일": DL.fmt(claim_date)}
+            지방: dict[str, Any] = {"세목": name, "경정청구일": DL.fmt(claim_date)}
             try:
                 loc = LP.refund_claim_deadline(kind="통상" if kind == "통상" else "후발적", due_date=local_due_date,
                                                known_on=event_date if kind == "후발적" else None)
@@ -150,6 +155,8 @@ def refund_claim_benefit(
                 지방["청구 가능"] = loc_ok
                 근거.append(loc["근거"])
                 if loc_ok:
+                    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                        assert local_refund_amount is not None and local_payments is not None  # has_local이면 위 need로 보장
                     li = RI.local_tax_refund_interest(local_refund_amount, local_payments, local_end)
                     가산금 = li["지방세환급가산금(10원 미만 버림)"]
                     지방.update({"환급 본세": local_refund_amount, "지방세환급가산금": 가산금,
@@ -161,8 +168,8 @@ def refund_claim_benefit(
                     합계.append(지방["환급 합계"])
                     근거 += ["지방세기본법 제62조제1항, 시행령 제43조제1항제1호·제2항", "지방세기본법 제59조"]
                 else:
-                    five = date.fromisoformat(r["5년 기한"]) if "5년 기한" in r else None
-                    지방["청구 불가 까닭"] = _refusal(claim_date, loc_end, loc["근거"], kind, five)
+                    loc_five = date.fromisoformat(r["5년 기한"]) if "5년 기한" in r else None
+                    지방["청구 불가 까닭"] = _refusal(claim_date, loc_end, loc["근거"], kind, loc_five)
             out["지방소득세"] = 지방
 
     # 세목별 환급 합계(가산금은 세목별로 10원 미만 버림)를 그대로 더한다.

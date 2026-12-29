@@ -9,7 +9,7 @@ import json
 import os
 import urllib.parse
 import urllib.request
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 VWORLD = "https://api.vworld.kr"
 Fetcher = Callable[[str, dict], dict]   # (path, params) -> json
@@ -47,7 +47,7 @@ def _walk(o, pred):
 
 def address_to_pnu(address: str, fetch: Fetcher = vworld_fetch) -> dict[str, Any]:
     """브이월드 주소 검색(지번·도로명 모두) → PNU(19자리)·지번."""
-    out = {"query": address, "candidates": []}
+    out: dict[str, Any] = {"query": address, "candidates": []}
     for cat in ("parcel", "road"):
         d = fetch("/req/search", {"service": "search", "request": "search", "version": "2.0", "crs": "EPSG:4326", "size": "10", "page": "1",
                                   "query": address, "type": "address", "category": cat, "format": "json"})
@@ -103,9 +103,9 @@ def apartment_price(pnu: str, year: int | None, dong: str = "", ho: str = "", fe
         if year:
             params["stdrYear"] = str(year)
         d = fetch("/ned/data/getApartHousingPriceAttr", params)
-        top = d.get("apartHousingPrices", d) if isinstance(d, dict) else {}
+        top: Any = d.get("apartHousingPrices", d) if isinstance(d, dict) else {}
         try:
-            total = int(top.get("totalCount")) if isinstance(top, dict) and top.get("totalCount") is not None else total
+            total = int(cast(Any, top.get("totalCount"))) if isinstance(top, dict) and top.get("totalCount") is not None else total
         except (TypeError, ValueError):
             pass
         rows = [r for r in _walk(d, lambda x: any(k.lower() == "pblntfpc" for k in x))]

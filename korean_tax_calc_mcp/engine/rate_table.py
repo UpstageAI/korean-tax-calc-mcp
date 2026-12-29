@@ -15,12 +15,12 @@ from functools import lru_cache
 from importlib.resources import files
 import json
 from operator import attrgetter
-from typing import Any
+from typing import Any, cast
 
 
 @dataclass(frozen=True)
 class RateRow:
-    start: int | date
+    start: Any  # kind가 year면 int, date면 date — 표마다 다르므로 호출자가 안다
     value: Any
     source: str
 
@@ -73,7 +73,12 @@ def select_rate(name: str, at: int | date) -> RateRow | None:
     return deepcopy(rows[index]) if index >= 0 else None
 
 
-def rate_bounds(name: str) -> tuple[int | date, int | date | None]:
+def known_rate(name: str, at: int | date) -> RateRow:
+    """select_rate와 같되, 호출자가 지원 범위 안임을 이미 보장한 자리용(타입 검사에만 쓰임, 동작은 select_rate와 같다)."""
+    return cast(RateRow, select_rate(name, at))
+
+
+def rate_bounds(name: str) -> tuple[Any, Any]:
     """호환용 범위 상수에 쓸 첫 start와 through(포함). 끝 제한이 없으면 None."""
     rows, through = _series(name)
     return rows[0].start, through
@@ -107,4 +112,4 @@ def year_values(name: str) -> dict[int, Any]:
     first, last = rate_bounds(name)
     if not isinstance(first, int) or not isinstance(last, int):
         raise ValueError(f"{name}: 지원 끝이 있는 연도표 필요")
-    return {year: select_rate(name, year).value for year in range(first, last + 1)}
+    return {year: known_rate(name, year).value for year in range(first, last + 1)}

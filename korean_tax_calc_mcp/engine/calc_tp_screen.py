@@ -34,7 +34,7 @@ import re
 import csv
 from fractions import Fraction
 from . import errors
-from .rate_table import select_rate
+from .rate_table import select_rate, known_rate
 from .. import kst
 
 from .calc_tp import _quantile, quartile_sensitivity, QM_ALL, norm_qm, median_of, method_info
@@ -329,7 +329,7 @@ def load_rows(file_path=None, rows=None, column_map=None):
             raise ValueError("file_path 또는 rows 중 하나 필요")
         p = spreadsheet_file(file_path, {".xlsx", ".xlsm", ".csv"})
         if p.suffix.lower() in {".xlsx", ".xlsm"}:
-            from openpyxl import load_workbook
+            from openpyxl import load_workbook  # type: ignore[import-untyped]  # openpyxl은 타입 스텁이 없는 선택 의존성
 
             book = load_workbook(p, read_only=True, data_only=True, keep_links=False)
             try:
@@ -445,7 +445,7 @@ LAW_CHECKED_YEAR = 2026      # 근거 조문을 법제처 시행본과 대조한
 
 
 def _basis(tested_year):
-    return select_rate("intl_tp.screen", tested_year).value["basis"]
+    return known_rate("intl_tp.screen", tested_year).value["basis"]
 
 
 def _parse(rows):
@@ -1236,7 +1236,7 @@ def comparable_screen(rows=None, file_path=None, column_map=None, tested_party=N
           "Ⅱ-9_분석대상_선정_이유": tested_party.get("selection_reason") or "입력 필요 — tested_party.selection_reason(분석대상 선정 이유)",
           "개별기업보고서_연결": {"Ⅱ-11": "다년도 분석 사유(multi_year_reason)", "Ⅱ-12": "탐색 조건·단계별 탈락·최종 비교대상 재무 요약(행별 접수번호·연결/별도·회계기준·수집 기준 시점)·사람 판단", "Ⅱ-8": "Ⅱ-8_지표_선정_이유", "Ⅱ-9": "Ⅱ-9_분석대상_선정_이유",
                            "Ⅱ-13": "차이 조정(적용 쪽·조정 전후 값)", "Ⅱ-15": "범위·분석대상 값·판정"}}
-    citations = select_rate("intl_tp.screen", tested_year).value
+    citations = known_rate("intl_tp.screen", tested_year).value
     판단 = [{"항목": "선정", "결론": f"후보 {len(companies)}개 — 확인됨 {len(confirmed)}개, 미확인 {len(unconf)}개, " + (f"판정 갈림 {len(split)}개, " if split else "") + f"제외 {n_excl}개", "근거": citations["selection"]},
           {"항목": "범위", "결론": ("[잠정 — 단정하지 않음] " if why_not else "") + f"{PLI[pli]} 사분위 범위(미확인 포함 {len(final)}개) {_pct(stats['q1'])}% ~ {_pct(stats['q3'])}%, 분석대상 {_pct(tv)}% → " + ("범위 안" if inside else "범위 밖")
            + (f" · 확인됨만 {len(confirmed)}개 {두줄['확인됨만']['제1사분위%']}% ~ {두줄['확인됨만']['제3사분위%']}% → " + ("범위 안" if 두줄['확인됨만']['범위_안'] else "범위 밖") if len(confirmed) >= 2 else f" · 확인됨만은 {len(confirmed)}개라 산정하지 않음"),

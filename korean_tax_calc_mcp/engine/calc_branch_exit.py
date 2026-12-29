@@ -17,7 +17,7 @@ from itertools import permutations
 from math import ceil
 
 from . import errors
-from .rate_table import rate_bounds, rate_rows, select_rate
+from .rate_table import rate_bounds, rate_rows, select_rate, known_rate
 from .calc_deadline import month_end_plus, outside_note_for, roll
 from .periods import period_end_excluding_first_day, same_day_years_later
 from .inputs import numeric_bool_issue
@@ -31,7 +31,7 @@ STAT_RATE = rate_rows("intl_transfer.branch_rate")[0].value   # 법인세법 제
 
 
 def _bp_labels(year: int) -> dict:
-    return select_rate("intl_transfer.branch_labels", ceil(year)).value
+    return known_rate("intl_transfer.branch_labels", ceil(year)).value
 
 
 def branch_profits_tax(year: int, pe_income: int, corporate_tax: int, credits_reductions: int = 0, penalties_additional: int = 0,
@@ -62,7 +62,7 @@ def branch_profits_tax(year: int, pe_income: int, corporate_tax: int, credits_re
     if not residence_country_taxes_korean_branches:
         return {"결과": {"지점세": 0, "과세 여부": "과세 안 함", "사유": "제96조제1항 단서 — 거주지국이 그 나라에 있는 우리나라 법인의 국외사업장에 추가 과세하지 않는다고 입력됨"},
                 "근거": "법인세법 제96조제1항 단서", "연도별": lab, "한계": limits}
-    rate = select_rate("intl_transfer.branch_rate", ceil(year)).value if treaty_branch_rate is None else treaty_branch_rate
+    rate = known_rate("intl_transfer.branch_rate", ceil(year)).value if treaty_branch_rate is None else treaty_branch_rate
     rate_src = lab["세율 인용"] if treaty_branch_rate is None else "조세조약 세율(입력값, 제96조제3항 후단)"
     if pe_closed:
         capital_end = 0   # 시행령 제134조⑥ 의제사업연도 종료일 자본금상당액 0
@@ -449,11 +449,11 @@ def _rate_candidates(d: date, h: dict, r: dict) -> tuple[int, ...]:
     if foreign_rule and foreign:
         return (foreign_rule.value["sme_pct" if sme else "other_pct"],)
     if d < _PROG_START or (sme and d < _SME_PROG_START):
-        return (select_rate("intl_transfer.exit_flat", d).value,)
+        return (known_rate("intl_transfer.exit_flat", d).value,)
     묶음 = r["결과"].get("세율 묶음")
     # 누진 묶음은 emigration_exit_tax가 늘 첫 묶음으로 둔다(2019 혼합: 그 밖의 주식등, 2027 혼합: 제118조의11제1호 주식등)
     base = 묶음[0]["과세표준"] if 묶음 else r["결과"]["과세표준"]
-    rule = select_rate("intl_transfer.exit_progressive", d).value
+    rule = known_rate("intl_transfer.exit_progressive", d).value
     return (rule["lower_pct"],) if base <= rule["threshold"] else (rule["lower_pct"], rule["upper_pct"])
 
 

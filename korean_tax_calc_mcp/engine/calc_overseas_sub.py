@@ -23,10 +23,11 @@
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from datetime import date
 from . import errors
 from .inputs import is_impossible_ymd, ymd_error
-from .rate_table import rate_bounds, select_rate
+from .rate_table import rate_bounds, select_rate, known_rate
 from .periods import month_end_months_later as _month_end_plus
 from . import calc_deadline as _DL
 
@@ -136,9 +137,11 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
     # 2020년까지 개시분: 종전 기한(법인 — 법인세 신고기한, 개인 — 종합소득세 신고기한)이 2021.1.1. 전에 지났으면 종전 규정(법률 제17651호 부칙 제28조)
     종전기한 = _month_end_plus(end, 3) if filer == "법인" else date(end.year + 1, 5, 31)
     transition = select_rate("intl_filings.sub_transition", 종전기한)
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert term is not None  # 위 require_range에서 None이면 이미 예외
     months = term.value or (transition.value if transition else None)
     종전 = months is None
-    기한 = 종전기한 if 종전 else _month_end_plus(end, months)
+    기한 = 종전기한 if months is None else _month_end_plus(end, months)
 
     항등식, 우변 = [], {}
     for lhs, terms, 설명 in IDENTITIES:
@@ -163,7 +166,7 @@ def statement(year, filer="법인", fy_end=None, subsidiary=None, ownership_dire
         return _종전(결과, filer, 재무, 사유, 손실, 단일, 누적, 기한, end, direct, total, invest, related_party, 불일치, fin)
     # 현행 규정을 쓰는 짧은 과세기간도 첫 서식판을 적용한다.
     first_form, _ = rate_bounds("intl_filings.sub_form")
-    서식판 = select_rate("intl_filings.sub_form", max(기한, first_form)).value
+    서식판 = known_rate("intl_filings.sub_form", max(기한, first_form)).value
     판단 = [
         "해외현지법인 명세서(별지 제47호서식): 「외국환거래법」 제3조제1항제18호가목의 해외직접투자를 한 거주자·내국법인 모두(영 제98조제1항제1호) — 이 도구는 해외직접투자를 전제로 함",
         ("해외현지법인 재무상황표(별지 제48호서식) 제출 대상: " + "·".join(사유)) if 재무 else

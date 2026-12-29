@@ -1,6 +1,7 @@
 """내국법인의 수입배당금 익금불산입률과 피출자법인별 차감액을 계산한다."""
 
 from dataclasses import dataclass
+from typing import Any
 
 from .. import errors
 from ..rate_table import rate_bounds, rate_rows
@@ -111,7 +112,7 @@ def _calc_ownership_ratio(inv):
 
 
 # 법인세법 제18조의2② 제외 종류 → 그 날 이후 받는 배당부터(investees[].exclusion 허용값)
-_EXCLUSION_FROM = {}
+_EXCLUSION_FROM: dict[str, Any] = {}
 for _row in rate_rows("cit_dividend.exclusions"):
     for _kind in _row.value:
         _EXCLUSION_FROM.setdefault(_kind, _date_key(_row.start.isoformat()))
@@ -356,16 +357,16 @@ def dividend_received_deduction(
     interest_paid: int = 0,
     interest_excluded: int = 0,
     total_assets_jeoksu: int = 0,
-    fy_start: str = None,
-    fy_end: str = None,
+    fy_start: str | None = None,
+    fy_end: str | None = None,
     company_type: str = "일반",
     holding_legacy_election: bool = False,
 ) -> dict:
     """내국법인 수입배당금액 익금불산입(피출자법인별 익금불산입률·지급이자 차감·세무조정)."""
 
     # ── 1. 입력 검사 ──
-    problems = []
-    needed = []
+    problems: list[str] = []
+    needed: list[str] = []
 
     first, last = rate_bounds("cit.dividend_years")
     if year < first or year > last:   # 2027: 제18조의2·영 제17조의2가 2027.1.1. 시행본에서 그대로

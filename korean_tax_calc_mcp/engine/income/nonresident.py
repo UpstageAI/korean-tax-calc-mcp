@@ -1,6 +1,7 @@
 """비거주자·외국법인 원천징수의 국내세율·조약세율, 순액 약정과 소득 종류별 쟁점을 계산한다."""
 
 import math
+from typing import cast
 
 from .. import nonresident_issues as NI
 from ..exact import exact as _x, floor_won as _floor
@@ -147,11 +148,11 @@ def nonresident_withholding(income_kind, amount, recipient_type, residence_count
     covered = NI.covered_taxes_phrase(country_kr, treaty_covered_taxes_article)
     if payer_bears_local_tax:
         net_of_tax = True       # 지방소득세까지 부담 = 순액 약정
-    판단_목록 = []
+    판단_목록: list[str] = []
     domestic, basis = _domestic_withholding_rate(income_kind, service_location, bond_interest, year, side, 판단_목록)
     applicable = min(domestic, treaty_rate) if treaty_rate is not None else domestic
     note = ""
-    포함 = None
+    포함: bool | None = None
     if treaty_rate is not None and income_kind in ("이자", "배당", "사용료"):
         포함 = treaty_includes_local_tax if treaty_includes_local_tax is not None else treaty_covers_local_tax(residence_country)
     if 포함:
@@ -233,6 +234,6 @@ def nonresident_withholding(income_kind, amount, recipient_type, residence_count
                  "조약 제한세율·요건은 내장하지 않음 — treaty_rate가 없으면 국내세율로 계산하며, 제한세율 상한은 korean-tax-mcp treaty_withholding_rates·tax_treaty로 확인해 넣는다"]
     if 판단_목록:
         ret["판단"] = 판단_목록
-    return ret | ({"조약_대상조세_지방소득세": {True: "포함 — 제한세율이 국세+지방소득세 합계 상한", False: "미포함 — 지방소득세 10% 별도"}.get(
+    return ret | ({"조약_대상조세_지방소득세": cast("dict[bool | None, str]", {True: "포함 — 제한세율이 국세+지방소득세 합계 상한", False: "미포함 — 지방소득세 10% 별도"}).get(
         포함, f"'{residence_country}' 조약 확인 필요 — 표에 없어 미포함으로 계산. 조약의 대상조세 조문에 주민세·지방소득세가 있으면 treaty_includes_local_tax=True")}
         if treaty_rate is not None and income_kind in ("이자", "배당", "사용료") else {})

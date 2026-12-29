@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 from fractions import Fraction
 
-from .rate_table import rate_bounds, rate_rows, select_rate
+from .rate_table import rate_bounds, rate_rows, select_rate, known_rate
 from . import calc_deadline as DL
 
 # 지방세법 제11조·제13조의2·제151조, 농어촌특별세법 제5조.
@@ -17,11 +17,11 @@ _FIRST_DATE, _LAST_DATE = rate_bounds("vat_acquisition.house")
 _RELIEF_FROM = rate_bounds("vat_acquisition.house_relief")[0]
 _NEW_RELIEF_FROM = rate_bounds("vat_acquisition.house_relief_eligibility")[0]
 _RATE_TABLE = {
-    row.start: select_rate("vat_acquisition.house", row.start).value
+    row.start: known_rate("vat_acquisition.house", row.start).value
     for row in rate_rows("vat_acquisition.house_review")
 }
 _RELIEF_TABLE = {
-    day: tuple(select_rate("vat_acquisition.house_relief", day).value) for day in (_RELIEF_FROM, _NEW_RELIEF_FROM)
+    day: tuple(known_rate("vat_acquisition.house_relief", day).value) for day in (_RELIEF_FROM, _NEW_RELIEF_FROM)
 }
 
 _UNSUPPORTED = {

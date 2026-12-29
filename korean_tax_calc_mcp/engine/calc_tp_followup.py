@@ -4,6 +4,7 @@
 국외특수관계인 해당 여부·정상가격은 조문 MCP(korean-tax-mcp)와 이전가격 도구에서 확인한 값을 받는다.
 """
 from datetime import date, timedelta
+from typing import TYPE_CHECKING, Any
 from fractions import Fraction
 
 from . import errors
@@ -44,6 +45,8 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
     need(exclusion in EXCLUSIONS, f"exclusion은 {' | '.join(e or '(없음)' for e in EXCLUSIONS)}")
     rule = select_rate("intl_tp.adjustment", start_date)
     errors.require_range(rule is not None, f"start_date={start_date.isoformat()} — {_FIRST.isoformat()}~{_LAST.isoformat()}만 지원")
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 바로 위 require_range에서 None이면 이미 예외
     need(type(returned) is int and 0 <= returned <= adjustment, "returned(반환받는 금액, 원)는 0 이상 익금산입액 이하의 정수")
     need(exclusion != "신고 때 바로 처분 선택" or basis == "신고", "exclusion='신고 때 바로 처분 선택'은 basis='신고'일 때만(시행령 제25조제1항제4호)")
     errors.require_range(exclusion != "신고 때 바로 처분 선택" or rule.value["immediate"],
@@ -65,7 +68,9 @@ def tp_adjustment_followup(adjustment: int, basis: str, start_date: date, counte
         한계 = DL.after_months(start_date, 4)
         need(start_date <= assessment_period_end <= 한계, f"부과제척기간 만료일 {assessment_period_end.isoformat()}이 결정·경정한 날 {start_date.isoformat()}부터 4개월({한계.isoformat()}) 이내가 아님 — "
              "임시유보 처분 적용 배제 사유(시행령 제25조제1항제3호)가 아니므로 exclusion을 빼고 계산")
-    판단, 주의, out = [], [], {}
+    판단: list[Any] = []
+    주의: list[str] = []
+    out: dict[str, Any] = {}
     처분 = {"출자한 법인": ("출자의 증가", "시행령 제23조제1항제1호"), "주주": ("배당", "시행령 제23조제1항제2호"), "그 밖": ("배당", "시행령 제23조제1항제3호")}[counterparty]
     미반환 = adjustment - returned
 
@@ -171,7 +176,9 @@ def correlative_adjustment_due(notice_date: date) -> dict:
     first, last = rate_bounds("intl_tp.notice")
     months = select_rate("intl_tp.notice", notice_date)
     need(months is not None, f"notice_date는 {first.isoformat()}~{last.isoformat()}")
-    주의 = []
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert months is not None  # 바로 위 need에서 확인
+    주의: list[str] = []
     r = _due(DL.after_months(notice_date, months.value), "대응조정 수정신고·경정청구 기한", 주의)
     r["계산"] = "상호합의 종결 통보를 받은 날부터 3개월"
     if max(notice_date.year, int(r["기한"][:4])) > 2026:

@@ -7,6 +7,7 @@
   이율은 시행령 제43조제2항 본문(국세 기본이자율), 끝수는 지방세기본법 제59조(국고금 관리법 제47조 준용)
 환급 본세는 자동차세 일할 계산 도구와 같은 함수(prorate_vehicle_tax)로 낸다.
 """
+from typing import TYPE_CHECKING
 from datetime import date
 
 from . import calc_refund_interest as RI
@@ -40,6 +41,8 @@ def vehicle_prepaid_refund(*, paid_on: date | None = None, event_date: date | No
             out["안내"] = base["안내"]
         return out
 
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert paid_on is not None and event_date is not None and end_date is not None  # missing이 비었으면 세 날짜 모두 있음
     r = base["결과"]
     need(date.fromisoformat(r["과세기간_시작일"]) <= event_date <= date.fromisoformat(r["과세기간_종료일"]),
          "event_date(이전등록일·양도일·사용폐지일)는 과세기간 안에 있어야 합니다.")

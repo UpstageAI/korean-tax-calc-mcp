@@ -24,6 +24,7 @@
   → 제출기한 날 시행 중인 서식 판을 고른다(기한 전에 낸 경우는 그때 시행 중이던 판).
 """
 from datetime import date
+from typing import TYPE_CHECKING, cast
 
 from . import errors
 from .rate_table import rate_rows, select_rate
@@ -137,7 +138,7 @@ def statement(args: dict) -> dict:
     parties = args.get("parties")
     if not isinstance(parties, list) or not parties:
         return errors.input_error("parties — 국외특수관계인별 거래 목록(하나 이상)")
-    rows = []
+    party_rows = []
     for i, p in enumerate(parties):
         if not isinstance(p, dict):
             문제.append(f"parties[{i}] — dict")
@@ -157,7 +158,7 @@ def statement(args: dict) -> dict:
             문제.append(f"parties[{i}].transfer_pricing — {{transaction, method, reason}}")
         sa = _side(p.get("sales"), f"parties[{i}].sales", fy_days, 문제)
         pu = _side(p.get("purchases"), f"parties[{i}].purchases", fy_days, 문제)
-        rows.append((dict(p, relationship=rel), sa, pu))
+        party_rows.append((dict(p, relationship=rel), sa, pu))
     revenue = args.get("revenue") or 0
     if isinstance(revenue, bool) or not isinstance(revenue, int) or revenue < 0:
         문제.append("revenue — 원 단위 0 이상 정수")
@@ -169,8 +170,8 @@ def statement(args: dict) -> dict:
     if 문제:
         return errors.input_error(*문제)
 
+    rows = [{"p": p, 1: sa, 2: pu} for p, sa, pu in party_rows]
     tot = lambda side, k: sum(r[side][k] for r in rows)          # noqa: E731
-    rows = [{"p": p, 1: sa, 2: pu} for p, sa, pu in rows]
     by_type = {t: sum(r[1][t] + r[2][t] for r in rows) for t in ("재화", "용역", "무형")}
     party_max = {t: max(r[1][t] + r[2][t] for r in rows) for t in ("재화", "용역", "무형")}
 
@@ -283,7 +284,7 @@ def statement(args: dict) -> dict:
         "재화거래_합계": by_type["재화"], "용역거래_합계": by_type["용역"], "무형자산거래_합계": by_type["무형"],
         "국외특수관계인별_최대": party_max,
         "국제거래명세서_제출": stmt, "요약손익계산서_제출": summ, "정상가격산출방법신고서_제출": tpdoc,
-        "제출기한": 기한_적용.isoformat() if deadline else None,
+        "제출기한": cast(date, 기한_적용).isoformat() if deadline else None,  # deadline이 있으면 기한_적용도 있음
         "제출기한(이월 전)": deadline.isoformat() if deadline else None,
         "함께_낼_서식": with_forms, "별지20_작성": bool(form20),
     }
@@ -356,6 +357,8 @@ def statement(args: dict) -> dict:
         주의.append("사업연도를 역년으로 보고 제출기한을 정함 — 2019 개시 사업연도가 2020.10.1. 이후 끝나면(종전 기한이 2021.1.1. 이후) 6개월 기한이라 fy_start·fy_end를 넣는다(법률 제17651호 부칙 제5조①)")
     if layout.value == "구 제8호":
         if 판_이름:
+            if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+                assert deadline is not None  # 판_이름은 제출기한이 있을 때만 정해짐(제출 의무가 없으면 판 0)
             주의.append(f"2016~2020 사업연도 서식: 제출기한 {deadline.isoformat()}에 시행 중인 판은 {판_이름} — 국외특수관계인별로 한 장('국제거래 현황' 가. 재화거래, 나. 용역거래, 다. 대여 및 차입거래, 라. 그 밖의 거래). "
                       + ("이 판의 엑셀 틀은 만들지 않음(무형자산거래를 따로 떼어 칸 번호가 다름)" if 판_명세서 >= 20220318 else
                          f"엑셀 서식 틀은 그 판의 칸 번호로 국외특수관계인 {OLD_FORM_MAX}명까지 한 장씩 만들고 값은 결과의 '구서식'과 대조. 기한 전에 냈다면 그때 시행 중이던 판")

@@ -5,6 +5,7 @@
 바뀌지 않았다. 그 전 기간과 대조하지 않은 뒤 시행본은 계산하지 않는다.
 """
 from datetime import date, timedelta
+from typing import TYPE_CHECKING, Any, cast
 
 from . import errors
 from . import calc_deadline as DL
@@ -31,8 +32,11 @@ def assessment_limitation(base_date: date, start: str = "신고납부", case: st
     need(not inherited_gift_or_nominee or case == "무신고",
          "상속·증여·명의신탁·과점주주 간주취득 10년은 무신고(제38조제1항제2호 단서)일 때만 해당합니다.")
 
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     years = 10 if inherited_gift_or_nominee else rule.value[case]
-    판단, 근거 = [], ["지방세기본법 제38조제1항제" + {"일반": "3", "무신고": "2", "부정행위": "1"}[case] + "호"
+    판단: list[dict[str, str]] = []
+    근거 = ["지방세기본법 제38조제1항제" + {"일반": "3", "무신고": "2", "부정행위": "1"}[case] + "호"
                     + (" 단서" if inherited_gift_or_nominee else "")]
     outside: list[int] = []
     if start in ("신고납부", "특별징수"):
@@ -75,7 +79,7 @@ def assessment_limitation(base_date: date, start: str = "신고납부", case: st
         주의.append("중과세 예외 적용분 추징은 2026.2.5. 개정으로 명시됨 — 그 전 사유 발생분은 비과세·감면 추징만 이 기산일에 해당")
     if outside:
         주의.append(DL.outside_note(sorted(set(outside))))
-    out = {"결과": {"제척기간(년)": years, "부과할 수 있는 날": DL.fmt(first_day), "만료일": end["날짜"].isoformat(),
+    out: dict[str, Any] = {"결과": {"제척기간(년)": years, "부과할 수 있는 날": DL.fmt(first_day), "만료일": end["날짜"].isoformat(),
                     "만료일(역법)": DL.fmt(raw_end)},
            "근거": ", ".join(근거), "주의": 주의, "원문 대조일": VERIFIED_ON.isoformat()}
     if 판단:
@@ -94,7 +98,9 @@ def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, kn
         errors.require_range(value is None or rule is not None, f"{name}={value} — 2021-01-01 이후만 계산합니다(그 전 시행본은 대조하지 않음).")
 
     기한명 = "특별징수세액 납부기한" if special_collection else "법정신고기한"
-    판단, 결과, outside = [], {}, []
+    판단: list[dict[str, str]] = []
+    결과: dict[str, Any] = {}
+    outside: list[Any] = []
     근거 = ["지방세기본법 제50조제" + ("2항" if kind == "후발적" else "1항") + ("·제6항" if special_collection else "")]
 
     def limit(start: date, label: str, months: int = 0, days: int = 0) -> date:
@@ -119,26 +125,33 @@ def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, kn
             if "제24조제1항" not in 근거:
                 근거.append("제24조제1항")
         결과[f"{기한명}(적용)"] = DL.fmt(due["날짜"])
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert due_rule is not None  # due_date가 있으면 위 require_range로 due_rule 보장
         five_year = limit(due["날짜"], "5년 기한", months=due_rule.value)
         결과["5년 기한"] = five_year.isoformat()
 
     if kind == "통상":
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert five_year is not None  # 통상은 due_date 필수(위 need)
         결과["경정청구_기한"] = five_year.isoformat()
     else:
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert known_on is not None and known_rule is not None  # 통상이 아니면 known_on 필수(위 need), known_rule은 require_range로 보장
+        five_nn = cast(date, five_year)  # 결정경정은 due_date 필수(위 need) — 후발적은 five_year를 아래에서 쓰지 않음
         ninety = limit(known_on, "90일 기한", days=known_rule.value)       # 안 날의 다음 날부터 90일(제23조, 민법 제157조)
         결과["안 날"] = DL.fmt(known_on)
         결과["90일 기한"] = ninety.isoformat()
         if kind == "후발적":
             결과["경정청구_기한"] = ninety.isoformat()
-        elif known_on > five_year:
+        elif known_on > five_nn:
             결과["경정청구_기한"] = None
-            판단.append({"항목": "결정·경정분", "결론": f"안 날이 5년 기한({DL.fmt(five_year)}) 뒤 — 제1항의 90일 청구는 5년 이내로 한정되어 청구할 수 없음",
+            판단.append({"항목": "결정·경정분", "결론": f"안 날이 5년 기한({DL.fmt(five_nn)}) 뒤 — 제1항의 90일 청구는 5년 이내로 한정되어 청구할 수 없음",
                          "근거": "지방세기본법 제50조제1항 괄호"})
         else:
-            end = min(ninety, five_year)
+            end = min(ninety, five_nn)
             결과["경정청구_기한"] = end.isoformat()
-            if end == five_year and ninety > five_year:
-                판단.append({"항목": "결정·경정분", "결론": f"90일 기한 {DL.fmt(ninety)}이 5년 기한을 넘어 {DL.fmt(five_year)}까지",
+            if end == five_nn and ninety > five_nn:
+                판단.append({"항목": "결정·경정분", "결론": f"90일 기한 {DL.fmt(ninety)}이 5년 기한을 넘어 {DL.fmt(five_nn)}까지",
                              "근거": "지방세기본법 제50조제1항 괄호"})
     if 결과.get("경정청구_기한"):
         결과["요일"] = "월화수목금토일"[date.fromisoformat(결과["경정청구_기한"]).weekday()]
@@ -156,7 +169,7 @@ def refund_claim_deadline(kind: str = "통상", due_date: date | None = None, kn
         주의.append(f"후발적 청구의 90일은 '제1항에서 규정하는 기간에도 불구하고' 두는 기간(제50조제2항) — 제1항의 청구에 해당하면 그 기한({DL.fmt(five_year)}, 결정·경정이 있었으면 kind='결정경정'의 기한)까지 제1항에 따라 청구할 수 있음. 해당 여부는 판정하지 않음")
     if outside:
         주의.append(DL.outside_note(sorted(set(outside))))
-    out = {"결과": 결과, "근거": ", ".join(근거), "주의": 주의, "원문 대조일": VERIFIED_ON.isoformat()}
+    out: dict[str, Any] = {"결과": 결과, "근거": ", ".join(근거), "주의": 주의, "원문 대조일": VERIFIED_ON.isoformat()}
     if 판단:
         out["판단"] = 판단
     return out

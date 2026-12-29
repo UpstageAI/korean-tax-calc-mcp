@@ -12,12 +12,13 @@ from __future__ import annotations
 
 from fractions import Fraction
 from datetime import date
+from typing import TYPE_CHECKING, Any
 
 from . import errors
 from .exact import trunc_won as _trunc_won, exact as _exact
 from . import calc_deadline as _DL
 from .inputs import is_impossible_ymd, is_ymd
-from .rate_table import rate_applies, rate_bounds, rate_rows, rate_row_from_first, select_rate
+from .rate_table import RateRow, rate_applies, rate_bounds, rate_rows, rate_row_from_first, select_rate
 
 
 def _ok(result, basis, *, 주의=None, 판단=None):
@@ -81,7 +82,7 @@ def individual_foreign_tax_credit(
     # 2023.8.8. 이후 납부했거나 납부할 외국소득세액부터. 납부일(tax_paid_on)로 가른다.
     countries = [dict(c) for c in countries]   # 입력을 바꾸지 않도록 사본
     러시아_주의 = []
-    해석_주의 = []
+    해석_주의: list[str] = []
     for i, c in enumerate(countries):
         paid = c.get("tax_paid_on")
         override = c.get("russia_override")
@@ -114,7 +115,7 @@ def individual_foreign_tax_credit(
     산식목록 = []
 
     # 이월분 사전 정리: country → [(year, amount)] 오래된 순서
-    이월지도 = {}
+    이월지도: dict[str, Any] = {}
     if carryforward:
         for cf in carryforward:
             국가 = cf.get("country")
@@ -377,7 +378,7 @@ def overseas_account_reporting(
 
     # 과태료 부과기준은 부과일로 나눈다: 2025.2.28. 이후 부과분은 개정 기준(보유연도와 무관). assessed_on이 없으면 지금 부과하는 것으로 본다.
     if assessed_on is None:
-        기준행 = rate_rows("wht_batch0300.assessment")[-1]
+        기준행: RateRow | None = rate_rows("wht_batch0300.assessment")[-1]
     else:
         try:
             부과일 = date.fromisoformat(assessed_on)
@@ -386,6 +387,8 @@ def overseas_account_reporting(
         기준행 = select_rate("wht_batch0300.assessment", 부과일)
         if 기준행 is None:
             return _오류([errors.RangeProblem(f"assessed_on={assessed_on} — 2016.1.1. 이후 부과분만(연도표 범위)")], {"assessed_on": "2016-01-01 이후 또는 생략(현행 기준)"})
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert 기준행 is not None  # 두 갈래 모두 None이 아님(None이면 위에서 반환)
     부과표 = 기준행.value
     구기준 = bool(부과표["구간상한"])
     한도 = 부과표["한도"]

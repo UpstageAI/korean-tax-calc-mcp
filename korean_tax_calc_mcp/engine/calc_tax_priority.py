@@ -8,6 +8,7 @@
 """
 
 from datetime import date
+from typing import Any
 
 from . import errors
 from .rate_table import rate_bounds, select_rate
@@ -106,8 +107,9 @@ class _C:
         self.세목 = raw.get("세목")
         self.당해세 = False          # 당해세 순위(제35조③·지방세기본법 제71조①3호 괄호)로 배분하는지
         self.국세 = self.종류 in ("당해세", "국세")
-        self.법정기일: date | None = None
-        self.설정일: date | None = None
+        # 입력 검증을 거친 뒤에는 일반조세는 법정기일, 담보권은 설정일이 있는 것으로 비교됨(미입력은 date | None 상태)
+        self.법정기일: Any = None
+        self.설정일: Any = None
         self.압류일: date | None = None
         self.순위 = raw.get("순위")
 

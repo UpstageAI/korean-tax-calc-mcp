@@ -1,10 +1,11 @@
 """근로소득과 종합소득의 공제·기본세율. 퇴직소득세도 같은 연도별 구간표를 쓴다."""
 
 import math
+from typing import Any
 
 from ..errors import NoYearTable
 from ..exact import exact as _x, floor_won as _floor, tier
-from ..rate_table import rate_rows, rate_years, select_rate
+from ..rate_table import rate_rows, rate_years, select_rate, known_rate
 from ._data import income_value
 
 
@@ -14,7 +15,7 @@ _brackets = {
     for row in rate_rows("income.brackets")
 }
 _R2016, _R2017, _R2018, _R2021, _R2023 = (_brackets[y] for y in (2016, 2017, 2018, 2021, 2023))
-RATES = {year: _brackets[select_rate("income.brackets", year).start]
+RATES = {year: _brackets[known_rate("income.brackets", year).start]
          for year in rate_years("income.brackets")}
 
 
@@ -56,7 +57,9 @@ def income_tax_expr(x: str, year=_NOYEAR) -> str:
     tiers = RATES[_y(year)]
     def fmt(v):
         return str(int(v)) if float(v).is_integer() else repr(v)
-    parts, prev, acc = [], 0, 0
+    parts: list[Any] = []
+    prev: float = 0
+    acc: float = 0
     for cap, r in tiers:
         term = (f"{x}*{r}" if prev == 0 else f"{fmt(acc)}+({x}-{prev})*{r}")
         parts.append((cap, term))

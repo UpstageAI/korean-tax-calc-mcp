@@ -7,6 +7,7 @@
 """
 from datetime import date, timedelta
 from fractions import Fraction
+from typing import TYPE_CHECKING, Any
 
 from . import errors
 from . import calc_deadline as DL
@@ -114,9 +115,12 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
     need(disappearance_declared_on is None or cause == "상속", "disappearance_declared_on(실종선고일)은 cause='상속'일 때만")
     need(disappearance_declared_on is None or acquired_on <= disappearance_declared_on <= _LAST, "disappearance_declared_on(실종선고일)은 상속개시일 이후 2027-12-31 이전")
     need(total_price is None or (type(total_price) is int and total_price >= tax_base), "total_price(연부로 취득하는 물건의 총 취득가액, 원)는 tax_base(이번 연부금액) 이상의 정수")
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     R = rule.value
     농지 = asset == "농지"
-    판단, 주의 = [], []
+    판단: list[dict[str, Any]] = []
+    주의: list[str] = []
 
     if cause == "상속":
         rate, 조 = (R["상속_농지"], "제11조제1항제1호가목") if 농지 else (R["상속"], "제11조제1항제1호나목")
@@ -240,7 +244,7 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
         주의.append("연부로 취득하면 회차마다 연부금액을 과세표준으로 계산하고(지방세법 제10조 단서) 면세점은 취득가액으로 봄 — 총 취득가액을 total_price로, 이번 연부금 지급일을 acquired_on으로 넣으면 반영")
     if acquired_on > _VERIFIED_UNTIL:
         주의.append(f"{_VERIFIED_UNTIL.isoformat()}까지 시행되는 조문으로 계산함 — 지방세법 제10조의2·제11조·제15조·제20조는 2027.1.1. 이후 시행예정본까지 바뀌지 않음(2026.12.26. 조문 이력 대조). 제151조·농어촌특별세법 제5조도 그대로이고 지방세법 시행령 제10조의2·제11조·제18조의4는 2026.12.26. 현재 시행예정 개정이 없음(조문 이력 대조, 그 밖의 시행령 조문은 확인하지 않음). 제10조의3~제10조의6·제17조는 확인하지 않았으므로 2027년 취득분은 개정 여부를 조문 MCP에서 확인")
-    out = {
+    out: dict[str, Any] = {
         "결과": {"과세표준": tax_base, "세율": {"취득세": f"{rate / 100:g}%", "표준세율": f"{표준 / 100:g}%"}, **세, "합계": sum(세.values()),
                  "납세의무 성립일": acquired_on.isoformat(), **기한},
         "판단": [{"항목": "표준세율", "결론": f"{cause} · {asset} — {표준 / 100:g}%", "근거": "지방세법 " + 조},
@@ -251,6 +255,8 @@ def acquisition_tax(cause: str, asset: str, tax_base: int, acquired_on: date, no
         "근거": "지방세법 제11조·제15조·제17조·제20조·제151조제1항제1호, 농어촌특별세법 제4조·제5조제1항제6호, 지방세기본법 제24조·제34조제1항제1호",
     }
     if metro_judgment is not None:
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert metro is not None  # metro_judgment는 metro가 있을 때만 정해짐
         out["결과"]["대도시 중과"] = metro_judgment
         원문 = "인수일·취득일별 대조 원문" if metro["event"] == metro_dormant.EVENT else "2024-11-01 원문"
         주의[0] = f"{원문}의 제13조제2항 단독 적용 기준. 제외 업종 직접 사용은 입력값이며, 제13조제3항의 사후 사용·매각과 중복 중과·조례 세율·감면은 별도 확인"
@@ -281,9 +287,12 @@ def deemed_acquisition(case: str, ratio_after: float, property_total: int, acqui
     need(case != "지분 증가" or ratio_before_max > 0.5, "case='지분 증가'는 이미 과점주주였던 경우 — ratio_before_max(이전 최고비율)가 50%를 넘어야 함")
     need(case != "다시 과점주주" or ratio_before_max > 0.5, "case='다시 과점주주'의 ratio_before_max는 그 이전에 과점주주가 된 당시의 비율(50% 초과) — 지금 비율 직전의 비율이 아님")
     need(not at_incorporation or case == "최초", "at_incorporation(법인설립 때 취득)은 case='최초'일 때만")
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert rule is not None  # 위 require_range에서 None이면 이미 예외
     R = rule.value
     after, before = Fraction(str(ratio_after)), Fraction(str(ratio_before_max))
-    판단, 주의 = [], []
+    판단: list[dict[str, Any]] = []
+    주의: list[str] = []
     if at_incorporation:
         간주 = Fraction(0)
         판단.append({"항목": "취득으로 보는 지분", "결론": "법인설립 시에 발행하는 주식·지분을 취득해 과점주주가 된 경우는 취득으로 보지 않음", "근거": "지방세법 제7조제5항 괄호"})

@@ -296,8 +296,8 @@ def _reverse_inventory_reserves(익금합계, 손금합계, items):
 def inventory_valuation_adjustment(
     year: int,
     items: list,
-    fy_start: str = None,
-    fy_end: str = None,
+    fy_start: str | None = None,
+    fy_end: str | None = None,
     new_corp: bool = False,
 ) -> dict:
     """재고자산 평가 세무조정(세법상 평가방법 결정·평가차 유보). 근거: 법인세법 제42조, 시행령 제73조·제74조.

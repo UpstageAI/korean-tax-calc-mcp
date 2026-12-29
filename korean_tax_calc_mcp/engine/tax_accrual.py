@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
+from typing import Any
 
 from . import errors
 from . import calc_deadline as DL
@@ -192,7 +193,8 @@ def collection_prescription(tax_amount: int, start: str, due: date, interruption
     need(tax_amount >= 0, f"tax_amount={tax_amount:,} — 0 이상")
     errors.require_range(rate_applies("adj_accrual.collection_due", due), f"due={due.isoformat()} — 기한 2016-01-01~2027-12-31만 계산(그 밖의 시행본은 대조하지 않음)")
     years = 10 if tax_amount >= _FIVE_HUNDRED_MILLION else 5
-    판단, 주의 = [], []
+    판단: list[Any] = []
+    주의: list[str] = []
     outside: list[int] = []
     rolled = DL.roll(due)                           # 신고·납부 기한 모두 토·일·공휴일이면 그 다음 날(국세기본법 제5조제1항)
     적용기한 = rolled["날짜"]

@@ -9,7 +9,8 @@ import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date, datetime
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, TypeGuard
 
 from .nested_numeric_paths import ENGINE_CHECKED_PATHS, GUARDED_PATHS
 
@@ -43,7 +44,7 @@ def int_range(name: str, v, lo: int, hi: int, what: str = "") -> None:
     need(isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi, f"{name}={v!r} — {what}{lo}~{hi}만 받음")
 
 
-def is_number(v: Any) -> bool:
+def is_number(v: Any) -> TypeGuard[int | float]:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
@@ -108,12 +109,13 @@ def nested_numeric_bool_issue(value, fields: dict, path: str = "", *, json_rows=
         for key in keys:
             if key is None or key not in value:
                 continue
-            children = fields.get(key, fields.get("*"))
+            children: Any = fields.get(key, fields.get("*"))
             item = json_row_list(value[key]) if key in json_rows else value[key]
             issue = nested_numeric_bool_issue(item, children, f"{path}.{key}" if path else str(key))
             if issue:
                 return issue
     elif isinstance(value, (list, tuple)):
+        indices: Iterable[int]
         if Ellipsis in fields:
             indices = range(len(value))
         else:

@@ -7,7 +7,7 @@ import calendar
 import json
 import os
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import errors
 from .calc_capgains import held_years
@@ -222,6 +222,8 @@ def major_shareholder(transfer_date: str, market: str, own_ratio=None, own_mcap=
                 판정, 이유 = "확인 필요", f"최대주주군이면 합산되는 주주({'·'.join(명부['조건부'])})까지 합하면 기준 충족(지분율 {_pct(cr)}) — 주주 1인등의 지분 합계가 그 법인에서 최대인지(is_max_group) 확인 필요"
     if 판정 != "대주주" and post_acquisition_ratio is not None:
         pr, n3 = _ratio(post_acquisition_ratio, "post_acquisition_ratio")
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert pr is not None  # post_acquisition_ratio가 None이 아니므로 _ratio가 값을 돌려줌
         if n3:
             해석.append(n3.replace("지분율", "취득 후 지분율"))
         if pr >= thr_r:
@@ -333,7 +335,7 @@ def holdings_to_inputs(P: dict, listed: bool, td: date, is_max: bool | None, tot
         return errors.input_error("total_shares(해당 법인 주식등 합계 — 보통주·우선주·자기주식 포함, 신주인수권증권·출자지분 포함)가 필요")
     own_total = int(own_shares or 0) + int(lent_shares or 0) + int(pef_shares or 0)
     판단 = [{"항목": "본인 보유", "결론": f"본인 {int(own_shares or 0):,}주" + (f" + 대여 중 {int(lent_shares):,}주(영 제157조⑦ 대여자 소유로 봄)" if lent_shares else "") + (f" + 사모집합투자기구 간접 보유 안분 {int(pef_shares):,}주(영 제157조⑧)" if pef_shares else "") + f" = {own_total:,}주 / 합계 {int(total_shares):,}주 = {own_total / total_shares * 100:.4f}%", "근거": "소득세법 시행령 제157조①·⑦·⑧, 법 제88조2호(주식등: 주식·출자지분·신주인수권·증권예탁증권)"}]
-    rel_shares = 0; cond_shares = 0; 주주별 = []; 조건부 = []
+    rel_shares = 0; cond_shares = 0; 주주별: list[dict[str, Any]] = []; 조건부: list[Any] = []
     for h in holders or []:
         name = h.get("이름") or h.get("name") or ""
         rel = h.get("관계") or h.get("relation") or ""
@@ -354,7 +356,7 @@ def holdings_to_inputs(P: dict, listed: bool, td: date, is_max: bool | None, tot
     if listed_sum > total_shares:
         return errors.input_error(f"보유 주식 수 합계 {listed_sum:,}주(본인 {own_total:,}주" + (f" + holders {listed_sum - own_total:,}주" if listed_sum > own_total else "")
                          + f")가 total_shares {int(total_shares):,}주(발행주식 등 합계)보다 많음 — 주식 수나 total_shares를 확인하세요")
-    out = {"own_ratio": own_total / total_shares, "related_ratio": rel_shares / total_shares, "cond_ratio": cond_shares / total_shares,
+    out: dict[str, Any] = {"own_ratio": own_total / total_shares, "related_ratio": rel_shares / total_shares, "cond_ratio": cond_shares / total_shares,
            "own_mcap": None, "related_mcap": None, "cond_mcap": None, "판단": 판단, "주주별": 주주별, "조건부": 조건부}
     if price is not None:
         p = float(price)

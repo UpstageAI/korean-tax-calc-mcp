@@ -11,6 +11,7 @@
 제15조의3은 법률 제15221호로 신설(2018.1.1. 시행, 부칙 제2조: 2018.1.1. 이후 개시 과세연도분부터), 시행령 제28조의4는 대통령령 제28643호로 신설(2018.2.13. 공포·시행, 이 조의 적용례 없음).
 혼성금융상품·국외특수관계인 해당 여부, 상대국에서 과세되지 않은 금액은 조문 MCP(korean-tax-mcp)에서 확인한 값을 받는다.
 """
+from typing import TYPE_CHECKING
 from datetime import date, timedelta
 from fractions import Fraction
 
@@ -92,6 +93,8 @@ def hybrid_instrument_interest(paid_on: date, fiscal_start: date, fiscal_end: da
     need(fiscal_start <= paid_on <= fiscal_end, "paid_on은 fiscal_start~fiscal_end(이자를 지급한 사업연도) 안")
     period = select_rate("intl_tp.hybrid_period", fiscal_start)
     errors.require_range(period is not None, "fiscal_start가 2018.1.1. 전 — 구 제15조의3은 2018.1.1. 이후 개시하는 과세연도분부터 적용(법률 제15221호 부칙 제2조)이라 그 전 개시 사업연도의 지급이자는 대상 아님")
+    if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+        assert payment is not None and period is not None  # 위 require_range에서 None이면 이미 예외
     need((fiscal_end - fiscal_start).days <= 365, "fiscal_start~fiscal_end는 1년 이하")
     need(type(interest_paid) is int and interest_paid > 0, "interest_paid(지급한 이자등, 원)는 양의 정수")
     dividend = interest_paid if dividend_received is None else dividend_received
@@ -103,6 +106,8 @@ def hybrid_instrument_interest(paid_on: date, fiscal_start: date, fiscal_end: da
              "period_end(적정기간 종료일)는 지급한 사업연도 종료일 뒤, 그 종료일부터 12개월 이내에 개시하는 상대방 사업연도의 종료일(시행령 제58조)")
     if inclusion_fy_end is not None:
         need(period_end is not None, "inclusion_fy_end를 넣으면 period_end(적정기간 종료일)도 함께")
+        if TYPE_CHECKING:  # 타입 검사에만 쓰는 단언 — 실행 동작은 바꾸지 않음
+            assert period_end is not None  # 바로 위 need에서 확인
         need(period_end <= inclusion_fy_end < period_end + timedelta(days=366), "inclusion_fy_end는 적정기간 종료일이 속하는 내국법인 사업연도의 종료일")
     if payment_date is not None:
         need(inclusion_fy_end is not None and payment_date > inclusion_fy_end, "payment_date(이자 상당액 납부일)는 inclusion_fy_end(익금산입 사업연도 종료일) 뒤 — inclusion_fy_end와 함께 넣음")
