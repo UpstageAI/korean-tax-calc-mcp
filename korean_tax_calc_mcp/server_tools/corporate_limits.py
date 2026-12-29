@@ -163,7 +163,7 @@ def _ent_dates(year, fy_start, fy_end, filing_date, market_used: bool, revenue_u
     from ..engine import date_basis as DB
     out: dict[str, Any] = {"주의": [], "기준": None, "regime": None, "days_2020": None}
     if fy_start is None and fy_end is None and filing_date is None:
-        if market_used and 2022 <= year <= 2026:
+        if market_used and rate_applies("cit_expense.market_year_note", year):
             out["주의"].append(f"전통시장등 추가한도 비율·대상을 {year} 사업연도 표로 골랐음 — 부칙은 신고일(2024.1.1.·2026.1.1. 이후 신고분)과 "
                              "온누리상품권은 2026.5.12.이 속하는 사업연도 지출분 기준이라, 사업연도가 역년과 다르거나 신고일이 다르면 fy_start·fy_end·filing_date를 넣는다")
         if revenue_used and year in (2019, 2020):
@@ -233,7 +233,7 @@ def register(mcp, _guard):
             extra["기준"] = dd["기준"]
         if dd["주의"]:
             extra["주의"] = dd["주의"]
-        if year == 2027:
+        if year == _V27.YEAR_2027_START.year:
             extra["대조"] = _ent_2027()
         return _ok(r, basis, **extra)
 

@@ -157,7 +157,7 @@ def register(mcp, _guard):
         if "error" in r:
             return r
         extra = {}
-        if year == 2027:
+        if year == _V27.YEAR_2027_START.year:
             extra["대조"] = [
                 "소득세법 제50조제1항제2호·제3호 — 배우자·부양가족 소득 요건이 소득금액 합계액 300만원(총급여액 750만원 이하의 근로소득만 있는 사람 포함) 이하로 바뀜. "
                 "시행 전의 과세기간(2026 귀속까지)은 종전 100만원·500만원(부칙 제20조)"
@@ -260,7 +260,7 @@ def register(mcp, _guard):
         out = I.pension_income(year=year, public_pension=public_pension, private_pension=private_pension,
                                retirement_source_pension=retirement_source_pension, medical_withdrawal=medical_withdrawal,
                                private_choice=private_choice, public_pension_detail=public_pension_detail)
-        if year == 2027 and "error" not in out:
+        if year == _V27.YEAR_2027_START.year and "error" not in out:
             out["대조"] = [_V27.same("소득세법", "제20조의3·제14조제3항제9호·제40조·제47조의2·제64조의4"),
                          f"소득세법 시행령 제40조 — 2027.1.1. 시행본이 대조일 현재 시행본과 같음(대조일 {_V27.VERIFIED_ON_TEXT})", _V27.LIMIT]
         return out

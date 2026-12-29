@@ -16,7 +16,7 @@ from fractions import Fraction
 from itertools import permutations
 from math import ceil
 
-from . import errors
+from . import errors, verified2027
 from .rate_table import rate_bounds, rate_rows, select_rate, known_rate
 from .calc_deadline import month_end_plus, outside_note_for, roll
 from .periods import period_end_excluding_first_day, same_day_years_later
@@ -647,7 +647,7 @@ def emigration_exit_tax_after_sale(departure_date: str, residence_years_in_10: f
         if len(sold) < sum(1 for x in r["종목"] if x.get("대상") != "제외"):
             result["납부유예"]["주의"] = ("일부 종목만 양도함 — 위 이자상당액은 유예세액 전부 기준. 일부 양도 때 낼 유예세액을 나누는 방법은 "
                                        "소득세법 제118조의16·시행령 제178조의10·제178조의12에 없어 계산하지 않음(확인 필요 — 서면질의)")
-        if pd.year >= 2027 or ap.year >= 2027:
+        if pd >= verified2027.YEAR_2027_START:  # 신청일(ap)은 위에서 납부일(pd) 이전 또는 당일로 확인했다.
             판단["이자율"] = "2027년 이율은 대조일 현재 시행 중인 시행규칙 제19조의3 이율(개정 공포 없음) — 시행규칙 개정 시행일부터 달라질 수 있음"
     return {"결과": result, "판단": 판단, "출국 때 계산": r["결과"],
             "근거": "소득세법 제118조의12~제118조의16, 시행령 제178조의10~제178조의12, 국세기본법 시행령 제43조의3제2항·시행규칙 제19조의3",
