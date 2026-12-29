@@ -2144,6 +2144,21 @@
    "__no_such_arg__": 1
   }
  },
+ "offshore_consequences": {
+  "기본": {
+   "tax": "소득세",
+   "due_date": "2020-06-01",
+   "accrued_on": "2019-12-31",
+   "filing": "과소신고",
+   "evaded_tax": 300000000,
+   "fraud": true,
+   "offshore": true,
+   "offshore_kind": "국제거래",
+   "paid_on": "2020-06-15",
+   "tax_due_total": 1000000000
+  },
+  "필수빠짐": {}
+ },
  "other_income_aggregate": {
   "기본": {
    "year": 2017,

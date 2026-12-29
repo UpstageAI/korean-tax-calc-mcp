@@ -11394,6 +11394,328 @@
    ]
   }
  },
+ "offshore_consequences": {
+  "입력": {
+   "properties": {
+    "account_filing_due": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "accrual_base": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "accrued_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "act_date": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "annual_evaded_tax": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "books_or_corporation": {
+     "type": "boolean",
+     "default": false
+    },
+    "due_date": {
+     "type": "string"
+    },
+    "evaded_tax": {
+     "type": "integer"
+    },
+    "event_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "filing": {
+     "type": "string",
+     "enum": [
+      "과소신고",
+      "무신고"
+     ]
+    },
+    "fraud": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fraud_tax": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "inheritance_gift": {
+     "type": "boolean",
+     "default": false
+    },
+    "notice_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "offshore": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "offshore_kind": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string",
+       "enum": [
+        "국제거래",
+        "국외자산·용역"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "old_computed_tax": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "old_prepaid_revenue": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "old_prepaid_tax": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "paid_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "revenue": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax": {
+     "type": "string",
+     "enum": [
+      "소득세",
+      "법인세",
+      "청산소득 법인세",
+      "상속세",
+      "증여세",
+      "부가가치세",
+      "수입재화 부가가치세",
+      "개별소비세",
+      "주세",
+      "교통·에너지·환경세",
+      "인지세",
+      "증권거래세",
+      "교육세(국세분)",
+      "교육세(금융·보험업)",
+      "농어촌특별세",
+      "종합부동산세",
+      "무신고·과소신고가산세",
+      "납부지연가산세(일수분)",
+      "납부지연가산세(지정납부기한 후 월분)",
+      "납부지연가산세(지정납부기한 후 3%분)",
+      "원천징수 등 납부지연가산세(3%분)",
+      "그 밖의 가산세",
+      "원천징수",
+      "납세조합 징수 소득세",
+      "예정신고납부 소득세",
+      "중간예납",
+      "부가가치세 예정신고",
+      "수시부과"
+     ]
+    },
+    "tax_due_total": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax_type": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "traded_on": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unreported_account_amount": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "withholding": {
+     "type": "boolean",
+     "default": false
+    },
+    "zero_rated_base": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "due_date",
+    "evaded_tax",
+    "filing",
+    "tax"
+   ],
+   "$defs": {}
+  },
+  "출력": {
+   "맨위": [
+    "가정",
+    "결과",
+    "넘길 도구",
+    "필요한 입력",
+    "확인할 것"
+   ],
+   "결과": [
+    "가산세",
+    "납부지연가산세",
+    "제척기간",
+    "처벌 기준 대조(참고)",
+    "합계"
+   ]
+  }
+ },
  "other_income_aggregate": {
   "입력": {
    "properties": {
