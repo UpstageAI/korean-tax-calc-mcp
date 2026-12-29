@@ -458,7 +458,7 @@ def compute_case(inp: Inputs, cover: bool, cover_reason: str, rep: Report, *, no
             alts6["2% 세액에 다시 적용하되 200만원은 산출세액으로 판단하는 경우"] = by_tax
             if notes:
                 rep.checks.append(f"농어촌특별세 제6호: 2% 세액에 제177조의2를 다시 적용할 때 200만원 이하 여부(제1항제1호가목)를 2% 세액 {v:,}원으로 판단했습니다. "
-                                  f"실제 산출세액 {test:,}원으로 판단하면 '다른_읽기' 금액입니다 — 어느 세액으로 판단하는지는 원문으로 확인하지 못했습니다.")
+                                  f"실제 산출세액{'(합산 포함)' if test != tax else ''} {test:,}원으로 판단하면 '다른_읽기' 금액입니다 — 어느 세액으로 판단하는지는 원문으로 확인하지 못했습니다.")
     steps.append({"이름": "농어촌특별세", "식": ("감면분 비과세(입력) 0" if relief_exempt else f"감면액 {main.relief:,} × 20%") + " + "
                   + ("본세분 비과세 0" if base_exempt else f"(2% 세액 {v:,} − 그 감면액 {v_case.relief:,}) × 10%"), "값": rural_block["금액"]})
 

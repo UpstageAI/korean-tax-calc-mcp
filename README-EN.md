@@ -288,7 +288,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 
 </details>
 <details>
-<summary><b>International tax and cross-border</b> (27)</summary>
+<summary><b>International tax and cross-border</b> (28)</summary>
 
 | Tool | What it does |
 |---|---|
@@ -317,6 +317,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | `excess_interest_limits` | Order of interest-deduction limits: 30% earnings-stripping cap versus thin capitalization, then hybrids and transfer pricing |
 | `foreign_asset_capital_gains_tax` | Capital gains tax on a resident's foreign assets — FX at receipt/payment dates, no long-term holding deduction, basic deduction (by group through 2019), per-asset foreign tax credit limit (A×B/C) or expense deduction, pre-2020 foreign shares at 10%/20% (ITA Arts. 118-2 to 118-8) |
 | `hybrid_instrument_interest` | Anti-hybrid interest: disallowed or added-back amount for interest untaxed abroad, and the daily interest charge |
+| `nonresident_income_tax_return` | Nonresident income tax — taxation method under ITA Art. 121 (mostly final withholding), global income tax only with a domestic place of business or real-estate income (own personal deduction only, no special or standard credits), wages and pensions under Art. 126(5), personal-services election |
 | `overseas_reporting_obligations` | Overseas asset filing due dates: accounts, direct investment, real estate, trusts, penalties, explanation deadline and limitation period |
 | `tp_adjustment_followup` | After a transfer-pricing adjustment: provisional reserve, repatriation certificate deadline, interest, deemed dividend or contribution |
 
@@ -563,6 +564,7 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 For cases out of scope, the exact conditions and reasons are in the result and in each tool's description.
 
 - **Local tax relief amounts** (`local_tax_relief`): acquisition-tax relief for acquisitions dated 2018-01-01 to 2028-12-31 only (eligibility is an input, not judged). Not handled: acquisitions in 2015–2017 (three overlapping layers of transitional rules), property tax and registration and licence tax relief, clawback after a refund or offset, and filing deadlines and penalties. The minimum-payment rule (Art. 177-2) exclusion list and per-article start dates follow the edition in force on the acquisition date (editions from 2018-01-01, 2019-01-01, 2022-01-01, 2023-01-01, 2024-01-01, 2025-01-01 and 2025-12-31).
+- **Nonresident income tax** (`nonresident_income_tax_return`): tax years 2016–2026. It first decides the taxation method under ITA Art. 121 (usually 'no global return — final withholding at payment'). Domestic place of business, attribution and residence status are inputs. Not handled: computing expenses and losses, PE-attributable interest and dividends over KRW 20 million (`financial_income_aggregate`), group filing for nonresident members (Art. 124(2)), joint business allocation (Art. 121(6)), interim prepayment, penalties and assessments.
 - There is no tool for the corporate local income tax return. For mergers and splits there is only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`).
 
 </details>

@@ -11471,6 +11471,209 @@
    ]
   }
  },
+ "nonresident_income_tax_return": {
+  "입력": {
+   "properties": {
+    "birth_year": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "disabled": {
+     "type": "boolean",
+     "default": false
+    },
+    "has_pe": {
+     "type": "boolean"
+    },
+    "incomes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/IncomeRow"
+     }
+    },
+    "other_income_deductions": {
+     "type": "integer",
+     "default": 0
+    },
+    "other_tax_credits": {
+     "type": "integer",
+     "default": 0
+    },
+    "prepaid_tax": {
+     "type": "integer",
+     "default": 0
+    },
+    "residence_country": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "self_extra_claim": {
+     "default": null,
+     "anyOf": [
+      {
+       "type": "string",
+       "enum": [
+        "부녀자",
+        "한부모"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "year": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "has_pe",
+    "incomes",
+    "year"
+   ],
+   "$defs": {
+    "IncomeRow": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "amount": {
+       "type": "integer"
+      },
+      "housing_rental_treatment": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "비과세",
+          "분리과세",
+          "종합과세"
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "income_amount": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "이자",
+        "배당",
+        "부동산",
+        "선박등임대",
+        "사업",
+        "인적용역",
+        "근로",
+        "퇴직",
+        "연금",
+        "부동산등양도",
+        "사용료",
+        "유가증권양도",
+        "기타"
+       ]
+      },
+      "name": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "pe_attributable": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "separate_tax": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "withheld_tax": {
+       "default": null,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "amount",
+      "kind"
+     ]
+    }
+   }
+  },
+  "출력": {
+   "맨위": [
+    "가정",
+    "결과",
+    "근거",
+    "넘김",
+    "범위 밖",
+    "요건_확인",
+    "판단",
+    "필요한 입력",
+    "확인할 것"
+   ],
+   "결과": [
+    "갈래",
+    "결론",
+    "국내사업장",
+    "귀속연도",
+    "다른_읽기",
+    "소득별",
+    "신고·납부",
+    "종합과세"
+   ]
+  }
+ },
  "nonresident_inheritance_gift": {
   "입력": {
    "properties": {
