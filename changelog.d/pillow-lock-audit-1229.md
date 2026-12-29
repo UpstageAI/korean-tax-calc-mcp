@@ -1,0 +1,3 @@
+- 선택 설치 `[stock]`(pykrx)을 Python 3.11 이상으로 좁혔다. pykrx → matplotlib → pillow로 끌려오던 pillow가 Python 3.10에서는 12.3.0으로 풀려 보안 경고 43건(위험 5·높음 24·중간 14)이 났다. 고친 판 pillow 13.0.0은 Python 3.11 이상만 지원한다(requires-python >=3.11). 기본 설치(의존성 mcp·pypdf·uvicorn·openpyxl·defusedxml)와 도구 출력은 그대로다. 이 패키지 코드는 PIL·matplotlib를 직접 쓰지 않는다(pykrx만 stocks·calc_stock_price에서). Python 3.10에서 시세 조회가 필요하면 pykrx를 따로 설치한다(도구 안내 문구 그대로).
+- 남은 경고 1건(GHSA-rr9w-vmjp-9cg9, 중간, pillow <=13.0.0 ImageMath)은 고친 판이 아직 없다. 이 패키지는 ImageMath를 쓰지 않는다. 고친 판이 나오면 잠금 파일 갱신으로 닫힌다.
+- CI에 'Lock audit'을 더했다(`scripts/lock_audit.py`, `.github/workflows/lock-audit.yml`). uv.lock에 잠긴 모든 판을 OSV 취약점 DB와 대조해 위험·높음(또는 등급 모름)이 있으면 실패하고, 중간·낮음은 표로만 알린다. PR·main 푸시와 매주 월요일에 돈다. 검토해 둔 예외는 `.github/vuln_allow.txt`에 적는다.

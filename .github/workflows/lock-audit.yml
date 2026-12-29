@@ -1,0 +1,25 @@
+name: Lock audit
+
+# uv.lock에 잠긴 모든 판을 OSV 취약점 DB와 대조한다. 위험·높음 등급이 있으면 빨간 불(중간·낮음은 표로만).
+# PR·main 푸시 때, 그리고 새 권고가 나오면 바로 알도록 매주 월요일에 돈다. 규칙은 scripts/lock_audit.py.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: OSV 대조(위험·높음이면 실패)
+        run: python -m scripts.lock_audit uv.lock
