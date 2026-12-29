@@ -97,7 +97,10 @@ def audit(packages: list[tuple[str, str]], get=_get, post=_post, allow: set[str]
     for i in range(0, len(queries), 500):
         chunk = queries[i:i + 500]
         res = post(f"{OSV}/querybatch", {"queries": chunk})
-        for q, r in zip(chunk, res.get("results", [])):
+        results = res.get("results") if isinstance(res, dict) else None
+        if not isinstance(results, list) or len(results) != len(chunk):   # 답이 모자라면 '경고 0'으로 통과하지 않고 실패
+            raise RuntimeError(f"OSV querybatch 답의 개수가 질의와 다름({0 if not isinstance(results, list) else len(results)}/{len(chunk)})")
+        for q, r in zip(chunk, results):
             for v in r.get("vulns") or []:
                 rec = get(f"{OSV}/vulns/{v['id']}")
                 gid = ghsa_id(rec)

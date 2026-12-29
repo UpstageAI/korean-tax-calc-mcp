@@ -148,3 +148,86 @@ def test_network_failure_is_lookup_error_not_input_error(monkeypatch):
     SP._ISIN.clear()
     assert SP.stock_price("005930", "2025-12-30", mode="avg_2m")[errors.ERROR_KIND] == errors.TIMED_OUT
     SP._ISIN.clear(); SP._RAW.clear()
+
+
+def test_unfinished_window_is_not_cached(monkeypatch, rec):
+    from datetime import date
+    cut = {"v": "20250115"}
+    inner = SP._krx_post
+
+    def until_today(form, timeout=20):
+        out = inner(form, timeout)
+        if "output" in out:
+            out = {"output": [r for r in out["output"] if r["TRD_DD"].replace("/", "") <= cut["v"]]}
+        return out
+    monkeypatch.setattr(SP, "_krx_post", until_today)
+    monkeypatch.setattr(SP.kst, "today", lambda: date(2025, 1, 15))
+    mid = SP.stock_price("005930", "2024-12-30", mode="avg_2m")
+    assert mid["결과"]["끝거래일"] == "2025-01-15" and any("아직 끝나지 않음" in j["결론"] for j in mid["판단"])
+    cut["v"] = "20991231"
+    monkeypatch.setattr(SP.kst, "today", lambda: date(2025, 3, 10))
+    done = SP.stock_price("005930", "2024-12-30", mode="avg_2m")["결과"]
+    assert done["거래일수"] == 80 and done["1주당_평가액"] == 55037
+
+
+def test_missed_isin_is_not_remembered(monkeypatch):
+    answers = [{}, json.loads((D / "finder_005930.json").read_text("utf-8"))]
+
+    def post(form, timeout=20):
+        if form["bld"].endswith("finder_listdelisu"):
+            return {"block1": []}
+        return answers.pop(0) if form["bld"].endswith("finder_stkisu") else {"output": []}
+    monkeypatch.setattr(SP, "_krx_post", post)
+    SP._ISIN.clear(); SP._RAW.clear()
+    assert SP.krx_isin("005930") == (None, None) and "005930" not in SP._ISIN
+    assert SP.krx_isin("005930")[0] == "KR7005930003"
+    SP._ISIN.clear(); SP._RAW.clear()
+
+
+@pytest.mark.parametrize("body", [None, [], {"block1": "x"}, {"block1": [1, 2]}])
+def test_odd_response_shape_is_lookup_failure(monkeypatch, body):
+    from korean_tax_calc_mcp.engine import errors
+
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, n=-1): return json.dumps(body).encode()
+    monkeypatch.setattr(SP.urllib.request, "urlopen", lambda *a, **k: R())
+    monkeypatch.setattr("korean_tax_calc_mcp.security.bounded_read", lambda r, n: r.read())
+    SP._ISIN.clear(); SP._RAW.clear()
+    r = SP.stock_price("005930", "2024-12-30")
+    assert r["error"].startswith("한국거래소 시세 조회 실패") and "대안" in r and r[errors.ERROR_KIND] == errors.LOOKUP_FAILED
+
+
+def test_incomplete_read_and_single_wait_on_failure(monkeypatch):
+    import http.client
+    from korean_tax_calc_mcp.engine import errors
+    calls = []
+
+    def broken(*a, **k):
+        calls.append(1)
+        raise http.client.IncompleteRead(b"")
+    monkeypatch.setattr(SP.urllib.request, "urlopen", broken)
+    SP._ISIN.clear(); SP._RAW.clear()
+    r = SP.stock_price("005930", "2024-12-30")
+    assert r["error"].startswith("한국거래소 시세 조회 실패") and r[errors.ERROR_KIND] == errors.LOOKUP_FAILED
+    assert len(calls) == 1                     # 종목명 조회가 먼저 나가 두 번 기다리지 않음
+
+
+def test_days_without_close_are_reported(monkeypatch):
+    def post(form, timeout=20):
+        if "finder" in form["bld"]:
+            return {"block1": [{"short_code": "005930", "full_code": "KR7005930003", "codeName": "삼성전자"}]}
+        rows = []
+        for d in ("2024/12/02", "2024/12/03", "2024/12/04", "2024/12/05"):
+            rows.append({"TRD_DD": d, "TDD_CLSPRC": "-" if d.endswith("03") else "1,000", "CMPPREVDD_PRC": "0",
+                         "ACC_TRDVOL": "5", "LIST_SHRS": "10"})
+        return {"output": [r for r in rows if form["strtDd"] <= r["TRD_DD"].replace("/", "") <= form["endDd"]]}
+    monkeypatch.setattr(SP, "_krx_post", post)
+    SP._ISIN.clear(); SP._RAW.clear()
+    r = SP.stock_price("005930", "2024-12-04", mode="avg_2m")
+    assert r["결과"]["거래일수"] == 3 and r["결과"]["기간_중_변동"]["종가 없음"] == ["2024-12-03"]
+    assert r["결과"]["기간_중_변동"]["기준가 조정"] == []
+    assert any("종가가 없는 날 1일(2024-12-03)" in j["결론"] for j in r["판단"])
+    assert SP._days(["a", "b", "c", "d", "e", "f"]) == "a, b, c 외 3일"
+    SP._ISIN.clear(); SP._RAW.clear()
