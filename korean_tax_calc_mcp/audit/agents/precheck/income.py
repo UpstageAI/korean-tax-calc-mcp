@@ -7,6 +7,7 @@ from datetime import date
 from . import rule, hit, ok, check, Missing  # noqa: F401
 from .. import calc_income as C
 from .... import vocab
+from ....engine import verified2027
 from ....engine.income._data import income_value
 from ....engine.income.personal import dependent_income_limits
 from ....engine.rate_table import rate_rows, rate_years
@@ -105,7 +106,8 @@ def _age(birth, at):
 def _Y(d):
     """귀속연도(2016~2026). 없거나 범위 밖이면 자료 부족 — 한 연도 규정으로 대신 판정하지 않는다."""
     y = int(d["귀속연도"])
-    if y == 2027: raise Missing("귀속연도 2027 — 이 규칙의 2027년 기준은 시행령 공포 전이거나 대조하지 않음")
+    if y == verified2027.YEAR_2027_START.year:
+        raise Missing("귀속연도 2027 — 이 규칙의 2027년 기준은 시행령 공포 전이거나 대조하지 않음")
     if y not in rate_years("income_precheck.support"): raise Missing(f"귀속연도 {y} — 연도표(2016~2027) 밖")
     return y
 
@@ -118,7 +120,9 @@ def _Y(d):
 def _Y27(d):
     """(귀속연도, 기준을 꺼낼 연도) — 2027 귀속은 2026년 연도표를 쓴다."""
     y = int(d["귀속연도"])
-    return (2027, 2026) if y == 2027 else (_Y(d), y)
+    if y == verified2027.YEAR_2027_START.year:
+        return y, rate_years("income_precheck.support")[-1]
+    return _Y(d), y
 
 
 # 중소기업 취업자 감면(조특법 제30조①, 조특령 제27조①1호) 연도표

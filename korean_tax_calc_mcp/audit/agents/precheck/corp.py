@@ -7,6 +7,7 @@
 """
 from datetime import date
 
+from ....engine.rate_table import known_rate, select_rate
 from . import rule, hit as _hit, ok, check, Missing  # noqa: F401
 
 
@@ -842,8 +843,11 @@ S8 = "서식8 이월결손금 공제"
 
 
 def _limit_years(start):
-    s = date.fromisoformat(start)
-    return 5 if s <= date(2008, 12, 31) else 10 if s <= date(2019, 12, 31) else 15
+    year = date.fromisoformat(start).year
+    row = select_rate("proc_multiyear.loss_years", year)
+    if row is None:
+        row = known_rate("proc_multiyear.legacy_loss_years", year)
+    return row.value
 
 
 @C("A8-1", S8, "공제기간", "법법§13①(1)", ["이월결손금.내역", "기본.개시일"])

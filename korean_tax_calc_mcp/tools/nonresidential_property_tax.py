@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field, StrictInt
 
-from ..engine import errors
+from ..engine import errors, verified2027
 from ..engine.exact import floor_won
 from ..engine.rate_table import year_values
 from . import Tool
@@ -44,7 +44,7 @@ def nonresidential_property_tax(
     cap = None if prior_tax_equivalent is None else floor_won(prior_tax_equivalent, burden_ratio)
     basis = ["지방세법 제4조·제106조·제110조·제111조·제113조·제114조·제122조",
              "법률 제21308호 부칙 제1조, 지방세법 시행령 제109조제1항제1호·제118조"]
-    if year == 2027:
+    if year == verified2027.YEAR_2027_START.year:
         basis.append("2026-12-21 확인: 지방세법 2027-01-01 시행본(제21308호), "
                      "대통령령 제36878호 부칙 제1조·제2조 및 2026-12-03 시행본")
     return {

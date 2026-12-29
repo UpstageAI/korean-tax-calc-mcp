@@ -326,6 +326,17 @@
       }
     ]
   },
+  "foreign_excluded_cost_note": {
+    "basis": "이월배제액의 국외원천소득 발생일을 확인하도록 안내할 사업연도 개시연도(year)",
+    "kind": "year",
+    "rows": [
+      {
+        "start": 2022,
+        "value": true,
+        "source": "법인세법 시행령 제94조제15항 후단, 대통령령 제33265호 부칙 제10조(2023.1.1. 이후 발생분 적용, 2022년 개시 사업연도부터 발생일 확인 안내)"
+      }
+    ]
+  },
   "linked_tax_year": {
     "basis": "사업연도 개시연도(year)",
     "kind": "year",

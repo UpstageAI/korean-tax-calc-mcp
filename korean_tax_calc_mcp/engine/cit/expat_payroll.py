@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from .. import errors
-from ..rate_table import rate_row_from_first, rate_years, select_rate, known_rate
+from .. import errors, tp_era
+from ..rate_table import known_rate, rate_row_from_first, rate_years
 from ..exact import exact as _x
 from ..exact import trunc_won
 from ..inputs import is_number, numeric_bool_issue
@@ -15,7 +15,9 @@ from ..inputs import is_number, numeric_bool_issue
 
 def _국조_정상가격_조문(year):
     """정상가격 과세조정 조문 — 2021.1.1. 전부개정 전(2020 사업연도까지)은 구 법 제4조, 그 뒤 제7조."""
-    return "구 국제조세조정에 관한 법률 제4조" if year <= 2020 else "국제조세조정에 관한 법률 제7조"
+    if tp_era.era(year) == tp_era.ERA_NEW:
+        return "국제조세조정에 관한 법률 제7조"
+    return "구 국제조세조정에 관한 법률 제4조"
 
 
 def _expat_cost_item(it, i, 귀속허용, 유형허용, 특례시대, sme_or_midsize, 특례판정, 월별비과세):
@@ -216,7 +218,7 @@ def expat_cost_recharge(args: dict):
                     "미청구분은 조정하지 않은 값을 결과로 두되 제7조를 적용할 때의 익금산입액"
                     + (f" {미청구_특례_정상청구합:,}원(정상청구액 합계)" if 미청구_특례_정상청구합 else "")
                     + "을 함께 보여 줌(항목별 50% 판정)")
-    if 특례판정 and year == 2023:
+    if 특례판정 and 특례시대 == "중소중견" and _파견인건비_특례_시대(year + 1) == "원천징수":
         주의.append("2023년에 개시한 사업연도라도 2024.2.29.이 그 사업연도에 들어 있으면 2024.2.29. 개정 시행령 제19조제3호(모든 내국법인, 원천징수 요건)를 적용함"
                     "(대통령령 제34266호 부칙 제5조 '시행일이 속하는 사업연도부터') — 그런 경우 year=2024로 넣어 계산")
     if 특례판정 and 특례시대 != "없음":

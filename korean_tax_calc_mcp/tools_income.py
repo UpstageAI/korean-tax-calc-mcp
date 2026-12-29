@@ -799,7 +799,7 @@ def retirement_income_tax_impl(income, years_of_service, retire_year, years_befo
     _chk.int_range("years_of_service", years_of_service, 1, 60, "근속연수(1년 미만의 기간은 1년으로 보아 올려 넣음, 소득세법 제48조① 괄호) ")
     if income < 0:
         return errors.input_error(f"income={income:,} — 퇴직소득금액은 음수가 될 수 없음(비과세를 뺀 퇴직급여 합계, 0원 이상). 퇴직급여가 없으면 0을 넣으세요")
-    if years_before_2013 > years_of_service:
+    if years_of_service < years_before_2013:
         return errors.input_error(f"years_before_2013={years_before_2013} — 근속연수 {years_of_service}년 이내")
     if retire_year < rate_years("income_retirement.transition").stop:
         tr = I.retirement_tax_transition(income, years_of_service, retire_year, years_before_2013)
