@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import calc_deadline as DL
 from .errors import NoYearTable
+from .verified2027 import YEAR_2027_START
 from .rate_table import year_values
 from .inputs import need
 
@@ -33,7 +34,7 @@ def vehicle_tax(year: int, electric: bool, displacement_cc: int | None,
     if age_start is not None:
         need(age_start.year <= year, "차령기산일은 과세연도 말 이하여야 합니다.")
 
-    verified_2027 = year == 2027
+    verified_2027 = year == YEAR_2027_START.year
     basis = ["지방세법 제128조제1항", "지방세법 제150조제7호·제151조제1항제7호"]
     if verified_2027:
         basis.extend(["지방세법 2027-01-01·09-09 시행본(법률 제21308호·제21901호), "

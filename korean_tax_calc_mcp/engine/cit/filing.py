@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
-from .. import errors
+from .. import errors, tp_era
 from ..rate_table import rate_applies, rate_row_from_first, rate_years, select_rate
 from .. import calc_deadline as _DLN
 from ..calc_deadline import add_months
@@ -228,7 +228,7 @@ def _international_filing_obligations(
     상대한도 = 한도["정상가격_상대"]
     상대모두이하 = (transactions.상대최대물품 <= 상대한도[0] and transactions.상대최대용역 <= 상대한도[1] and (not 무형포함 or transactions.상대최대무형 <= 상대한도[2]))
     정상가격신고서 = 국제거래합계 > 0 and not 전체모두이하 and not 상대모두이하
-    현행국조법 = year >= 2021
+    현행국조법 = tp_era.era(year) == tp_era.ERA_NEW
     if 현행국조법:
         국조근거 = "국제조세조정에 관한 법률 제16조·시행령 제34조·제36조" + ("(2023.1.1. 이후 개시 과세연도, 대통령령 제33272호 부칙 제2조)" if 무형포함 else "(2022년까지 — 재화·용역 기준만, 국제거래명세서 면제 없음)")
     else:

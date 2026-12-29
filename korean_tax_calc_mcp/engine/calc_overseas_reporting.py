@@ -27,6 +27,7 @@ _FIRST, _LAST = rate_bounds("intl_filings.reporting_period")
 _TRUST_CAP = tuple((r.start, r.value) for r in rate_rows("intl_filings.trust_cap"))
 _TRUST_CAP_NEW = _TRUST_CAP[-1][0]
 _TRUST_FIRST = rate_bounds("intl_filings.trust_fiscal_end")[0]         # 제58조제3항 개정규정 시행일 — 이 날 이후 개시하는 과세기간·사업연도부터(법률 제19928호 부칙 제1조 단서·제3조)
+_PENALTY_ARTICLES_FROM = rate_bounds("intl_filings.renumbered_penalty_articles")[0]
 _NOTICE_LAST = rate_bounds("intl_filings.report_notice")[1]       # 요구·통지일 상한 — 공휴일표 밖 연도는 기한에 알림이 붙음
 
 
@@ -159,7 +160,7 @@ def overseas_reporting_obligations(fiscal_end: date | None = None, filings: list
                   "(부칙 제1조 본문의 시행일은 2024.1.1., 단서의 시행일은 2025.1.1. — '이 법 시행 당시'를 어느 날로 볼지는 이 도구가 정하지 않음). "
                   "이 도구는 요구가 그 기간 안인지 가리지 않고 요구받은 날부터 60일만 계산 — 제출기한이 2025.1.1. 전이면 조문 MCP에서 확인")
     옛날 = [d for d in (explanation_notice, request_date) if d is not None] + [date.fromisoformat(r["기한(이월 전)"]) for r in rows]
-    if any(d < date(2023, 1, 1) for d in 옛날):
+    if any(d < _PENALTY_ARTICLES_FROM for d in 옛날):
         주의.append("근거의 제90조·제91조는 2023.1.1. 시행본부터의 조 번호 — 2022.1.1. 시행본에서는 같은 과태료가 제62조(해외금융계좌)·제63조(해외현지법인 등)에 있었고 "
                   "이 도구가 쓰는 비율·금액(20%, 5천만원, 10%·1억원 한도)은 같음. 그때 적용되던 조문은 조문 MCP에서 as_of로 확인")
     주의.append("이 도구는 대상 여부를 판정하지 않음 — 대상으로 확인된 신고·제출의 기한과 금액만 계산. 대상·적용 시기는 조문 MCP(korean-tax-mcp)의 offshore_case_guide에서 확인")

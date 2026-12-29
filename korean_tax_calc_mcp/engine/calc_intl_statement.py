@@ -27,7 +27,7 @@ from datetime import date
 from typing import TYPE_CHECKING, cast
 
 from . import errors
-from .rate_table import rate_rows, select_rate
+from .rate_table import rate_applies, rate_rows, select_rate
 from . import calc_cit as C
 from . import calc_deadline as _DL
 from .periods import month_end_months_later as _month_end_plus
@@ -353,7 +353,7 @@ def statement(args: dict) -> dict:
             계산식_입력.append({"이름": nm, "값": filer.get(k) or "", "설명": "국제거래명세서 제출인 칸(서식 칸용)"})
 
     주의 = [기한_표밖] if 기한_표밖 else []
-    if year == 2019 and not args.get("fy_start") and not args.get("fy_end"):
+    if rate_applies("intl_filings.statement_transition_note", year) and not args.get("fy_start") and not args.get("fy_end"):
         주의.append("사업연도를 역년으로 보고 제출기한을 정함 — 2019 개시 사업연도가 2020.10.1. 이후 끝나면(종전 기한이 2021.1.1. 이후) 6개월 기한이라 fy_start·fy_end를 넣는다(법률 제17651호 부칙 제5조①)")
     if layout.value == "구 제8호":
         if 판_이름:

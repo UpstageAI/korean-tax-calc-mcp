@@ -61,7 +61,7 @@ def _open_2027(articles=None, decree=None, rule=None, records=None, year_of=None
                 year = kwargs.get("year")
             if year is None and isinstance(r, dict):     # 연도를 안 넣어 지급일·오늘로 정한 도구 — 결과에 적힌 적용 연도로 본다
                 year = next((v for k, v in r.items() if k.startswith("적용 연도")), None)
-            if year == 2027 and isinstance(r, dict) and "error" not in r:
+            if year == _V27.YEAR_2027_START.year and isinstance(r, dict) and "error" not in r:
                 if records is not None:
                     rec = list(records) + [limit or _V27.LIMIT]
                 else:
