@@ -73,7 +73,7 @@ def krx_isin(ticker: str) -> tuple[str | None, str | None]:
     found: tuple[str | None, str | None] = (None, None)
     for bld in ("dbms/comm/finder/finder_stkisu", "dbms/comm/finder/finder_listdelisu"):
         rows = _rows(_krx_post({"bld": bld, "locale": "ko_KR", "mktsel": "ALL", "searchText": ticker, "typeNo": "0"}), "block1")
-        hits = sorted((r for r in rows if r.get("short_code") == ticker), key=lambda r: r.get("full_code", ""))
+        hits = sorted((r for r in rows if r.get("short_code") == ticker), key=lambda r: str(r.get("full_code") or ""))
         if hits:
             found = (hits[0].get("full_code"), hits[0].get("codeName"))
             break
@@ -142,12 +142,13 @@ def corporate_actions(rows: list[dict[str, Any]]) -> dict[str, list]:
     종가가 공표되지 않은 날(평균에서 빠짐). 무엇 때문인지(증자·합병·분할…)는 이 자료로 가를 수 없다."""
     adjusted, shares = [], []
     no_close = [r["날짜"] for r in rows if r.get("종가") is None]
+    for prev, cur in zip(rows, rows[1:]):          # 상장주식수는 종가 없는 날도 포함해 그날로 적는다
+        if cur.get("상장주식수") and prev.get("상장주식수") and cur["상장주식수"] != prev["상장주식수"]:
+            shares.append({"날짜": cur["날짜"], "전": prev["상장주식수"], "후": cur["상장주식수"]})
     rows = [r for r in rows if r.get("종가") is not None]
     for prev, cur in zip(rows, rows[1:]):
         if cur.get("기준가") is not None and cur["기준가"] != prev["종가"]:
             adjusted.append({"날짜": cur["날짜"], "전날 종가": prev["종가"], "기준가": cur["기준가"]})
-        if cur.get("상장주식수") and prev.get("상장주식수") and cur["상장주식수"] != prev["상장주식수"]:
-            shares.append({"날짜": cur["날짜"], "전": prev["상장주식수"], "후": cur["상장주식수"]})
     no_trade = [r["날짜"] for r in rows if r.get("거래량") == 0]
     out: dict[str, list] = {"기준가 조정": adjusted, "상장주식수 변동": shares, "거래량 0": no_trade}
     if no_close:
@@ -219,9 +220,18 @@ def two_month_average(ticker: str, base_day: str, fetch: Fetcher,
 
 def stock_price(ticker: str, day: str, mode: str = "close", fetch: Fetcher | None = None, name_lookup=None,
                 daily: Callable[[str, str, str], list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+    exchange = fetch is None or fetch is krx_fetcher
+    if exchange and daily is None:
+        memo: dict[tuple[str, str, str], list[dict[str, Any]]] = {}   # 이 조회 한 번 안에서만 쓰는 메모 — 끝나지 않은 기간도 두 번 부르지 않는다
+
+        def daily(t: str, a: str, b: str) -> list[dict[str, Any]]:
+            if (t, a, b) not in memo:
+                memo[(t, a, b)] = krx_daily(t, a, b)
+            return memo[(t, a, b)]
+
+        def fetch(t: str, a: str, b: str) -> list[tuple[str, int]]:    # 시세와 같은 응답에서 기준가·상장주식수·거래량을 읽는다 — 추가 조회 없음
+            return [(r["날짜"], r["종가"]) for r in daily(t, a, b) if r["종가"] is not None]
     fetch = fetch or krx_fetcher
-    if daily is None and fetch is krx_fetcher:
-        daily = krx_daily                  # 시세와 같은 응답(캐시)에서 기준가·상장주식수·거래량을 읽는다 — 추가 조회 없음
     ticker = (ticker or "").strip().upper()
     if not (ticker.isdigit() and len(ticker) == 6):
         return errors.input_error(f"ticker='{ticker}' — 6자리 종목코드(예: 005930)만 받음. 종목명만 알면 KRX·포털에서 코드를 확인해 넣으세요")
@@ -230,7 +240,7 @@ def stock_price(ticker: str, day: str, mode: str = "close", fetch: Fetcher | Non
     except ValueError:
         return errors.input_error(f"day='{day}' — YYYY-MM-DD")
     def name() -> str | None:
-        return (name_lookup or krx_name)(ticker) if fetch is krx_fetcher or name_lookup else None
+        return (name_lookup or krx_name)(ticker) if exchange or name_lookup else None
     try:
         if mode == "close":
             r = last_close_on_or_before(ticker, day, fetch)

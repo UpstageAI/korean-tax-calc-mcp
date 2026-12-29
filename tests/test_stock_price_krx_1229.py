@@ -162,7 +162,9 @@ def test_unfinished_window_is_not_cached(monkeypatch, rec):
         return out
     monkeypatch.setattr(SP, "_krx_post", until_today)
     monkeypatch.setattr(SP.kst, "today", lambda: date(2025, 1, 15))
+    n0 = len(rec.calls)
     mid = SP.stock_price("005930", "2024-12-30", mode="avg_2m")
+    assert sum(c["bld"].endswith("MDCSTAT01701") for c in rec.calls[n0:]) == 2     # 끝나지 않은 기간도 한 조회 안에서 두 번 부르지 않음
     assert mid["결과"]["끝거래일"] == "2025-01-15" and any("아직 끝나지 않음" in j["결론"] for j in mid["판단"])
     cut["v"] = "20991231"
     monkeypatch.setattr(SP.kst, "today", lambda: date(2025, 3, 10))
@@ -221,13 +223,14 @@ def test_days_without_close_are_reported(monkeypatch):
         rows = []
         for d in ("2024/12/02", "2024/12/03", "2024/12/04", "2024/12/05"):
             rows.append({"TRD_DD": d, "TDD_CLSPRC": "-" if d.endswith("03") else "1,000", "CMPPREVDD_PRC": "0",
-                         "ACC_TRDVOL": "5", "LIST_SHRS": "10"})
+                         "ACC_TRDVOL": "5", "LIST_SHRS": "10" if d < "2024/12/03" else "20"})
         return {"output": [r for r in rows if form["strtDd"] <= r["TRD_DD"].replace("/", "") <= form["endDd"]]}
     monkeypatch.setattr(SP, "_krx_post", post)
     SP._ISIN.clear(); SP._RAW.clear()
     r = SP.stock_price("005930", "2024-12-04", mode="avg_2m")
     assert r["결과"]["거래일수"] == 3 and r["결과"]["기간_중_변동"]["종가 없음"] == ["2024-12-03"]
     assert r["결과"]["기간_중_변동"]["기준가 조정"] == []
+    assert r["결과"]["기간_중_변동"]["상장주식수 변동"] == [{"날짜": "2024-12-03", "전": 10, "후": 20}]
     assert any("종가가 없는 날 1일(2024-12-03)" in j["결론"] for j in r["판단"])
     assert SP._days(["a", "b", "c", "d", "e", "f"]) == "a, b, c 외 3일"
     SP._ISIN.clear(); SP._RAW.clear()
