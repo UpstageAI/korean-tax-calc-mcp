@@ -394,7 +394,7 @@ wheels = [
 
 [[package]]
 name = "korean-tax-calc-mcp"
-version = "1.12.2"
+version = "1.12.3"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
