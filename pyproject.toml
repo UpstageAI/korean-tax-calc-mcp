@@ -21,7 +21,7 @@ stock = []   # 예전 설치 명령(pip install 'korean-tax-calc-mcp[stock]')이
 Homepage = "https://upstageai.github.io/korean-tax-mcp/"
 Repository = "https://github.com/UpstageAI/korean-tax-calc-mcp"
 Documentation = "https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/README-EN.md"
-Changelog = "https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/changelog/1.12.0-and-earlier.md"
+Changelog = "https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/CHANGELOG.md"
 Glossary = "https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/glossary_ko_en.md"
 
 [project.scripts]

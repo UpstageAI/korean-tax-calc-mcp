@@ -41,7 +41,7 @@ from .engine.errors import input_error as _input_error
 from .engine import errors as _errors
 from .engine.rounding import attach_pay_amount as _attach_pay_amount, tidy_amounts as _tidy_amounts
 from .security import HTTP_MODE, mask_secrets
-from .tool_catalog import ToolCatalog, request_connection
+from .tool_catalog import OPEN_GROUP, ToolCatalog, request_connection
 from .tools import register_tools as _register_tools
 from .tools.commercial_rental_income import (
     commercial_rental_income as _commercial_rental_income,
@@ -283,8 +283,7 @@ mcp = _TaxCalculatorServer(
                  "export_workbook이 만든 파일을 openpyxl 등으로 다시 저장하면 저장된 계산값이 지워져 휴대폰·미리보기에서 0으로 보인다 — 입력을 고쳐 다시 호출하거나 verify_workbook을 거치면 값이 다시 채워진다. "
                  "Re-saving a file made by export_workbook drops the stored values (phone viewers show 0): call it again with changed inputs, or run verify_workbook on the re-saved file. "
                  "도구 결과는 한국어로 나오지만, 답변은 사용자가 질문한 언어로 작성한다(국문 용어는 괄호로 병기). Tool results are in Korean; always answer in the language the user asked in, keeping key Korean terms in parentheses. "
-                 "find_tool()로 묶음을 보고 find_tool(group=묶음 이름)으로 이 연결의 도구 목록을 펼친다. "
-                 + AUDIT_INSTRUCTIONS,
+                 + OPEN_GROUP + AUDIT_INSTRUCTIONS,
     middleware=[_entry_catalog.middleware], lifespan=_entry_catalog.lifespan, subscriptions=_entry_catalog.changes,
 )
 

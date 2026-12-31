@@ -62,8 +62,8 @@ class Peer:
         self.ids = itertools.count(1)
         self.notifications = []
         if version == LEGACY:
-            self.request("initialize", {"protocolVersion": LEGACY, "capabilities": {},
-                                        "clientInfo": {"name": "groups-test", "version": "1"}})
+            self.opening = self.request("initialize", {"protocolVersion": LEGACY, "capabilities": {},
+                                                       "clientInfo": {"name": "groups-test", "version": "1"}})
             self.exchange({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     def message(self, method, params=None):
@@ -320,6 +320,21 @@ def test_modern_http_reports_that_nothing_was_turned_on(http_client, monkeypatch
         assert peer.notifications == [] and published == []
     finally:
         unsubscribe()
+
+
+def test_only_modern_http_instructions_point_to_the_startup_settings(peers):
+    transport, peer, _ = peers
+    opening = peer.opening if peer.version == LEGACY else peer.request("server/discover")
+    text, usual = opening["instructions"], server.mcp.instructions
+    sentence = "find_tool()로 묶음을 보고 find_tool(group=묶음 이름)으로 이 연결의 도구 목록을 펼친다. "
+    before, after = usual.split(sentence)
+    if (transport, peer.version) != ("http", MODERN):
+        assert text == usual
+        return
+    assert text.startswith(before) and text.endswith(after)      # nothing else differs
+    changed = text[len(before):len(text) - len(after)]
+    assert "find_tool(group=" not in text and "대화 중에 묶음을 켤 수 없다" in changed
+    assert "KTCM_TOOL_GROUPS" in changed and "--tool-profile full" in changed
 
 
 def test_http_eras_do_not_share_a_choice(http_client):

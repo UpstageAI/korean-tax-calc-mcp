@@ -136,13 +136,14 @@ Form templates were built by checking cell layout against the official form PDFs
 ## Supported years and what it does not handle
 
 - **Years**: corporate tax FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2; penalties and limitation periods follow current law. Other years stop with an error.
-- **Local taxes and the housing comprehensive real estate holding tax**: supported years differ by tool. See [local tax years](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/local-tax-years.md) (in Korean) for acquisition dates and tax years, and `local_comprehensive_income_tax` (2021–2026) for individual local income tax on global income.
+- **Local taxes and the housing comprehensive real estate holding tax**: supported years differ by tool. See [local tax years](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/local-tax-years.md) (in Korean) for acquisition dates and tax years, and `local_comprehensive_income_tax` (2021–2027) for individual local income tax on global income.
 
 For cases out of scope, the exact conditions and reasons are in the result and in each tool's description.
 
 - **Local tax relief amounts** (`local_tax_relief`): acquisition-tax relief for acquisitions dated 2018-01-01 to 2028-12-31 only (eligibility is an input, not judged). Not handled: acquisitions in 2015–2017 (three overlapping layers of transitional rules), property tax and registration and licence tax relief, clawback after a refund or offset, and filing deadlines and penalties. The minimum-payment rule (Art. 177-2) exclusion list and per-article start dates follow the edition in force on the acquisition date (editions from 2018-01-01, 2019-01-01, 2022-01-01, 2023-01-01, 2024-01-01, 2025-01-01 and 2025-12-31).
 - **Nonresident income tax** (`nonresident_income_tax_return`): tax years 2016–2026. It first decides the taxation method under ITA Art. 121 (usually 'no global return — final withholding at payment'). Domestic place of business, attribution and residence status are inputs. Not handled: computing expenses and losses, PE-attributable interest and dividends over KRW 20 million (`financial_income_aggregate`), group filing for nonresident members (Art. 124(2)), joint business allocation (Art. 121(6)), interim prepayment, penalties and assessments.
-- There is no tool for the corporate local income tax return. For mergers and splits there is only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`).
+- **Corporate local income tax** (`corporate_local_income_tax`): only a domestic corporation's income for fiscal years beginning 2023-01-01 to 2027-12-31, at the standard rates (computed tax, tax payable, apportionment among municipalities, filing and payment due date). Not handled: consolidated groups, liquidation income, foreign corporations, partnership firms, rates adjusted by local ordinance, the tax on gains from land and on unreinvested income, computing reductions (credits and reductions are inputs), and penalties (`local_tax_penalty`).
+- For mergers and splits there is only the qualified-merger asset adjustment account (`qualified_merger_asset_adjustment`).
 
 ## Recommended system prompt (5 rules)
 
@@ -169,7 +170,7 @@ If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_
 - Code review: a model other than the one that wrote the change reviews it. Google Antigravity does this; when Antigravity is unavailable, a different Claude model than the author reviews it in a fresh session. Earlier versions were reviewed by CodeSolar (service since discontinued).
 - Merge conditions: the review passes and the full test suite passes. Changes that should not alter behavior are merged only when tool responses match the previous version.
 - Answer keys and sources: test answers and the year-by-year rate and limit tables come from the original texts of Korean statutes (in-force versions and addenda) from the Ministry of Government Legislation; where the statute alone does not settle a point, National Tax Service rulings are followed.
-- Per-version changes are in the [CHANGELOG](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/changelog/1.12.0-and-earlier.md).
+- Per-version changes are in the [CHANGELOG](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/CHANGELOG.md).
 
 ## Comparable screening criteria — example values used to reproduce 0.60.x results
 

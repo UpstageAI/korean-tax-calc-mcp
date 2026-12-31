@@ -67,7 +67,7 @@ Every pull request runs the test workflow and an automated CodeSolar review. Add
 
 ## Disclaimer (면책)
 
-These tools are not tax advice. Results are reference material that shows the statutory basis and the calculation; confirm real filings, audits, and appeals with a qualified professional and check the original statute text. See the [README disclaimer](https://github.com/UpstageAI/korean-tax-calc-mcp#면책-및-고지).
+These tools are not tax advice. Results are reference material that shows the statutory basis and the calculation; confirm real filings, audits, and appeals with a qualified professional and check the original statute text. See the [README disclaimer](https://github.com/UpstageAI/korean-tax-calc-mcp#disclaimer).
 
 ## 계산 도구 추가
 

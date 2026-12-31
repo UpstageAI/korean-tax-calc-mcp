@@ -97,7 +97,7 @@ claude mcp add korean-tax-calc -- uvx korean-tax-calc-mcp
 - [도구 전체 표와 참고 자료](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/tools.md)
 - [사용 안내](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/guide.md): 작동 방식과 끝수 처리 · 질문 예 더 보기 · 세목별로 이어지는 모양 · 세 서버를 함께 쓰는 흐름 · 외국 기업·주재원·한국 자회사 · 엑셀과 서식 목록 · 지원 연도와 처리하지 않는 경우 · 시스템 프롬프트 5줄 · 도구 검색 · 작성 주체와 검토 · 비교대상 선정 기준 · 개발
 
-**링크:** [English README](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/README-EN.md) · [사용 사례](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [소개 페이지](https://upstageai.github.io/korean-tax-mcp/) · [국영문 용어집](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/glossary_ko_en.md) · [llms.txt](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/llms.txt) · [변경 이력](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/changelog/1.12.0-and-earlier.md) · 짝 서버 [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)(근거) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx)(공문서 HWPX)
+**링크:** [English README](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/README-EN.md) · [사용 사례](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [소개 페이지](https://upstageai.github.io/korean-tax-mcp/) · [국영문 용어집](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/glossary_ko_en.md) · [llms.txt](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/llms.txt) · [변경 이력](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/CHANGELOG.md) · 짝 서버 [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)(근거) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx)(공문서 HWPX)
 
 ---
 

@@ -51,6 +51,11 @@ class StreamScope:
 # Marks a caller whose choice cannot be carried to its next request.
 STATELESS = object()
 
+# The sentence on groups in the server instructions, and what a STATELESS caller reads instead.
+OPEN_GROUP = "find_tool()로 묶음을 보고 find_tool(group=묶음 이름)으로 이 연결의 도구 목록을 펼친다. "
+OPEN_GROUP_STATELESS = ("find_tool()로 묶음을 본다. 이 연결에서는 대화 중에 묶음을 켤 수 없다. 목록에 없는 도구도 이름으로 바로 부를 수 있다. "
+                        "처음 목록은 서버를 띄울 때 환경변수 KTCM_TOOL_GROUPS(묶음 이름, 쉼표로 구분)나 --tool-profile full로 정한다. ")
+
 
 def selection_scope(ctx):
     """Return the object that holds this client's group choice, or None without a connection."""
@@ -147,6 +152,9 @@ class ToolCatalog:
             return {**result, "capabilities": {
                 **capabilities, "tools": {**capabilities["tools"], "listChanged": True},
             }}
+        if ctx.method == "server/discover" and selection_scope(ctx) is STATELESS:
+            result = await call_next(ctx)
+            return {**result, "instructions": result["instructions"].replace(OPEN_GROUP, OPEN_GROUP_STATELESS)}
         if ctx.method == "tools/list":
             result = await call_next(ctx)
             group = self.selected(selection_scope(ctx))
