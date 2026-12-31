@@ -8,7 +8,7 @@ from tests._helpers import call
 
 def _strip(r):
     assert r.get("오류 종류") == "범위 밖"   # 1.6: 연도표 밖은 '범위 밖'
-    return {k: v for k, v in r.items() if k not in ("안내", "오류 종류")}   # 같은 입력 반복 호출 안내는 제외
+    return {k: v for k, v in r.items() if k not in ("안내", "오류 종류", "알릴 곳")}   # 같은 입력 반복 호출 안내와 이슈 안내는 제외
 
 
 def test_aliases_same_class():
