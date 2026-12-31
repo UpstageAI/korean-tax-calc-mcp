@@ -6,6 +6,7 @@ from .. import errors
 from ..exact import exact as _x, floor_won as _floor
 from ..inputs import supported_year
 from ..rate_table import rate_rows, rate_years
+from . import card_basis
 from ._data import income_value
 
 
@@ -172,8 +173,11 @@ def _card_base_limit(year, gross_pay, low_pay, limits, eligible_children, warnin
 
 
 def credit_card_deduction(year, gross_pay, items=None, summary=None,
-                          prior_year_total=None, prior_year_market=None, eligible_children=0):
-    """조특법 제126조의2의 신용카드등사용금액 소득공제(2016~2027)."""
+                          prior_year_total=None, prior_year_market=None, eligible_children=None):
+    """조특법 제126조의2의 신용카드등사용금액 소득공제(2016~2027). eligible_children이 None이면 0명으로 계산하고 그 전제를 알린다."""
+    children_omitted = eligible_children is None
+    if children_omitted:
+        eligible_children = 0
     if type(year) is not int:
         return _card_error("year는 정수여야 합니다", "귀속연도 (2016~2027)")
     try:
@@ -257,10 +261,13 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
     ]
     if income_value("income_cards.historic_limit_note", year):
         limitations.append("2014~2016년 상반기 한시 추가공제율 특례는 과거 기간별 사용액이 필요해 반영하지 않습니다.")
+    limitations.append(card_basis.COMBINED_CAP_NOTE)
     verified = {"대조": list(CARD_VERIFIED_2027)} if transit_rate is None else {}
     if transit_rate is None and items is not None and any(
             isinstance(item, dict) and item.get("구분") == "대중교통" for item in items):
         warnings.append("2027년 사용분부터 대중교통이용분 40% 구분이 없어 결제수단별 공제율(신용카드 15%, 그 밖 30%)로 계산했습니다.")
+    if children_omitted and (note := card_basis.no_children_note(year, low_pay, base_limit)):
+        warnings.append(note)
     return {
         **verified,
         "결과": {
@@ -271,7 +278,10 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
             "총_공제대상_사용금액": total,
         },
         "계산": {
+            "총급여": gross_pay,
             "구분별_사용액": amounts,
+            "구분별_공제율": {key: f"{rate}%" for key, rate in rates.items()
+                        if culture_allowed or key.split("_", 1)[0] != "문화체육"},
             "구분별_산출공제액": {key: _floor(value) for key, value in calculated.items()},
             "최저사용금액_차감액": _floor(reduction),
             "소비증가분_공제액": _floor(growth),
@@ -279,6 +289,9 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
             "기본한도": base_limit,
             "추가한도": additional_limit,
             "제외_항목": excluded,
+            "적용_조문": card_basis.used_articles(
+                year, gross_pay, amounts, rates, threshold=threshold, growth=growth, children=eligible_children,
+                additional=additional, special_addition=available_addition, growth_addition=growth_addition),
         },
         "판단": [f"{year}년 귀속 공제율 및 한도 적용",
                  "최저사용금액 초과" if total > threshold else "최저사용금액 이하로 공제액 0원"],

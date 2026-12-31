@@ -24,6 +24,10 @@ class ChildEntry(BaseModel):
     school_enrolled: bool | None = None
 
 
+class _Omitted(int):
+    """공개 기본값 0을 그대로 두고 '넣지 않음'과 '0을 넣음'을 가르는 표시."""
+
+
 def register(mcp, _guard):
     # ── 특별세액공제 ────────────────────────────────────────────────────
     @mcp.tool(annotations=CALC)
@@ -99,12 +103,12 @@ def register(mcp, _guard):
         prior_year_market: Annotated[Annotated[int, Field(ge=0, strict=True)] | None, Field(
             description="2021년 전통시장사용분(원). 2022년 전통시장 증가분 공제용. 생략하면 이 증가분은 계산하지 않음"
         )] = None,
-        eligible_children: Annotated[int, Field(ge=0, strict=True, description="2026년부터 자녀등 기본한도 가산 요건을 충족하는 인원")] = 0,
+        eligible_children: Annotated[int, Field(ge=0, strict=True, description="2026년부터 자녀등 기본한도 가산 요건을 충족하는 인원")] = _Omitted(0),
     ) -> dict:
         """Credit card deduction for employee income: credit/debit cards and cash receipts (신용카드 등 사용금액 소득공제).
     연말정산 신용카드 등 사용금액 소득공제. 언제: 근로자의 신용카드·체크카드·현금영수증 사용액으로 소득공제를 계산할 때.
     입력: 귀속연도(2016~2027), 총급여, 원장 또는 집계와 해당 연도의 소비증가분·자녀등 한도 자료.
-    결과: 소득공제액, 최저사용금액, 구분별 사용액·산출공제액과 제외 항목.
+    결과: 소득공제액, 최저사용금액, 총급여, 구분별 사용액·공제율·산출공제액, 제외 항목, 계산에 쓴 항·호·목(계산.적용_조문).
     2027년 사용분(법률 제22152호, 부칙 제68조): 대중교통 40% 구분 삭제(결제수단별 15%·30%), 문화체육 30%는 총급여와 관계없이,
     추가한도는 전통시장·문화체육 합계 100만원(총급여 7천만원 이하 200만원). 결과에 대조 기록을 붙인다.
     """
@@ -116,7 +120,8 @@ def register(mcp, _guard):
         if negative:
             return {**negative, "필요 입력": ["해당 금액 또는 수량을 0 이상의 정수로 입력하세요"]}
         calculated = I.credit_card_deduction(
-            year, gross_pay, items, summary, prior_year_total, prior_year_market, eligible_children,
+            year, gross_pay, items, summary, prior_year_total, prior_year_market,
+            None if isinstance(eligible_children, _Omitted) else eligible_children,
         )
         if "error" in calculated:
             return calculated
