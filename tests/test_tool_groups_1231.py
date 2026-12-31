@@ -5,8 +5,11 @@ import itertools
 import json
 import os
 from pathlib import Path
+import queue
 import subprocess
 import sys
+import threading
+import time
 
 import pytest
 from starlette.testclient import TestClient
@@ -14,6 +17,7 @@ from starlette.testclient import TestClient
 from korean_tax_calc_mcp import security, server
 
 LEGACY, MODERN = "2025-11-25", "2026-07-28"
+TIMEOUT = 60      # seconds to wait for a stdio server before failing
 CHANGED = "notifications/tools/list_changed"
 SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId"
 ENVELOPE = {"_meta": {"io.modelcontextprotocol/protocolVersion": MODERN,
@@ -69,22 +73,42 @@ def stdio_peer(version, **settings):
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
         cwd=Path(__file__).resolve().parents[1],
     ) as process:
+        lines = queue.Queue()
+
+        def pump():      # a pipe read has no timeout, so read in a thread and wait on the queue
+            for line in process.stdout:
+                lines.put(line)
+            lines.put(None)
+
+        reader = threading.Thread(target=pump, daemon=True)
+        reader.start()
+
         def exchange(message, wait=True):
             process.stdin.write(json.dumps(message) + "\n")
             process.stdin.flush()
             messages = []
-            if wait and "id" in message:
-                for line in process.stdout:
-                    messages.append(json.loads(line))
-                    if messages[-1].get("id") == message["id"]:
-                        break
+            deadline = time.monotonic() + TIMEOUT
+            while wait and "id" in message:
+                try:
+                    line = lines.get(timeout=max(0, deadline - time.monotonic()))
+                except queue.Empty:
+                    pytest.fail(f"no reply to {message['method']} within {TIMEOUT} seconds")
+                if line is None:
+                    pytest.fail(f"the server closed its output before replying to {message['method']}")
+                messages.append(json.loads(line))
+                if messages[-1].get("id") == message["id"]:
+                    break
             return messages
 
         try:
             yield Peer(exchange, version)
         finally:
-            process.stdin.close()
-            process.stdout.read()      # let the server finish writing before the pipe closes
+            try:
+                process.stdin.close()
+                process.wait(TIMEOUT)      # let the server finish writing before the pipe closes
+            finally:
+                process.kill()      # does nothing if the server has already exited
+                reader.join(TIMEOUT)
 
 
 def http_peer(client, version):
@@ -186,7 +210,9 @@ def test_modern_stdio_tells_subscribers():
         # The reply only arrives when the subscription ends, so do not wait for one.
         peer.exchange({"jsonrpc": "2.0", "method": "subscriptions/listen", "id": "listen",
                        "params": {"notifications": {"toolsListChanged": True}, **ENVELOPE}}, wait=False)
+        deadline = time.monotonic() + TIMEOUT
         while not any(msg["method"] == "notifications/subscriptions/acknowledged" for msg in peer.notifications):
+            assert time.monotonic() < deadline, f"subscription not acknowledged within {TIMEOUT} seconds"
             peer.listing()
         assert peer.subscribed_changes() == []
         peer.find(group="vat")
