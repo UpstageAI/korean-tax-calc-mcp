@@ -1,0 +1,236 @@
+"""Pin the initial tool list and group selection for stdio and HTTP on both protocol eras."""
+
+from contextlib import contextmanager
+import itertools
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+from starlette.testclient import TestClient
+
+from korean_tax_calc_mcp import security, server
+
+LEGACY, MODERN = "2025-11-25", "2026-07-28"
+CHANGED = "notifications/tools/list_changed"
+SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId"
+ENVELOPE = {"_meta": {"io.modelcontextprotocol/protocolVersion": MODERN,
+                      "io.modelcontextprotocol/clientCapabilities": {}}}
+
+
+def group_names(*groups):
+    return {"find_tool"} | {name for name, group in server._entry_catalog.by_name.items() if group in groups}
+
+
+class Peer:
+    """Speaks JSON-RPC directly, so every notification on the wire is visible."""
+
+    def __init__(self, exchange, version):
+        self.exchange, self.version = exchange, version
+        self.ids = itertools.count(1)
+        self.notifications = []
+        if version == LEGACY:
+            self.request("initialize", {"protocolVersion": LEGACY, "capabilities": {},
+                                        "clientInfo": {"name": "groups-test", "version": "1"}})
+            self.exchange({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def request(self, method, params=None):
+        params = {**(params or {}), **(ENVELOPE if self.version == MODERN else {})}
+        message = {"jsonrpc": "2.0", "id": next(self.ids), "method": method, "params": params}
+        messages = self.exchange(message)
+        self.notifications.extend(msg for msg in messages if "method" in msg)
+        reply, = (msg for msg in messages if msg.get("id") == message["id"])
+        assert "error" not in reply, reply
+        return reply["result"]
+
+    def listing(self):
+        names = [tool["name"] for tool in self.request("tools/list")["tools"]]
+        assert len(names) == len(set(names))
+        return set(names)
+
+    def find(self, **arguments):
+        reply = self.request("tools/call", {"name": "find_tool", "arguments": arguments})
+        return json.loads(reply["content"][0]["text"])
+
+    def changes(self):
+        return [msg for msg in self.notifications if msg["method"] == CHANGED]
+
+    def subscribed_changes(self):
+        return [msg for msg in self.changes() if SUBSCRIPTION_ID in ((msg.get("params") or {}).get("_meta") or {})]
+
+
+@contextmanager
+def stdio_peer(version, **settings):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("KTCM_")}
+    with subprocess.Popen(
+        [sys.executable, "-m", "korean_tax_calc_mcp"], env={**env, **settings},
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
+        cwd=Path(__file__).resolve().parents[1],
+    ) as process:
+        def exchange(message, wait=True):
+            process.stdin.write(json.dumps(message) + "\n")
+            process.stdin.flush()
+            messages = []
+            if wait and "id" in message:
+                for line in process.stdout:
+                    messages.append(json.loads(line))
+                    if messages[-1].get("id") == message["id"]:
+                        break
+            return messages
+
+        try:
+            yield Peer(exchange, version)
+        finally:
+            process.stdin.close()
+            process.stdout.read()      # let the server finish writing before the pipe closes
+
+
+def http_peer(client, version):
+    headers = {"accept": "application/json, text/event-stream"}
+
+    def exchange(message):
+        extra = {}
+        if version == MODERN:
+            extra = {"mcp-protocol-version": MODERN, "mcp-method": message["method"]}
+            if message["method"] == "tools/call":
+                extra["mcp-name"] = message["params"]["name"]
+        response = client.post("/mcp", headers={**headers, **extra}, json=message)
+        response.raise_for_status()
+        if message["method"] == "initialize":
+            headers["mcp-session-id"] = response.headers["mcp-session-id"]
+        if response.headers.get("content-type", "").startswith("application/json") and response.content:
+            return [response.json()]
+        return [json.loads(line[6:]) for line in response.text.splitlines()
+                if line.startswith("data: ") and line[6:].strip()]
+
+    return Peer(exchange, version)
+
+
+@pytest.fixture
+def http_client(monkeypatch):
+    monkeypatch.delenv("KTCM_HTTP_TOKEN", raising=False)
+    monkeypatch.setattr(server._entry_catalog, "initial", "default")
+    with TestClient(security.http_app(server.mcp, "localhost"), base_url="http://localhost") as client:
+        yield client
+
+
+@pytest.fixture(params=[("stdio", LEGACY), ("stdio", MODERN), ("http", LEGACY), ("http", MODERN)],
+                ids=lambda param: "-".join(param))
+def peers(request):
+    transport, version = request.param
+    if transport == "stdio":
+        with stdio_peer(version) as first, stdio_peer(version) as second:
+            yield transport, first, second
+    else:
+        client = request.getfixturevalue("http_client")
+        yield transport, http_peer(client, version), http_peer(client, version)
+
+
+def test_initial_list_is_find_tool_only(peers):
+    _, first, second = peers
+    assert first.listing() == {"find_tool"}
+    assert second.listing() == {"find_tool"}
+
+
+def test_group_choice_switches_resets_and_stays_on_its_connection(peers):
+    transport, first, second = peers
+    if (transport, first.version) == ("http", MODERN):
+        pytest.skip("this connection cannot remember a choice; see the stateless tests")
+    assert first.find(group="corporate")["결과"]["선택"] == "corporate"
+    assert first.listing() == group_names("corporate") != {"find_tool"}
+    assert len(first.changes()) == 1
+    assert second.listing() == {"find_tool"}
+
+    # The last choice replaces the previous one, and connections choose independently.
+    first.find(group="vat")
+    second.find(group="income")
+    assert first.listing() == group_names("vat")
+    assert second.listing() == group_names("income")
+    assert first.find()["결과"]["선택"] == "vat"
+
+    assert "error" in first.find(group="unknown")
+    assert first.listing() == group_names("vat")
+    first.find(group="vat")
+    assert len(first.changes()) == 2      # an error or a repeated choice changes nothing
+
+    first.find(group="full")
+    assert first.listing() == set(server._entry_catalog.by_name)
+    first.find(group="default")
+    assert first.listing() == {"find_tool"}
+    assert len(first.changes()) == 4
+    assert second.listing() == group_names("income")
+    assert len(second.changes()) == 1
+
+
+def test_new_stdio_connection_starts_from_the_initial_list():
+    with stdio_peer(MODERN) as first:
+        first.find(group="vat")
+        assert first.listing() == group_names("vat")
+        with stdio_peer(MODERN) as later:
+            assert later.listing() == {"find_tool"}
+
+
+def test_startup_groups_stay_until_a_choice_on_modern_stdio():
+    with stdio_peer(MODERN, KTCM_TOOL_GROUPS="local_tax,valuation") as peer:
+        assert peer.listing() == group_names("local_tax", "valuation")
+        peer.find(group="vat")
+        assert peer.listing() == group_names("vat")
+        peer.find(group="default")
+        assert peer.listing() == {"find_tool"}
+
+
+def test_modern_stdio_tells_subscribers():
+    with stdio_peer(MODERN) as peer:
+        # The reply only arrives when the subscription ends, so do not wait for one.
+        peer.exchange({"jsonrpc": "2.0", "method": "subscriptions/listen", "id": "listen",
+                       "params": {"notifications": {"toolsListChanged": True}, **ENVELOPE}}, wait=False)
+        while not any(msg["method"] == "notifications/subscriptions/acknowledged" for msg in peer.notifications):
+            peer.listing()
+        assert peer.subscribed_changes() == []
+        peer.find(group="vat")
+        for _ in range(20):      # the subscription writes from its own task
+            peer.listing()
+            if peer.subscribed_changes():
+                break
+        peer.listing()
+        assert len(peer.subscribed_changes()) == 1
+
+
+@pytest.mark.parametrize("initial", ["default", "full", ("local_tax", "valuation")])
+def test_modern_http_reports_that_nothing_was_turned_on(http_client, monkeypatch, initial):
+    catalog = server._entry_catalog
+    monkeypatch.setattr(catalog, "initial", initial)
+    published = []
+    unsubscribe = catalog.changes.subscribe(published.append)
+    try:
+        peer = http_peer(http_client, MODERN)
+        before = peer.listing()
+        assert before == {"default": {"find_tool"}, "full": set(catalog.by_name)}.get(
+            initial, group_names("local_tax", "valuation"))
+        shown = list(initial) if isinstance(initial, tuple) else initial
+        menu = peer.find()["결과"]
+        assert menu["선택"] == shown
+        assert "KTCM_TOOL_GROUPS" in menu["안내"] and "find_tool(group=" not in menu["안내"]
+        answer = peer.find(group="vat")["결과"]
+        assert answer.keys() == menu.keys() == {"선택", "묶음", "안내"}
+        assert answer["선택"] == shown
+        assert answer["묶음"] == menu["묶음"]
+        assert answer["안내"].startswith("묶음을 켜지 않았습니다.")
+        assert "KTCM_TOOL_GROUPS" in answer["안내"] and "--tool-profile full" in answer["안내"]
+        assert peer.listing() == before
+        assert "error" in peer.find(group="unknown")
+        assert peer.find(query="부가세 간주임대료")["결과"]["후보"][0]["도구"] == "vat_deemed_rent"
+        assert peer.notifications == [] and published == []
+    finally:
+        unsubscribe()
+
+
+def test_http_eras_do_not_share_a_choice(http_client):
+    legacy, modern = http_peer(http_client, LEGACY), http_peer(http_client, MODERN)
+    legacy.find(group="vat")
+    modern.find(group="income")
+    assert legacy.listing() == group_names("vat")
+    assert modern.listing() == {"find_tool"}
+    assert http_peer(http_client, LEGACY).listing() == {"find_tool"}

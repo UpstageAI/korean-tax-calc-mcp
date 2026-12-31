@@ -73,7 +73,9 @@ flowchart LR
 - 기본 설정에서는 도구 목록에 `find_tool` 하나만 보입니다. 이름을 아는 도구는 목록에 없어도 바로 호출할 수 있습니다.
 - `find_tool("평소 쓰는 말")` — 맞는 도구를 찾아 줍니다. 영어 검색어도 받습니다.
 - `find_tool()` — 묶음 이름과 묶음별 도구 수를 보여 줍니다.
-- `find_tool(group="local_tax")` — 그 묶음을 켭니다. 도구 목록을 새로 고치면 그 묶음의 도구가 나타납니다. `group="full"`은 전체, `group="default"`는 `find_tool`만 보이게 합니다. 선택은 그 연결에만 적용됩니다.
+- `find_tool(group="local_tax")` — 대화 중에 그 묶음을 켭니다. 도구 목록을 새로 고치면 그 묶음의 도구가 나타납니다. 대화 중에는 마지막에 켠 묶음 하나만 보이므로, 다른 묶음을 켜면 앞의 묶음은 목록에서 빠집니다. `group="full"`은 전체를 보이게 합니다. 선택은 그 연결에만 적용됩니다.
+- `find_tool(group="default")` — 켠 묶음을 끄고 `find_tool`만 보이는 기본 목록으로 되돌립니다.
+- 짝 서버 korean-tax-mcp와 함께 쓸 때: 두 서버를 모두 `full`로 켜면 도구가 256개를 넘습니다. Solar처럼 한 요청에 실을 수 있는 도구가 256개까지인 모델에서는 요청이 거절될 수 있으니 필요한 묶음만 켜세요.
 - 도구가 계산하지 않거나 다르게 처리하는 경우의 정확한 조건과 이유는 그 결과에 함께 나옵니다(`판단`·`주의`·`한계`·`error` 같은 칸, 도구마다 칸 이름은 다름).
 
 | 묶음 이름 | 들어 있는 도구 |
@@ -95,7 +97,7 @@ flowchart LR
 
 묶음별 도구 이름과 도구 수는 아래 '도구 전체'에 있습니다.
 
-시작할 때부터 묶음을 켜려면 서버 설정의 `env`에 적습니다. 다음 예는 두 묶음과 `find_tool`을 함께 엽니다.
+시작할 때부터 묶음을 켜려면 서버 설정의 `env`에 적습니다. 묶음 여러 개를 골라 함께 켜는 방법은 이 시작 설정뿐입니다. 다음 예는 두 묶음과 `find_tool`을 함께 엽니다.
 
 ```json
 {"env": {"KTCM_TOOL_GROUPS": "local_tax,valuation"}}
@@ -108,6 +110,9 @@ flowchart LR
 ```
 
 프로필은 `default`(검색만)와 `full`(전체) 두 가지입니다. 시작할 때 보일 묶음은 `--tool-profile` 인자 → 환경변수 `KTCM_TOOL_GROUPS`(묶음 이름을 쉼표로 구분) → `KTCM_TOOL_PROFILE` 순으로 먼저 지정한 값을 씁니다.
+
+- **짝 서버의 시작 설정**: korean-tax-mcp는 환경변수 이름이 `KOREAN_TAX_MCP_TOOL_GROUPS`이고 묶음 이름도 다릅니다. 같은 값을 두 서버에 넣지 말고 서버마다 그 서버의 묶음 이름을 적으세요.
+- **HTTP로 연결할 때**: MCP 2026-07-28 규약으로 붙는 클라이언트는 대화 중에 묶음을 켤 수 없습니다. 서버를 띄울 때 위의 시작 설정으로 정하세요. 그 전 규약으로 붙으면 대화 중에도 켤 수 있습니다.
 
 **링크:** [English README](README-EN.md) · [사용 사례](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [소개 페이지](https://upstageai.github.io/korean-tax-mcp/) · [국영문 용어집](docs/glossary_ko_en.md) · [llms.txt](llms.txt) · [변경 이력](CHANGELOG.md) · 짝 서버 [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)(근거) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx)(공문서 HWPX)
 

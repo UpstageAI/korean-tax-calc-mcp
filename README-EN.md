@@ -73,7 +73,9 @@ flowchart LR
 - By default the tool list shows only `find_tool`. You can still call any tool directly by name.
 - `find_tool("plain words")` finds the right tool. English queries work too.
 - `find_tool()` shows the group names and the number of tools in each.
-- `find_tool(group="local_tax")` turns that group on. Refresh the tool list and its tools appear. `group="full"` shows everything and `group="default"` shows only `find_tool`. The choice applies to that connection only.
+- `find_tool(group="local_tax")` turns that group on during a conversation. Refresh the tool list and its tools appear. Only the last group you turned on is listed, so turning on another group removes the previous one from the list. `group="full"` shows everything. The choice applies to that connection only.
+- `find_tool(group="default")` turns the group off and returns to the default list with only `find_tool`.
+- With the companion server korean-tax-mcp: if both servers are set to `full`, there are more than 256 tools. Models that accept at most 256 tools per request, such as Solar, may reject the request, so turn on only the groups you need.
 - When a tool does not calculate a case or handles it differently, the exact conditions and reasons come back in that result (fields such as `판단`, `주의`, `한계` or `error`; field names differ by tool).
 
 | Group name | Tools in it |
@@ -95,7 +97,7 @@ flowchart LR
 
 Tool names and counts per group are under "All tools" below.
 
-To turn groups on at startup, set them in the server's `env`. This example opens two groups along with `find_tool`.
+To turn groups on at startup, set them in the server's `env`. This startup setting is the only way to choose several groups together. This example opens two groups along with `find_tool`.
 
 ```json
 {"env": {"KTCM_TOOL_GROUPS": "local_tax,valuation"}}
@@ -108,6 +110,9 @@ To list every tool from the start, add `--tool-profile full` to the arguments.
 ```
 
 The two profiles are `default` (finder only) and `full` (all tools). The startup selection is taken from the first of: the `--tool-profile` argument, the `KTCM_TOOL_GROUPS` environment variable (comma-separated group names), then `KTCM_TOOL_PROFILE`.
+
+- **Startup settings of the companion server**: korean-tax-mcp reads `KOREAN_TAX_MCP_TOOL_GROUPS`, and its group names differ too. Do not copy the same value to both servers; give each server its own group names.
+- **Over HTTP**: clients that connect with the MCP 2026-07-28 protocol cannot turn groups on during a conversation. Choose them with the startup settings above when you start the server. Clients on earlier protocol versions can still switch groups during a conversation.
 
 **Links:** [Korean README](README.md) · [Use cases](https://upstageai.github.io/korean-tax-mcp/use-cases/) · [Site](https://upstageai.github.io/korean-tax-mcp/) · [Korean–English glossary](docs/glossary_ko_en.md) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md) · companions [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) (legal basis) · [korean-report-hwpx](https://github.com/UpstageAI/korean-report-hwpx) (government documents as HWPX)
 

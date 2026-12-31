@@ -285,7 +285,7 @@ mcp = _TaxCalculatorServer(
                  "도구 결과는 한국어로 나오지만, 답변은 사용자가 질문한 언어로 작성한다(국문 용어는 괄호로 병기). Tool results are in Korean; always answer in the language the user asked in, keeping key Korean terms in parentheses. "
                  "find_tool()로 묶음을 보고 find_tool(group=묶음 이름)으로 이 연결의 도구 목록을 펼친다. "
                  + AUDIT_INSTRUCTIONS,
-    middleware=[_entry_catalog.middleware],
+    middleware=[_entry_catalog.middleware], lifespan=_entry_catalog.lifespan, subscriptions=_entry_catalog.changes,
 )
 
 
