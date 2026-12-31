@@ -83,20 +83,25 @@ def stdio_peer(version, **settings):
         reader = threading.Thread(target=pump, daemon=True)
         reader.start()
 
-        def exchange(message, wait=True):
+        def exchange(message, until=None):
+            """Send a message, then read until its reply, or until the message that `until` accepts."""
+            until = until or (lambda msg: msg.get("id") == message["id"])
+            late = f"no answer to {message['method']} within {TIMEOUT} seconds"
+            deadline = time.monotonic() + TIMEOUT
             process.stdin.write(json.dumps(message) + "\n")
             process.stdin.flush()
             messages = []
-            deadline = time.monotonic() + TIMEOUT
-            while wait and "id" in message:
+            while "id" in message:
                 try:
                     line = lines.get(timeout=max(0, deadline - time.monotonic()))
                 except queue.Empty:
-                    pytest.fail(f"no reply to {message['method']} within {TIMEOUT} seconds")
+                    pytest.fail(late)
+                if time.monotonic() > deadline:      # an answer that was read too late does not count
+                    pytest.fail(late)
                 if line is None:
-                    pytest.fail(f"the server closed its output before replying to {message['method']}")
+                    pytest.fail(f"the server closed its output before answering {message['method']}")
                 messages.append(json.loads(line))
-                if messages[-1].get("id") == message["id"]:
+                if until(messages[-1]):
                     break
             return messages
 
@@ -207,13 +212,11 @@ def test_startup_groups_stay_until_a_choice_on_modern_stdio():
 
 def test_modern_stdio_tells_subscribers():
     with stdio_peer(MODERN) as peer:
-        # The reply only arrives when the subscription ends, so do not wait for one.
-        peer.exchange({"jsonrpc": "2.0", "method": "subscriptions/listen", "id": "listen",
-                       "params": {"notifications": {"toolsListChanged": True}, **ENVELOPE}}, wait=False)
-        deadline = time.monotonic() + TIMEOUT
-        while not any(msg["method"] == "notifications/subscriptions/acknowledged" for msg in peer.notifications):
-            assert time.monotonic() < deadline, f"subscription not acknowledged within {TIMEOUT} seconds"
-            peer.listing()
+        # The reply only arrives when the subscription ends, so wait for the acknowledgement instead.
+        peer.notifications += peer.exchange(
+            {"jsonrpc": "2.0", "method": "subscriptions/listen", "id": "listen",
+             "params": {"notifications": {"toolsListChanged": True}, **ENVELOPE}},
+            until=lambda msg: msg.get("method") == "notifications/subscriptions/acknowledged")
         assert peer.subscribed_changes() == []
         peer.find(group="vat")
         for _ in range(20):      # the subscription writes from its own task
