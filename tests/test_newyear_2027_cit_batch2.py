@@ -4,10 +4,12 @@
 (법률 제22148호·제22146호)에서 그대로라 2027 사업연도를 받는다. 계산은 2026과 같고 2027 결과에만 대조 기록이 붙는다.
 """
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 
+from korean_tax_calc_mcp import kst
 from tests._helpers import call
 from tests.test_newyear_2027_cit_adjust import norm, shift
 
@@ -88,14 +90,15 @@ def test_nonbusiness_interest_case_input_2027():
     assert norm(r26) == norm(r27) and "제28조" in " ".join(r27["대조"])
 
 
-def test_thin_cap_2027_hand_value():
+def test_thin_cap_2027_hand_value(monkeypatch):
     # 국조법 제22조: 차입금 30억 중 출자금액 10억의 2배(20억) 초과분 10억 → 이자 3억 × 10/30 = 1억
     a = {"equity": 1_000_000_000, "borrowings": 3_000_000_000, "total_interest": 300_000_000}
     r27 = call("thin_capitalization", {**a, "year": 2027})
     assert r27["결과"]["손금불산입 이자"] == 100_000_000
     assert "제22조" in " ".join(r27["대조"]) and "시행령" in " ".join(r27["대조"])
-    assert "대조" not in call("thin_capitalization", a)               # year 생략 = 2026
     assert "대조" not in call("thin_capitalization", {**a, "year": 2026})
+    monkeypatch.setattr(kst, "today", lambda: date(2026, 12, 31))     # year 생략 = 오늘이 속하는 해
+    assert "대조" not in call("thin_capitalization", a)               # year 생략 = 2026
 
 
 def test_disaster_loss_2027_hand_value():
