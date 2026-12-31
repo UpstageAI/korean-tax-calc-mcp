@@ -1,4 +1,4 @@
-"""Check README formatting, package metadata and server instructions."""
+"""Check README and docs formatting,package metadata and server instructions."""
 
 import re
 
@@ -8,7 +8,7 @@ from korean_tax_calc_mcp import server as S
 from scripts.generate_tool_catalog import ROOT
 
 
-@pytest.mark.parametrize("fname", ["README.md", "README-EN.md"])
+@pytest.mark.parametrize("fname", ["README.md", "README-EN.md", "docs/guide.md", "docs/guide-en.md", "docs/tools.md", "docs/tools-en.md"])
 def test_readme_details_render(fname):
     txt = (ROOT / fname).read_text(encoding="utf-8")
     assert txt.count("<details>") == txt.count("</details>")

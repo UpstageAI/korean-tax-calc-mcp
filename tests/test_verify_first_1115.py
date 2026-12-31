@@ -368,13 +368,13 @@ def test_wording_puts_build_then_verify_first_everywhere():
     assert basic in ins and "저장한 뒤 verify_workbook으로 금액 칸을 대조한다" in ins and "대조하지 않은 금액은 사용자에게 밝힌다" in ins
     assert ins.index(basic) < ins.index("export_workbook은 한국 법정서식(별지 서식) 엑셀을 만든다")              # 순서: 직접 짠다 → 대조 → 법정서식
     hint = S.find_tool(query="엑셀로 계산 근거")["결과"]["엑셀 문서"]
-    files = {n: (root / n).read_text(encoding="utf-8") for n in ("README.md", "README-EN.md", "llms.txt")}
+    files = {n: (root / n).read_text(encoding="utf-8") for n in ("README.md", "README-EN.md", "docs/guide.md", "docs/guide-en.md", "docs/tools.md", "docs/tools-en.md", "llms.txt")}
     tails = {f"tail_{first}": S._excel_tail("c1", first) for first in (True, False)}
     for name, text in {"instructions": ins, "export": exp, "verify": ver, "hint": hint, **tails, **files}.items():
         for gone in ("길은 둘", "두 길", "two ways", "Two ways", "either pass this call", "one of two ways"):
             assert gone not in text, (name, gone)
         assert name == "verify" or "verify_workbook" in text, name
-    assert "직접 짭니다" in files["README.md"] and "built by the AI itself" in files["README-EN.md"] and "`호출_id`" in files["llms.txt"]
+    assert "직접 짭니다" in files["docs/guide.md"] and "built by the AI itself" in files["docs/guide-en.md"] and "`호출_id`" in files["llms.txt"]
 
 
 def test_tools_that_call_other_tools_do_not_use_up_the_long_tail():

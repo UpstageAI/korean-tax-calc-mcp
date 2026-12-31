@@ -1,4 +1,4 @@
-"""Regenerate the README tool tables and offline workbook sweep inputs."""
+"""Regenerate the tool tables in docs/ and offline workbook sweep inputs."""
 
 import asyncio
 import json
@@ -10,9 +10,9 @@ from korean_tax_calc_mcp.tool_catalog import registered_groups
 ROOT = Path(__file__).resolve().parents[1]
 START = "<!-- 도구표 시작 -->"
 END = "<!-- 도구표 끝 -->"
-READMES = {
-    "ko": ("README.md", "| 도구 | 하는 일 |"),
-    "en": ("README-EN.md", "| Tool | What it does |"),
+TOOL_DOCS = {
+    "ko": ("docs/tools.md", "| 도구 | 하는 일 |"),
+    "en": ("docs/tools-en.md","| Tool | What it does |"),
 }
 SAMPLES = "tests/data/blend_sweep_calls.json"
 
@@ -33,7 +33,7 @@ def _render_tables(groups, language, header):
 def _replace_region(text, tables):
     start, end = START + "\n", END + "\n"
     if text.count(start) != 1 or text.count(end) != 1:
-        raise ValueError("Expected one generated table region per README")
+        raise ValueError("Expected one generated table region per document")
     before, rest = text.split(start, 1)
     _, separator, after = rest.partition(end)
     if not separator:
@@ -59,7 +59,7 @@ def generate(root=ROOT):
         )
 
     files = {}
-    for language, (path, header) in READMES.items():
+    for language, (path, header) in TOOL_DOCS.items():
         original = (root / path).read_bytes().decode("utf-8")
         tables = _render_tables(groups, language, header)
         files[path] = _replace_region(original, tables).encode("utf-8")

@@ -222,11 +222,13 @@ def test_assessment_limitation_description_reads_as_text():
 
 def test_readme_has_no_tool_count():
     root = pathlib.Path(__file__).resolve().parents[1]
-    readme = (root / "README.md").read_text(encoding="utf-8")
-    assert not re.search(
-        r"\d+\s*tools\b|도구\s*\d+\s*개|도구 전체\s*\(\d+\s*개\)|\d+\s*개는 생성형",
-        readme,
-        re.IGNORECASE,
-    )
-    assert "<summary><b>도구 전체</b></summary>" in readme
-    assert "`refund_claim_deadline`" in readme
+    # README의 도구 표와 안내는 docs/로 옮겼다. 세 문서를 함께 본다.
+    docs = {name: (root / name).read_text(encoding="utf-8") for name in ("README.md", "docs/guide.md", "docs/tools.md")}
+    for name, text in docs.items():
+        assert not re.search(
+            r"\d+\s*tools\b|도구\s*\d+\s*개|도구 전체\s*\(\d+\s*개\)|\d+\s*개는 생성형",
+            text,
+            re.IGNORECASE,
+        ), name
+    assert "\n## 도구 전체\n" in docs["docs/tools.md"]
+    assert "`refund_claim_deadline`" in docs["docs/tools.md"]
