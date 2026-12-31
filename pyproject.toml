@@ -42,5 +42,11 @@ files = ["korean_tax_calc_mcp"]
 implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["openpyxl", "openpyxl.*", "requests", "requests.*", "korean_tax_calc_mcp.audit.agents.vat_common"]
+module = ["openpyxl", "openpyxl.*", "requests", "requests.*"]
+ignore_missing_imports = true
+
+# 이 패키지에 없는 모듈이다. audit/agents/precheck/vat.py의 V-C05가 가져와 보고 없으면 '미지원'으로 답한다.
+# 그 import가 있는 동안은 예외를 빼면 형 검사가 실패한다.
+[[tool.mypy.overrides]]
+module = ["korean_tax_calc_mcp.audit.agents.vat_common"]
 ignore_missing_imports = true
