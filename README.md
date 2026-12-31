@@ -14,6 +14,8 @@
 
 > 세무 자문이 아닙니다. 결과는 근거·계산 과정을 보여 주는 참고 자료이며, 신고·불복 판단은 세무 전문가와 확인하세요. 생성형 AI는 PDF 도구와 국내 비교기업 후보 도구에서만, `UPSTAGE_API_KEY`를 넣었을 때 쓰며 결과에 표시합니다 — [면책·AI 고지 전문](#disclaimer)
 
+쓰다가 막히거나 필요한 계산이 없으면 [GitHub 이슈로 알려 주세요](https://github.com/UpstageAI/korean-tax-calc-mcp/issues/new/choose)(개인정보·API 키는 넣지 마세요).
+
 ## 설치
 
 ```bash

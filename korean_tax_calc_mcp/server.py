@@ -541,6 +541,23 @@ def _normalize_call_dates(name: str, sig, a: tuple, k: dict) -> tuple[tuple, dic
     return a, _chk.normalize_date_args(k)
 
 
+# 지원하지 않는 경우에 붙이는 고정 안내 — 사용자가 넣은 값이나 오류 내용을 섞지 않는다(언어 인자가 없어 한·영 함께)
+_ISSUE_FIELD = "알릴 곳"
+_ISSUE_GUIDE = (
+    "이 도구가 지원하지 않는 경우입니다. 필요한 기능이면 여기에 알려 주세요: "
+    "https://github.com/UpstageAI/korean-tax-calc-mcp/issues/new/choose (개인정보·API 키는 넣지 마세요) / "
+    "Not supported by this tool. If you need it, tell us here: "
+    "https://github.com/UpstageAI/korean-tax-calc-mcp/issues/new/choose (do not include personal data or API keys)"
+)
+# _guard가 겹친 깊이 — 도구가 다른 도구를 직접 또는 mcp.call_tool로 다시 부르면 2 이상(asyncio.run과 SDK 작업 스레드도 이 값을 물려받는다)
+_GUARD_DEPTH = ContextVar("guard_depth", default=0)
+
+
+def _issue_fields() -> dict:
+    """사용자가 부른 도구면 안내 칸 하나, 도구 안에서 다시 부른 도구면 빈 dict."""
+    return {_ISSUE_FIELD: _ISSUE_GUIDE} if _GUARD_DEPTH.get() <= 1 else {}
+
+
 def _guard(fn):
     import functools
     import inspect
@@ -553,8 +570,7 @@ def _guard(fn):
     nested_fields = _chk.NESTED_NUMERIC_FIELDS.get(fn.__name__)
     json_rows = _chk.JSON_ROW_ARGUMENTS.get(fn.__name__, ())
 
-    @functools.wraps(fn)
-    def w(*a, **k):
+    def run(*a, **k):
         if nested_fields or date_fields:
             args = dict(zip(sig.parameters, a), **k) if a and sig is not None else k
         if nested_fields:
@@ -609,6 +625,18 @@ def _guard(fn):
         if repeat:
             r = {"안내": f"같은 입력으로 {count}번째 계산입니다. 결과는 처음과 같습니다 — 빠진 사실이나 잘못 넣은 값이 없다면 이 결과를 그대로 쓰세요", **r}
         return r
+
+    @functools.wraps(fn)
+    def w(*a, **k):
+        # run의 이른 return까지 모두 여기를 지난다
+        token = _GUARD_DEPTH.set(_GUARD_DEPTH.get() + 1)
+        try:
+            r = run(*a, **k)
+            if isinstance(r, dict) and "error" in r and r.get(_errors.ERROR_KIND) == _errors.OUT_OF_RANGE:
+                r = {**r, **_issue_fields()}
+            return r
+        finally:
+            _GUARD_DEPTH.reset(token)
     return w
 
 
@@ -959,6 +987,8 @@ def _find_tool(q: str, n: int) -> dict:
                 res["korean-tax-mcp 도구"] = _LAW_MCP_TOOL[what]
                 res["안내"] = (f"{what}은(는) 이 서버에 계산 도구가 없습니다. korean-tax-mcp 도구를 쓰세요 — {_LAW_MCP_TOOL[what]}. "
                               "근거는 위 '근거 조회' 조문으로 확인합니다. (No calculator here — use the korean-tax-mcp tools above.)")
+            else:      # 이어 줄 도구가 있으면 풀 길이 있으므로 붙이지 않는다
+                res.update(_issue_fields())
             return {"결과": res, "근거": "도구 목록 검색(세무 자문 아님)"}
     qb = _bigrams(q)
     scores: dict[str, float] = {}
@@ -1010,7 +1040,8 @@ def _find_tool(q: str, n: int) -> dict:
     # 별칭·이름 일치가 없고 글자 겹침만 약하면(점수 < 1.0) 맞는 도구가 없는 것으로 본다
     ranked = [k for k in sorted((k for k in scores if k in tools), key=lambda k: -scores[k]) if scores[k] >= 1.0][:n]
     if not ranked:
-        return {"결과": {"후보": [], "안내": "맞는 계산 도구가 없습니다. 조문·기한·절차 질문이면 korean-tax-mcp(find_article·law_article)로 근거를 찾아 답하고, 계산 도구가 없다는 사실을 답에 밝히세요."},
+        return {"결과": {"후보": [], "안내": "맞는 계산 도구가 없습니다. 조문·기한·절차 질문이면 korean-tax-mcp(find_article·law_article)로 근거를 찾아 답하고, 계산 도구가 없다는 사실을 답에 밝히세요.",
+                       **_issue_fields()},
                 "근거": "도구 목록 검색(세무 자문 아님)"}
     out = []
     for name in ranked:

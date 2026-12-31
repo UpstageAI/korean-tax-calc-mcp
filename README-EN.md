@@ -14,6 +14,8 @@ AI models often get tax arithmetic wrong. This server computes Korean corporate,
 
 > Not tax advice. Results show sources and computations for review; confirm filings and appeals with a tax professional. Generative AI is used only by the PDF tools and the Korean comparable candidates tool, only when `UPSTAGE_API_KEY` is set, and their results say so — [full notices](#disclaimer)
 
+Stuck, or missing a calculation you need? [Open a GitHub issue](https://github.com/UpstageAI/korean-tax-calc-mcp/issues/new/choose) (do not include personal data or API keys).
+
 ## Install
 
 ```bash

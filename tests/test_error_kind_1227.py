@@ -23,8 +23,12 @@ CONTRACT = _samples("tool_contract_calls.json")
 RELEASE = _samples("release_shape_calls.json")
 
 
-def _check(body, kind=None):
-    assert list(body)[-1] == "오류 종류"
+def _check(body, kind=None, *, guarded=True):
+    """guarded: 사용자가 부른 도구의 답인가 — '범위 밖'이면 이슈 안내(알릴 곳)가 '오류 종류' 뒤에 하나 더 붙는다."""
+    guide = ["알릴 곳"] if guarded and body["오류 종류"] == "범위 밖" else []
+    tail = ["오류 종류", *guide]
+    assert list(body)[-len(tail):] == tail
+    assert ("알릴 곳" in body) == bool(guide)
     assert body["오류 종류"] in KINDS
     if kind is not None:
         assert body["오류 종류"] == kind
@@ -88,7 +92,7 @@ def test_mixed_problems(year, revenue, kind):
     ({}, "입력"), ({"year": "연도"}, "입력"), ({"year": 2040}, "범위 밖"),
 ])
 def test_statement_year(args, kind):
-    _check(calc_intl_statement.statement(args), kind)
+    _check(calc_intl_statement.statement(args), kind, guarded=False)
 
 
 def test_missing_year_after_last_table(monkeypatch):
@@ -120,7 +124,7 @@ def test_agreement_before_adjustment_or_after_result(started, kind):
 def test_range_helper_keeps_each_cause(pairs, kind):
     body = server._range_err(*pairs)
     assert len(body["문제"]) == len(pairs)
-    _check(body, kind)
+    _check(body, kind, guarded=False)
 
 
 def test_message_cannot_set_kind():
