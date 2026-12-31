@@ -19,18 +19,24 @@ from korean_tax_calc_mcp import security, server
 LEGACY, MODERN = "2025-11-25", "2026-07-28"
 TIMEOUT = 60      # seconds to wait for a stdio server before failing
 CHANGED = "notifications/tools/list_changed"
+MARKER = "notifications/prompts/list_changed"
 SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId"
 ENVELOPE = {"_meta": {"io.modelcontextprotocol/protocolVersion": MODERN,
                       "io.modelcontextprotocol/clientCapabilities": {}}}
 SERVER = ("-m", "korean_tax_calc_mcp")
 # The same server, but its first two group choices overlap: neither proceeds until both have
 # started, and an unknown group is answered only after the other call has made its choice.
+# Asking for the menu also publishes a prompt list change, which marks a point in the subscription.
 OVERLAPPING_SERVER = ("-c", """
 import itertools, threading
+import anyio.from_thread
+from mcp.server.subscriptions import PromptsListChanged
 from korean_tax_calc_mcp import server
 browse, turns = server._entry_catalog.browse, itertools.count()
 both, chosen = threading.Barrier(2), threading.Event()
 def overlapping(group):
+    if not group:
+        anyio.from_thread.run(server._entry_catalog.changes.publish, PromptsListChanged())
     if group and next(turns) < 2:
         both.wait(30)
         if group == "unknown":
@@ -237,7 +243,7 @@ def subscribe(peer):
     # The reply only arrives when the subscription ends, so wait for the acknowledgement instead.
     peer.notifications += peer.exchange(
         {"jsonrpc": "2.0", "method": "subscriptions/listen", "id": "listen",
-         "params": {"notifications": {"toolsListChanged": True}, **ENVELOPE}},
+         "params": {"notifications": {"toolsListChanged": True, "promptsListChanged": True}, **ENVELOPE}},
         until=lambda msg: msg.get("method") == "notifications/subscriptions/acknowledged")
     assert peer.subscribed_changes() == []
 
@@ -272,15 +278,19 @@ def test_overlapping_choices_on_stdio_report_only_real_changes(version, groups, 
         assert ["error" in replies[call["id"]] for call in calls] == [group == "unknown" for group in groups]
         assert peer.listing() in [group_names(group) for group in groups if group != "unknown"]
 
-        # A subscription delivers in order, so once this last change arrives, every earlier one has too.
+        def check(expected):
+            if version == MODERN:
+                # A subscription delivers in order, so everything published before the marker arrives before it.
+                menu = peer.message("tools/call", {"name": "find_tool", "arguments": {}})
+                messages = peer.exchange(menu, until=lambda msg: msg.get("method") == MARKER)
+                peer.notifications += [msg for msg in messages if "method" in msg]
+            subscribed = len(peer.subscribed_changes())
+            assert subscribed == (expected if version == MODERN else 0)
+            assert len(peer.changes()) - subscribed == expected
+
+        check(changed)      # the overlapping calls alone, before another change could hide a duplicate
         peer.find(group="default")
-        subscribed = changed + 1 if version == MODERN else 0
-        for _ in range(20):
-            peer.listing()
-            if len(peer.subscribed_changes()) >= subscribed:
-                break
-        assert len(peer.subscribed_changes()) == subscribed
-        assert len(peer.changes()) - len(peer.subscribed_changes()) == changed + 1
+        check(changed + 1)
 
 
 @pytest.mark.parametrize("initial", ["default", "full", ("local_tax", "valuation")])
