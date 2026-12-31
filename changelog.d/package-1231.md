@@ -1,0 +1,1 @@
+- 저장소 뿌리에 Dockerfile을 넣었습니다. 세법 서버(korean-tax-mcp)와 같은 다이제스트로 고정한 Python 3.12 이미지에 PyPI 배포판을 설치해 stdio로 띄웁니다.
