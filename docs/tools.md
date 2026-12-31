@@ -318,4 +318,4 @@
 | KRX·브이월드 공개 데이터 | 상장주식 시세, 개별공시지가·주택 공시가격 | 조회할 때마다 |
 | 외국환거래규정 | 해외직접투자 신고·사후보고 | 2015–2026 전 판 대조 |
 
-각 도구 결과의 '근거'에 조문이, '주의'·'한계'에 확인하지 못한 범위가 적힙니다. 버전별로 무엇을 어떤 원문과 대조했는지는 [변경 이력](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/changelog/1.12.0-and-earlier.md)에 있습니다.
+각 도구 결과의 '근거'에 조문이, '주의'·'한계'에 확인하지 못한 범위가 적힙니다. 버전별로 무엇을 어떤 원문과 대조했는지는 [변경 이력](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/CHANGELOG.md)에 있습니다.

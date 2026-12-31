@@ -316,4 +316,4 @@ Click a group to expand its tools. From the repository, run `python -m scripts.m
 | KRX and VWORLD public data | listed share prices, official land and housing prices | per call |
 | Foreign Exchange Transactions Regulation | outbound investment filing and follow-up reports | all editions 2015–2026 |
 
-Each result carries its statutory basis, and its notes say what could not be confirmed. The [changelog](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/changelog/1.12.0-and-earlier.md) records what each version was checked against.
+Each result carries its statutory basis, and its notes say what could not be confirmed. The [changelog](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/CHANGELOG.md) records what each version was checked against.
