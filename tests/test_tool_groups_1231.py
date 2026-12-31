@@ -22,6 +22,26 @@ CHANGED = "notifications/tools/list_changed"
 SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId"
 ENVELOPE = {"_meta": {"io.modelcontextprotocol/protocolVersion": MODERN,
                       "io.modelcontextprotocol/clientCapabilities": {}}}
+SERVER = ("-m", "korean_tax_calc_mcp")
+# The same server, but its first two group choices overlap: neither proceeds until both have
+# started, and an unknown group is answered only after the other call has made its choice.
+OVERLAPPING_SERVER = ("-c", """
+import itertools, threading
+from korean_tax_calc_mcp import server
+browse, turns = server._entry_catalog.browse, itertools.count()
+both, chosen = threading.Barrier(2), threading.Event()
+def overlapping(group):
+    if group and next(turns) < 2:
+        both.wait(30)
+        if group == "unknown":
+            assert chosen.wait(30)
+    try:
+        return browse(group)
+    finally:
+        chosen.set()
+server._entry_catalog.browse = overlapping
+server.main()
+""")
 
 
 def group_names(*groups):
@@ -40,9 +60,12 @@ class Peer:
                                         "clientInfo": {"name": "groups-test", "version": "1"}})
             self.exchange({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-    def request(self, method, params=None):
+    def message(self, method, params=None):
         params = {**(params or {}), **(ENVELOPE if self.version == MODERN else {})}
-        message = {"jsonrpc": "2.0", "id": next(self.ids), "method": method, "params": params}
+        return {"jsonrpc": "2.0", "id": next(self.ids), "method": method, "params": params}
+
+    def request(self, method, params=None):
+        message = self.message(method, params)
         messages = self.exchange(message)
         self.notifications.extend(msg for msg in messages if "method" in msg)
         reply, = (msg for msg in messages if msg.get("id") == message["id"])
@@ -66,10 +89,10 @@ class Peer:
 
 
 @contextmanager
-def stdio_peer(version, **settings):
+def stdio_peer(version, program=SERVER, **settings):
     env = {key: value for key, value in os.environ.items() if not key.startswith("KTCM_")}
     with subprocess.Popen(
-        [sys.executable, "-m", "korean_tax_calc_mcp"], env={**env, **settings},
+        [sys.executable, *program], env={**env, **settings},
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
         cwd=Path(__file__).resolve().parents[1],
     ) as process:
@@ -83,12 +106,12 @@ def stdio_peer(version, **settings):
         reader = threading.Thread(target=pump, daemon=True)
         reader.start()
 
-        def exchange(message, until=None):
-            """Send a message, then read until its reply, or until the message that `until` accepts."""
+        def exchange(message, *others, until=None):
+            """Send the messages, then read until the first one's reply, or until the message that `until` accepts."""
             until = until or (lambda msg: msg.get("id") == message["id"])
             late = f"no answer to {message['method']} within {TIMEOUT} seconds"
             deadline = time.monotonic() + TIMEOUT
-            process.stdin.write(json.dumps(message) + "\n")
+            process.stdin.write("".join(json.dumps(each) + "\n" for each in (message, *others)))
             process.stdin.flush()
             messages = []
             while "id" in message:
@@ -210,14 +233,18 @@ def test_startup_groups_stay_until_a_choice_on_modern_stdio():
         assert peer.listing() == {"find_tool"}
 
 
+def subscribe(peer):
+    # The reply only arrives when the subscription ends, so wait for the acknowledgement instead.
+    peer.notifications += peer.exchange(
+        {"jsonrpc": "2.0", "method": "subscriptions/listen", "id": "listen",
+         "params": {"notifications": {"toolsListChanged": True}, **ENVELOPE}},
+        until=lambda msg: msg.get("method") == "notifications/subscriptions/acknowledged")
+    assert peer.subscribed_changes() == []
+
+
 def test_modern_stdio_tells_subscribers():
     with stdio_peer(MODERN) as peer:
-        # The reply only arrives when the subscription ends, so wait for the acknowledgement instead.
-        peer.notifications += peer.exchange(
-            {"jsonrpc": "2.0", "method": "subscriptions/listen", "id": "listen",
-             "params": {"notifications": {"toolsListChanged": True}, **ENVELOPE}},
-            until=lambda msg: msg.get("method") == "notifications/subscriptions/acknowledged")
-        assert peer.subscribed_changes() == []
+        subscribe(peer)
         peer.find(group="vat")
         for _ in range(20):      # the subscription writes from its own task
             peer.listing()
@@ -225,6 +252,35 @@ def test_modern_stdio_tells_subscribers():
                 break
         peer.listing()
         assert len(peer.subscribed_changes()) == 1
+
+
+@pytest.mark.parametrize("version", [LEGACY, MODERN])
+@pytest.mark.parametrize(("groups", "changed"), [
+    (("vat", "unknown"), 1),      # only the call that switched the group tells the client
+    (("vat", "vat"), 1),          # the second of two equal choices changes nothing
+    (("vat", "income"), 2),       # two real switches are both reported
+])
+def test_overlapping_choices_on_stdio_report_only_real_changes(version, groups, changed):
+    with stdio_peer(version, OVERLAPPING_SERVER) as peer:
+        if version == MODERN:
+            subscribe(peer)
+        calls = [peer.message("tools/call", {"name": "find_tool", "arguments": {"group": group}}) for group in groups]
+        waiting = {call["id"] for call in calls}
+        messages = peer.exchange(*calls, until=lambda msg: waiting.discard(msg.get("id")) or not waiting)
+        peer.notifications += [msg for msg in messages if "method" in msg]
+        replies = {msg["id"]: json.loads(msg["result"]["content"][0]["text"]) for msg in messages if "result" in msg}
+        assert ["error" in replies[call["id"]] for call in calls] == [group == "unknown" for group in groups]
+        assert peer.listing() in [group_names(group) for group in groups if group != "unknown"]
+
+        # A subscription delivers in order, so once this last change arrives, every earlier one has too.
+        peer.find(group="default")
+        subscribed = changed + 1 if version == MODERN else 0
+        for _ in range(20):
+            peer.listing()
+            if len(peer.subscribed_changes()) >= subscribed:
+                break
+        assert len(peer.subscribed_changes()) == subscribed
+        assert len(peer.changes()) - len(peer.subscribed_changes()) == changed + 1
 
 
 @pytest.mark.parametrize("initial", ["default", "full", ("local_tax", "valuation")])

@@ -3,6 +3,7 @@
 from collections import Counter
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from threading import Lock
 
 from mcp.server.subscriptions import InMemorySubscriptionBus, ToolsListChanged
 from mcp.types import ToolListChangedNotification
@@ -64,11 +65,20 @@ def selection_scope(ctx):
     return request_connection(ctx)
 
 
+class FindCall:
+    """One find_tool request: where its choice is kept, and whether it changed that choice."""
+
+    def __init__(self, scope):
+        self.scope = scope
+        self.changed = False
+
+
 class ToolCatalog:
     def __init__(self):
         self.initial = "default"
         self.by_name = {}
-        self.scope = ContextVar("tool_catalog_scope", default=None)
+        self.call = ContextVar("tool_catalog_call", default=None)
+        self.choosing = Lock()      # tools run in worker threads, so choices can overlap
         self.changes = InMemorySubscriptionBus()
 
     @asynccontextmanager
@@ -106,7 +116,8 @@ class ToolCatalog:
         return getattr(scope, "_ktcm_tool_group", self.initial)
 
     def browse(self, group):
-        scope = self.scope.get()
+        call = self.call.get()
+        scope = call.scope if call else None
         counts = Counter(self.by_name.values())
         menu = {key: {"설명": LEGACY_GROUPS[key]["titles"]["ko"], "도구 수": size}
                 for key, size in counts.items()}
@@ -114,7 +125,9 @@ class ToolCatalog:
             if group not in counts and group not in {"full", "default"}:
                 return errors.with_kind({"error": "알 수 없는 묶음입니다.", "묶음": menu})
             if scope is not None and scope is not STATELESS:
-                scope._ktcm_tool_group = group
+                with self.choosing:
+                    call.changed = self.selected(scope) != group
+                    scope._ktcm_tool_group = group
         if scope is STATELESS:
             return {"결과": {
                 "선택": self.initial, "묶음": menu,
@@ -147,17 +160,17 @@ class ToolCatalog:
                 for tool in tools
             ]}
         if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "find_tool":
-            scope = selection_scope(ctx)
-            previous = self.selected(scope)
-            reset = self.scope.set(scope)
+            call = FindCall(selection_scope(ctx))
+            reset = self.call.set(call)
             try:
                 result = await call_next(ctx)
-                if previous != self.selected(scope):
+                # Compare nothing here: another request on this stream may have changed the choice meanwhile.
+                if call.changed:
                     await ctx.session.send_notification(ToolListChangedNotification(), related_request_id=ctx.request_id)
                     if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS:
                         # Clients on 2026-07-28 hear about changes through subscriptions/listen.
                         await self.changes.publish(ToolsListChanged())
                 return result
             finally:
-                self.scope.reset(reset)
+                self.call.reset(reset)
         return await call_next(ctx)
