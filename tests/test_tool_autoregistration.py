@@ -8,7 +8,7 @@ import pytest
 from mcp.server.mcpserver import MCPServer
 
 from korean_tax_calc_mcp import server, tools
-from scripts.generate_tool_catalog import READMES, ROOT, SAMPLES, generate, write_generated_files
+from scripts.generate_tool_catalog import TOOL_DOCS, ROOT, SAMPLES, generate, write_generated_files
 
 
 LEGACY_NAMES = frozenset("""
@@ -220,13 +220,13 @@ def test_package_modules_register_and_feed_generated_files(tool_modules, monkeyp
     assert "commercial_rental_income" in actual
     monkeypatch.setattr(server, "_DISCOVERED_TOOLS", actual | discovered)
     generated = generate()
-    assert "| `sample_first` | 표본 계산 |" in generated["README.md"].decode()
-    assert b"| `sample_first` | Sample calculation |" in generated["README-EN.md"]
+    assert "| `sample_first` | 표본 계산 |" in generated["docs/tools.md"].decode()
+    assert b"| `sample_first` | Sample calculation |" in generated["docs/tools-en.md"]
     assert json.loads(generated[SAMPLES])["sample_first"] == {"value": 4}
     samples = json.loads(generated[SAMPLES])
     for name, tool in actual.items():
-        assert f"| `{name}` | {tool.ko} |" in generated["README.md"].decode()
-        assert f"| `{name}` | {tool.en} |" in generated["README-EN.md"].decode()
+        assert f"| `{name}` | {tool.ko} |" in generated["docs/tools.md"].decode()
+        assert f"| `{name}` | {tool.en} |" in generated["docs/tools-en.md"].decode()
         assert samples[name] == tool.sample
 
 
@@ -249,11 +249,12 @@ def test_duplicate_tool_names_stop_registration(tool_modules, existing_tool):
 
 
 def test_tool_catalog_generation_is_idempotent(tmp_path):
-    for path, _ in READMES.values():
+    for path, _ in TOOL_DOCS.values():
+        (tmp_path / path).parent.mkdir(exist_ok=True)
         (tmp_path / path).write_bytes((ROOT / path).read_bytes())
     (tmp_path / SAMPLES).parent.mkdir(parents=True)
     write_generated_files(tmp_path)
-    paths = [path for path, _ in READMES.values()] + [SAMPLES]
+    paths = [path for path, _ in TOOL_DOCS.values()] + [SAMPLES]
     first = {path: (tmp_path / path).read_bytes() for path in paths}
     write_generated_files(tmp_path)
     assert first == {path: (tmp_path / path).read_bytes() for path in paths}

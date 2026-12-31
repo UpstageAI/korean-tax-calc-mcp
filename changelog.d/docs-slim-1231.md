@@ -1,0 +1,3 @@
+- README를 설치, 처음 보이는 `find_tool`, 도구 묶음 켜기 중심으로 줄였습니다. 도구 전체 표와 참고 자료는 `docs/tools.md`(영문 `docs/tools-en.md`)로, 작동 방식·끝수 처리·질문 예 더 보기·외국 기업 안내·엑셀 서식 목록·지원 연도·시스템 프롬프트·작성 주체 등 나머지 안내와 개발 칸은 `docs/guide.md`(영문 `docs/guide-en.md`)로 옮겼습니다.
+- 도구 표를 만드는 `python -m scripts.generate_tool_catalog`는 이제 `docs/tools.md`와 `docs/tools-en.md`를 고칩니다.
+- 지금까지의 변경 기록은 내용 그대로 `docs/changelog/1.12.0-and-earlier.md`로 옮겼습니다.

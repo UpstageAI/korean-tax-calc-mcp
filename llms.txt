@@ -107,7 +107,7 @@ verify_workbook(path="/path/Dividend_review.xlsx", lang="en",
 
 - [README (English)](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/README-EN.md)
 - [README (Korean)](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/README.md)
-- [CHANGELOG](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/CHANGELOG.md)
+- [CHANGELOG](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/changelog/1.12.0-and-earlier.md)
 - [Site and use cases](https://upstageai.github.io/korean-tax-mcp/)
 - [Korean–English glossary](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/glossary_ko_en.md)
 - [PyPI: korean-tax-calc-mcp](https://pypi.org/project/korean-tax-calc-mcp/)
