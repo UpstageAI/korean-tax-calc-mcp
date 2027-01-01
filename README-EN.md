@@ -10,7 +10,7 @@
 
 **Korean tax calculations for AI agents — code, not guesses.**
 
-AI models often get tax arithmetic wrong. This server computes Korean corporate, income, VAT, withholding, international, inheritance and gift tax — and the tax adjustments behind them — in code, and attaches the statutory basis to every result. It uses rate and limit tables for 2016–2026 and stops if no table is available for the requested year. It covers foreign companies, expats and Korean subsidiaries (foreign worker flat tax, non-resident withholding, branch profits tax, exit tax and more). Ask in English: every tool description starts with an English line, and `find_tool` takes English queries. Results can be exported to a review workbook laid out as the statutory forms.
+AI models often get tax arithmetic wrong. This server computes Korean corporate, income, VAT, withholding, international, inheritance and gift tax — and the tax adjustments behind them — in code, and attaches the statutory basis to every result. Rate and limit tables cover 2016–2026; 2027 is computed only by the tools checked article by article against the amending acts in force from 2027-01-01 (promulgated 2026-12-22) — most tools with a year argument, including corporate tax, income tax, VAT returns and inheritance tax — and their results carry the check record. Other years stop rather than guess. It covers foreign companies, expats and Korean subsidiaries (foreign worker flat tax, non-resident withholding, branch profits tax, exit tax and more). Ask in English: every tool description starts with an English line, and `find_tool` takes English queries. Results can be exported to a review workbook laid out as the statutory forms.
 
 > Not tax advice. Results show sources and computations for review; confirm filings and appeals with a tax professional. Generative AI is used only by the PDF tools and the Korean comparable candidates tool, only when `UPSTAGE_API_KEY` is set, and their results say so — [full notices](#disclaimer)
 
@@ -33,51 +33,7 @@ claude mcp add korean-tax-calc -- uvx korean-tax-calc-mcp
 
 No key needed. The second entry is the companion server [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp) for statutes and rulings; the first line alone is enough if you only need calculations.
 
-## Tool groups — only `find_tool` is listed at first
-
-- By default the tool list shows only `find_tool`. You can still call any tool directly by name.
-- `find_tool("plain words")` finds the right tool. English queries work too.
-- `find_tool()` shows the group names and the number of tools in each.
-- `find_tool(group="local_tax")` turns that group on during a conversation. Refresh the tool list and its tools appear. Only the last group you turned on is listed, so turning on another group removes the previous one from the list. `group="full"` shows everything. The choice applies to that connection only.
-- `find_tool(group="default")` turns the group off and returns to the default list with only `find_tool`.
-- With the companion server korean-tax-mcp: if both servers are set to `full`, there are more than 256 tools. Models that accept at most 256 tools per request, such as Solar, may reject the request, so turn on only the groups you need.
-- When a tool does not calculate a case or handles it differently, the exact conditions and reasons come back in that result (fields such as `판단`, `주의`, `한계` or `error`; field names differ by tool).
-
-| Group name | Tools in it |
-|---|---|
-| `corporate` | Corporate tax |
-| `international` | International tax and cross-border |
-| `tax_crime` | Tax crimes and nominee property |
-| `incentives` | Tax incentives (credits, reductions) and minimum tax |
-| `income` | Income, withholding, transfer, inheritance |
-| `vat` | VAT, penalties, limitation, refund claims and interest |
-| `adjustments` | Facts and ledgers → tax adjustments |
-| `valuation` | Shares and property valuation |
-| `local_tax` | Local taxes (acquisition, registration, vehicle, property, individual local income tax on global income, local tax penalties) and the housing comprehensive real estate holding tax |
-| `audit` | Tax audit checks |
-| `pdf` | PDF table extraction |
-| `collection` | Tax collection |
-| `excel` | Excel export and checking |
-| `finder` | Tool finder (`find_tool`, always listed) |
-
-Tool names and counts per group are in the ["All tools" tables](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/tools-en.md).
-
-To turn groups on at startup, set them in the server's `env`. This startup setting is the only way to choose several groups together. This example opens two groups along with `find_tool`.
-
-```json
-{"env": {"KTCM_TOOL_GROUPS": "local_tax,valuation"}}
-```
-
-To list every tool from the start, add `--tool-profile full` to the arguments.
-
-```json
-{"command": "uvx", "args": ["korean-tax-calc-mcp", "--tool-profile", "full"]}
-```
-
-The two profiles are `default` (finder only) and `full` (all tools). The startup selection is taken from the first of: the `--tool-profile` argument, the `KTCM_TOOL_GROUPS` environment variable (comma-separated group names), then `KTCM_TOOL_PROFILE`.
-
-- **Startup settings of the companion server**: korean-tax-mcp reads `KOREAN_TAX_MCP_TOOL_GROUPS`, and its group names differ too. Do not copy the same value to both servers; give each server its own group names.
-- **Over HTTP**: clients that connect with the MCP 2026-07-28 protocol cannot turn groups on during a conversation. Choose them with the startup settings above when you start the server. Clients on earlier protocol versions can still switch groups during a conversation.
+Connect with the default settings. Your AI finds and calls the tools it needs with `find_tool`.
 
 ## Try asking
 
@@ -125,6 +81,56 @@ The two profiles are `default` (finder only) and `full` (all tools). The startup
 - **Data transmission:** Document content is sent to the Upstage API (api.upstage.ai) only when UPSTAGE_API_KEY is set and the PDF tools are used. The price lookups send only a ticker and date to KRX (`stock_price_lookup`) or an address, parcel number and year to VWORLD (`official_property_price`, needs VWORLD_KEY). The Korean comparable candidates tool (`kr_comparable_candidates`, needs DART_API_KEY) sends company codes, years and filing numbers to OpenDART, and, when UPSTAGE_API_KEY is set, revenue-row names (no amounts) and the filed business overview (up to 4,000 characters) to Upstage. Without a key (pypdf local extraction), no data is transmitted externally. Do not submit documents containing personal or sensitive information when using the API-based flow.
 
 </details>
+
+## Advanced and developer settings
+
+Most users can skip this. Read it only if you want to fix the initial tool list in advance or serve over HTTP.
+
+### Tool groups — only `find_tool` is listed at first
+
+- By default the tool list shows only `find_tool`. You can still call any tool directly by name.
+- `find_tool("plain words")` finds the right tool. English queries work too.
+- `find_tool()` shows the group names and the number of tools in each.
+- `find_tool(group="local_tax")` turns that group on during a conversation. Refresh the tool list and its tools appear. Only the last group you turned on is listed, so turning on another group removes the previous one from the list. `group="full"` shows everything. The choice applies to that connection only.
+- `find_tool(group="default")` turns the group off and returns to the default list with only `find_tool`.
+- The two lines above (turning groups on and off during a conversation) work only over stdio and the older HTTP protocol. **Over the new HTTP protocol (2026-07-28)** no connection state carries between requests, so groups cannot be turned on during a conversation. You still start with only `find_tool`; if you need more, start the server with the startup settings below (group names in `KTCM_TOOL_GROUPS`, or `--tool-profile full`). Tools not in the list can still be found with `find_tool("plain words")` and called by name.
+- With the companion server korean-tax-mcp: if both servers are set to `full`, there are more than 256 tools. Models that accept at most 256 tools per request, such as Solar, may reject the request, so turn on only the groups you need.
+- When a tool does not calculate a case or handles it differently, the exact conditions and reasons come back in that result (fields such as `판단`, `주의`, `한계` or `error`; field names differ by tool).
+
+| Group name | Tools in it |
+|---|---|
+| `corporate` | Corporate tax |
+| `international` | International tax and cross-border |
+| `tax_crime` | Tax crimes and nominee property |
+| `incentives` | Tax incentives (credits, reductions) and minimum tax |
+| `income` | Income, withholding, transfer, inheritance |
+| `vat` | VAT, penalties, limitation, refund claims and interest |
+| `adjustments` | Facts and ledgers → tax adjustments |
+| `valuation` | Shares and property valuation |
+| `local_tax` | Local taxes (acquisition, registration, vehicle, property, individual local income tax on global income, local tax penalties) and the housing comprehensive real estate holding tax |
+| `audit` | Tax audit checks |
+| `pdf` | PDF table extraction |
+| `collection` | Tax collection |
+| `excel` | Excel export and checking |
+| `finder` | Tool finder (`find_tool`, always listed) |
+
+Tool names and counts per group are in the ["All tools" tables](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/tools-en.md).
+
+To turn groups on at startup, set them in the server's `env`. This startup setting is the only way to choose several groups together. This example opens two groups along with `find_tool`.
+
+```json
+{"env": {"KTCM_TOOL_GROUPS": "local_tax,valuation"}}
+```
+
+To list every tool from the start, add `--tool-profile full` to the arguments.
+
+```json
+{"command": "uvx", "args": ["korean-tax-calc-mcp", "--tool-profile", "full"]}
+```
+
+The two profiles are `default` (finder only) and `full` (all tools). The startup selection is taken from the first of: the `--tool-profile` argument, the `KTCM_TOOL_GROUPS` environment variable (comma-separated group names), then `KTCM_TOOL_PROFILE`.
+
+- **Startup settings of the companion server**: korean-tax-mcp reads `KOREAN_TAX_MCP_TOOL_GROUPS`, and its group names differ too. Do not copy the same value to both servers; give each server its own group names.
 
 ## License
 

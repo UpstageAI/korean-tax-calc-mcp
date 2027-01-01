@@ -10,7 +10,7 @@ flowchart LR
   D["Closing files<br/>ledgers, registers, contracts"] --> M
   F --> M["AI<br/>maps the facts to tool inputs"]
   M --> V["Check input<br/>reject unknown or missing fields"]
-  V --> T["Values for that year<br/>rates, limits, credit rates 2016–2026"]
+  V --> T["Values for that year<br/>rates, limits, credit rates 2016–2026<br/>2027 only in tools checked against the amendments"]
   T --> E["Calculation and adjustment tools<br/>corporate, income, VAT, withholding<br/>cross-border, inheritance and gift"]
   T --> P["Foreign workers and foreign companies<br/>flat tax, foreign expert reduction<br/>non-resident withholding, inheritance and gift<br/>branch profits tax, exit tax"]
   E --> R["Result<br/>amounts, steps<br/>statute citations, limits"]
@@ -34,7 +34,7 @@ flowchart LR
 ## How it works in detail — 5 steps
 
 1. **Check input** — if a field is unknown or missing, it does not calculate and says what is needed.
-2. **Values for that year** — rates and limits come from year tables in code (corporate and income tax 2016–2026, VAT 2016 H1–2026 H2); item-level criteria come from `facts_vocab.json` (each item with its statutory basis). The tables were checked against each year's statute and addenda.
+2. **Values for that year** — rates and limits come from year tables in code (corporate and income tax 2016–2026, VAT 2016 H1–2026 H2; for 2027, tools whose articles were checked unchanged against the amendments in force from 2027-01-01 use the 2026 table and record this in the result's `대조` field); item-level criteria come from `facts_vocab.json` (each item with its statutory basis). The tables were checked against each year's statute and addenda.
 3. **Calculate** — in the order of the statute, e.g. tax base → that year's brackets → tax.
 4. **Adjustment items** — adjustment tools return the adjustment type and amount, the income disposition (reserve, bonus, other outflow; provisional reserve for cross-border adjustments) and the statutory basis. These items go straight into the aggregation tools.
 5. **Aggregation and forms** — `income_adjustment_total` for corporate tax, `vat_return_general` for VAT and `withholding_return` for withholding tax collect the figures in form order, and `export_workbook` re-runs the same calls to build a review workbook.
@@ -135,7 +135,7 @@ Form templates were built by checking cell layout against the official form PDFs
 
 ## Supported years and what it does not handle
 
-- **Years**: corporate tax FY2016–2026, income tax 2016–2026, VAT 2016-1 to 2026-2; penalties and limitation periods follow current law. Other years stop with an error.
+- **Years**: corporate tax FY2016–2027, income tax 2016–2027, VAT 2016-1 to 2027-2; penalties and limitation periods follow current law. 2027 is computed only by tools checked article by article against the amending acts in force from 2027-01-01 (promulgated 2026-12-22) — every tool with a year argument except `building_standard_price`, which stops at 2026 — and results note that decree and rule amendments after the check date are not yet reflected. Other years stop with an error.
 - **Local taxes and the housing comprehensive real estate holding tax**: supported years differ by tool. See [local tax years](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/local-tax-years.md) (in Korean) for acquisition dates and tax years, and `local_comprehensive_income_tax` (2021–2027) for individual local income tax on global income.
 
 For cases out of scope, the exact conditions and reasons are in the result and in each tool's description.
