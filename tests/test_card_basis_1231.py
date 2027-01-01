@@ -91,13 +91,32 @@ def test_omitted_children_is_told_only_when_omitted():
     summary = {"신용카드": 30 * M}
     omitted, zero = card(2026, 50 * M, summary), card(2026, 50 * M, summary, eligible_children=0)
     note = [x for x in omitted["주의"] if "0명으로 계산" in x]
-    assert len(note) == 1 and all(x in note[0] for x in ("3,000,000원", "3,500,000원", "4,000,000원", "제10항제1호"))
+    assert len(note) == 1
     assert omitted["결과"] == zero["결과"] and zero["주의"] == []
     assert not any("0명으로" in x for x in card(2026, 50 * M, summary, eligible_children=1)["주의"])
-    high = card(2027, 80 * M, summary)["주의"]
-    assert any("2,750,000원" in x and "제10항제2호" in x for x in high)
     # 자녀등 가산은 2026년 귀속부터라 그 전에는 전제가 금액에 닿지 않는다
     assert card(2025, 50 * M, summary)["주의"] == []
+
+
+@pytest.mark.parametrize("year", (2026, 2027))
+@pytest.mark.parametrize("gross,limits,item", [
+    (50 * M, (3_000_000, 3_500_000, 4_000_000), "제10항제1호"),
+    (70 * M, (3_000_000, 3_500_000, 4_000_000), "제10항제1호"),
+    (70 * M + 1, (2_500_000, 2_750_000, 3_000_000), "제10항제2호"),
+    (130 * M, (2_500_000, 2_750_000, 3_000_000), "제10항제2호"),
+])
+def test_omitted_children_note_cites_each_limit(year, gross, limits, item):
+    """0명 한도는 제10항 본문, 1명·2명 이상 한도는 호. 자녀 수를 넣은 답의 기본한도·조문과 같아야 한다."""
+    summary = {"신용카드": 100 * M}
+    none, one, two = limits
+    r = card(year, gross, summary)
+    assert [x for x in r["주의"] if "0명으로 계산" in x] == [
+        f"자녀등 수(eligible_children)를 넣지 않아 0명으로 계산했습니다. 기본한도는 0명 {none:,}원({LAW}제10항 본문), "
+        f"1명 {one:,}원, 2명 이상 {two:,}원(같은 조 {item})입니다."]
+    assert places(r)["기본한도"] == "제10항 본문" and r["결과"]["기본공제액"] == none
+    for children, limit in ((1, one), (2, two), (3, two)):
+        with_children = card(year, gross, summary, eligible_children=children)
+        assert places(with_children)["기본한도"] == item and with_children["결과"]["기본공제액"] == limit
 
 
 @pytest.mark.parametrize("year", range(2016, 2028))

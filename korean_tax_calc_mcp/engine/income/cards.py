@@ -266,7 +266,7 @@ def credit_card_deduction(year, gross_pay, items=None, summary=None,
     if transit_rate is None and items is not None and any(
             isinstance(item, dict) and item.get("구분") == "대중교통" for item in items):
         warnings.append("2027년 사용분부터 대중교통이용분 40% 구분이 없어 결제수단별 공제율(신용카드 15%, 그 밖 30%)로 계산했습니다.")
-    if children_omitted and (note := card_basis.no_children_note(year, low_pay, base_limit)):
+    if children_omitted and (note := card_basis.no_children_note(year, gross_pay, base_limit)):
         warnings.append(note)
     return {
         **verified,

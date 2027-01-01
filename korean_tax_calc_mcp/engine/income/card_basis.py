@@ -26,6 +26,14 @@ def _reduction_place(places, threshold, amounts, low_pay):
     return places[2 if low_pay else 3]
 
 
+def _base_limit_place(places, gross_pay, children):
+    """기본한도가 실린 자리. 자녀등이 있고 가산이 있는 해는 그 호, 아니면 총급여 구간의 자리."""
+    low_pay = gross_pay <= 70_000_000
+    if children and places["기본한도_자녀"]:
+        return places["기본한도_자녀"][0 if low_pay else 1]
+    return places["기본한도"][0 if low_pay else 1 if gross_pay <= 120_000_000 else 2]
+
+
 def used_articles(year, gross_pay, amounts, rates, *, threshold, growth, children,
                   additional, special_addition, growth_addition):
     """계산에 쓴 조문 목록. 최저사용금액을 넘지 않으면 제1항에서 끝난다."""
@@ -40,11 +48,7 @@ def used_articles(year, gross_pay, amounts, rates, *, threshold, growth, childre
         rows.append(_row("최저사용금액 차감액", _reduction_place(places["차감"], threshold, amounts, low_pay)))
     if growth:
         rows.append(_row("소비증가분 공제액", places["증가분"]))
-    if children and places["기본한도_자녀"]:
-        base = places["기본한도_자녀"][0 if low_pay else 1]
-    else:
-        base = places["기본한도"][0 if low_pay else 1 if gross_pay <= 120_000_000 else 2]
-    rows.append(_row("기본한도", base))
+    rows.append(_row("기본한도", _base_limit_place(places, gross_pay, children)))
     if additional and special_addition:
         rows.append(_row("추가한도", places["추가한도"]))
     if additional and growth_addition:
@@ -52,12 +56,13 @@ def used_articles(year, gross_pay, amounts, rates, *, threshold, growth, childre
     return rows
 
 
-def no_children_note(year, low_pay, base_limit):
+def no_children_note(year, gross_pay, base_limit):
     """자녀등 수를 넣지 않았을 때의 전제. 자녀등 가산이 없는 귀속연도는 None."""
     child = income_value("income_cards.child_limit", year)
     if not child:
         return None
-    step = child["저급여" if low_pay else "그밖"]
-    place = income_value("income_cards.articles", year)["기본한도_자녀"][0 if low_pay else 1]
-    return (f"자녀등 수(eligible_children)를 넣지 않아 0명으로 계산했습니다. 기본한도는 0명 {base_limit:,}원, "
-            f"1명 {base_limit + step:,}원, {child['자녀수']}명 이상 {base_limit + child['자녀수'] * step:,}원입니다({_ARTICLE}{place}).")
+    step = child["저급여" if gross_pay <= 70_000_000 else "그밖"]
+    places = income_value("income_cards.articles", year)
+    none, some = (_base_limit_place(places, gross_pay, n) for n in (0, 1))
+    return (f"자녀등 수(eligible_children)를 넣지 않아 0명으로 계산했습니다. 기본한도는 0명 {base_limit:,}원({_ARTICLE}{none}), "
+            f"1명 {base_limit + step:,}원, {child['자녀수']}명 이상 {base_limit + child['자녀수'] * step:,}원(같은 조 {some})입니다.")
