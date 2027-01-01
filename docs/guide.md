@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-  Q["질문 — 한국어·영어"] --> F["find_tool<br/>평소 말·영어 검색어로 도구 찾기"]
+  Q["질문 — 한국어·영어"] --> F["find_tool — 처음엔 이것 하나만 보임<br/>평소 말·영어로 도구 찾기·묶음 켜기"]
   D["결산 자료<br/>원장·대장·계약서"] --> M
   F --> M["AI<br/>사실관계를 도구 입력으로 옮김"]
   M --> V["입력 확인<br/>모르는 항목·빠진 값 거부"]
@@ -162,12 +162,13 @@ AI가 도구를 언제 부르고, 도구의 답을 언제 믿을지 정해 주�
 
 Anthropic의 BM25 도구 검색(`tool_search_tool_bm25_20251119`)으로 에이전트를 만들면 한글 검색어는 맞지 않습니다(2026-11-14 확인: 설명에 그대로 있는 한국어 낱말로 찾아도 결과 0건, 영어 낱말은 찾음). 영어 검색어로 찾거나(모든 도구 설명 첫 줄이 영어), 한국어 용어도 맞는 정규식 도구 검색(`tool_search_tool_regex_20251119`)을 쓰세요. 어떤 도구를 쓸지 모르면 `find_tool`을 먼저 부르세요 — 한국어·영어 질의를 받습니다.
 
-## 작성 주체(Solar Pro 4·Claude·Codex)와 검토(Antigravity·Claude)
+## 작성 주체(Solar Pro 4·Claude·Codex)와 검토(Codex·Claude)
 
 **작성 주체(정확한 고지)**
 
-- 코드 작성: Upstage Solar Pro 4가 처음 짠 계산기 뼈대 위에 Anthropic Claude와 OpenAI Codex가 새 도구·고침·정리를 씁니다.
-- 코드 검토: 만든 AI와 다른 모델이 검토합니다. Google Antigravity가 맡고, Antigravity를 쓸 수 없을 때는 만든 쪽과 다른 Claude 모델이 새 창에서 맡습니다. 예전 판은 CodeSolar(서비스 종료)가 검토했습니다.
+- 코드 작성: 처음 판(0.1.0~0.2.1)은 Anthropic Claude와 함께 짰고, 0.3.0~0.31.0(2026년 10~11월)은 Upstage Solar Pro 4(Solar Code CLI)가 계산기 뼈대를 짜고 Claude가 고치고 시험했습니다. 그 뒤로는 Claude와 OpenAI Codex가 새 도구·고침·정리를 씁니다.
+- Solar Pro 4의 지금 쓰임: 코드를 짜지 않고 검증에 씁니다. 짝 서버 korean-tax-mcp의 `eval/`에서 Solar Pro 4가 두 서버의 도구로 세법 질문에 답하게 해 도구가 제대로 쓰이는지 봅니다. 실행 중에는 `UPSTAGE_API_KEY`가 있을 때 PDF 검토 도구의 표 추출과 `kr_comparable_candidates`의 사업 분류에만 씁니다.
+- 코드 검토: 만든 AI와 다른 모델이 검토합니다. OpenAI Codex가 맡고, Codex가 만든 변경이거나 Codex를 쓸 수 없을 때는 만든 쪽과 다른 Claude 모델이 새 창에서 맡습니다. 2026년 12월에는 Google Antigravity도 검토했습니다. 2026년 11월까지는 Solar Pro 4 기반 PR 검토 도구 CodeSolar(서비스 종료)가 검토했습니다.
 - 합치는 조건: 검토 통과와 전체 시험 통과. 동작을 바꾸지 않는 정리는 이전 판과 도구 응답을 견줘 다른 곳이 없어야 합칩니다.
 - 정답·근거: 시험 정답과 세율·한도 연도표는 법제처 법령 원문(시행본·부칙)으로 정하고, 조문만으로 갈리는 곳은 국세청 해석 원문을 따릅니다.
 - 버전별 변경 내용은 [CHANGELOG](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/CHANGELOG.md)에 있습니다.

@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-  Q["Question in English or Korean"] --> F["find_tool<br/>plain-language or English search"]
+  Q["Question in English or Korean"] --> F["find_tool — the only tool shown at first<br/>plain-language or English search, turn on a group"]
   D["Closing files<br/>ledgers, registers, contracts"] --> M
   F --> M["AI<br/>maps the facts to tool inputs"]
   M --> V["Check input<br/>reject unknown or missing fields"]
@@ -162,12 +162,13 @@ When answering Korean tax questions, use korean-tax-mcp and korean-tax-calc-mcp 
 
 If you build an agent with Anthropic's BM25 tool search (`tool_search_tool_bm25_20251119`), it does not match Hangul queries (checked 2026-11-14: Korean words present verbatim in the descriptions returned 0 results; English words matched). Search with English keywords — every tool description starts with an English line — or use the regex tool search (`tool_search_tool_regex_20251119`), which matches Korean terms. If unsure which tool to use, call `find_tool` first — it accepts Korean and English queries.
 
-## Authorship (Solar Pro 4, Claude, Codex) and review (Antigravity, Claude)
+## Authorship (Solar Pro 4, Claude, Codex) and review (Codex, Claude)
 
 **Authorship notice**
 
-- Code: Anthropic Claude and OpenAI Codex write new tools, fixes and cleanups on top of the original calculator skeleton written by Upstage Solar Pro 4.
-- Code review: a model other than the one that wrote the change reviews it. Google Antigravity does this; when Antigravity is unavailable, a different Claude model than the author reviews it in a fresh session. Earlier versions were reviewed by CodeSolar (service since discontinued).
+- Code: the first releases (0.1.0–0.2.1) were written with Anthropic Claude. From 0.3.0 to 0.31.0 (October–November 2026), Upstage Solar Pro 4 (Solar Code CLI) wrote the calculator skeletons and Claude fixed and tested them. Since then Claude and OpenAI Codex write new tools, fixes and cleanups.
+- Solar Pro 4 today: it no longer writes code; it is used for verification. In the `eval/` folder of the companion korean-tax-mcp, Solar Pro 4 answers tax questions with both servers' tools, which checks that the tools are used correctly. At run time it is used only when `UPSTAGE_API_KEY` is set, for table extraction in the PDF review tools and business classification in `kr_comparable_candidates`.
+- Code review: a model other than the one that wrote the change reviews it. OpenAI Codex does this; when Codex wrote the change or is unavailable, a Claude model other than the author reviews it in a fresh session. Google Antigravity also reviewed in December 2026. Until November 2026, CodeSolar, a Solar Pro 4-based PR review tool (since discontinued), did the review.
 - Merge conditions: the review passes and the full test suite passes. Changes that should not alter behavior are merged only when tool responses match the previous version.
 - Answer keys and sources: test answers and the year-by-year rate and limit tables come from the original texts of Korean statutes (in-force versions and addenda) from the Ministry of Government Legislation; where the statute alone does not settle a point, National Tax Service rulings are followed.
 - Per-version changes are in the [CHANGELOG](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/CHANGELOG.md).
