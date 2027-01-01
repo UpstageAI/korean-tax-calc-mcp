@@ -35,6 +35,30 @@ No key needed. The second entry is the companion server [korean-tax-mcp](https:/
 
 Connect with the default settings. Your AI finds and calls the tools it needs with `find_tool`.
 
+## How it works
+
+Tax is computed in code, and every result carries the amount, the calculation steps, the statutory basis and its limits. Requirements and year-specific judgments are handled by the companion server korean-tax-mcp.
+
+```mermaid
+flowchart LR
+  Q["Question in English or Korean"] --> F["find_tool<br/>your AI finds the right tool from plain words or English"]
+  D["Closing files<br/>ledgers, registers, contracts"] --> M
+  F --> M["AI<br/>maps the facts to tool inputs"]
+  M --> V["Check input<br/>reject unknown or missing fields"]
+  V --> T["Values for that year<br/>rates, limits, credit rates 2016–2026<br/>2027 only in tools checked against the amendments"]
+  T --> E["Calculation and adjustment tools<br/>corporate, income, VAT, withholding<br/>cross-border, inheritance and gift"]
+  T --> P["Foreign workers and foreign companies<br/>flat tax, foreign expert reduction<br/>non-resident withholding, inheritance and gift<br/>branch profits tax, exit tax"]
+  E --> R["Result<br/>amounts, steps<br/>statute citations, limits"]
+  P --> R
+  R --> X["Aggregation and review workbook<br/>statutory forms, basis"]
+  T -.->|no table for the year| N["Stop<br/>no guessed calculation"]
+  M -.->|requirements, treaty rates| K["korean-tax-mcp<br/>statutes, rulings, requirement guides, PE test"]
+  R -.->|statute check| K
+  F -.->|no calculator for the question| K
+```
+
+Step-by-step details and how the tools chain by tax type are in the [guide](https://github.com/UpstageAI/korean-tax-calc-mcp/blob/main/docs/guide-en.md).
+
 ## Try asking
 
 | Question | Tools |
